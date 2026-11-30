@@ -20,6 +20,7 @@ import { putuskanKirim, catatHasilKirim, periksaLuar, revisiTertimpa, tahanSesud
 import { bolehGabungan, sidikGabungan, potretGabungan, tandaiSelGabungan } from '@/lib/bba/drive-gabungan';
 import { nilaiMenunggu, type SelMenunggu } from '@/lib/bba/drive-menunggu';
 import { bacaMenunggu } from '@/lib/data/bba-drive-menunggu';
+import { pasangPenanda, sidikPotret, kunciPotretUnduh } from '@/lib/bba/unggah-laporan';
 import { potretDariBahan, potretPenawaran, kunciLembarLaporan, type Potret } from '@/lib/bba/drive-balik';
 import { timpaDiTujuan, ringkasGalat } from '@/lib/services/drive-catatan';
 import { metadataBerkasDrive, daftarRevisiDrive, kodeGalatDrive } from '@/lib/services/drive';
@@ -58,12 +59,15 @@ async function susunBahan(tahun: number, rows: BbaRow[], penawaran?: ItemPenawar
 
 /** Sel Drive yang dipertahankan di kiriman gabungan (U1) — ditandai SEBELUM lembar dikunci. */
 type Gabungan = { sel: SelMenunggu[]; oleh: string | null };
+/** `penanda` = kunci berkas + sidik potret yang disimpan untuk salinan ini (U5) — asal tepat saat berkasnya diunggah balik. */
+type OpsiTulis = { gabungan?: Gabungan; penanda?: { kunci: string; sidik: string } };
 
-async function tulisBuku(b: BahanBukuRencana, aktif: LembarBuku, gabungan?: Gabungan): Promise<Buffer> {
+async function tulisBuku(b: BahanBukuRencana, aktif: LembarBuku, opsi: OpsiTulis = {}): Promise<Buffer> {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   tulisBukuRencana(wb, b, aktif);
-  if (gabungan) tandaiSelGabungan(wb, gabungan.sel, gabungan.oleh);
+  if (opsi.gabungan) tandaiSelGabungan(wb, opsi.gabungan.sel, opsi.gabungan.oleh);
+  if (opsi.penanda) pasangPenanda(wb, opsi.penanda.kunci, opsi.penanda.sidik);
   await kunciLembarLaporan(wb.worksheets);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -84,7 +88,24 @@ export async function bukuRencanaBuffer(
     : dasar;
   // Nama berkas tersaring dibedakan — kalau sama, salinan sebagian mudah tertukar dengan buku utuhnya.
   const nama = tersaring ? namaBerkasBukuRencana(tahun).replace(/\.xlsx$/, ` (${[filter.kategori, filter.jenis_kategori].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g, '-')}).xlsx`) : namaBerkasBukuRencana(tahun);
-  return { buffer: await tulisBuku(b, aktif), nama, sidik: sidikBahan(b) };
+  const kunci = `rencana:${tahun}`;
+  const penanda = await simpanPotretUnduh(kunci, potretDariBahan(b, LEMBAR_BERKAS.rencana.tulis));
+  return { buffer: await tulisBuku(b, aktif, { penanda }), nama, sidik: sidikBahan(b) };
+}
+
+/**
+ * Potret salinan UNDUHAN (U5): isi PRIMA yang tertulis di berkas itu — tersaring kategori pun, potretnya ikut tersaring, jadi
+ * baris di luar saringan tidak terbaca "dihapus" saat diunggah balik. Kunci sendiri (`unduh:…`, ≤ MAKS_POTRET) supaya unduhan
+ * tidak memangkas potret kiriman Drive; unduhan berisi sama berturut-turut tidak menambah baris. `md5` = sidik potret.
+ */
+async function simpanPotretUnduh(kunci: string, potret: Potret): Promise<{ kunci: string; sidik: string }> {
+  const sidik = sidikPotret(potret);
+  const kp = kunciPotretUnduh(kunci);
+  await withTransaction(async ({ tx }) => {
+    const [akhir] = await tx`SELECT md5 FROM bba_drive_potret WHERE kunci = ${kp} ORDER BY id DESC LIMIT 1` as Array<{ md5: string }>;
+    if (akhir?.md5 !== sidik) await simpanPotret(tx, kp, sidik, null, potret);
+  });
+  return { kunci, sidik };
 }
 
 /** Bahan "BBA — Penawaran Rekanan.xlsx" — satu untuk tombol Unduh Excel DAN salinan Drive (L78). */
@@ -93,18 +114,20 @@ export async function bahanBukuPenawaran(penawaran?: ItemPenawaran[]): Promise<B
   return { penawaran: items, suratTanpaBarang: tanpaBarang, hariIni: tanggalHariIniWIB(), lampiran };
 }
 
-async function tulisPenawaran(b: BahanPenawaran, gabungan?: Gabungan): Promise<Buffer> {
+async function tulisPenawaran(b: BahanPenawaran, opsi: OpsiTulis = {}): Promise<Buffer> {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   tulisBukuPenawaran(wb, b);
-  if (gabungan) tandaiSelGabungan(wb, gabungan.sel, gabungan.oleh);
+  if (opsi.gabungan) tandaiSelGabungan(wb, opsi.gabungan.sel, opsi.gabungan.oleh);
+  if (opsi.penanda) pasangPenanda(wb, opsi.penanda.kunci, opsi.penanda.sidik);
   await kunciLembarLaporan(wb.worksheets);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 export async function bukuPenawaranBuffer(): Promise<{ buffer: Buffer; nama: string; sidik: string }> {
   const b = await bahanBukuPenawaran();
-  return { buffer: await tulisPenawaran(b), nama: NAMA_BERKAS_PENAWARAN, sidik: sidikPenawaran(b) };
+  const penanda = await simpanPotretUnduh('penawaran', potretPenawaran(b.penawaran, b.hariIni));
+  return { buffer: await tulisPenawaran(b, { penanda }), nama: NAMA_BERKAS_PENAWARAN, sidik: sidikPenawaran(b) };
 }
 
 /** Buku Aset (KIB) — format provinsi yang sudah ada, satu lembar per golongan (§5B.1), hanya buku resmi. */
@@ -202,14 +225,14 @@ export async function kirimLaporanKeDrive(paksa: boolean): Promise<HasilKirim> {
     const penawaran = await itemPenawaran();
     const tahun = await tahunDriveRencana();
     const bahanW = await bahanBukuPenawaran(penawaran);
-    type Bahan = { sidik: string; nama: string; subfolder?: string; tulis: (g?: Gabungan) => Promise<Buffer>; potret?: () => Potret };
+    type Bahan = { sidik: string; nama: string; subfolder?: string; tulis: (o?: OpsiTulis) => Promise<Buffer>; potret?: () => Potret };
     const kerja: Array<{ kunci: string; nama: string; bahan: () => Promise<Bahan> }> = [
       ...tahun.map(t => ({ kunci: `rencana:${t}`, nama: namaBerkasBukuRencana(t), bahan: async (): Promise<Bahan> => {
         const b = await bahanBukuRencana(t, penawaran);
-        return { sidik: sidikBahan(b), nama: namaBerkasBukuRencana(t), subfolder: String(t), tulis: g => tulisBuku(b, 'Ringkasan', g), potret: () => potretDariBahan(b, LEMBAR_BERKAS.rencana.tulis) };
+        return { sidik: sidikBahan(b), nama: namaBerkasBukuRencana(t), subfolder: String(t), tulis: o => tulisBuku(b, 'Ringkasan', o), potret: () => potretDariBahan(b, LEMBAR_BERKAS.rencana.tulis) };
       } })),
       ...((await penawaranDijaga(st, bahanW)) ? [{ kunci: 'penawaran', nama: NAMA_BERKAS_PENAWARAN, bahan: async (): Promise<Bahan> => ({
-        sidik: sidikPenawaran(bahanW), nama: NAMA_BERKAS_PENAWARAN, tulis: g => tulisPenawaran(bahanW, g), potret: () => potretPenawaran(bahanW.penawaran, bahanW.hariIni),
+        sidik: sidikPenawaran(bahanW), nama: NAMA_BERKAS_PENAWARAN, tulis: o => tulisPenawaran(bahanW, o), potret: () => potretPenawaran(bahanW.penawaran, bahanW.hariIni),
       }) }] : []),
       { kunci: 'kib', nama: NAMA_BERKAS_KIB_DRIVE, bahan: async (): Promise<Bahan> => ({ ...(await bahanKib()), nama: NAMA_BERKAS_KIB_DRIVE }) },
     ];
@@ -250,11 +273,13 @@ export async function kirimLaporanKeDrive(paksa: boolean): Promise<HasilKirim> {
           if (!sel?.length) continue;
           gabungan = { sel, oleh: luar.oleh };
         }
-        const h = await timpaDiTujuan('bba_laporan', { buffer: await isi.tulis(gabungan), name: isi.nama, mimeType: MIME_XLSX, fileId: status.file_id, subfolder: isi.subfolder });
+        // Gabungan: potret menyimpan ASAL LAMA sel menunggu (lihat lib/bba/drive-gabungan.ts) — tanpa itu sel Drive hilang dua kiriman kemudian.
+        const pot = isi.potret ? (gabungan ? potretGabungan(prima!, gabungan.sel) : isi.potret()) : null;
+        const penanda = pot ? { kunci: w.kunci, sidik: sidikPotret(pot) } : undefined;
+        const h = await timpaDiTujuan('bba_laporan', { buffer: await isi.tulis({ gabungan, penanda }), name: isi.nama, mimeType: MIME_XLSX, fileId: status.file_id, subfolder: isi.subfolder });
         const pada = waktuSekarangWIB();
         let baru = catatHasilKirim(status, sidik, { fileId: h.fileId, pada, md5: h.md5, revisi: h.revisi });
-        // Gabungan: potret menyimpan ASAL LAMA sel menunggu (lihat lib/bba/drive-gabungan.ts) — tanpa itu sel Drive hilang dua kiriman kemudian.
-        if (isi.potret && h.md5) await simpanPotret(tx, w.kunci, h.md5, h.revisi, gabungan ? potretGabungan(prima!, gabungan.sel) : isi.potret());
+        if (pot && h.md5) await simpanPotret(tx, w.kunci, h.md5, h.revisi, pot);
         if (luar) baru = tahanSesudahGabungan(baru, luar, { md5: h.md5, revisi: h.revisi, pada });
         // §6A urutan 3: suntingan yang masuk di sela pemeriksaan & timpa — tertimpa, tapi masih ada di riwayat revisi.
         // Berlaku juga untuk KIB (tanpa potret): suntingannya tetap bisa diunduh dari riwayat revisi. Gabungan: revisi tahanan

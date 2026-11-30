@@ -13,6 +13,7 @@ import { type RingkasMenunggu, type SelMenunggu } from '../lib/bba/drive-menungg
 import { putuskanKirim, tahanSesudahGabungan, lepasTahanan, type PerubahanLuar } from '../lib/bba/drive-kirim'
 import { tulisBukuRencana, type BahanBukuRencana } from '../lib/bba/laporan-excel'
 import type { BacaanBerkas, Potret, MetaPrima, NilaiBaku } from '../lib/bba/drive-balik'
+import { bacaPenanda, sidikPotret } from '../lib/bba/unggah-laporan'
 
 let lulus = 0
 const gagal: string[] = []
@@ -113,8 +114,8 @@ console.log('\nC. Statis: jalur kirim')
     /if \(luar && \(!jb \|\| !bolehGabungan\(ringkas, luar\.revisi, jb\.jenis\)\)\) \{ ditahan\.push\(w\.nama\); continue; \}/.test(badan)
     && badan.indexOf('bolehGabungan(') < badan.indexOf('await w.bahan()'))
   ok('C2 potret kiriman gabungan = potretGabungan (asal lama), bukan potret PRIMA', /gabungan \? potretGabungan\(prima!, gabungan\.sel\) : isi\.potret\(\)/.test(badan))
-  ok('C3 sel gabungan ditandai SEBELUM lembar dikunci (kedua penulis)',
-    (kirim.match(/if \(gabungan\) tandaiSelGabungan\(wb, gabungan\.sel, gabungan\.oleh\);\s*await kunciLembarLaporan\(wb\.worksheets\);/g) ?? []).length === 2)
+  ok('C3 sel gabungan & penanda ditulis SEBELUM lembar dikunci (kedua penulis)',
+    (kirim.match(/if \(opsi\.gabungan\) tandaiSelGabungan\(wb, opsi\.gabungan\.sel, opsi\.gabungan\.oleh\);\s*if \(opsi\.penanda\) pasangPenanda\(wb, opsi\.penanda\.kunci, opsi\.penanda\.sidik\);\s*await kunciLembarLaporan\(wb\.worksheets\);/g) ?? []).length === 2)
   ok('C4 sesudah kirim gabungan tahanan dipertahankan (tahanSesudahGabungan), revisi tahanan dihitung sudah termuat (bukan "tertimpa")',
     /if \(luar\) baru = tahanSesudahGabungan\(baru, luar,/.test(badan) && /\[status\.revisi_terkirim, status\.revisi_ditinjau, luar\?\.revisi\]/.test(badan))
 }
@@ -235,6 +236,11 @@ if (c) {
     const isiPotret = (typeof pt.isi === 'string' ? JSON.parse(pt.isi) : pt.isi) as Potret
     ok('B4 potret kiriman gabungan menyimpan ASAL LAMA sel menunggu (laptop 1.000, kursi 500), sel lain nilai PRIMA (meja rapat)',
       isiPotret.rencana[r1.id].harga === 1000 && isiPotret.rencana[r2.id].harga === 500 && isiPotret.rencana[r3.id].uraian === 'UJIU meja rapat', JSON.stringify(isiPotret.rencana))
+
+    const wbG = new ExcelJS.Workbook(); await wbG.xlsx.load(berkas.get(fid)!.revs.at(-1)!.buf as unknown as ArrayBuffer)
+    const penG = bacaPenanda(wbG)
+    ok('B4b berkas gabungan berpenanda = sidik potret gabungan yang disimpan (unggah balik berkas ini → asal tepat, U5)',
+      penG?.kunci === KUNCI && penG.sidik === sidikPotret(isiPotret), JSON.stringify(penG))
 
     // Sel menunggu bertahan tiga kiriman gabungan berturut-turut, sementara PRIMA terus berubah.
     let bertahan = true

@@ -8,7 +8,8 @@ import PrimaButton from '@/components/ui/PrimaButton';
 import { GOLONGAN, NAMA_GOLONGAN, JUDUL_KIB, type Golongan } from '@/lib/bba/kib';
 import type { InfoBeku } from '@/lib/security/beku';
 import BbaShell, { type WarnaBba } from '../_components/BbaShell';
-import type { PetaIzinLayar } from '../_components/BbaNav';
+import { bolehUbahPenawaran, type PetaIzinLayar } from '../_components/BbaNav';
+import { TombolUnggahLaporan } from '../_components/UnggahLaporan';
 import { TombolUnduhBuku, TombolUnduhPenawaran, StatusDriveBba } from '../_components/UnduhBuku';
 import { bolehBatalkanFinal } from '@/lib/constants';
 import type { MasterKategoriData } from '@/lib/bba/kategori';
@@ -82,9 +83,11 @@ export default function CetakClient({ username, role, themePreference, beku, izi
               <input value={tahunRencana} onChange={e => setTahunRencana(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" aria-label="Tahun buku rencana" style={{ ...inp, width: 70, fontFamily: MONO }} />
               {pilihKategori}
               {tahunRencanaSah ? <TombolUnduhBuku tahun={Number(tahunRencana)} lembar="Ringkasan" saring={saring} /> : <span style={{ fontSize: 11.5, color: c.sub }}>isi tahun</span>}
+              {bolehUbahPenawaran(izin) && <TombolUnggahLaporan c={c} kunci={`rencana:${tahunRencanaSah ? tahunRencana : '0000'}`} disabled={!tahunRencanaSah} />}
             </Kartu>
             <Kartu c={c} judul="BBA — Penawaran Rekanan" ket="Matriks Inventarisasi · Ringkasan & Dashboard · Petunjuk — semua surat, tidak terikat tahun, sama dengan salinan di Drive">
               <TombolUnduhPenawaran />
+              {bolehUbahPenawaran(izin) && <TombolUnggahLaporan c={c} kunci="penawaran" />}
             </Kartu>
           </div>
 

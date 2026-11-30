@@ -10,6 +10,7 @@ import {
   type LembarBalik, type BahanBukuRencana,
 } from './laporan-excel';
 import type ExcelJS from 'exceljs';
+import { z } from 'zod';
 import { cariBarisKepala, adalahBarisHiasan } from '@/lib/shared/impor-tabel';
 
 // ─── Kolom: peran, jenis nilai, sinonim ──────────────────────────────────────
@@ -112,6 +113,11 @@ export function skorJudul(judul: string, lembar: LembarBalik, kunci: string): nu
 const POLA_JANGKAR = /^([RDTW]:\d+|W:S\d+)$/;
 
 export type PetaLembar = Record<string, number | null>;
+/**
+ * Koreksi pemetaan kolom dari layar tinjauan, per lembar. `partialRecord`, BUKAN `z.record(enum, …)`: di Zod 4 record berkunci
+ * enum WAJIB memuat semua kunci — `{}` (dikirim modal saat dibuka) dan peta satu lembar sama-sama ditolak "Data tidak valid".
+ */
+export const PetaKoreksiSchema = z.partialRecord(z.enum(['rencana', 'pengadaan', 'penerimaan', 'penawaran']), z.record(z.string().max(40), z.number().int().min(0).max(60).nullable())).nullish();
 export interface HasilPeta {
   peta: PetaLembar;
   jangkar: number | null;

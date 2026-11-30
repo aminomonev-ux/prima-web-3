@@ -97,15 +97,23 @@ const kunciBaru = (b: { lembar: LembarBalik; baris: number }) => `${b.lembar}:${
 
 function pilihanAwal(p: Pratinjau, boleh: Record<string, boolean>): { ubah: Pilih; baru: Set<string> } {
   const ubah: Pilih = {};
+  // Unggahan yang asalnya hanya tebakan: "usulan" bisa saja perubahan PRIMA yang terbaca terbalik — tidak dicentang sendiri.
+  const tebakan = p.sumber === 'unggah' && !p.asalTepat;
   for (const u of p.tinjauan.ubah) {
     if (!boleh[u.lembar]) continue;
-    ubah[kunciUbah(u)] = Object.fromEntries(u.sel.filter(s => s.jenis === 'usul').map(s => [s.kunci, 'drive' as const]));
+    ubah[kunciUbah(u)] = Object.fromEntries(u.sel.filter(s => s.jenis === 'usul' && !tebakan).map(s => [s.kunci, 'drive' as const]));
   }
   const baru = new Set(p.tinjauan.baru.filter(b => boleh[b.lembar] && !b.tolak && !b.kembar).map(kunciBaru));
   return { ubah, baru };
 }
 
-function TinjauDrive({ c, kunci, onTutup, onSelesai }: { c: WarnaBba; kunci: string; onTutup: () => void; onSelesai: () => void }) {
+/**
+ * `unggah` = berkas yang diunggah balik (U5, CONCEPT-bba-penawaran-master §4 #5): pratinjau & terapkan lewat route unggahan
+ * (berkas yang SAMA dikirim lagi saat Terapkan), tanpa Abaikan — tidak ada tahanan yang dilepas. `kunci` = petunjuk berkas
+ * (tempat tombol ditekan); penanda di dalam berkas yang menentukan.
+ */
+export function TinjauDrive({ c, kunci, unggah, onTutup, onSelesai }: { c: WarnaBba; kunci: string; unggah?: File; onTutup: () => void; onSelesai: () => void }) {
+  const sumber = unggah ? 'Berkas' : 'Drive';
   const [p, setP] = useState<Pratinjau | null>(null);
   const [boleh, setBoleh] = useState<Record<string, boolean>>({});
   const [galat, setGalat] = useState<string | null>(null);
@@ -121,14 +129,16 @@ function TinjauDrive({ c, kunci, onTutup, onSelesai }: { c: WarnaBba; kunci: str
   const muat = useCallback(async (peta: Partial<Record<LembarBalik, PetaLembar>>) => {
     setSibuk(true); setGalat(null);
     try {
-      const d = await fetchJson<unknown>('/api/buku-besar-aset/drive-balik?step=pratinjau', { method: 'POST', body: JSON.stringify({ kunci, peta }) });
+      const d = unggah
+        ? await fetchJson<unknown>('/api/buku-besar-aset/unggah-laporan?step=pratinjau', { method: 'POST', body: formUnggah(unggah, kunci, peta) })
+        : await fetchJson<unknown>('/api/buku-besar-aset/drive-balik?step=pratinjau', { method: 'POST', body: JSON.stringify({ kunci, peta }) });
       if (!d.ok) { setGalat(d.message || 'Pratinjau gagal dimuat'); return; }
       const x = d as unknown as { pratinjau: Pratinjau; bolehLembar: Record<string, boolean> };
       setP(x.pratinjau); setBoleh(x.bolehLembar);
       const a = pilihanAwal(x.pratinjau, x.bolehLembar);
       setUbah(a.ubah); setBaru(a.baru); setBarangBaru(new Set()); setBarangPeta({});
     } finally { setSibuk(false); }
-  }, [kunci]);
+  }, [kunci, unggah]);
   useEffect(() => { void Promise.resolve().then(() => muat({})); }, [muat]);
 
   const t = p?.tinjauan;
@@ -154,11 +164,12 @@ function TinjauDrive({ c, kunci, onTutup, onSelesai }: { c: WarnaBba; kunci: str
     const tidakDipakai = t.ubah.reduce((n, u) => n + u.sel.filter(s => s.jenis !== 'benturan' && ubah[kunciUbah(u)]?.[s.kunci] !== 'drive').length, 0)
       + t.baru.filter(b => !baru.has(kunciBaru(b))).length;
     const ok = await confirmDialog({
-      title: 'Terapkan perubahan dari Drive?',
+      title: unggah ? 'Terapkan perubahan dari berkas ini?' : 'Terapkan perubahan dari Drive?',
       message: `${pakaiDrive} perubahan sel dan ${baru.size} baris baru akan ditulis ke PRIMA.`
-        + `${benturan.length ? ` Benturan: ${benturan.filter(x => x === 'drive').length} pakai Drive, ${benturan.filter(x => x === 'prima').length} pakai PRIMA.` : ''}`
+        + `${benturan.length ? ` Benturan: ${benturan.filter(x => x === 'drive').length} pakai ${sumber}, ${benturan.filter(x => x === 'prima').length} pakai PRIMA.` : ''}`
         + `${tidakDipakai ? ` ${tidakDipakai} perubahan/baris tidak dipakai.` : ''}`
-        + ` Sesudah ini salinan otomatis berlanjut dan berkas di Drive ditimpa hasil gabungan — yang tidak dipakai masih ada di riwayat versi Drive.`,
+        + (unggah ? ' Salinan di Drive ikut diperbarui pada kiriman otomatis berikutnya.'
+          : ' Sesudah ini salinan otomatis berlanjut dan berkas di Drive ditimpa hasil gabungan — yang tidak dipakai masih ada di riwayat versi Drive.'),
       confirmLabel: 'Terapkan', variant: 'warning',
     });
     if (!ok) return;
@@ -171,7 +182,9 @@ function TinjauDrive({ c, kunci, onTutup, onSelesai }: { c: WarnaBba; kunci: str
         barangBaru: p.barangBaru.filter(b => barangBaru.has(b.nama)).map(b => b.nama),
         barangPeta,
       };
-      const d = await fetchJson<unknown>('/api/buku-besar-aset/drive-balik?step=terapkan', { method: 'POST', body: JSON.stringify(body) }) as unknown as { ok: boolean; code?: string; message?: string; diterapkan?: string[]; ditolak?: string[] };
+      const d = (unggah
+        ? await fetchJson<unknown>('/api/buku-besar-aset/unggah-laporan?step=terapkan', { method: 'POST', body: formUnggah(unggah, kunci, koreksi, { ...body, kunci: p.kunci }) })
+        : await fetchJson<unknown>('/api/buku-besar-aset/drive-balik?step=terapkan', { method: 'POST', body: JSON.stringify(body) })) as unknown as { ok: boolean; code?: string; message?: string; diterapkan?: string[]; ditolak?: string[] };
       if (!d.ok) {
         toast.error(d.message || 'Gagal menerapkan');
         if (d.code === 'PRATINJAU_BASI' || d.code === 'TIDAK_ADA') void muat(koreksi);
@@ -198,7 +211,7 @@ function TinjauDrive({ c, kunci, onTutup, onSelesai }: { c: WarnaBba; kunci: str
 
   if (hasil) {
     return (
-      <Bingkai c={c} judul="Perubahan Drive diterapkan" lebar={760} onTutup={onSelesai} kaki={<PrimaButton variant="primary" onClick={onSelesai}>Selesai</PrimaButton>}>
+      <Bingkai c={c} judul={unggah ? 'Perubahan dari berkas diterapkan' : 'Perubahan Drive diterapkan'} lebar={760} onTutup={onSelesai} kaki={<PrimaButton variant="primary" onClick={onSelesai}>Selesai</PrimaButton>}>
         <div style={{ fontSize: 13, marginBottom: 8 }}><b style={{ color: HIJAU }}>{hasil.diterapkan.length} diterapkan</b>{hasil.ditolak.length ? <>, <b style={{ color: MERAH }}>{hasil.ditolak.length} tidak bisa diterapkan</b></> : null}. Salinan otomatis berlanjut pada putaran berikutnya.</div>
         {hasil.diterapkan.map((x, i) => <div key={`a${i}`} style={{ fontSize: 12, padding: '3px 0', borderTop: `1px solid ${c.border}` }}>✓ {x}</div>)}
         {hasil.ditolak.map((x, i) => <div key={`b${i}`} style={{ fontSize: 12, padding: '3px 0', borderTop: `1px solid ${c.border}`, color: MERAH }}>✕ {x}</div>)}
@@ -207,20 +220,21 @@ function TinjauDrive({ c, kunci, onTutup, onSelesai }: { c: WarnaBba; kunci: str
   }
 
   return (
-    <Bingkai c={c} judul="Tinjau perubahan dari Google Drive" lebar={980} onTutup={onTutup}
-      sub={p ? `${p.judul} · diubah ${p.luar.oleh ? `oleh ${p.luar.oleh} ` : ''}${waktu(p.luar.pada)}` : 'Membaca berkas di Drive…'}
+    <Bingkai c={c} judul={unggah ? 'Tinjau berkas yang diunggah' : 'Tinjau perubahan dari Google Drive'} lebar={980} onTutup={onTutup}
+      sub={unggah ? `${p ? `${p.judul} · ` : ''}${unggah.name}` : p ? `${p.judul} · diubah ${p.luar.oleh ? `oleh ${p.luar.oleh} ` : ''}${waktu(p.luar.pada)}` : 'Membaca berkas di Drive…'}
       kaki={<>
-        {p && <span style={{ marginRight: 'auto' }}><PrimaButton variant="danger" disabled={sibuk} onClick={() => void abaikan()}>Abaikan perubahan Drive</PrimaButton></span>}
+        {p && !unggah && <span style={{ marginRight: 'auto' }}><PrimaButton variant="danger" disabled={sibuk} onClick={() => void abaikan()}>Abaikan perubahan Drive</PrimaButton></span>}
         <PrimaButton variant="ghost" onClick={onTutup}>Tutup</PrimaButton>
         <span data-tooltip={benturanSisa.length ? `Pilih dulu untuk ${benturanSisa.length} benturan` : undefined}>
           <PrimaButton menulis variant="primary" disabled={!p || sibuk || benturanSisa.length > 0 || jumlahDipilih === 0} onClick={() => void terapkan()}>Terapkan ({jumlahDipilih})</PrimaButton>
         </span>
       </>}>
       {galat && <div style={{ color: MERAH, fontSize: 13, marginBottom: 10 }}>{galat}</div>}
-      {!p && !galat && <div style={{ fontSize: 13, color: c.sub }}>Membaca berkas di Drive dan membandingkannya dengan PRIMA…</div>}
+      {!p && !galat && <div style={{ fontSize: 13, color: c.sub }}>Membaca berkas {unggah ? 'yang diunggah' : 'di Drive'} dan membandingkannya dengan PRIMA…</div>}
       {p && t && (<>
         <div style={{ ...kotak, fontSize: 12.5, lineHeight: 1.6 }}>
-          {p.asal.ada
+          {p.sumber === 'unggah' ? <KalimatAsalUnggahan p={p} />
+            : p.asal.ada
             ? <>Dibandingkan dengan salinan yang PRIMA kirim {p.asal.dikirimPada}{p.asal.terbaru ? '' : <b style={{ color: KUNING }}> — bukan salinan terakhir: berkas disunting dari salinan lama. Perubahan PRIMA sesudahnya tetap dipakai.</b>}.</>
             : <b style={{ color: KUNING }}>Tidak ada catatan salinan asal untuk berkas ini, jadi PRIMA tidak bisa membedakan mana yang diubah di Drive dan mana yang diubah di PRIMA. Semua beda ditampilkan tanpa dicentang — pilih sendiri.</b>}
           {t.dipertahankan > 0 && <> {t.dipertahankan} perubahan yang dibuat di PRIMA sesudah salinan itu dibuka dipertahankan.</>}
@@ -245,7 +259,7 @@ function TinjauDrive({ c, kunci, onTutup, onSelesai }: { c: WarnaBba; kunci: str
           return (
             <section key={l} style={kotak}>
               <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 6 }}>{NAMA[l]} <span style={{ fontWeight: 400, color: c.sub, fontSize: 12 }}>· {u.length} baris berubah · {b.length} baris baru{!boleh[l] ? ' · izin Anda di bagian ini hanya melihat' : ''}</span></div>
-              {u.map(x => <BarisUbah key={kunciUbah(x)} c={c} u={x} pilih={ubah[kunciUbah(x)] ?? {}} boleh={!!boleh[l]} onSel={(k, v) => setSel(x, k, v)} />)}
+              {u.map(x => <BarisUbah key={kunciUbah(x)} c={c} u={x} sumber={sumber} pilih={ubah[kunciUbah(x)] ?? {}} boleh={!!boleh[l]} onSel={(k, v) => setSel(x, k, v)} />)}
               {b.map(x => <BarisBaru key={kunciBaru(x)} c={c} b={x} judul={p.peta[l]?.judulPrima ?? {}} dipilih={baru.has(kunciBaru(x))} boleh={!!boleh[l]}
                 onPilih={v => setBaru(prev => { const s = new Set(prev); if (v) s.add(kunciBaru(x)); else s.delete(kunciBaru(x)); return s; })} />)}
             </section>
@@ -286,13 +300,31 @@ function TinjauDrive({ c, kunci, onTutup, onSelesai }: { c: WarnaBba; kunci: str
             {catatanBuka && t.catatan.map((x, i) => <div key={i} style={{ fontSize: 12, padding: '4px 0', borderTop: `1px solid ${c.border}`, color: c.sub }}><b style={{ color: c.text }}>{NAMA[x.lembar]}</b> · {x.teks}</div>)}
           </section>
         )}
-        {!t.ubah.length && !t.baru.length && <div style={{ fontSize: 13, color: c.sub }}>Tidak ada perubahan yang bisa dibawa balik. Abaikan supaya salinan otomatis berlanjut.</div>}
+        {!t.ubah.length && !t.baru.length && <div style={{ fontSize: 13, color: c.sub }}>{unggah ? 'Tidak ada beda dengan PRIMA yang bisa dibawa balik dari berkas ini.' : 'Tidak ada perubahan yang bisa dibawa balik. Abaikan supaya salinan otomatis berlanjut.'}</div>}
       </>)}
     </Bingkai>
   );
 }
 
-function BarisUbah({ c, u, pilih, boleh, onSel }: { c: WarnaBba; u: UsulUbah; pilih: Record<string, 'drive' | 'prima'>; boleh: boolean; onSel: (k: string, v: 'drive' | 'prima' | null) => void }) {
+/** Badan multipart route unggahan: berkas yang SAMA dikirim di pratinjau dan Terapkan (server membaca ulang, bukan mempercayai layar). */
+function formUnggah(berkas: File, kunci: string, peta: Partial<Record<LembarBalik, PetaLembar>>, pilihan?: unknown): FormData {
+  const f = new FormData();
+  f.append('berkas', berkas);
+  f.append('kunci', kunci);
+  f.append('peta', JSON.stringify(peta));
+  if (pilihan) f.append('pilihan', JSON.stringify(pilihan));
+  return f;
+}
+
+function KalimatAsalUnggahan({ p }: { p: Pratinjau }) {
+  if (p.asalTepat) return <>Dibandingkan dengan isi PRIMA saat salinan ini dibuat ({p.asal.dikirimPada}) — perubahan PRIMA sesudahnya tetap dipakai.</>;
+  const sebab = p.penanda ? 'Catatan salinan ini sudah terpangkas dari riwayat PRIMA' : 'Berkas ini tanpa penanda PRIMA (diunduh sebelum fitur unggah ada, atau penandanya terhapus)';
+  return p.asal.ada
+    ? <b style={{ color: KUNING }}>{sebab}, jadi dibandingkan dengan salinan yang paling mirip ({p.asal.dikirimPada}). Periksa sendiri sebelum menerapkan: perubahan di PRIMA sesudah berkas ini diunduh bisa terbaca sebagai &ldquo;diubah di berkas&rdquo;.</b>
+    : <b style={{ color: KUNING }}>{sebab}, dan tidak ada salinan pembanding — PRIMA tidak bisa membedakan mana yang diubah di berkas. Semua beda ditampilkan tanpa dicentang — pilih sendiri.</b>;
+}
+
+function BarisUbah({ c, u, sumber, pilih, boleh, onSel }: { c: WarnaBba; u: UsulUbah; sumber: string; pilih: Record<string, 'drive' | 'prima'>; boleh: boolean; onSel: (k: string, v: 'drive' | 'prima' | null) => void }) {
   return (
     <div style={{ borderTop: `1px solid ${c.border}`, padding: '6px 0' }}>
       <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 3 }}>{u.label}</div>
@@ -305,7 +337,7 @@ function BarisUbah({ c, u, pilih, boleh, onSel }: { c: WarnaBba; u: UsulUbah; pi
               {(['drive', 'prima'] as const).map(v => (
                 <label key={v} style={{ display: 'inline-flex', gap: 4, alignItems: 'center', border: `1px solid ${pilih[s.kunci] === v ? (v === 'drive' ? KUNING : HIJAU) : c.border}`, borderRadius: 6, padding: '2px 7px', cursor: boleh ? 'pointer' : 'default' }}>
                   <input type="radio" disabled={!boleh} checked={pilih[s.kunci] === v} onChange={() => onSel(s.kunci, v)} />
-                  {v === 'drive' ? 'Drive' : 'PRIMA'}: <b style={{ fontFamily: MONO }}>{tampil(s.kunci, v === 'drive' ? s.drive : s.prima)}</b>
+                  {v === 'drive' ? sumber : 'PRIMA'}: <b style={{ fontFamily: MONO }}>{tampil(s.kunci, v === 'drive' ? s.drive : s.prima)}</b>
                 </label>
               ))}
             </>

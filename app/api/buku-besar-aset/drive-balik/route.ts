@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { bbaRateLimit } from '@/lib/data/buku-besar-aset-schemas';
 import { petaIzinBba } from '@/lib/bba/izin-server';
+import { PetaKoreksiSchema } from '@/lib/bba/drive-balik';
 import { LEMBAR_BALIK, type LembarBalik } from '@/lib/bba/laporan-excel';
 import {
   menungguTinjauan, pratinjauDriveBalik, terapkanDriveBalik, abaikanDriveBalik, TinjauanDriveError, IZIN_LEMBAR,
@@ -21,7 +22,7 @@ export const dynamic = 'force-dynamic';
 
 const Lembar = z.enum(LEMBAR_BALIK as unknown as [string, ...string[]]);
 const Kunci = z.string().regex(/^(rencana:\d{4}|penawaran)$/, 'Berkas tidak dikenal');
-const Peta = z.record(Lembar, z.record(z.string().max(40), z.number().int().min(0).max(60).nullable())).nullish();
+const Peta = PetaKoreksiSchema;
 const PratinjauSchema = z.object({ kunci: Kunci, peta: Peta });
 const TahunSchema = z.coerce.number().int().min(2000).max(2100).optional();
 const TetapSchema = z.object({ kunci: Kunci, revisi: z.string().min(1).max(255), lembar: Lembar, id: z.number().int().positive(), kolom: z.string().min(1).max(40) });

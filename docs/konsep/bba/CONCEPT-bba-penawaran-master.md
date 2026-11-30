@@ -1,6 +1,6 @@
 # Konsep FINAL: Penawaran Rekanan sebagai master + Drive aman dua arah + arsip lampiran per folder
 
-> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A–E selesai (lihat §8). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
+> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A–F selesai (lihat §8). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
 > `CONCEPT-bba-drive-balik.md`, `CONCEPT-bba-drive-dua-arah.md`, `docs/konsep/sistem/CONCEPT-drive-terpusat.md`.
 > Contoh bentuk dari pemilik: `Matriks_Inventarisasi_Penawaran_RSJD dr AMINO.xlsx` (4 lembar: Matriks Inventarisasi,
 > Ringkasan & Dashboard, Petunjuk Pengisian; berkas tidak di-commit).
@@ -215,4 +215,20 @@ pasir 2062 + Drive tiruan: sel menunggu bertahan 3 kiriman berturut-turut, sunti
 ringkasan & kiriman, baris baru = dibekukan, Abaikan); 8 uji mutasi — 7 tertangkap, 1 setara (gaya bersama, lihat komentar
 `tandaiSelGabungan`). `test-bba-laporan` C1/C6/C7 menyesuaikan kutipan `tulis: g => …`. Yang belum: dilihat di Google Sheets
 sungguhan (warna & catatan sel) — di kantor.
+
+**Tahap F (2026-11-30) — U5 unggah laporan yang disunting.** Tombol **Unggah Excel yang disunting** di Cetak (kartu Rencana s.d.
+Pengadaan & Penawaran) dan menu Penawaran; route `POST /api/buku-besar-aset/unggah-laporan?step=pratinjau|terapkan` (EDIT Rencana
+ATAU Pengadaan, magic-number xlsx, ≤ 9,5 MB; Terapkan mengunggah berkas yang SAMA, sidik beda = 409). Penanda
+`PRIMA-BBA <kunci> <sidik potret>` di sel tersembunyi baris 1 kolom Jangkar lembar utama (`lib/bba/unggah-laporan.ts`), ditulis
+Unduh DAN kiriman Drive (gabungan pun — sidik = potret YANG DISIMPAN). Unduhan kini menyimpan potret sendiri (`unduh:<kunci>`,
+retensi terpisah dari potret Drive, unduhan berisi sama tidak menambah baris; unduhan tersaring kategori = potret tersaring).
+Asal = potret bersidik sama; tanpa penanda / terpangkas = paling mirip, disebut kuning di pratinjau dan perubahan sel TIDAK
+dicentang sendiri. Penanda menentukan berkasnya (Excel Penawaran yang diunggah dari kartu Rencana tetap dibaca sebagai Penawaran).
+Badan Terapkan kini SATU (`terapkanPilihan`) untuk Drive & unggahan; unggahan tidak menyentuh status Drive. **Ditemukan saat
+dicoba di peramban**: skema peta `z.record(enum, …)` — di Zod 4 record berkunci enum menuntut SEMUA kunci, jadi `peta: {}` yang
+dikirim modal saat dibuka ditolak "Data tidak valid". Route tinjauan Drive (sejak `d58ed63`) kena cacat yang sama — uji-ujinya
+memanggil data layer langsung sehingga tidak pernah melihatnya. Kini `PetaKoreksiSchema` (`z.partialRecord`, `lib/bba/drive-balik.ts`)
+dipakai kedua route. Nol migrasi. Regresi: `test-bba-unggah-laporan` (23, bagian B MySQL kotak pasir 2061), `test-bba-drive-gabungan`
+B4b; 6 uji mutasi tertangkap. `test-bba-peran` C3 mendaftar route baru; `test-bba-drive-menunggu` C3 & `test-bba-laporan` C1/C6
+menyesuaikan kutipan.
 
