@@ -7,7 +7,7 @@ import { acquireBludLock } from '@/lib/data/locks';
 import { tanggalHariIniWIB, waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import { rencanaSetahun, type BbaRow } from '@/lib/data/buku-besar-aset';
 import { penerimaanUntuk } from '@/lib/data/bba-penerimaan';
-import { itemPenawaran, suratTanpaBarang } from '@/lib/data/bba-penawaran';
+import { itemPenawaran, suratTanpaBarang, daftarLampiranPenawaran } from '@/lib/data/bba-penawaran';
 import { asetUntukKib, bacaPengaturanBba } from '@/lib/data/bba-aset';
 import { masukBukuResmi } from '@/lib/bba/lembar';
 import { GOLONGAN } from '@/lib/bba/kib';
@@ -81,8 +81,8 @@ export async function bukuRencanaBuffer(
 
 /** Bahan "BBA — Penawaran Rekanan.xlsx" — satu untuk tombol Unduh Excel DAN salinan Drive (L78). */
 export async function bahanBukuPenawaran(penawaran?: ItemPenawaran[]): Promise<BahanPenawaran> {
-  const [items, tanpaBarang] = await Promise.all([penawaran ? Promise.resolve(penawaran) : itemPenawaran(), suratTanpaBarang()]);
-  return { penawaran: items, suratTanpaBarang: tanpaBarang, hariIni: tanggalHariIniWIB() };
+  const [items, tanpaBarang, lampiran] = await Promise.all([penawaran ? Promise.resolve(penawaran) : itemPenawaran(), suratTanpaBarang(), daftarLampiranPenawaran()]);
+  return { penawaran: items, suratTanpaBarang: tanpaBarang, hariIni: tanggalHariIniWIB(), lampiran };
 }
 
 async function tulisPenawaran(b: BahanPenawaran): Promise<Buffer> {

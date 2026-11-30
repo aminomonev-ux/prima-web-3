@@ -204,7 +204,7 @@ console.log('\nC2. Kolom Matriks penawaran')
 {
   // Bahan berisi kolom Matriks + surat tanpa barang; potret "lama" = potret sebelum kolom Matriks ada (kuncinya dibuang).
   const bm: BahanBukuRencana = { ...bahan, penawaran: [{ ...bahan.penawaran[0], merk: 'Lenovo', status_pajak: 'TERMASUK', tautan: 'https://katalog.inaproc.id/x', garansi: '3 Tahun',
-    jenis_surat: 'Penawaran Harga (SPH)', pic_kontak: 'Budi', status_tindak_lanjut: 'PERLU_TELAAH', syarat: 'tanpa kabel' }],
+    jenis_surat: 'Penawaran Harga (SPH)', pic_nama: 'Budi', kontak: '0812 3456 7890', status_tindak_lanjut: 'PERLU_TELAAH', syarat: 'tanpa kabel', lampiran: '1 berkas: sph.pdf' }],
     suratTanpaBarang: [{ ...bahan.penawaran[0], id: 0, penawaran_id: 77, nama_barang: '', barang_id: null, barang_nama: null, harga_satuan: null, jenis_surat: 'Permohonan Presentasi' }] }
   const wb = new ExcelJS.Workbook(); tulisKeduanya(wb, bm)
   const b = await bacaWb(wb)
@@ -213,7 +213,7 @@ console.log('\nC2. Kolom Matriks penawaran')
     pw.ada && pw.baris.length === 1 && pw.baris[0].id === 9 && pw.baris[0].nilai.pajak === 'TERMASUK' && pw.baris[0].nilai.status_tl === 'PERLU_TELAAH' && pw.baris[0].nilai.merek === 'Lenovo'
     && pw.baris[0].nilai.jenis_surat === 'Penawaran Harga (SPH)' && Object.keys(pw.baris[0].galat).length === 0 && pw.peta!.asing.length === 0, JSON.stringify(pw.baris.map(x => [x.id, x.nilai, x.galat])))
   const prima = potretDariBahan(bm)
-  const lama = { ...prima, penawaran: { 9: Object.fromEntries(Object.entries(prima.penawaran[9]).filter(([k]) => !['pic', 'jenis_surat', 'merek', 'pajak', 'tautan', 'garansi', 'masa', 'syarat', 'status_tl'].includes(k))) } }
+  const lama = { ...prima, penawaran: { 9: Object.fromEntries(Object.entries(prima.penawaran[9]).filter(([k]) => !['pic', 'kontak', 'jenis_surat', 'merek', 'pajak', 'tautan', 'garansi', 'masa', 'syarat', 'status_tl', 'lampiran', 'dipakai'].includes(k))) } }
   const t = gabungTigaArah(b, lama, prima, meta)
   ok('C2b potret asal yang dibuat sebelum kolom Matriks ada: isian PRIMA TIDAK tampil sebagai usulan/benturan', !t.ubah.some(u => u.lembar === 'penawaran'), JSON.stringify(t.ubah))
   const dariLama = gabungTigaArah(berkasDari(prima, x => { x.penawaran.baris[0].nilai.pajak = 'BELUM' }), lama, prima, meta).ubah.find(x => x.lembar === 'penawaran')
@@ -480,6 +480,21 @@ if (c) {
     const hLama = wLama ? await D.terapkanDriveBalik({ kunci: KUNCI, revisi: pLama.luar.revisi, peta: null, barangBaru: [], barangPeta: {}, baru: [],
       ubah: [{ lembar: 'penawaran', id: wLama.id, versi: wLama.versi, sel: { harga: 'drive' } }] }, uid, izin) : null
     ok('E21 ... dan bisa diterapkan lewat tinjauan buku tahunan (harga meja 275 di PRIMA)', !!hLama && hLama.ditolak.length === 0 && (await W.listPenawaran('UJID PT Satu'))[0].item.find(i => i.nama_barang === 'UJID meja')?.harga_satuan === 275, JSON.stringify(hLama))
+
+    // PIC di Drive diketik "nama + telepon" di kolom PIC (Kontak tidak disentuh) → diterapkan terpecah (aturan migrasi).
+    await L.kirimLaporanKeDrive(false)
+    await sunting(fidW, wb => {
+      const wp = wb.getWorksheet('Matriks Inventarisasi')!
+      for (let r = 9; r <= wp.rowCount; r++) if (String(wp.getCell(r, kolom(wp, 'Nama Rekanan / Vendor')).value).startsWith('UJID PT Satu')) wp.getCell(r, kolom(wp, 'PIC')).value = 'Sari (0812-3456-7890)'
+    })
+    await L.kirimLaporanKeDrive(false)
+    const pPic = await D.pratinjauDriveBalik(KW)
+    const uPic = pPic.tinjauan.ubah.find(x => x.lembar === 'penawaran' && x.sel.some(s2 => s2.kunci === 'pic'))
+    const hPic = uPic ? await D.terapkanDriveBalik({ kunci: KW, revisi: pPic.luar.revisi, peta: null, barangBaru: [], barangPeta: {}, baru: [],
+      ubah: [{ lembar: 'penawaran', id: uPic.id, versi: uPic.versi, sel: { pic: 'drive' } }] }, uid, izin) : null
+    const sPic = (await W.listPenawaran('UJID PT Satu'))[0]
+    ok('E22 kolom PIC Drive berisi nama + telepon → diterapkan terpecah ke PIC & Kontak', !!hPic && hPic.ditolak.length === 0 && sPic.pic_nama === 'Sari' && sPic.kontak === '0812-3456-7890',
+      JSON.stringify([pPic.tinjauan.ubah, hPic, sPic.pic_nama, sPic.kontak]))
 
     // §6A urutan 3: A menyimpan tepat saat PRIMA sedang menimpa.
     await B.updateAset({ id: r2.id, expected_version: await versi(r2.id), alasan: 'pemicu kiriman' }, uid)

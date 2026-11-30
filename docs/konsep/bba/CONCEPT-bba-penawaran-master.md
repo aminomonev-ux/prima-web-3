@@ -167,3 +167,11 @@ tidak ada sebagai peringatan — buku tahunan tanpa lembar Penawaran tidak akan 
 yang wajib (uji drive-menunggu D7). Lembar PIC/Kontak terpisah & Lampiran menyusul di Tahap B.
 Regresi: `test-bba-laporan` (41), `test-bba-drive-balik` (71, termasuk E1b/E2/E5b/E11–E14b berkas Penawaran, E19 lembar
 "Rencana" selundupan, E20–E21 peralihan buku tahunan lama), `test-bba-drive-menunggu` (35); 8 uji mutasi tertangkap.
+
+**Tahap B (2026-11-30).** Migrasi `migration-bba-penawaran-master.sql`. Kolasi eksplisit di langkah pemindah berkas lama:
+`drive_arsip` dan `bba_penawaran` di laptop pengembang lahir dengan kolasi bawaan berbeda (`utf8mb4_0900_ai_ci` vs
+`utf8mb4_unicode_ci`) — tanpa `COLLATE` langkah itu gugur "Illegal mix of collations". Contoh `(021) 5551234` menunjukkan
+aturannya: kurung hanya dilepas bila MEMBUNGKUS seluruh kontak. Ditemukan saat dicoba di peramban: server dev yang sudah jalan
+sebelum perubahan lib tetap memakai kode lama (menulis `pic_kontak`) — dimulai ulang. Templat impor Matriks kini berkolom PIC &
+Kontak; berkas lama berkolom "PIC & Kontak" tetap terbaca dan dipecah. Tombol hapus barang di panel memakai `DeleteButton`
+(dulu `<Trash2>` polos, dilarang DESIGN-SYSTEM).

@@ -4,7 +4,9 @@
 // (barang × rekanan, aturan `bandingkanPenawaran`). Catat/ubah/hapus = EDIT Rencana atau Pengadaan; yang lain melihat.
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronUp, ExternalLink, FileSpreadsheet, Paperclip, Pencil, RefreshCw, Trash2, Upload, Download } from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink, FileSpreadsheet, Image as ImageIcon, Paperclip, Pencil, RefreshCw, Upload, Download } from 'lucide-react';
+import DeleteButton from '@/components/ui/DeleteButton';
+import DeleteIcon from '@/components/ui/DeleteIcon';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { InputNominal } from '@/components/ui/input-nominal';
 import SatuanCombobox from '@/components/shared/SatuanCombobox';
@@ -14,6 +16,7 @@ import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import {
   bandingkanPenawaran, masihBerlaku, gabungMerkTipe, syaratSurat, durasiDariTeks, tambahDurasi, teksDurasi, kunciRekanan, rapikanNamaRekanan,
   JENIS_SURAT, STATUS_PAJAK, LABEL_PAJAK, STATUS_TINDAK_LANJUT, LABEL_TINDAK_LANJUT, kunciSatuan, barisTempelBarang,
+  gabungPicKontak, jenisLampiran, MAKS_LAMPIRAN_PENAWARAN,
   type ItemPenawaran, type SaranRekanan, type StatusPajak, type StatusTindakLanjut, type Durasi,
 } from '@/lib/bba/penawaran';
 import { fmtTanggal } from '@/lib/bba/kondisi';
@@ -117,7 +120,7 @@ export default function PenawaranClient({ username, role, themePreference, beku,
     { kunci: 'ubah', label: 'Ubah surat & barang', icon: <Pencil size={13} /> },
     ...STATUS_TINDAK_LANJUT.map((st, i): ButirMenu => ({ kunci: `status:${st}`, label: `Status: ${LABEL_TINDAK_LANJUT[st]}`, pisah: i === 0, mati: s.status_tindak_lanjut === st ? 'Status sekarang' : null })),
     ...(s.status_tindak_lanjut ? [{ kunci: 'status:', label: 'Kosongkan status' }] : []),
-    { kunci: 'hapus', label: 'Hapus surat', icon: <Trash2 size={13} />, bahaya: true, pisah: true },
+    { kunci: 'hapus', label: 'Hapus surat', icon: <DeleteIcon size={13} />, bahaya: true, pisah: true },
   ];
 
   return (
@@ -240,7 +243,7 @@ function Matriks({ c, surat, kosongTotal, hariIni, bolehUbah, butirMenu, onMenu,
                       <td rowSpan={rs} style={{ ...td, fontFamily: MONO, whiteSpace: 'nowrap' }}>{fmtTanggal(s.tgl_surat)}</td>
                       <td rowSpan={rs} style={{ ...td, fontFamily: MONO, whiteSpace: 'pre-line', maxWidth: 190, wordBreak: 'break-all' }}>{s.nomor_surat || kosong}</td>
                       <td rowSpan={rs} style={{ ...td, maxWidth: 160 }}>{s.jenis_surat || kosong}</td>
-                      <td rowSpan={rs} style={{ ...td, maxWidth: 230 }}><b>{s.rekanan}</b> <LencanaDrive sel={selUntuk(drive, ['penawaran'], s.item.map(i => i.id))} />{s.pic_kontak && <div style={{ ...sub, whiteSpace: 'pre-line' }}>{s.pic_kontak}</div>}</td>
+                      <td rowSpan={rs} style={{ ...td, maxWidth: 230 }}><b>{s.rekanan}</b> <LencanaDrive sel={selUntuk(drive, ['penawaran'], s.item.map(i => i.id))} />{(s.pic_nama || s.kontak) && <div style={{ ...sub, whiteSpace: 'pre-line' }}>{gabungPicKontak(s.pic_nama, s.kontak)}</div>}</td>
                       <td rowSpan={rs} style={{ ...td, maxWidth: 200 }}>{[s.kategori, s.jenis_kategori].filter(Boolean).join(' · ') || kosong}{s.kode_rekening && <div style={{ ...sub, fontFamily: MONO }}>{s.kode_rekening}</div>}</td>
                     </>}
                     {i ? <>
@@ -264,7 +267,7 @@ function Matriks({ c, surat, kosongTotal, hariIni, bolehUbah, butirMenu, onMenu,
                       <td rowSpan={rs} style={{ ...td, maxWidth: 200 }}>
                         {s.status_tindak_lanjut ? <Lencana warna={WARNA_TL[s.status_tindak_lanjut]}>{LABEL_TL_PENDEK[s.status_tindak_lanjut]}</Lencana> : kosong}
                         {s.catatan && <div style={{ ...sub, marginTop: 4 }}>{s.catatan}</div>}
-                        {s.file_id && <div style={{ marginTop: 4 }}><a href={unduhBerkas(s.file_id)} target="_blank" rel="noopener noreferrer" style={{ color: '#7C5CFC', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}><Paperclip size={11} />berkas surat</a></div>}
+                        {s.lampiran.length > 0 && <div style={{ marginTop: 4, display: 'grid', gap: 2 }}>{s.lampiran.slice(0, 3).map(l => <a key={l.id} href={unduhBerkas(l.file_id)} target="_blank" rel="noopener noreferrer" style={{ color: '#7C5CFC', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Paperclip size={11} style={{ flexShrink: 0 }} />{l.nama}</a>)}{s.lampiran.length > 3 && <span style={{ ...sub, fontSize: 11 }}>+{s.lampiran.length - 3} lampiran lagi (buka surat)</span>}</div>}
                       </td>
                       <td rowSpan={rs} style={{ ...td, textAlign: 'right' }}>{bolehUbah && <MenuBaris c={c} label={`Aksi surat ${s.rekanan}`} butir={butirMenu(s)} onPilih={kunci => onMenu(s, kunci)} />}</td>
                     </>}
@@ -337,7 +340,7 @@ function Bandingkan({ c, banding, onBukaSurat }: { c: WarnaBba; banding: ReturnT
 // ─── Panel form surat ─────────────────────────────────────────────────────────
 
 /** Kolom lembar Penawaran milik SURAT (bukan item) — sama dengan `KOLOM_KEPALA` Drive balik. */
-const KEPALA_SURAT = new Set(['rekanan', 'pic', 'jenis_surat', 'nomor', 'tgl_surat', 'berlaku', 'masa', 'syarat', 'status_tl']);
+const KEPALA_SURAT = new Set(['rekanan', 'pic', 'kontak', 'jenis_surat', 'nomor', 'tgl_surat', 'berlaku', 'masa', 'syarat', 'status_tl']);
 
 type IsianItem = {
   kunci: number; id: number | null; barang: PilihanBarang; nama_barang: string; merk: string; tipe: string; spesifikasi: string; satuan: string;
@@ -356,8 +359,9 @@ const DURASI_CEPAT: Durasi[] = [{ n: 14, satuan: 'hari' }, { n: 30, satuan: 'har
 const GARANSI_CEPAT = ['1 Tahun', '2 Tahun', '3 Tahun', '5 Tahun'];
 
 type Kepala = {
-  rekanan: string; pic: string; picOtomatis: boolean; jenis: string; nomor: string; tgl: string; berlaku: ModeBerlaku; masaTeks: string;
-  file_id: string | null; nama_berkas: string | null; syarat: string; status: StatusTindakLanjut | '';
+  rekanan: string; pic: string; kontak: string; picOtomatis: boolean; jenis: string; nomor: string; tgl: string; berlaku: ModeBerlaku; masaTeks: string;
+  /** Daftar lampiran utuh; `lampiranAsal` = sidik saat dibuka — dikirim hanya kalau berubah (L87). */
+  lampiran: Array<{ file_id: string; nama: string }>; lampiranAsal: string; syarat: string; status: StatusTindakLanjut | '';
   kat: NilaiKategori; katAsal: NilaiKategori | null; teksKategori: string | null;
 };
 const berlakuDari = (k: Kepala): string | null => (k.berlaku.mode === 'durasi' ? tambahDurasi(k.tgl, k.berlaku.d) : k.berlaku.mode === 'tanggal' ? k.berlaku.tgl || null : null);
@@ -370,20 +374,23 @@ function kepalaDari(s: SuratPenawaran | null, master: MasterKategoriData): Kepal
   const berlaku: ModeBerlaku = !s ? { mode: 'durasi', d: { n: 30, satuan: 'hari' } }
     : d && s.berlaku_sampai === tambahDurasi(tgl, d) ? { mode: 'durasi', d } : s.berlaku_sampai ? { mode: 'tanggal', tgl: s.berlaku_sampai } : { mode: 'tanpa' };
   return {
-    rekanan: s?.rekanan ?? '', pic: s?.pic_kontak ?? '', picOtomatis: false, jenis: s ? s.jenis_surat ?? '' : JENIS_SURAT[0], nomor: s?.nomor_surat ?? '', tgl, berlaku,
-    masaTeks: s?.masa_berlaku_teks ?? '', file_id: s?.file_id ?? null, nama_berkas: s?.file_id ? 'berkas tersimpan' : null, syarat: s?.catatan ?? '',
+    rekanan: s?.rekanan ?? '', pic: s?.pic_nama ?? '', kontak: s?.kontak ?? '', picOtomatis: false, jenis: s ? s.jenis_surat ?? '' : JENIS_SURAT[0], nomor: s?.nomor_surat ?? '', tgl, berlaku,
+    masaTeks: s?.masa_berlaku_teks ?? '', lampiran: lampiranDari(s), lampiranAsal: JSON.stringify(lampiranDari(s)), syarat: s?.catatan ?? '',
     status: s?.status_tindak_lanjut ?? '', kat, katAsal: s ? kat : null, teksKategori: s?.jenis_kategori ?? s?.kategori ?? null,
   };
 }
+
+const lampiranDari = (s: SuratPenawaran | null) => (s?.lampiran ?? []).map(l => ({ file_id: l.file_id, nama: l.nama }));
 
 /** L87: kategori hanya dikirim kalau berubah — surat lama yang cuma punya teks kategori tidak dikosongkan diam-diam. */
 function kepalaBody(k: Kepala) {
   const berubah = k.katAsal ? JSON.stringify(k.kat) !== JSON.stringify(k.katAsal) : !!k.kat.kategori_id || !!k.kat.kode_rekening.trim() || !!k.kat.jenis_teks?.trim();
   const berlaku = berlakuDari(k);
   return {
-    rekanan: k.rekanan.trim(), pic_kontak: k.pic.trim() || null, nomor_surat: k.nomor.trim() || null, tgl_surat: k.tgl, berlaku_sampai: berlaku,
+    rekanan: k.rekanan.trim(), pic_nama: k.pic.trim() || null, kontak: k.kontak.trim() || null, nomor_surat: k.nomor.trim() || null, tgl_surat: k.tgl, berlaku_sampai: berlaku,
     masa_berlaku_teks: (k.masaTeks.trim() || (k.berlaku.mode === 'durasi' ? teksDurasi(k.berlaku.d) : '')) || null,
-    jenis_surat: k.jenis.trim() || null, file_id: k.file_id, catatan: k.syarat.trim() || null, status_tindak_lanjut: k.status || null,
+    jenis_surat: k.jenis.trim() || null, catatan: k.syarat.trim() || null, status_tindak_lanjut: k.status || null,
+    ...(JSON.stringify(k.lampiran) !== k.lampiranAsal ? { lampiran: k.lampiran } : {}),
     ...(berubah ? {
       kategori_id: k.kat.kategori_id, jenis_kategori_id: k.kat.jenis_kategori_id, kode_rekening: k.kat.kode_rekening.trim() || null,
       ...(!k.kat.jenis_kategori_id ? { jenis_kategori: k.kat.jenis_teks?.trim() || null } : {}),
@@ -411,7 +418,6 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
   const [item, setItem] = useState<IsianItem[]>(() => (awal ? (awal.item.length ? awal.item.map(isianDariItem) : []) : [itemKosong()]));
   const [dasar] = useState(() => JSON.stringify([kepalaDari(awal, kategori), (awal?.item ?? []).map(isianDariItem).map(itemBody)]));
   const [sibuk, setSibuk] = useState(false);
-  const [unggah, setUnggah] = useState(false);
   const inp: React.CSSProperties = { border: `1px solid ${c.border}`, borderRadius: 6, padding: '6px 9px', fontSize: 12.5, color: c.text, background: c.input, width: '100%', boxSizing: 'border-box', minHeight: 32 };
   const label: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: c.sub, minWidth: 0 };
   const tagOtomatis = (t: string) => <span style={{ fontSize: 9.5, fontWeight: 700, color: '#1D9E75', border: '1px solid #1D9E75', borderRadius: 10, padding: '0 6px', whiteSpace: 'nowrap' }}>{t}</span>;
@@ -439,6 +445,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
     switch (s.k) {
       case 'rekanan': setK(x => ({ ...x, rekanan: t })); return;
       case 'pic': setK(x => ({ ...x, pic: t, picOtomatis: false })); return;
+      case 'kontak': setK(x => ({ ...x, kontak: t, picOtomatis: false })); return;
       case 'jenis_surat': setK(x => ({ ...x, jenis: t })); return;
       case 'nomor': setK(x => ({ ...x, nomor: t })); return;
       case 'tgl_surat': if (t) setK(x => ({ ...x, tgl: t })); return;
@@ -503,7 +510,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
   const berharga = terisi.filter(i => (i.harga ?? 0) > 0);
   const kedaluwarsa = !!berlakuSampai && berlakuSampai < hariIni;
 
-  const opsiRekanan = rekanan.map(r => ({ kunci: r.nama, label: r.nama, sub: r.pic_kontak }));
+  const opsiRekanan = rekanan.map(r => ({ kunci: r.nama, label: r.nama, sub: gabungPicKontak(r.pic_nama, r.kontak) || null }));
   const opsiJenis = JENIS_SURAT.map(j => ({ kunci: j, label: j }));
   const opsiMerk = merkAda.map(m => ({ kunci: m, label: m }));
   const pajakSemua = (p: StatusPajak) => setItem(xs => xs.map(v => ({ ...v, pajak: p })));
@@ -530,10 +537,13 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
               <div style={label}>Nama rekanan / vendor *
                 <CariPilih c={c} inp={inp} teks={k.rekanan} ariaLabel="Nama rekanan" placeholder="cari rekanan yang pernah dicatat atau ketik nama baru" judul={`Rekanan yang pernah dicatat — ${rekanan.length}`}
                   onTeks={t => setK({ ...k, rekanan: t })} opsi={opsiRekanan} manual={t => `Rekanan baru: “${rapikanNamaRekanan(t)}”`}
-                  onPilih={o => { const r = rekanan.find(x => x.nama === o.kunci); setK({ ...k, rekanan: o.kunci, ...(r?.pic_kontak && (!k.pic.trim() || k.picOtomatis) ? { pic: r.pic_kontak, picOtomatis: true } : {}) }); }} />
+                  onPilih={o => { const r = rekanan.find(x => x.nama === o.kunci); setK({ ...k, rekanan: o.kunci, ...((r?.pic_nama || r?.kontak) && ((!k.pic.trim() && !k.kontak.trim()) || k.picOtomatis) ? { pic: r.pic_nama ?? '', kontak: r.kontak ?? '', picOtomatis: true } : {}) }); }} />
               </div>
-              <label style={label}><span style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>PIC &amp; kontak {k.picOtomatis && tagOtomatis('dari surat terakhir')}</span>
-                <input value={k.pic} maxLength={255} placeholder="nama · telepon · email" onChange={e => setK({ ...k, pic: e.target.value, picOtomatis: false })} style={inp} />
+              <label style={label}><span style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>PIC {k.picOtomatis && tagOtomatis('dari surat terakhir')}</span>
+                <input value={k.pic} maxLength={160} placeholder="nama PIC rekanan" onChange={e => setK({ ...k, pic: e.target.value, picOtomatis: false })} style={inp} />
+              </label>
+              <label style={label}>Kontak
+                <input value={k.kontak} maxLength={255} placeholder="telepon / email" onChange={e => setK({ ...k, kontak: e.target.value, picOtomatis: false })} style={{ ...inp, fontFamily: MONO }} />
               </label>
               <div style={label}>Jenis surat
                 <CariPilih c={c} inp={inp} teks={k.jenis} ariaLabel="Jenis surat" judul="Jenis surat (Matriks)" onTeks={t => setK({ ...k, jenis: t })} opsi={opsiJenis}
@@ -542,13 +552,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
               </div>
               <label style={label}>No. surat rekanan<textarea rows={1} value={k.nomor} maxLength={120} placeholder="satu nomor per baris" onChange={e => setK({ ...k, nomor: e.target.value })} style={{ ...inp, fontFamily: MONO, resize: 'vertical' }} /></label>
               <label style={label}>Tanggal surat *<input type="date" value={k.tgl} onChange={e => setK({ ...k, tgl: e.target.value })} style={{ ...inp, fontFamily: MONO }} /></label>
-              <div style={label}>Berkas surat (PDF/foto)
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: c.text, border: `1px dashed ${c.border}`, borderRadius: 6, padding: '5px 8px', minHeight: 32 }}>
-                  {k.file_id ? <><Paperclip size={12} />{k.nama_berkas ?? 'terlampir'} <button type="button" onClick={() => setK({ ...k, file_id: null, nama_berkas: null })} style={{ background: 'none', border: 'none', color: '#E24B4A', cursor: 'pointer', fontSize: 11.5 }}>lepas</button></>
-                    : <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={unggah} style={{ fontSize: 11.5, maxWidth: '100%' }}
-                        onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setUnggah(true); try { const u = await unggahBerkas(f); if (u) setK(x => ({ ...x, file_id: u.fileId, nama_berkas: u.filename })); } finally { setUnggah(false); } }} />}
-                </span>
-              </div>
+
             </div>
             <div style={{ ...label, marginTop: 10 }}>
               <span>Masa berlaku SPH {berlakuSampai ? <b style={{ color: kedaluwarsa ? '#BA7517' : c.text, fontFamily: MONO }}>= s.d. {fmtTanggal(berlakuSampai)}{kedaluwarsa ? ' · sudah lewat' : ''}</b> : <b style={{ color: c.text }}>= tanpa batas</b>}</span>
@@ -562,6 +566,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
               </div>
               <span style={{ fontSize: 10.5 }}>Durasi dihitung dari tanggal surat dan ikut bergeser bila tanggal surat diubah.</span>
             </div>
+            <LampiranSurat c={c} inp={inp} daftar={k.lampiran} onUbah={lampiran => setK(x => ({ ...x, lampiran }))} />
           </div>
 
           <div style={bagian}>
@@ -612,7 +617,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
                           </td>
                           <td style={{ ...td, width: 58, whiteSpace: 'nowrap', paddingTop: 9 }}>
                             <button type="button" aria-label={it.buka ? 'Tutup rincian' : 'Buka rincian: spesifikasi, link, garansi'} aria-expanded={it.buka} onClick={() => ubahItem(it.kunci, { buka: !it.buka })} style={{ background: 'none', border: 'none', color: c.sub, cursor: 'pointer' }}>{it.buka ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</button>
-                            <button type="button" aria-label="Buang barang" onClick={() => setItem(xs => xs.filter(v => v.kunci !== it.kunci))} style={{ background: 'none', border: 'none', color: '#E24B4A', cursor: 'pointer' }}><Trash2 size={14} /></button>
+                            <DeleteButton aria-label="Buang barang" data-tooltip="Buang barang ini dari surat" onClick={() => setItem(xs => xs.filter(v => v.kunci !== it.kunci))} />
                           </td>
                         </tr>
                         {it.buka && (
@@ -672,8 +677,8 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
             <div style={{ fontSize: 10.5, color: c.sub, textTransform: 'uppercase', letterSpacing: '.05em', fontWeight: 600, marginBottom: 6 }}>Kelengkapan</div>
             {[
               sebab ? { ok: false, t: sebab } : { ok: true, t: 'Siap disimpan' },
-              { ok: !!k.file_id, t: k.file_id ? 'Berkas surat terlampir' : 'Belum ada berkas surat — referensi dari barang tanpa link e-Katalog belum dihitung sah' },
-              ...(berharga.length ? [{ ok: berharga.every(i => k.file_id || isSafeHttpUrl(i.tautan.trim())), t: berharga.every(i => k.file_id || isSafeHttpUrl(i.tautan.trim())) ? 'Semua barang berharga bisa jadi referensi rencana yang sah' : 'Sebagian barang berharga belum bisa jadi referensi sah (perlu berkas atau link)' }] : []),
+              { ok: k.lampiran.length > 0, t: k.lampiran.length ? `${k.lampiran.length} lampiran — dokumen pertama ikut tersalin saat "Ambil dari penawaran"` : 'Belum ada lampiran surat — referensi dari barang tanpa link e-Katalog belum dihitung sah' },
+              ...(berharga.length ? [{ ok: berharga.every(i => k.lampiran.length > 0 || isSafeHttpUrl(i.tautan.trim())), t: berharga.every(i => k.lampiran.length > 0 || isSafeHttpUrl(i.tautan.trim())) ? 'Semua barang berharga bisa jadi referensi rencana yang sah' : 'Sebagian barang berharga belum bisa jadi referensi sah (perlu berkas atau link)' }] : []),
               ...(terisi.length > berharga.length ? [{ ok: false, t: `${terisi.length - berharga.length} barang belum berharga — tetap tersimpan, tidak ikut Bandingkan & "Ambil dari penawaran"` }] : []),
               ...(kedaluwarsa ? [{ ok: false, t: 'Masa berlaku sudah lewat — harganya tidak ikut rata-rata & termurah' }] : []),
               ...(terisi.some(i => !i.barang) ? [{ ok: false, t: 'Ada barang belum ditautkan ke Master Barang — tidak ikut Bandingkan' }] : []),
@@ -708,7 +713,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
 
 type SuratImpor = {
   kunci: string; baris: number[]; sudahAda: boolean; masalah: string | null; catatan: string[];
-  kepala: { rekanan: string; nomor_surat: string | null; tgl_surat: string; jenis_surat: string | null; berlaku_sampai: string | null; pic_kontak: string | null };
+  kepala: { rekanan: string; nomor_surat: string | null; tgl_surat: string; jenis_surat: string | null; berlaku_sampai: string | null; pic_nama: string | null; kontak: string | null };
   jenis_kategori: string | null; jenis_kategori_id: number | null;
   item: Array<{ baris: number; nama_barang: string; harga_satuan: number | null; barang_id: number | null; barang_nama: string | null }>;
 };
@@ -776,7 +781,7 @@ function ModalImporPenawaran({ c, rekanan, onTutup, onTersimpan }: { c: WarnaBba
       {pr?.mode === 'satu' && (<>
         <div style={{ fontSize: 12.5, marginBottom: 8 }}>Berkas ini berbentuk templat lama (item satu surat, tanpa kolom rekanan). Isi kepala suratnya:</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, marginBottom: 10 }}>
-          <div style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Rekanan *<CariPilih c={c} inp={inp} teks={kp.rekanan} onTeks={t => setKp({ ...kp, rekanan: t })} opsi={rekanan.map(r => ({ kunci: r.nama, label: r.nama, sub: r.pic_kontak }))} onPilih={o => setKp({ ...kp, rekanan: o.kunci })} manual={t => `Rekanan baru: “${rapikanNamaRekanan(t)}”`} /></div>
+          <div style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Rekanan *<CariPilih c={c} inp={inp} teks={kp.rekanan} onTeks={t => setKp({ ...kp, rekanan: t })} opsi={rekanan.map(r => ({ kunci: r.nama, label: r.nama, sub: gabungPicKontak(r.pic_nama, r.kontak) || null }))} onPilih={o => setKp({ ...kp, rekanan: o.kunci })} manual={t => `Rekanan baru: “${rapikanNamaRekanan(t)}”`} /></div>
           <label style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>No. surat<input value={kp.nomor} onChange={e => setKp({ ...kp, nomor: e.target.value })} style={inp} /></label>
           <label style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Tanggal surat *<input type="date" value={kp.tgl} onChange={e => setKp({ ...kp, tgl: e.target.value })} style={inp} /></label>
           <div style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Jenis surat<CariPilih c={c} inp={inp} teks={kp.jenis} onTeks={t => setKp({ ...kp, jenis: t })} opsi={JENIS_SURAT.map(j => ({ kunci: j, label: j }))} onPilih={o => setKp({ ...kp, jenis: o.kunci })} manual={t => `Pakai “${t}”`} /></div>
@@ -793,5 +798,47 @@ function ModalImporPenawaran({ c, rekanan, onTutup, onTersimpan }: { c: WarnaBba
         {pr.dilewati.length > 0 && <div style={{ fontSize: 11.5, color: '#BA7517', marginTop: 6 }}>{pr.dilewati.length} baris dilewati: {pr.dilewati.slice(0, 3).join(' ')}</div>}
       </>)}
     </Bingkai>
+  );
+}
+
+/**
+ * Lampiran surat (≤ MAKS_LAMPIRAN_PENAWARAN): dokumen & foto. Hanya mengisi form — yang menulis tetap Simpan surat (L78).
+ * Lepas = dikeluarkan dari daftar surat; berkasnya tetap di Drive (pola bukti dukung rencana).
+ */
+function LampiranSurat({ c, inp, daftar, onUbah }: { c: WarnaBba; inp: React.CSSProperties; daftar: Array<{ file_id: string; nama: string }>; onUbah: (x: Array<{ file_id: string; nama: string }>) => void }) {
+  const [unggah, setUnggah] = useState<string | null>(null);
+  const sisa = MAKS_LAMPIRAN_PENAWARAN - daftar.length;
+  async function tambah(berkas: File[]) {
+    if (berkas.length > sisa) toast.warning(`Lampiran paling banyak ${MAKS_LAMPIRAN_PENAWARAN} — ${berkas.length - sisa} berkas tidak diunggah.`);
+    let kini = [...daftar];
+    try {
+      for (const f of berkas.slice(0, Math.max(0, sisa))) {
+        setUnggah(f.name);
+        const u = await unggahBerkas(f);
+        if (u) { kini = [...kini, { file_id: u.fileId, nama: u.filename }]; onUbah(kini); }
+      }
+    } finally { setUnggah(null); }
+  }
+  return (
+    <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11, color: c.sub }}>
+      <span>Lampiran surat <span style={{ fontFamily: MONO }}>({daftar.length}/{MAKS_LAMPIRAN_PENAWARAN})</span> — surat, brosur, foto; yang pertama berjenis dokumen ikut tersalin ke referensi rencana</span>
+      {daftar.length > 0 && (
+        <div style={{ display: 'grid', gap: 4 }}>
+          {daftar.map((l, i) => (
+            <div key={l.file_id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: c.text, border: `1px solid ${c.border}`, borderRadius: 6, padding: '4px 8px' }}>
+              <span style={{ fontFamily: MONO, color: c.sub, fontSize: 11 }}>{i + 1}</span>
+              {jenisLampiran(l.nama) === 'FOTO' ? <ImageIcon size={13} color={c.sub} /> : <Paperclip size={13} color={c.sub} />}
+              <a href={unduhBerkas(l.file_id)} target="_blank" rel="noopener noreferrer" style={{ color: '#7C5CFC', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.nama}</a>
+              <DeleteButton data-tooltip="Lepas dari surat (berkas di Drive tetap)" aria-label={`Lepas lampiran ${l.nama}`} onClick={() => onUbah(daftar.filter(x => x.file_id !== l.file_id))} />
+            </div>
+          ))}
+        </div>
+      )}
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, border: `1px dashed ${c.border}`, borderRadius: 6, padding: '6px 9px', color: sisa > 0 ? c.text : c.sub, cursor: sisa > 0 && !unggah ? 'pointer' : 'default', ...{ minHeight: inp.minHeight } }}>
+        <Upload size={13} />{unggah ? `Mengunggah ${unggah}…` : sisa > 0 ? '+ Tambah lampiran (boleh beberapa berkas sekaligus; PDF, Word, Excel, JPG, PNG; maks. 10 MB per berkas)' : `Sudah ${MAKS_LAMPIRAN_PENAWARAN} lampiran — lepas salah satu untuk menambah`}
+        <input type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp" disabled={sisa <= 0 || !!unggah} style={{ display: 'none' }}
+          onChange={e => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) void tambah(fs); }} />
+      </label>
+    </div>
   );
 }

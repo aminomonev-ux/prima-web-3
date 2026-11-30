@@ -168,15 +168,57 @@ export function angka(v: unknown): number {
 
 export type ItemPenawaran = {
   id: number; penawaran_id: number; rekanan: string; nomor_surat: string | null; tgl_surat: string; berlaku_sampai: string | null;
+  /** Lampiran UTAMA surat (dokumen pertama, kalau tidak ada foto pertama) — yang ikut tersalin ke referensi rencana. */
   file_id: string | null; barang_id: number | null; barang_nama: string | null; nama_barang: string;
   /** `merk_tipe` = Tipe sejak kolom Merk dipisah (data lama: merk + tipe tergabung di sini). */
   merk: string | null; merk_tipe: string | null; spesifikasi: string | null; satuan: string | null;
   /** NULL = surat belum mencantumkan harga — tidak ikut Bandingkan & referensi. */
   harga_satuan: number | null; status_pajak: StatusPajak | null; tautan: string | null; garansi: string | null;
-  jenis_surat?: string | null; pic_kontak?: string | null; masa_berlaku_teks?: string | null;
+  jenis_surat?: string | null; pic_nama?: string | null; kontak?: string | null; masa_berlaku_teks?: string | null;
   status_tindak_lanjut?: StatusTindakLanjut | null; syarat?: string | null;
   kategori?: string | null; jenis_kategori?: string | null; kode_rekening?: string | null;
+  /** Ringkasan lampiran surat ("2 berkas: a.pdf, b.jpg") dan kode rencana yang memakai item ini — kolom hitungan Excel. */
+  lampiran?: string | null; dipakai_di?: string | null;
 };
+
+// ─── PIC & kontak dipisah (CONCEPT-bba-penawaran-master §3) ──────────────────
+
+/**
+ * Awal bagian kontak di teks "PIC & Kontak" lama: kurung buka, nomor telepon (≥ 8 angka/pemisah), alamat email, atau kata
+ * Telp/HP/WA/email. POLA INI PUNYA CERMIN SQL di docs/migrations/migration-bba-penawaran-master.sql (`REGEXP_INSTR`) —
+ * mengubah satu wajib mengubah keduanya (dijaga test-bba-penawaran bagian M). Kelas karakter ditulis eksplisit (tanpa \w/\s)
+ * supaya MySQL ICU dan JavaScript membacanya sama.
+ */
+export const POLA_AWAL_KONTAK = '(\\(|\\+?[0-9][0-9 .-]{6,}[0-9]|[A-Za-z0-9_.+-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9.]+|\\b(telp|tlp|telepon|hp|wa|whatsapp|email|e-mail)\\b)';
+const RE_AWAL_KONTAK = new RegExp(POLA_AWAL_KONTAK, 'i');
+
+/**
+ * "Moch. Soleh (+62 812-1021-5628)" → Moch. Soleh | +62 812-1021-5628. Teks tanpa kontak = nama saja; teks yang dimulai
+ * kontak ("Telp : 0812…") = kontak saja. Tidak pernah membuang isi: yang tidak terpecah tetap utuh di nama.
+ */
+export function pisahPicKontak(teks: string | null | undefined): { pic: string | null; kontak: string | null } {
+  const t = (teks ?? '').replace(/\s+/g, ' ').trim();
+  if (!t) return { pic: null, kontak: null };
+  const m = RE_AWAL_KONTAK.exec(t);
+  if (!m) return { pic: t.slice(0, 160), kontak: null };
+  const pic = t.slice(0, m.index).replace(/[ :,;(-]+$/, '').trim();
+  let kontak = t.slice(m.index).trim();
+  if (/^\(.*\)$/.test(kontak) && !kontak.slice(1, -1).includes('(')) kontak = kontak.slice(1, -1).trim();
+  return { pic: pic.slice(0, 160) || null, kontak: kontak.slice(0, 255) || null };
+}
+
+/** Tampilan & pencarian satu baris: "Nama · kontak". */
+export const gabungPicKontak = (pic: string | null | undefined, kontak: string | null | undefined) => [pic?.trim(), kontak?.trim()].filter(Boolean).join(' · ');
+
+// ─── Lampiran surat (CONCEPT-bba-penawaran-master §3) ───────────────────────
+
+export const MAKS_LAMPIRAN_PENAWARAN = 10;
+export type JenisLampiran = 'DOKUMEN' | 'FOTO';
+/** Jenis dari ekstensi nama berkas — ditentukan server, bukan dikirim layar. */
+export const jenisLampiran = (nama: string): JenisLampiran => (/\.(jpe?g|png|gif|webp)$/i.test(nama.trim()) ? 'FOTO' : 'DOKUMEN');
+export type LampiranPenawaran = { id: number; file_id: string; nama: string; jenis: JenisLampiran; diunggah: string | null };
+/** Ringkasan untuk kolom Excel — SATU rumus untuk penulis berkas & potret Drive (kalau beda, tinjauan melapor "dihitung PRIMA"). */
+export const ringkasLampiran = (nama: readonly string[]) => (nama.length ? `${nama.length} berkas: ${nama.join(', ')}` : '');
 export type ItemBerharga = ItemPenawaran & { harga_satuan: number };
 export const berharga = (i: ItemPenawaran): i is ItemBerharga => (i.harga_satuan ?? 0) > 0;
 
@@ -258,16 +300,22 @@ export function referensiDariPenawaran(i: ItemBerharga): ReferensiIsian {
   };
 }
 
-export type SaranRekanan = { nama: string; pic_kontak: string | null };
-/** Satu saran per rekanan (dirapikan), PIC & kontak dari surat TERAKHIR yang mengisinya. Masukan diurut terbaru dulu. */
-export function saranRekananDari(surat: ReadonlyArray<{ rekanan: string; pic_kontak: string | null }>): SaranRekanan[] {
+export type SaranRekanan = { nama: string; pic_nama: string | null; kontak: string | null };
+/**
+ * Satu saran per rekanan (dirapikan), PIC & kontak dari surat TERAKHIR yang mengisinya (masing-masing — surat terakhir yang
+ * hanya menulis nama PIC tidak membuang kontak dari surat sebelumnya). Masukan diurut terbaru dulu.
+ */
+export function saranRekananDari(surat: ReadonlyArray<{ rekanan: string; pic_nama: string | null; kontak: string | null }>): SaranRekanan[] {
   const per = new Map<string, SaranRekanan>();
   for (const s of surat) {
     const k = kunciRekanan(s.rekanan);
     if (!k) continue;
     const ada = per.get(k);
-    if (!ada) per.set(k, { nama: rapikanNamaRekanan(s.rekanan), pic_kontak: s.pic_kontak?.trim() || null });
-    else if (!ada.pic_kontak && s.pic_kontak?.trim()) ada.pic_kontak = s.pic_kontak.trim();
+    if (!ada) per.set(k, { nama: rapikanNamaRekanan(s.rekanan), pic_nama: s.pic_nama?.trim() || null, kontak: s.kontak?.trim() || null });
+    else {
+      if (!ada.pic_nama && s.pic_nama?.trim()) ada.pic_nama = s.pic_nama.trim();
+      if (!ada.kontak && s.kontak?.trim()) ada.kontak = s.kontak.trim();
+    }
   }
   return [...per.values()].sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
 }

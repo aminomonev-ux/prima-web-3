@@ -1424,7 +1424,9 @@ CREATE TABLE IF NOT EXISTS bba_referensi_harga (
 CREATE TABLE IF NOT EXISTS bba_penawaran (
   id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   rekanan           VARCHAR(160) NOT NULL,
-  pic_kontak        VARCHAR(255) NULL COMMENT 'PIC & kontak rekanan pada surat ini',
+  pic_kontak        VARCHAR(255) NULL COMMENT 'Bentuk lama PIC & kontak satu kolom — tidak ditulis lagi (pic_nama + kontak)',
+  pic_nama          VARCHAR(160) NULL COMMENT 'Nama PIC rekanan pada surat ini (migration-bba-penawaran-master.sql)',
+  kontak            VARCHAR(255) NULL COMMENT 'Telepon / email PIC',
   nomor_surat       VARCHAR(120) NULL,
   tgl_surat         DATE         NOT NULL,
   berlaku_sampai    DATE         NULL COMMENT 'NULL = tanpa batas tertulis',
@@ -1436,7 +1438,7 @@ CREATE TABLE IF NOT EXISTS bba_penawaran (
   jenis_kategori    VARCHAR(255) NULL,
   kode_rekening     VARCHAR(64)  NULL,
   kelompok_kib      VARCHAR(128) NULL,
-  file_id           VARCHAR(64)  NULL COMMENT 'Soft-FK uploaded_files.file_id (context buku_besar_aset) — berkas surat',
+  file_id           VARCHAR(64)  NULL COMMENT 'Bentuk lama satu berkas surat — tidak ditulis lagi (bba_penawaran_lampiran)',
   catatan           VARCHAR(1000) NULL COMMENT 'Syarat & pengecualian',
   status_tindak_lanjut ENUM('MENUNGGU_PRESENTASI','MENUNGGU_DEMO','PERLU_TELAAH','LANJUT','ARSIP','DITOLAK') NULL,
   version           INT UNSIGNED NOT NULL DEFAULT 0,
@@ -1454,6 +1456,24 @@ CREATE TABLE IF NOT EXISTS bba_penawaran (
   CONSTRAINT fk_bpw_diubah FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   COMMENT='BBA — surat penawaran rekanan (gudang harga untuk referensi rencana)';
+
+-- BBA Penawaran master — lampiran surat (migration-bba-penawaran-master.sql, CONCEPT-bba-penawaran-master §3).
+CREATE TABLE IF NOT EXISTS bba_penawaran_lampiran (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  penawaran_id BIGINT UNSIGNED NOT NULL,
+  file_id      VARCHAR(64)  NOT NULL COMMENT 'Soft-FK uploaded_files.file_id (context buku_besar_aset)',
+  nama         VARCHAR(200) NOT NULL COMMENT 'Nama berkas saat diunggah',
+  jenis        ENUM('DOKUMEN','FOTO') NOT NULL DEFAULT 'DOKUMEN' COMMENT 'Dari ekstensi nama berkas',
+  urutan       SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+  created_by   INT          NULL,
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_bpl_surat (penawaran_id, urutan),
+  KEY idx_bpl_file (file_id),
+  CONSTRAINT fk_bpl_surat FOREIGN KEY (penawaran_id) REFERENCES bba_penawaran(id) ON DELETE CASCADE,
+  CONSTRAINT fk_bpl_dibuat FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  COMMENT='BBA — lampiran surat penawaran (≤ 10 per surat); hapus = lepas catatan, berkas Drive tetap';
 
 CREATE TABLE IF NOT EXISTS bba_penawaran_item (
   id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

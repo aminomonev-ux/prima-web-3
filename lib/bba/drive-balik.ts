@@ -59,7 +59,8 @@ export const SPEK: Record<LembarBalik, Record<string, Spek>> = {
   // tetap dikenali lewat sinonim — salinan Drive yang dikirim sebelum kolom ini berubah masih bisa dibawa balik.
   penawaran: {
     no: S('hitung', 'angka', 'nomor'), rekanan: S('ubahbaru', 'teks', 'rekanan', 'nama rekanan', 'penyedia', 'vendor', 'toko', 'supplier', 'perusahaan'),
-    pic: S('ubahbaru', 'teks', 'pic', 'kontak', 'pic kontak', 'contact person'),
+    pic: S('ubahbaru', 'teks', 'pic', 'nama pic', 'pic kontak', 'contact person'),
+    kontak: S('ubahbaru', 'teks', 'kontak', 'telepon', 'no telp', 'no hp', 'email', 'kontak pic'),
     jenis_surat: S('ubahbaru', 'teks', 'jenis pengajuan', 'jenis surat penawaran'),
     nomor: S('ubahbaru', 'teks', 'no surat', 'nomor surat', 'no surat penawaran'), tgl_surat: S('ubahbaru', 'tanggal', 'tanggal surat', 'tanggal'),
     berlaku: S('ubahbaru', 'tanggal', 'berlaku sampai', 'berlaku hingga'), masa: S('ubahbaru', 'teks', 'masa berlaku', 'masa berlaku sph'),
@@ -71,6 +72,7 @@ export const SPEK: Record<LembarBalik, Record<string, Spek>> = {
     pajak: S('ubahbaru', 'pajak', 'pajak', 'ppn', 'status ppn'), tautan: S('ubahbaru', 'teks', 'link', 'link e katalog', 'e katalog', 'tautan', 'url'),
     garansi: S('ubahbaru', 'teks', 'garansi resmi', 'masa garansi'),
     syarat: S('ubahbaru', 'teks', 'syarat', 'catatan', 'keterangan', 'pengecualian'), status_tl: S('ubahbaru', 'tindak', 'tindak lanjut', 'status tindak lanjut'),
+    lampiran: S('hitung', 'teks', 'berkas', 'lampiran surat'), dipakai: S('hitung', 'teks', 'dipakai', 'dipakai rencana'),
     kategori: S('menu', 'teks', 'kategori induk', 'induk kategori'),
     jenis_kategori: S('menu', 'teks', 'sub kategori'),
     kode_rekening: S('menu', 'teks', 'kode rek', 'rekening belanja'),

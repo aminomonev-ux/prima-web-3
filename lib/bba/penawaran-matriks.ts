@@ -5,19 +5,19 @@ import { cariBarisKepala, adalahBarisHiasan } from '@/lib/shared/impor-tabel';
 import { angka } from './penawaran-impor';
 import { bacaTanggal } from './drive-balik';
 import {
-  rapikanNamaRekanan, kunciRekanan, cocokJenisSurat, syaratSurat, durasiDariTeks, tambahDurasi, bacaStatusPajak, bacaTindakLanjut,
+  rapikanNamaRekanan, kunciRekanan, cocokJenisSurat, syaratSurat, durasiDariTeks, tambahDurasi, bacaStatusPajak, bacaTindakLanjut, pisahPicKontak,
   type StatusPajak, type StatusTindakLanjut,
 } from './penawaran';
 
 export const MAKS_BARIS_MATRIKS = 2000;
 
-type Kolom = 'tgl' | 'nomor' | 'jenis' | 'rekanan' | 'pic' | 'induk' | 'kategori' | 'barangmaster' | 'berlaku' | 'nama' | 'merk' | 'tipe' | 'tipespek' | 'spek' | 'satuan' | 'harga' | 'pajak' | 'tautan' | 'garansi' | 'masa' | 'syarat' | 'status';
+type Kolom = 'tgl' | 'nomor' | 'jenis' | 'rekanan' | 'pic' | 'kontak' | 'induk' | 'kategori' | 'barangmaster' | 'berlaku' | 'nama' | 'merk' | 'tipe' | 'tipespek' | 'spek' | 'satuan' | 'harga' | 'pajak' | 'tautan' | 'garansi' | 'masa' | 'syarat' | 'status';
 const huruf = (t: string) => t.toLowerCase().replace(/[^a-z]/g, '');
 /** Urutan penting: yang lebih khusus dulu ("Tipe / Spesifikasi" sebelum "Tipe"; "Status Pajak" sebelum "Status"). */
 const KENALI: Array<[Kolom, RegExp]> = [
   ['tgl', /^(tglsurat|tanggalsurat|tanggal|tgl)$/], ['nomor', /^(nosuratrekanan|nosurat|nomorsurat|nomorsuratrekanan)$/],
   ['jenis', /^(jenissurat|jenispengajuan)$/], ['rekanan', /^(namarekananvendor|namarekanan|rekanan|vendor|namavendor|rekananvendor)$/],
-  ['pic', /^(pickontak|pic|kontak|contactperson)$/], ['induk', /^(kategori|kategoriinduk)$/], ['kategori', /^(kategoribelanjajasa|kategoribelanja|jeniskategori)$/],
+  ['pic', /^(pickontak|pic|namapic|contactperson)$/], ['kontak', /^(kontak|kontakpic|telepon|notelp|nohp|email)$/], ['induk', /^(kategori|kategoriinduk)$/], ['kategori', /^(kategoribelanjajasa|kategoribelanja|jeniskategori)$/],
   ['barangmaster', /^(barangmaster|masterbarang)$/], ['berlaku', /^(berlakusd|berlakusampai|berlakuhingga)$/],
   ['nama', /^(namabarang|barang|namabarangjasa|uraian)$/], ['tipespek', /^tipespesifikasi$/], ['merk', /^(merk|merek|brand)$/],
   ['tipe', /^(tipe|type)$/], ['spek', /^(spesifikasi|spek)$/], ['satuan', /^(satuan|sat)$/],
@@ -42,7 +42,7 @@ export type ItemMatriks = {
 export type SuratMatriks = {
   kunci: string; baris: number[];
   kepala: {
-    rekanan: string; pic_kontak: string | null; nomor_surat: string | null; tgl_surat: string; jenis_surat: string | null;
+    rekanan: string; pic_nama: string | null; kontak: string | null; nomor_surat: string | null; tgl_surat: string; jenis_surat: string | null;
     berlaku_sampai: string | null; masa_berlaku_teks: string | null; kategori: string | null; jenis_kategori: string | null; catatan: string | null;
     status_tindak_lanjut: StatusTindakLanjut | null;
   };
@@ -89,10 +89,12 @@ export function bacaMatriksGrid(grid: readonly (readonly unknown[])[]): HasilBac
       const d = durasiDariTeks(masa);
       const tglBerlaku = ix.berlaku === undefined ? null : bacaTanggal(b[ix.berlaku]).nilai;
       const tl = bacaTindakLanjut(ambil(b, 'status'));
+      // Berkas pemilik: satu kolom "PIC & Kontak" → dipecah (aturan migrasi). Unduhan PRIMA: dua kolom.
+      const pk = ix.kontak === undefined ? pisahPicKontak(ambil(b, 'pic')) : { pic: ambil(b, 'pic').slice(0, 160) || null, kontak: ambil(b, 'kontak').slice(0, 255) || null };
       s = {
         kunci, baris: [], item: [], masalah: null, catatan: [],
         kepala: {
-          rekanan, pic_kontak: ambil(b, 'pic').slice(0, 255) || null, nomor_surat: nomorSurat, tgl_surat: tgl,
+          rekanan, pic_nama: pk.pic, kontak: pk.kontak, nomor_surat: nomorSurat, tgl_surat: tgl,
           jenis_surat: cocokJenisSurat(ambil(b, 'jenis')), berlaku_sampai: typeof tglBerlaku === 'string' ? tglBerlaku : d ? tambahDurasi(tgl, d) : null, masa_berlaku_teks: masa.slice(0, 60) || null,
           kategori: ambil(b, 'induk').slice(0, 100) || null, jenis_kategori: ambil(b, 'kategori').slice(0, 255) || null, catatan: ambil(b, 'syarat').slice(0, 1000) || null,
           status_tindak_lanjut: tl ?? null,

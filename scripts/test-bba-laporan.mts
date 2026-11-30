@@ -91,6 +91,19 @@ const bahanW: BahanPenawaran = { penawaran: bahan.penawaran, suratTanpaBarang: [
   ok('W3 kolom Jangkar tersembunyi: item = W:{id}, surat tanpa barang = W:S{id}', ws.getColumn(jangkar).hidden && [9, 10].map(r => String(ws.getCell(r, jangkar).value)).sort().join(',') === 'W:9,W:S5')
   const ring = JSON.stringify(wb2.getWorksheet('Ringkasan & Dashboard')!.getSheetValues())
   ok('W4 Ringkasan: total surat 2, surat berharga 1, rekap per status tindak lanjut', ring.includes('Total surat masuk terdata",2') && ring.includes('Surat dengan penawaran harga",1') && ring.includes('REKAPITULASI STATUS TINDAK LANJUT'), ring.slice(0, 300))
+  {
+    const lamp = { penawaran_id: 4, rekanan: 'PT X', nomor_surat: '1', tgl_surat: '2066-01-01', file_id: 'DRV1abcdefghij', nama: 'SPH.pdf', jenis: 'DOKUMEN' as const, diunggah: '2066-01-02 09:00' }
+    const wbL = new ExcelJS.Workbook()
+    tulisBukuPenawaran(wbL, { ...bahanW, penawaran: [{ ...bahanW.penawaran[0], pic_nama: 'Budi', kontak: '0812 3456 7890', lampiran: '1 berkas: SPH.pdf', dipakai_di: 'BBA-1' }], lampiran: [lamp] })
+    const bufL = await wbL.xlsx.writeBuffer(); const wl = new ExcelJS.Workbook(); await wl.xlsx.load(bufL as ArrayBuffer)
+    const mx = wl.getWorksheet('Matriks Inventarisasi')!, ls = wl.getWorksheet('Lampiran')!
+    const kol = (j: string) => KOLOM_LAPORAN.penawaran.findIndex(x => x.judul === j) + 1
+    const barisBudi = [9, 10].find(r => mx.getCell(r, kol('PIC')).value === 'Budi')!
+    ok('W6 kolom PIC & Kontak terpisah, Lampiran & Dipakai di Rencana terisi; lembar Lampiran: satu baris per berkas + tautan Drive',
+      !!barisBudi && mx.getCell(barisBudi, kol('Kontak')).value === '0812 3456 7890' && mx.getCell(barisBudi, kol('Lampiran')).value === '1 berkas: SPH.pdf' && mx.getCell(barisBudi, kol('Dipakai di Rencana')).value === 'BBA-1'
+      && String(ls.getCell(9, 5).value) === 'SPH.pdf' && String(ls.getCell(9, 8).value) === 'https://drive.google.com/file/d/DRV1abcdefghij/view', JSON.stringify(ls.getRow(9).values))
+    ok('W7 sidik Penawaran berubah saat lampiran bertambah (berkas Drive ikut diperbarui)', sidikPenawaran({ ...bahanW, lampiran: [lamp] }) !== sidikPenawaran(bahanW))
+  }
   const sw = sidikPenawaran(bahanW)
   ok('W5 sidik Penawaran: stabil; berubah saat surat dihapus & saat surat lewat masa berlaku, tidak sekadar ganti hari',
     sw === sidikPenawaran(structuredClone(bahanW)) && sw !== sidikPenawaran({ ...bahanW, suratTanpaBarang: [] })

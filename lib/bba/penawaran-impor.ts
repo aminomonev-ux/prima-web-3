@@ -72,7 +72,7 @@ export function bacaPenawaranWorkbook(wb: ExcelJS.Workbook): HasilBacaPenawaran 
 /** Kolom templat Matriks — urutan lembar 1 "Matriks Inventarisasi" pemilik; dibaca balik `bacaMatriksGrid`. */
 export const KOLOM_MATRIKS = [
   ['No', 'nomor', 5], ['Tgl Surat', 'teks', 12], ['No. Surat Rekanan', 'teks', 22], ['Jenis Surat', 'teks', 26], ['Nama Rekanan / Vendor', 'teks', 26],
-  ['PIC & Kontak', 'teks', 26], ['Kategori Belanja / Jasa', 'teks', 28], ['Nama Barang', 'uraian', 26], ['Merk', 'teks', 14], ['Tipe', 'teks', 22],
+  ['PIC', 'teks', 20], ['Kontak', 'teks', 22], ['Kategori Belanja / Jasa', 'teks', 28], ['Nama Barang', 'uraian', 26], ['Merk', 'teks', 14], ['Tipe', 'teks', 22],
   ['Spesifikasi', 'teks', 30], ['Satuan', 'teks', 9], ['Harga Penawaran (Rp)', 'rupiah', 18], ['Status Pajak', 'teks', 18], ['Link E-Katalog / Ref.', 'teks', 28],
   ['Garansi', 'teks', 12], ['Masa Berlaku SPH', 'teks', 16], ['Syarat & Pengecualian', 'teks', 30], ['Status Tindak Lanjut', 'teks', 26],
 ] as const;

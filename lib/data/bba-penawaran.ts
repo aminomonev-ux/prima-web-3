@@ -6,7 +6,11 @@ import type { Penanya } from '@/lib/data/db';
 import { acquireBludLock } from '@/lib/data/locks';
 import { kunciSuratMatriks } from '@/lib/bba/penawaran-matriks';
 import { PenawaranSimpanSchema } from './bba-penawaran-schemas';
-import { rapikanNamaRekanan, saranRekananDari, syaratSurat, type ItemPenawaran, type SaranRekanan, type StatusPajak, type StatusTindakLanjut } from '@/lib/bba/penawaran';
+import {
+  rapikanNamaRekanan, saranRekananDari, syaratSurat, pisahPicKontak, ringkasLampiran, jenisLampiran, MAKS_LAMPIRAN_PENAWARAN,
+  type ItemPenawaran, type SaranRekanan, type StatusPajak, type StatusTindakLanjut, type LampiranPenawaran, type JenisLampiran,
+} from '@/lib/bba/penawaran';
+import type { LampiranLaporan } from '@/lib/bba/laporan-excel';
 import { normalisasiKategoriItem } from '@/lib/bba/kategori';
 import { pastikanBerkasBba, tentukanBarang, selesaikanKategori, BbaVersionConflictError, BbaNotFoundError } from '@/lib/data/buku-besar-aset';
 import type { PenawaranSimpanInput } from './bba-penawaran-schemas';
@@ -15,8 +19,10 @@ export interface SuratPenawaran {
   id: number; rekanan: string; nomor_surat: string | null; tgl_surat: string; berlaku_sampai: string | null;
   kategori_id: number | null; jenis_kategori_id: number | null; kategori: string | null; jenis_kategori: string | null;
   kode_rekening: string | null; kelompok_kib: string | null;
-  file_id: string | null; catatan: string | null; version: number; oleh: string | null;
-  jenis_surat: string | null; pic_kontak: string | null; masa_berlaku_teks: string | null; status_tindak_lanjut: StatusTindakLanjut | null;
+  catatan: string | null; version: number; oleh: string | null;
+  jenis_surat: string | null; pic_nama: string | null; kontak: string | null; masa_berlaku_teks: string | null; status_tindak_lanjut: StatusTindakLanjut | null;
+  /** Urut tampil; yang pertama berjenis dokumen = lampiran utama (ikut tersalin ke referensi rencana). */
+  lampiran: LampiranPenawaran[];
   item: Array<ItemPenawaran & { dipakai: number }>;
 }
 
@@ -25,10 +31,15 @@ export class BbaSyaratSuratError extends Error {
   constructor(msg: string) { super(msg); this.name = 'BbaSyaratSuratError'; }
 }
 
+// Lampiran utama = dokumen pertama, kalau tidak ada foto pertama (konsep §0 P4) — SATU urutan dengan daftar lampiran surat.
+const URUT_LAMPIRAN = sql`(l.jenis = 'DOKUMEN') DESC, l.urutan, l.id`;
 const KOLOM_ITEM = sql`
   i.id, i.penawaran_id, w.rekanan, w.nomor_surat, DATE_FORMAT(w.tgl_surat, '%Y-%m-%d') AS tgl_surat,
-  DATE_FORMAT(w.berlaku_sampai, '%Y-%m-%d') AS berlaku_sampai, w.kategori, w.jenis_kategori, w.kode_rekening, w.file_id,
-  w.jenis_surat, w.pic_kontak, w.masa_berlaku_teks, w.status_tindak_lanjut, w.catatan AS syarat,
+  DATE_FORMAT(w.berlaku_sampai, '%Y-%m-%d') AS berlaku_sampai, w.kategori, w.jenis_kategori, w.kode_rekening,
+  (SELECT l.file_id FROM bba_penawaran_lampiran l WHERE l.penawaran_id = w.id ORDER BY ${URUT_LAMPIRAN} LIMIT 1) AS file_id,
+  (SELECT GROUP_CONCAT(l.nama ORDER BY ${URUT_LAMPIRAN} SEPARATOR '\n') FROM bba_penawaran_lampiran l WHERE l.penawaran_id = w.id) AS lampiran_nama,
+  (SELECT GROUP_CONCAT(DISTINCT b.canonical_id ORDER BY b.canonical_id SEPARATOR ', ') FROM bba_referensi_harga rh JOIN buku_besar_aset b ON b.id = rh.aset_id WHERE rh.penawaran_item_id = i.id) AS dipakai_di,
+  w.jenis_surat, w.pic_nama, w.kontak, w.masa_berlaku_teks, w.status_tindak_lanjut, w.catatan AS syarat,
   i.barang_id, g.nama AS barang_nama, i.nama_barang, i.merk, i.merk_tipe, i.spesifikasi, i.satuan, i.harga_satuan, i.status_pajak, i.tautan, i.garansi
 `;
 const DARI_ITEM = sql`FROM bba_penawaran_item i JOIN bba_penawaran w ON w.id = i.penawaran_id LEFT JOIN bba_barang g ON g.id = i.barang_id`;
@@ -40,7 +51,9 @@ const petakanItem = (r: Record<string, unknown>): ItemPenawaran => ({
   nama_barang: String(r.nama_barang ?? ''), merk: (r.merk as string | null) ?? null, merk_tipe: (r.merk_tipe as string | null) ?? null, spesifikasi: (r.spesifikasi as string | null) ?? null,
   satuan: (r.satuan as string | null) ?? null, harga_satuan: r.harga_satuan == null ? null : Number(r.harga_satuan),
   status_pajak: (r.status_pajak as StatusPajak | null) ?? null, tautan: (r.tautan as string | null) ?? null, garansi: (r.garansi as string | null) ?? null,
-  jenis_surat: (r.jenis_surat as string | null) ?? null, pic_kontak: (r.pic_kontak as string | null) ?? null, masa_berlaku_teks: (r.masa_berlaku_teks as string | null) ?? null,
+  jenis_surat: (r.jenis_surat as string | null) ?? null, pic_nama: (r.pic_nama as string | null) ?? null, kontak: (r.kontak as string | null) ?? null,
+  masa_berlaku_teks: (r.masa_berlaku_teks as string | null) ?? null,
+  lampiran: ringkasLampiran(r.lampiran_nama ? String(r.lampiran_nama).split('\n') : []), dipakai_di: (r.dipakai_di as string | null) ?? null,
   status_tindak_lanjut: (r.status_tindak_lanjut as StatusTindakLanjut | null) ?? null, syarat: (r.syarat as string | null) ?? null,
   kategori: (r.kategori as string | null) ?? null, jenis_kategori: (r.jenis_kategori as string | null) ?? null, kode_rekening: (r.kode_rekening as string | null) ?? null,
 });
@@ -50,7 +63,7 @@ export async function listPenawaran(q?: string, filter?: { kategori?: string; je
   const term = q?.trim() ? `%${escapeLike(q.trim())}%` : null;
   let where = sql`WHERE 1=1`;
   if (term) {
-    where = sql`${where} AND (w.rekanan LIKE ${term} OR w.nomor_surat LIKE ${term} OR w.pic_kontak LIKE ${term} OR w.kode_rekening LIKE ${term} OR w.kategori LIKE ${term} OR w.jenis_kategori LIKE ${term} OR EXISTS (SELECT 1 FROM bba_penawaran_item x WHERE x.penawaran_id = w.id AND (x.nama_barang LIKE ${term} OR x.merk LIKE ${term} OR x.merk_tipe LIKE ${term})))`;
+    where = sql`${where} AND (w.rekanan LIKE ${term} OR w.nomor_surat LIKE ${term} OR w.pic_nama LIKE ${term} OR w.kontak LIKE ${term} OR w.kode_rekening LIKE ${term} OR w.kategori LIKE ${term} OR w.jenis_kategori LIKE ${term} OR EXISTS (SELECT 1 FROM bba_penawaran_item x WHERE x.penawaran_id = w.id AND (x.nama_barang LIKE ${term} OR x.merk LIKE ${term} OR x.merk_tipe LIKE ${term})))`;
   }
   if (filter?.kategori?.trim()) {
     where = sql`${where} AND w.kategori = ${filter.kategori.trim()}`;
@@ -61,7 +74,7 @@ export async function listPenawaran(q?: string, filter?: { kategori?: string; je
   const surat = await queryMany<Record<string, unknown>>(sql`
     SELECT w.id, w.rekanan, w.nomor_surat, DATE_FORMAT(w.tgl_surat, '%Y-%m-%d') AS tgl_surat, DATE_FORMAT(w.berlaku_sampai, '%Y-%m-%d') AS berlaku_sampai,
            w.kategori_id, w.jenis_kategori_id, w.kategori, w.jenis_kategori, w.kode_rekening, w.kelompok_kib,
-           w.file_id, w.catatan, w.version, u.username AS oleh, w.jenis_surat, w.pic_kontak, w.masa_berlaku_teks, w.status_tindak_lanjut
+           w.catatan, w.version, u.username AS oleh, w.jenis_surat, w.pic_nama, w.kontak, w.masa_berlaku_teks, w.status_tindak_lanjut
     FROM bba_penawaran w LEFT JOIN users u ON u.id = COALESCE(w.updated_by, w.created_by)
     ${where}
     ORDER BY w.tgl_surat DESC, w.id DESC
@@ -74,6 +87,7 @@ export async function listPenawaran(q?: string, filter?: { kategori?: string; je
   `);
   const per = new Map<number, Array<ItemPenawaran & { dipakai: number }>>();
   for (const r of items) { const it = { ...petakanItem(r), dipakai: Number(r.dipakai ?? 0) }; per.set(it.penawaran_id, [...(per.get(it.penawaran_id) ?? []), it]); }
+  const lampiran = await lampiranSurat(ids);
   return surat.map(s => {
     const kat = normalisasiKategoriItem({
       kategori: (s.kategori as string | null) ?? null,
@@ -87,9 +101,9 @@ export async function listPenawaran(q?: string, filter?: { kategori?: string; je
       kategori_id: s.kategori_id == null ? null : Number(s.kategori_id),
       jenis_kategori_id: s.jenis_kategori_id == null ? null : Number(s.jenis_kategori_id),
       kategori: kat.kategori, jenis_kategori: kat.jenis_kategori, kode_rekening: kat.kode_rekening, kelompok_kib: kat.kelompok_kib,
-      file_id: (s.file_id as string | null) ?? null,
       catatan: (s.catatan as string | null) ?? null, version: Number(s.version ?? 0), oleh: (s.oleh as string | null) ?? null,
-      jenis_surat: (s.jenis_surat as string | null) ?? null, pic_kontak: (s.pic_kontak as string | null) ?? null,
+      jenis_surat: (s.jenis_surat as string | null) ?? null, pic_nama: (s.pic_nama as string | null) ?? null, kontak: (s.kontak as string | null) ?? null,
+      lampiran: lampiran.get(Number(s.id)) ?? [],
       masa_berlaku_teks: (s.masa_berlaku_teks as string | null) ?? null, status_tindak_lanjut: (s.status_tindak_lanjut as StatusTindakLanjut | null) ?? null,
       item: per.get(Number(s.id)) ?? [],
     };
@@ -116,8 +130,43 @@ export async function suratTanpaBarang(): Promise<ItemPenawaran[]> {
 
 /** Menu Penawaran = daftar rekanan (keputusan pemilik): satu saran per nama, PIC & kontak dari surat terakhirnya. */
 export async function saranRekanan(): Promise<SaranRekanan[]> {
-  const rows = await queryMany<{ rekanan: string; pic_kontak: string | null }>(sql`SELECT rekanan, pic_kontak FROM bba_penawaran ORDER BY tgl_surat DESC, id DESC LIMIT 2000`);
+  const rows = await queryMany<{ rekanan: string; pic_nama: string | null; kontak: string | null }>(sql`SELECT rekanan, pic_nama, kontak FROM bba_penawaran ORDER BY tgl_surat DESC, id DESC LIMIT 2000`);
   return saranRekananDari(rows);
+}
+
+/** Lampiran per surat, urut tampil (dokumen dulu = lampiran utama di depan). */
+async function lampiranSurat(ids: number[]): Promise<Map<number, LampiranPenawaran[]>> {
+  const per = new Map<number, LampiranPenawaran[]>();
+  if (!ids.length) return per;
+  const rows = await queryMany<{ id: number; penawaran_id: number; file_id: string; nama: string; jenis: JenisLampiran; diunggah: string | null }>(sql`
+    SELECT l.id, l.penawaran_id, l.file_id, l.nama, l.jenis, DATE_FORMAT(l.created_at, '%Y-%m-%d %H:%i') AS diunggah
+    FROM bba_penawaran_lampiran l WHERE l.penawaran_id IN (${ids}) ORDER BY l.penawaran_id, ${URUT_LAMPIRAN}`);
+  for (const r of rows) per.set(Number(r.penawaran_id), [...(per.get(Number(r.penawaran_id)) ?? []), { id: Number(r.id), file_id: r.file_id, nama: r.nama, jenis: r.jenis, diunggah: r.diunggah }]);
+  return per;
+}
+
+/** Semua lampiran + identitas suratnya — lembar "Lampiran" berkas Penawaran (unduhan & Drive). */
+export async function daftarLampiranPenawaran(): Promise<LampiranLaporan[]> {
+  const rows = await queryMany<Record<string, unknown>>(sql`
+    SELECT l.penawaran_id, w.rekanan, w.nomor_surat, DATE_FORMAT(w.tgl_surat, '%Y-%m-%d') AS tgl_surat, l.file_id, l.nama, l.jenis,
+           DATE_FORMAT(l.created_at, '%Y-%m-%d %H:%i') AS diunggah
+    FROM bba_penawaran_lampiran l JOIN bba_penawaran w ON w.id = l.penawaran_id
+    ORDER BY w.tgl_surat DESC, w.id DESC, ${URUT_LAMPIRAN}`);
+  return rows.map(r => ({ penawaran_id: Number(r.penawaran_id), rekanan: String(r.rekanan ?? ''), nomor_surat: (r.nomor_surat as string | null) ?? null,
+    tgl_surat: (r.tgl_surat as string | null) ?? '', file_id: String(r.file_id), nama: String(r.nama ?? ''), jenis: r.jenis as JenisLampiran, diunggah: (r.diunggah as string | null) ?? null }));
+}
+
+/**
+ * PIC & kontak yang akan ditulis. Kolom yang tidak dikirim = jangan sentuh (L87, `undefined`). Bentuk lama `pic_kontak`
+ * (tab lama, potret Drive lama) dipecah dengan aturan yang SAMA dengan migrasi (`pisahPicKontak`).
+ */
+function picKontakDari(k: PenawaranSimpanInput['kepala']): { pic_nama?: string | null; kontak?: string | null } {
+  if (k.pic_nama !== undefined || k.kontak !== undefined) {
+    return { ...(k.pic_nama !== undefined ? { pic_nama: k.pic_nama?.trim() || null } : {}), ...(k.kontak !== undefined ? { kontak: k.kontak?.trim() || null } : {}) };
+  }
+  if (k.pic_kontak === undefined) return {};
+  const p = pisahPicKontak(k.pic_kontak);
+  return { pic_nama: p.pic, kontak: p.kontak };
 }
 
 /**
@@ -135,7 +184,11 @@ type Transaksi = Parameters<Parameters<typeof withTransaction>[0]>[0];
 export async function simpanPenawaranDi({ tx, conn }: Transaksi, input: PenawaranSimpanInput, userId: number): Promise<{ id: number; baru: boolean; item: number }> {
   {
     const k = input.kepala;
-    await pastikanBerkasBba(tx, [k.file_id]);
+    // Lampiran: `lampiran` dikirim = daftar utuh (ganti semua); tidak dikirim = jangan sentuh (L87). `file_id` bentuk lama
+    // (tab lama) hanya MENAMBAHKAN berkas itu bila belum ada — tidak pernah melepas lampiran lain.
+    const lampiranBaru = k.lampiran ?? null;
+    await pastikanBerkasBba(tx, [...(lampiranBaru ?? []).map(l => l.file_id), k.file_id]);
+    const pk = picKontakDari(k);
     const kat = await selesaikanKategori(tx, {
       kategori_id: k.kategori_id, jenis_kategori_id: k.jenis_kategori_id,
       kategori: k.kategori, jenis_kategori: k.jenis_kategori,
@@ -155,7 +208,8 @@ export async function simpanPenawaranDi({ tx, conn }: Transaksi, input: Penawara
       // L87: kolom Matriks yang tidak dikirim (tab lama, tinjauan Drive berbentuk lama) = jangan sentuh.
       let setMatriks = sql``;
       if (k.jenis_surat !== undefined) setMatriks = sql`${setMatriks}jenis_surat = ${k.jenis_surat || null}, `;
-      if (k.pic_kontak !== undefined) setMatriks = sql`${setMatriks}pic_kontak = ${k.pic_kontak || null}, `;
+      if (pk.pic_nama !== undefined) setMatriks = sql`${setMatriks}pic_nama = ${pk.pic_nama}, `;
+      if (pk.kontak !== undefined) setMatriks = sql`${setMatriks}kontak = ${pk.kontak}, `;
       if (k.masa_berlaku_teks !== undefined) setMatriks = sql`${setMatriks}masa_berlaku_teks = ${k.masa_berlaku_teks || null}, `;
       if (k.status_tindak_lanjut !== undefined) setMatriks = sql`${setMatriks}status_tindak_lanjut = ${k.status_tindak_lanjut ?? null}, `;
       if (k.catatan !== undefined) setMatriks = sql`${setMatriks}catatan = ${k.catatan || null}, `;
@@ -168,15 +222,15 @@ export async function simpanPenawaranDi({ tx, conn }: Transaksi, input: Penawara
       if (k.kode_rekening !== undefined || kat.terisi) setKat = sql`${setKat}kode_rekening = ${kodeRek}, `;
       await tx`
         UPDATE bba_penawaran SET rekanan = ${rekanan}, nomor_surat = ${k.nomor_surat || null}, tgl_surat = ${k.tgl_surat}, berlaku_sampai = ${k.berlaku_sampai || null},
-          ${setKat}${setMatriks}file_id = ${k.file_id || null}, version = version + 1, updated_by = ${userId}
+          ${setKat}${setMatriks}version = version + 1, updated_by = ${userId}
         WHERE id = ${id}
       `;
     } else {
       const res = await tx`
-        INSERT INTO bba_penawaran (rekanan, pic_kontak, nomor_surat, tgl_surat, berlaku_sampai, masa_berlaku_teks, jenis_surat, kategori_id, jenis_kategori_id, kategori, jenis_kategori,
-          kode_rekening, kelompok_kib, file_id, catatan, status_tindak_lanjut, created_by, updated_by)
-        VALUES (${rekanan}, ${k.pic_kontak || null}, ${k.nomor_surat || null}, ${k.tgl_surat}, ${k.berlaku_sampai || null}, ${k.masa_berlaku_teks || null}, ${k.jenis_surat || null},
-          ${kat.kategori_id}, ${kat.jenis_kategori_id}, ${kat.kategori || null}, ${kat.jenis_kategori || null}, ${kodeRek}, ${kat.kelompok_kib || null}, ${k.file_id || null},
+        INSERT INTO bba_penawaran (rekanan, pic_nama, kontak, nomor_surat, tgl_surat, berlaku_sampai, masa_berlaku_teks, jenis_surat, kategori_id, jenis_kategori_id, kategori, jenis_kategori,
+          kode_rekening, kelompok_kib, catatan, status_tindak_lanjut, created_by, updated_by)
+        VALUES (${rekanan}, ${pk.pic_nama ?? null}, ${pk.kontak ?? null}, ${k.nomor_surat || null}, ${k.tgl_surat}, ${k.berlaku_sampai || null}, ${k.masa_berlaku_teks || null}, ${k.jenis_surat || null},
+          ${kat.kategori_id}, ${kat.jenis_kategori_id}, ${kat.kategori || null}, ${kat.jenis_kategori || null}, ${kodeRek}, ${kat.kelompok_kib || null},
           ${k.catatan || null}, ${k.status_tindak_lanjut ?? null}, ${userId}, ${userId})
       ` as unknown as Array<{ insertId: number }>;
       id = Number(res[0]?.insertId ?? 0);
@@ -217,6 +271,17 @@ export async function simpanPenawaranDi({ tx, conn }: Transaksi, input: Penawara
         it.status_pajak ?? null, it.tautan || null, it.garansi || null, i + 1]);
     }
     await bulkInsert('bba_penawaran_item', ['penawaran_id', 'barang_id', 'nama_barang', 'merk', 'merk_tipe', 'spesifikasi', 'satuan', 'harga_satuan', 'status_pajak', 'tautan', 'garansi', 'urutan'], baru, conn);
+    if (lampiranBaru) {
+      await tx`DELETE FROM bba_penawaran_lampiran WHERE penawaran_id = ${id}`;
+      await bulkInsert('bba_penawaran_lampiran', ['penawaran_id', 'file_id', 'nama', 'jenis', 'urutan', 'created_by'],
+        lampiranBaru.map((l, i) => [id, l.file_id, l.nama, jenisLampiran(l.nama), i + 1, userId]), conn);
+    } else if (k.file_id) {
+      const ada = await tx`SELECT file_id FROM bba_penawaran_lampiran WHERE penawaran_id = ${id}` as Array<{ file_id: string }>;
+      if (!ada.some(x => x.file_id === k.file_id)) {
+        if (ada.length >= MAKS_LAMPIRAN_PENAWARAN) throw new BbaSyaratSuratError(`Lampiran surat paling banyak ${MAKS_LAMPIRAN_PENAWARAN}.`);
+        await bulkInsert('bba_penawaran_lampiran', ['penawaran_id', 'file_id', 'nama', 'jenis', 'urutan', 'created_by'], [[id, k.file_id, 'Berkas surat', 'DOKUMEN', ada.length + 1, userId]], conn);
+      }
+    }
     return { id, baru: !input.id, item: input.item.length };
   }
 }

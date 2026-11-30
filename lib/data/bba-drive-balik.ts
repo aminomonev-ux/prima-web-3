@@ -16,6 +16,7 @@ import { lepasTahanan, type PerubahanLuar } from '@/lib/bba/drive-kirim';
 import { selisihDrive, nilaiMenunggu, bolehLepasOtomatis, saringTetap, kunciSel, type SelMenunggu } from '@/lib/bba/drive-menunggu';
 import { bacaMenunggu, kunciMenunggu, tulisMenunggu } from '@/lib/data/bba-drive-menunggu';
 import { kunciNamaBarang } from '@/lib/bba/barang';
+import { pisahPicKontak } from '@/lib/bba/penawaran';
 import type { Anggaran, JenisRencana } from '@/lib/bba/rencana';
 import { muatBahanBukuRencana, bahanBukuPenawaran, bacaStatusDrive, tulisStatusDrive, kunciPengirim } from '@/lib/data/bba-laporan';
 import { listBarang, createAset, updateAset, tandaiAnggaran, ubahStatusProses, getAsetById, BbaVersionConflictError, type BbaRow } from '@/lib/data/buku-besar-aset';
@@ -436,7 +437,7 @@ export async function terapkanDriveBalik(p: PilihanTerapkan, userId: number, izi
 }
 
 /** Kolom lembar Penawaran milik SURAT (bukan item): diubah di satu baris = diubah untuk suratnya. */
-const KOLOM_KEPALA = ['rekanan', 'nomor', 'tgl_surat', 'berlaku', 'jenis_surat', 'pic', 'masa', 'syarat', 'status_tl'] as const;
+const KOLOM_KEPALA = ['rekanan', 'nomor', 'tgl_surat', 'berlaku', 'jenis_surat', 'pic', 'kontak', 'masa', 'syarat', 'status_tl'] as const;
 
 type Barang = (nama: NilaiBaku | undefined) => { barang_id?: number | null; barang_baru?: string } | null;
 
@@ -503,10 +504,10 @@ async function terapkanPenawaran(p: PilihanTerapkan, t: Tinjauan, surat: SuratPe
         tgl_surat: s(r.kepala.tgl_surat ?? sr?.tgl_surat), berlaku_sampai: s('berlaku' in r.kepala ? r.kepala.berlaku : sr?.berlaku_sampai ?? null),
         // Kategori sengaja tidak dikirim: tinjauan Drive tidak mengubahnya, dan undefined = jangan sentuh (L87). Kolom Matriks
         // kepala sama: dikirim hanya yang ada di berkas, jadi surat lama tidak dikosongkan oleh salinan berbentuk lama.
-        file_id: sr?.file_id ?? null,
+        // Lampiran tidak dikirim (berkas tidak bisa diunggah lewat Excel) = jangan sentuh (L87).
         ...('syarat' in r.kepala ? { catatan: s(r.kepala.syarat) } : {}),
         ...('jenis_surat' in r.kepala ? { jenis_surat: s(r.kepala.jenis_surat) } : {}),
-        ...('pic' in r.kepala ? { pic_kontak: s(r.kepala.pic) } : {}),
+        ...picKontakDrive(r.kepala),
         ...('masa' in r.kepala ? { masa_berlaku_teks: s(r.kepala.masa) } : {}),
         ...('status_tl' in r.kepala ? { status_tindak_lanjut: r.kepala.status_tl ?? null } : {}),
       };
@@ -516,6 +517,21 @@ async function terapkanPenawaran(p: PilihanTerapkan, t: Tinjauan, surat: SuratPe
       hasil.diterapkan.push(`${judul}: ${r.label.join('; ')}${catatan.length ? ` (${catatan.join('; ')})` : ''}`);
     } catch (e) { hasil.ditolak.push(`${judul}: ${sebab(e)}`); }
   }
+}
+
+/**
+ * PIC/Kontak dari berkas. Kolom PIC yang disunting berisi kontak (salinan berbentuk lama "PIC & Kontak", atau orang mengetik
+ * keduanya di kolom PIC) tanpa kolom Kontak ikut berubah → dipecah dengan aturan yang sama dengan migrasi.
+ */
+function picKontakDrive(kepala: Record<string, NilaiBaku>): { pic_nama?: string | null; kontak?: string | null } {
+  const hasil: { pic_nama?: string | null; kontak?: string | null } = {};
+  if ('pic' in kepala) {
+    const p = pisahPicKontak(s(kepala.pic));
+    if (p.kontak && !('kontak' in kepala)) return { pic_nama: p.pic, kontak: p.kontak };
+    hasil.pic_nama = s(kepala.pic);
+  }
+  if ('kontak' in kepala) hasil.kontak = s(kepala.kontak);
+  return hasil;
 }
 
 /** Abaikan perubahan Drive: tidak ada yang ditulis; tahanan dilepas, kiriman berikutnya menimpa berkas. */

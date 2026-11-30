@@ -78,13 +78,14 @@ export const KOLOM_LAPORAN: Record<LembarBalik, KolomLaporan[]> = {
     k('penyedia', 'Penyedia', 'teks', 20), k('register', 'Register', 'angka', 9), k('catatan', 'Catatan', 'teks', 24)],
   // Urut kolom lembar "Matriks Inventarisasi" pemilik (CONCEPT-bba-penawaran-matriks §2): I. surat & rekanan, II. barang, III. harga & syarat.
   penawaran: [k('no', 'No', 'nomor', 5), k('tgl_surat', 'Tgl Surat', 'teks', 11), k('nomor', 'No. Surat Rekanan', 'teks', 22), k('jenis_surat', 'Jenis Surat', 'teks', 22),
-    k('rekanan', 'Nama Rekanan / Vendor', 'teks', 26), k('pic', 'PIC & Kontak', 'teks', 26),
+    k('rekanan', 'Nama Rekanan / Vendor', 'teks', 26), k('pic', 'PIC', 'teks', 20), k('kontak', 'Kontak', 'teks', 22),
     k('kategori', 'Kategori', 'teks', 14), k('jenis_kategori', 'Kategori Belanja / Jasa', 'teks', 26), k('kode_rekening', 'Kode Rekening', 'kode', 18),
     k('nama', 'Nama Barang', 'uraian', 28), k('barang', 'Barang (Master)', 'teks', 20), k('merek', 'Merk', 'teks', 14), k('merk', 'Tipe', 'teks', 22),
     k('spesifikasi', 'Spesifikasi', 'teks', 30), k('satuan', 'Satuan', 'teks', 8), k('harga', 'Harga Penawaran (Rp)', 'rupiah', 18),
     k('pajak', 'Status Pajak', 'teks', 16), k('tautan', 'Link E-Katalog / Ref.', 'teks', 28), k('garansi', 'Garansi', 'teks', 14),
     k('masa', 'Masa Berlaku SPH', 'teks', 14), k('berlaku', 'Berlaku s.d.', 'teks', 11), k('status', 'Keberlakuan', 'teks', 12),
-    k('syarat', 'Syarat & Pengecualian', 'teks', 30), k('status_tl', 'Status Tindak Lanjut', 'teks', 24)],
+    k('syarat', 'Syarat & Pengecualian', 'teks', 30), k('status_tl', 'Status Tindak Lanjut', 'teks', 24),
+    k('lampiran', 'Lampiran', 'teks', 28), k('dipakai', 'Dipakai di Rencana', 'teks', 18)],
 };
 
 /**
@@ -110,13 +111,15 @@ export function sidikBahan(b: BahanBukuRencana): string {
   return createHash('sha256').update(JSON.stringify([b.tahun, b.rencana, b.penerimaan])).digest('hex');
 }
 
+/** Satu baris lembar "Lampiran" berkas Penawaran. */
+export type LampiranLaporan = { penawaran_id: number; rekanan: string; nomor_surat: string | null; tgl_surat: string; file_id: string; nama: string; jenis: 'DOKUMEN' | 'FOTO'; diunggah: string | null };
 /** Bahan "BBA — Penawaran Rekanan.xlsx": semua surat yang tercatat, tidak terikat tahun anggaran. */
-export type BahanPenawaran = { penawaran: ItemPenawaran[]; suratTanpaBarang: ItemPenawaran[]; hariIni: string };
+export type BahanPenawaran = { penawaran: ItemPenawaran[]; suratTanpaBarang: ItemPenawaran[]; hariIni: string; lampiran?: LampiranLaporan[] };
 
 /** Sidik berkas Penawaran — keberlakuan ikut (lembar menulis "kedaluwarsa" begitu surat lewat masa berlaku). */
 export function sidikPenawaran(b: BahanPenawaran): string {
   const berlaku = [...b.penawaran, ...b.suratTanpaBarang].map(i => masihBerlaku(i.berlaku_sampai, b.hariIni));
-  return createHash('sha256').update(JSON.stringify([b.penawaran, b.suratTanpaBarang, berlaku])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([b.penawaran, b.suratTanpaBarang, berlaku, b.lampiran ?? []])).digest('hex');
 }
 
 const labelKeputusan = (r: RencanaLaporan) => (r.usulan_keputusan === 'DITOLAK' ? 'Usulan ditolak' : LABEL_ANGGARAN[r.anggaran]);
@@ -139,12 +142,13 @@ export function selPenerimaan(p: PenerimaanLaporan, r: RencanaLaporan | undefine
     merk: yangDibeli(p), penyedia: p.pindahan ? '' : p.penyedia ?? '', register: p.ditempatkan, catatan: p.catatan ?? '' };
 }
 export function selPenawaran(i: ItemPenawaran, hariIni: string, no: number): Record<string, string | number> {
-  return { no, tgl_surat: i.tgl_surat, nomor: i.nomor_surat ?? '', jenis_surat: i.jenis_surat ?? '', rekanan: i.rekanan, pic: i.pic_kontak ?? '',
+  return { no, tgl_surat: i.tgl_surat, nomor: i.nomor_surat ?? '', jenis_surat: i.jenis_surat ?? '', rekanan: i.rekanan, pic: i.pic_nama ?? '', kontak: i.kontak ?? '',
     kategori: i.kategori ?? '', jenis_kategori: i.jenis_kategori ?? '', kode_rekening: i.kode_rekening ?? '',
     nama: i.nama_barang, barang: i.barang_nama ?? 'belum ditautkan', merek: i.merk ?? '', merk: i.merk_tipe ?? '', spesifikasi: i.spesifikasi ?? '',
     satuan: i.satuan ?? '', harga: i.harga_satuan ?? '', pajak: i.status_pajak ? LABEL_PAJAK[i.status_pajak] : '', tautan: i.tautan ?? '', garansi: i.garansi ?? '',
     masa: i.masa_berlaku_teks ?? '', berlaku: i.berlaku_sampai ?? '', status: masihBerlaku(i.berlaku_sampai, hariIni) ? 'berlaku' : 'kedaluwarsa',
-    syarat: i.syarat ?? '', status_tl: i.status_tindak_lanjut ? LABEL_TINDAK_LANJUT[i.status_tindak_lanjut] : '' };
+    syarat: i.syarat ?? '', status_tl: i.status_tindak_lanjut ? LABEL_TINDAK_LANJUT[i.status_tindak_lanjut] : '',
+    lampiran: i.lampiran ?? '', dipakai: i.dipakai_di ?? '' };
 }
 
 const urut = (l: LembarBalik, sel: Record<string, string | number>) => KOLOM_LAPORAN[l].map(c => sel[c.kunci] ?? '');
@@ -204,7 +208,7 @@ export function tulisBukuRencana(wb: ExcelJS.Workbook, b: BahanBukuRencana, akti
   wb.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: ix < 0 ? 0 : ix, visibility: 'visible' }];
 }
 
-export const LEMBAR_PENAWARAN = ['Matriks Inventarisasi', 'Ringkasan & Dashboard', 'Petunjuk Pengisian'] as const;
+export const LEMBAR_PENAWARAN = ['Matriks Inventarisasi', 'Ringkasan & Dashboard', 'Lampiran', 'Petunjuk Pengisian'] as const;
 
 /**
  * "BBA — Penawaran Rekanan.xlsx" (CONCEPT-bba-penawaran-master §2) — bentuk berkas Matriks pemilik: lembar Matriks (dibawa balik
@@ -256,7 +260,16 @@ export function tulisBukuPenawaran(wb: ExcelJS.Workbook, b: BahanPenawaran): voi
     tanpaNomorKolom: true,
   });
 
+  // Lampiran — satu baris per berkas; tautan Drive terbuka bagi yang punya akses folder induk (tetap Restricted).
   tulisTabelExcel(wb.addWorksheet(LEMBAR_PENAWARAN[2]), {
+    kop: { judul: 'LAMPIRAN SURAT PENAWARAN', modul: MODUL, keterangan: 'Berkas surat & foto. Tambah/lepas lampiran lewat PRIMA (menu Penawaran → buka surat).' },
+    kolom: [k('no', 'No', 'nomor', 5), k('tgl', 'Tgl Surat', 'teks', 11), k('rekanan', 'Nama Rekanan / Vendor', 'teks', 26), k('nomor', 'No. Surat Rekanan', 'teks', 22),
+      k('nama', 'Nama Berkas', 'uraian', 36), k('jenis', 'Jenis', 'teks', 10), k('diunggah', 'Diunggah', 'teks', 16), k('tautan', 'Tautan Google Drive', 'teks', 46)],
+    baris: (b.lampiran ?? []).map((l, n) => ({ sel: [n + 1, l.tgl_surat, l.rekanan, l.nomor_surat ?? '', l.nama, l.jenis === 'FOTO' ? 'Foto' : 'Dokumen', l.diunggah ?? '', tautanDrive(l.file_id)] })),
+    mendatar: true,
+  });
+
+  tulisTabelExcel(wb.addWorksheet(LEMBAR_PENAWARAN[3]), {
     kop: { judul: 'PETUNJUK PENGISIAN MATRIKS INVENTARISASI', modul: MODUL, keterangan: 'Berlaku untuk salinan di Google Drive maupun unduhan.' },
     kolom: [k('a', 'Kolom / Hal', 'teks', 30), k('b', 'Cara Pengisian', 'uraian', 70)],
     baris: PETUNJUK_PENAWARAN.map(([a, c]) => ({ sel: [a, c] })),
@@ -265,10 +278,14 @@ export function tulisBukuPenawaran(wb: ExcelJS.Workbook, b: BahanPenawaran): voi
   wb.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: 0, visibility: 'visible' }];
 }
 
+/** Tautan berkas di Google Drive (bukan alamat PRIMA — berkas Excel dibuka di luar aplikasi). */
+export const tautanDrive = (fileId: string) => `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`;
+
 export const PETUNJUK_PENAWARAN: ReadonlyArray<readonly [string, string]> = [
   ['Perubahan di Google Drive', 'Suntingan di berkas ini dibawa balik ke PRIMA lewat tinjauan (menu BBA → spanduk "diubah di luar PRIMA"). Sebelum ditinjau, berkas tidak ditimpa PRIMA.'],
   ['Baris baru', 'Tambahkan di bawah baris terakhir, isi minimal Nama Rekanan, Tgl Surat, dan Nama Barang. Kolom Jangkar (tersembunyi) jangan diisi.'],
-  ['Kolom yang dihitung', 'No dan Keberlakuan diisi PRIMA — perubahan di kolom itu diabaikan.'],
+  ['Kolom yang dihitung', 'No, Keberlakuan, Lampiran, dan Dipakai di Rencana diisi PRIMA — perubahan di kolom itu diabaikan.'],
+  ['PIC & Kontak', 'Nama PIC di kolom PIC, telepon/email di kolom Kontak.'],
   ['Kategori', 'Diubah di menu Penawaran PRIMA (Master Kategori), bukan di berkas ini.'],
   ['Harga Penawaran', 'Isi angka (boleh 12.500.000 atau 12500000). Kosong = surat belum mencantumkan harga.'],
   ['Status Pajak & Tindak Lanjut', 'Tulis seperti yang tampil di PRIMA, mis. "Termasuk PPN", "Menunggu jadwal presentasi".'],

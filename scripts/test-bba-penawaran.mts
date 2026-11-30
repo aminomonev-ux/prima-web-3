@@ -10,6 +10,7 @@ import mysql from 'mysql2/promise'
 import {
   bandingkanPenawaran, urutUntukRencana, referensiDariPenawaran, masihBerlaku, kunciSatuan, jenisBerharga, syaratSurat, cocokJenisSurat, rapikanNamaRekanan,
   kunciRekanan, saranRekananDari, gabungMerkTipe, durasiDariTeks, tambahDurasi, bacaStatusPajak, bacaTindakLanjut, JENIS_SURAT, angka, barisTempelBarang,
+  pisahPicKontak, gabungPicKontak, jenisLampiran, ringkasLampiran, MAKS_LAMPIRAN_PENAWARAN,
   type ItemPenawaran, type ItemBerharga,
 } from '../lib/bba/penawaran'
 import { bacaPenawaranGrid, tulisTemplatPenawaran, KOLOM_MATRIKS } from '../lib/bba/penawaran-impor'
@@ -77,7 +78,7 @@ console.log('\nB. Impor Excel')
   const ws = wb2.worksheets[0]
   const kosong = bacaMatriksGrid(gridDari(ws))
   const kepala = gridDari(ws).findIndex(b => b.includes('Nama Rekanan / Vendor'))
-  ws.getRow(kepala + 2).values = [1, '2026-11-05', '161/SPH', 'Penawaran Harga (SPH)', 'PT Contoh', 'Budi', 'Belanja Modal Alat Kedokteran', 'CT Scan', 'GE', '128 Slice', 'DICOM', 'Unit', 12_500_000, 'Termasuk PPN', 'https://katalog.inaproc.id/x', '3 Tahun', '14 hari', '', 'Perlu telaah teknis & anggaran']
+  ws.getRow(kepala + 2).values = [1, '2026-11-05', '161/SPH', 'Penawaran Harga (SPH)', 'PT Contoh', 'Budi', '0812 3456 7890', 'Belanja Modal Alat Kedokteran', 'CT Scan', 'GE', '128 Slice', 'DICOM', 'Unit', 12_500_000, 'Termasuk PPN', 'https://katalog.inaproc.id/x', '3 Tahun', '14 hari', '', 'Perlu telaah teknis & anggaran']
   const h = bacaMatriksGrid(gridDari(ws))!
   ok('B1 templat Matriks (berkop, kepala baris 7, tanpa baris contoh) terbaca balik; kosong = "tidak ada baris surat"', kosong !== null && kosong.surat.length === 0 && kosong.masalah.length === 1
     && kepala === 6 && h.surat.length === 1 && h.surat[0].item[0].harga_satuan === 12_500_000 && h.surat[0].item[0].merk === 'GE' && h.surat[0].item[0].merk_tipe === '128 Slice'
@@ -114,6 +115,13 @@ ok('C1 skema: surat berharga minimal satu item, harga > 0, berlaku tidak sebelum
     && mig.includes('REFERENCES bba_barang(id) ON DELETE RESTRICT'))
 }
 
+{
+  const pc = sumber('app/(dashboard)/buku-besar-aset/penawaran/penawaran-client.tsx')
+  ok('C9 panel surat: lampiran dikirim HANYA kalau berubah (L87); PIC & Kontak dua isian; unggah lewat jalur bersama BBA; hapus pakai DeleteButton',
+    pc.includes('...(JSON.stringify(k.lampiran) !== k.lampiranAsal ? { lampiran: k.lampiran } : {})') && pc.includes('pic_nama: k.pic.trim() || null, kontak: k.kontak.trim() || null')
+    && pc.includes('const u = await unggahBerkas(f)') && !/<Trash2/.test(pc) && !pc.includes('pic_kontak'))
+}
+
 console.log('\nE. Aturan kolom Matriks')
 ok('E1 jenis berharga: SPH & SPH+Presentasi & kosong (data lama); permohonan/company profile/ketik sendiri tidak', jenisBerharga('Penawaran Harga (SPH)') && jenisBerharga('Penawaran Harga & Presentasi')
   && jenisBerharga(null) && jenisBerharga('  ') && !jenisBerharga('Permohonan Presentasi') && !jenisBerharga('Company Profile & Penawaran Jasa') && !jenisBerharga('Penawaran Produk'))
@@ -127,8 +135,9 @@ ok('E4 nama rekanan dirapikan (baris baru, spasi, titik badan usaha) & dibanding
   && rapikanNamaRekanan('cv medika') === 'CV. medika' && kunciRekanan('PT. Medal Darma Buana') === kunciRekanan('pt medal  darma buana') && rapikanNamaRekanan('Toko Abadi') === 'Toko Abadi'
   && kunciRekanan('PT.Medal Darma-Buana') === kunciRekanan('PT Medal Darma Buana,') && kunciRekanan('PT A') !== kunciRekanan('PT B'))
 {
-  const sr = saranRekananDari([{ rekanan: 'PT Medal', pic_kontak: null }, { rekanan: 'PT. Medal', pic_kontak: 'Sugito · 0812' }, { rekanan: 'pt medal', pic_kontak: 'lama' }, { rekanan: 'CV B', pic_kontak: 'x' }])
-  ok('E5 saran rekanan: satu per nama (ejaan berbeda digabung), PIC dari surat TERBARU yang mengisinya, terurut nama', sr.length === 2 && sr[1].nama === 'PT. Medal' && sr[1].pic_kontak === 'Sugito · 0812' && sr[0].nama === 'CV. B')
+  const sr = saranRekananDari([{ rekanan: 'PT Medal', pic_nama: null, kontak: null }, { rekanan: 'PT. Medal', pic_nama: 'Sugito', kontak: null }, { rekanan: 'pt medal', pic_nama: 'lama', kontak: '0812-2174-395' }, { rekanan: 'CV B', pic_nama: 'x', kontak: null }])
+  ok('E5 saran rekanan: satu per nama (ejaan berbeda digabung), PIC & kontak masing-masing dari surat TERBARU yang mengisinya, terurut nama',
+    sr.length === 2 && sr[1].nama === 'PT. Medal' && sr[1].pic_nama === 'Sugito' && sr[1].kontak === '0812-2174-395' && sr[0].nama === 'CV. B', JSON.stringify(sr))
 }
 ok('E6 merk + tipe digabung tanpa mengulang merk', gabungMerkTipe('GE', 'Revolution 128') === 'GE Revolution 128' && gabungMerkTipe('GE', 'GE Revolution') === 'GE Revolution'
   && gabungMerkTipe(null, 'A-14') === 'A-14' && gabungMerkTipe('Philips', null) === 'Philips' && gabungMerkTipe(' ', '') === null)
@@ -225,7 +234,7 @@ console.log('\nF. Pembaca berkas Matriks')
     h.surat.length === 4 && per('Medal').item.length === 2 && h.surat.flatMap(s => s.item).reduce((t, i) => t + (i.harga_satuan ?? 0), 0) === 18_351_318_604 && h.dilewati.length === 0, JSON.stringify(h.surat.map(s => [s.kepala.rekanan, s.item.length])))
   const gmp = per('Global'), plts = per('Kusuma'), med = per('Medal'), radja = per('Radja')
   ok('F2 kolom surat: tanggal Excel, nomor 2 baris, jenis dipetakan, PIC, kategori → jenis kategori (teks), masa → berlaku', gmp.kepala.tgl_surat === '2026-10-30'
-    && gmp.kepala.nomor_surat === '610/SPH/GMP-X/2026 073/SP/GMP-ECAT/X/2026' && gmp.kepala.jenis_surat === 'Penawaran Harga & Presentasi' && gmp.kepala.pic_kontak === 'Moch. Soleh (+62 812-1021-5628)'
+    && gmp.kepala.nomor_surat === '610/SPH/GMP-X/2026 073/SP/GMP-ECAT/X/2026' && gmp.kepala.jenis_surat === 'Penawaran Harga & Presentasi' && gmp.kepala.pic_nama === 'Moch. Soleh' && gmp.kepala.kontak === '+62 812-1021-5628'
     && gmp.kepala.jenis_kategori === 'Belanja Modal Alat Kedokteran' && gmp.kepala.berlaku_sampai === '2026-11-30' && gmp.kepala.masa_berlaku_teks === '1 Bulan'
     && med.kepala.berlaku_sampai === '2026-11-19' && med.kepala.jenis_surat === 'Penawaran Harga (SPH)' && med.kepala.rekanan === 'PT. Medal Darma Buana', JSON.stringify(gmp.kepala))
   ok('F3 kolom barang: "-" = kosong, merk terpisah, "Tipe / Spesifikasi" pendek = tipe & panjang ber-koma = spesifikasi, pajak & link & garansi',
@@ -253,12 +262,46 @@ if (berkasMatriks) {
 console.log('\nH. Lembar unduhan = kolom Matriks')
 {
   const judul = KOLOM_LAPORAN.penawaran.map(x => x.judul)
-  const urutMatriks = ['Tgl Surat', 'No. Surat Rekanan', 'Jenis Surat', 'Nama Rekanan / Vendor', 'PIC & Kontak', 'Kategori Belanja / Jasa', 'Nama Barang', 'Merk', 'Tipe', 'Satuan', 'Harga Penawaran (Rp)', 'Status Pajak', 'Link E-Katalog / Ref.', 'Garansi', 'Masa Berlaku SPH']
+  const urutMatriks = ['Tgl Surat', 'No. Surat Rekanan', 'Jenis Surat', 'Nama Rekanan / Vendor', 'PIC', 'Kontak', 'Kategori Belanja / Jasa', 'Nama Barang', 'Merk', 'Tipe', 'Satuan', 'Harga Penawaran (Rp)', 'Status Pajak', 'Link E-Katalog / Ref.', 'Garansi', 'Masa Berlaku SPH']
   ok('H1 lembar Penawaran memuat kolom Matriks dalam urutan Matriks (+ kolom PRIMA di sela)', urutMatriks.every((j, i) => judul.includes(j) && (i === 0 || judul.indexOf(j) > judul.indexOf(urutMatriks[i - 1]))), judul.join(' | '))
   const sel = selPenawaran({ ...it({ harga_satuan: null, status_pajak: 'BELUM', merk: 'GE', merk_tipe: 'R', tautan: 'https://a.test' }), status_tindak_lanjut: 'LANJUT', syarat: 'tanpa kabel' }, HARI, 1)
   ok('H2 sel: harga kosong tetap kosong (bukan 0), label pajak & tindak lanjut, merk & tipe terpisah', sel.harga === '' && sel.pajak === 'Belum termasuk PPN' && sel.status_tl === 'Disetujui / lanjut proses'
     && sel.merek === 'GE' && sel.merk === 'R' && sel.syarat === 'tanpa kabel')
-  ok('H3 templat impor = judul yang dikenali pembaca Matriks', bacaMatriksGrid([KOLOM_MATRIKS.map(x => x[0]) as unknown[], [1, '2026-01-02', 'n', 'Permohonan Presentasi', 'PT A', '', '', 'Alat', '', '', '', '', '', '', '', '', '', '', '', '']])?.surat.length === 1)
+  ok('H3 templat impor = judul yang dikenali pembaca Matriks', bacaMatriksGrid([KOLOM_MATRIKS.map(x => x[0]) as unknown[], [1, '2026-01-02', 'n', 'Permohonan Presentasi', 'PT A', '', '', '', 'Alat', '', '', '', '', '', '', '', '', '', '', '']])?.surat.length === 1)
+  const duaKolom = bacaMatriksGrid([KOLOM_MATRIKS.map(x => x[0]) as unknown[], [1, '2026-01-02', 'n', 'Permohonan Presentasi', 'PT A', 'Budi', '0812 3456 7890', '', 'Alat']])?.surat[0]
+  ok('H4b templat berkolom PIC + Kontak terpisah terbaca apa adanya (tidak dipecah ulang)', duaKolom?.kepala.pic_nama === 'Budi' && duaKolom.kepala.kontak === '0812 3456 7890', JSON.stringify(duaKolom?.kepala))
+}
+
+console.log('\nM. PIC & kontak dipisah, lampiran (CONCEPT-bba-penawaran-master §3)')
+// Contoh nyata dari berkas Matriks pemilik + kasus tepi. Dipakai juga untuk cermin SQL migrasi (D20).
+const CONTOH_PIC: Array<[string, string | null, string | null]> = [
+  ['Moch. Soleh (+62 812-1021-5628)', 'Moch. Soleh', '+62 812-1021-5628'],
+  ["Musta'khirin 082261142434", "Musta'khirin", '082261142434'],
+  ['Subianto Suyatno 0811-279-899', 'Subianto Suyatno', '0811-279-899'],
+  ['Sales 1 : 085215407491 Saled 2 : 081316512345', 'Sales 1', '085215407491 Saled 2 : 081316512345'],
+  ['Giovana Nopa Prancisca', 'Giovana Nopa Prancisca', null],
+  ['Telp : 081293268098 email : radjaarta777@gmail.com', null, 'Telp : 081293268098 email : radjaarta777@gmail.com'],
+  ['  Andi   Wijaya\t 0812 3456 7890 ', 'Andi Wijaya', '0812 3456 7890'],
+  ['Rina - rina@pt.co.id', 'Rina', 'rina@pt.co.id'],
+  ['PT 3M Indonesia', 'PT 3M Indonesia', null],
+  ['Dewi (0812-1111-2222) / Rudi (0813-3333-4444)', 'Dewi', '(0812-1111-2222) / Rudi (0813-3333-4444)'],
+  ['(021) 5551234', null, '(021) 5551234'],
+]
+{
+  const salah = CONTOH_PIC.filter(([t, p, k]) => { const h = pisahPicKontak(t); return h.pic !== p || h.kontak !== k })
+  ok('M1 pisahPicKontak: contoh berkas Matriks pemilik terpecah benar; nama tanpa kontak utuh; kontak tanpa nama utuh', salah.length === 0,
+    JSON.stringify(salah.map(([t]) => [t, pisahPicKontak(t)])))
+  ok('M2 tidak pernah membuang isi: gabungan kembali memuat semua kata', CONTOH_PIC.every(([t]) => {
+    const h = pisahPicKontak(t); const g = `${h.pic ?? ''} ${h.kontak ?? ''}`.replace(/[^A-Za-z0-9]/g, '')
+    return t.replace(/[^A-Za-z0-9]/g, '').split('').every(ch => g.includes(ch))
+  }))
+  ok('M3 jenis lampiran dari nama berkas; ringkasan kolom Excel', jenisLampiran('Foto Unit.JPG') === 'FOTO' && jenisLampiran('sph.pdf') === 'DOKUMEN' && jenisLampiran('brosur.docx') === 'DOKUMEN'
+    && ringkasLampiran(['a.pdf', 'b.jpg']) === '2 berkas: a.pdf, b.jpg' && ringkasLampiran([]) === '' && gabungPicKontak('Budi', ' 0812 ') === 'Budi · 0812' && gabungPicKontak(null, null) === '')
+  const z = (lampiran: unknown) => PenawaranSimpanSchema.safeParse({ kepala: { rekanan: 'PT A', tgl_surat: '2026-01-02', jenis_surat: 'Permohonan Presentasi', lampiran }, item: [] }).success
+  const fid = (n: number) => `fid${String(n).padStart(21, '0')}`
+  ok(`M4 Zod lampiran: ≤ ${MAKS_LAMPIRAN_PENAWARAN}, berkas sama dua kali ditolak, tidak dikirim = boleh (jangan sentuh)`,
+    z(Array.from({ length: 10 }, (_, i) => ({ file_id: fid(i), nama: `${i}.pdf` }))) && !z(Array.from({ length: 11 }, (_, i) => ({ file_id: fid(i), nama: `${i}.pdf` })))
+    && !z([{ file_id: fid(1), nama: 'a' }, { file_id: fid(1), nama: 'b' }]) && z(undefined))
 }
 
 console.log('\nD. MySQL sungguhan')
@@ -322,13 +365,13 @@ if (c) {
       && tinggal.length === 2 && tinggal[0].harga === 10_000_000 && tinggal[0].penawaran_item_id === undefined)
 
     // ── Kolom Matriks
-    const m1 = await W.simpanPenawaran({ kepala: { rekanan: 'UJIW  PT Matriks\n', pic_kontak: 'Budi · 0812', tgl_surat: '2026-03-01', berlaku_sampai: '2026-03-15', masa_berlaku_teks: '14 hari',
+    const m1 = await W.simpanPenawaran({ kepala: { rekanan: 'UJIW  PT Matriks\n', pic_nama: 'Budi', kontak: '0812 3456 7890', tgl_surat: '2026-03-01', berlaku_sampai: '2026-03-15', masa_berlaku_teks: '14 hari',
       jenis_surat: 'Penawaran Harga (SPH)', status_tindak_lanjut: 'PERLU_TELAAH', catatan: 'belum termasuk kabel' }, item: [
       { barang_id: lap.id, nama_barang: 'Laptop', merk: 'Lenovo', merk_tipe: 'T14', harga_satuan: 15_000_000, status_pajak: 'TERMASUK', tautan: 'https://katalog.inaproc.id/x', garansi: '3 Tahun' },
       { barang_id: lap.id, nama_barang: 'Laptop cadangan', harga_satuan: null },
     ] }, userId)
     const sm = (await W.listPenawaran('UJIW')).find(s => s.id === m1.id)!
-    ok('D10 kolom Matriks tersimpan & terbaca; nama rekanan dirapikan saat disimpan', sm.rekanan === 'UJIW PT Matriks' && sm.pic_kontak === 'Budi · 0812' && sm.jenis_surat === 'Penawaran Harga (SPH)'
+    ok('D10 kolom Matriks tersimpan & terbaca; nama rekanan dirapikan saat disimpan', sm.rekanan === 'UJIW PT Matriks' && sm.pic_nama === 'Budi' && sm.kontak === '0812 3456 7890' && sm.jenis_surat === 'Penawaran Harga (SPH)'
       && sm.masa_berlaku_teks === '14 hari' && sm.status_tindak_lanjut === 'PERLU_TELAAH' && sm.catatan === 'belum termasuk kabel'
       && sm.item[0].merk === 'Lenovo' && sm.item[0].status_pajak === 'TERMASUK' && sm.item[0].tautan === 'https://katalog.inaproc.id/x' && sm.item[0].garansi === '3 Tahun' && sm.item[1].harga_satuan === null, JSON.stringify(sm))
     ok('D11 Ambil dari penawaran (per barang): barang tanpa harga tidak ikut', (await W.itemPenawaran(lap.id)).every(i => (i.harga_satuan ?? 0) > 0)
@@ -337,7 +380,7 @@ if (c) {
     await W.simpanPenawaran({ id: m1.id, expected_version: sm.version, kepala: { rekanan: 'UJIW PT Matriks', tgl_surat: '2026-03-01', berlaku_sampai: '2026-03-15', file_id: null },
       item: sm.item.map(i => ({ id: i.id, barang_id: i.barang_id, nama_barang: i.nama_barang, merk_tipe: i.merk_tipe, spesifikasi: i.spesifikasi, satuan: i.satuan, harga_satuan: i.harga_satuan })) }, userId)
     const sm2 = (await W.listPenawaran('UJIW')).find(s => s.id === m1.id)!
-    ok('D12 simpan berbentuk lama TIDAK mengosongkan jenis/PIC/masa/status/syarat surat dan merk/pajak/link/garansi barang', sm2.jenis_surat === 'Penawaran Harga (SPH)' && sm2.pic_kontak === 'Budi · 0812'
+    ok('D12 simpan berbentuk lama TIDAK mengosongkan jenis/PIC/masa/status/syarat surat dan merk/pajak/link/garansi barang', sm2.jenis_surat === 'Penawaran Harga (SPH)' && sm2.pic_nama === 'Budi' && sm2.kontak === '0812 3456 7890'
       && sm2.masa_berlaku_teks === '14 hari' && sm2.status_tindak_lanjut === 'PERLU_TELAAH' && sm2.catatan === 'belum termasuk kabel' && sm2.item[0].merk === 'Lenovo' && sm2.item[0].tautan === 'https://katalog.inaproc.id/x'
       && sm2.item[0].garansi === '3 Tahun' && sm2.item[0].status_pajak === 'TERMASUK')
     const tanpaHarga = await coba(() => W.simpanPenawaran({ id: m1.id, expected_version: sm2.version, kepala: { rekanan: 'UJIW PT Matriks', tgl_surat: '2026-03-01' },
@@ -347,9 +390,9 @@ if (c) {
     await W.ubahStatusPenawaran(m1.id, sm2.version, 'LANJUT', userId)
     const basiStatus = await coba(() => W.ubahStatusPenawaran(m1.id, sm2.version, 'ARSIP', userId))
     ok('D14 status tindak lanjut dari menu: berangka kunci, basi = 409', (await W.listPenawaran('UJIW')).find(s => s.id === m1.id)!.status_tindak_lanjut === 'LANJUT' && basiStatus instanceof B.BbaVersionConflictError)
-    const m2 = await W.simpanPenawaran({ kepala: { rekanan: 'UJIW pt  matriks', tgl_surat: '2026-04-01', jenis_surat: 'Permohonan Presentasi', pic_kontak: 'Ani · 0813' }, item: [] }, userId)
+    const m2 = await W.simpanPenawaran({ kepala: { rekanan: 'UJIW pt  matriks', tgl_surat: '2026-04-01', jenis_surat: 'Permohonan Presentasi', pic_nama: 'Ani', kontak: 'ani@rekanan.co.id' }, item: [] }, userId)
     const saran = (await W.saranRekanan()).filter(r => r.nama.toLowerCase().startsWith('ujiw pt matriks'))
-    ok('D15 surat tanpa barang (permohonan) tercatat & muncul di unduhan; saran rekanan: dua ejaan = satu, PIC surat terbaru', saran.length === 1 && saran[0].pic_kontak === 'Ani · 0813'
+    ok('D15 surat tanpa barang (permohonan) tercatat & muncul di unduhan; saran rekanan: dua ejaan = satu, PIC surat terbaru', saran.length === 1 && saran[0].pic_nama === 'Ani' && saran[0].kontak === 'ani@rekanan.co.id'
       && (await W.suratTanpaBarang()).some(s => s.penawaran_id === m2.id))
     // Impor Matriks: banyak surat SATU transaksi — surat kedua gagal = surat pertama ikut batal.
     const { withTransaction } = await import('../lib/data/db')
@@ -360,6 +403,51 @@ if (c) {
     ok('D16 impor banyak surat satu transaksi: satu gagal = semuanya batal', gagalTengah instanceof B.BbaKategoriTidakDikenalError && !(await W.listPenawaran('UJIW PT Impor')).length)
     const kunci = await W.kunciSuratTercatat()
     ok('D17 kunci surat tercatat (rekanan+nomor+tanggal) untuk melewati surat yang sudah diimpor', kunci.some(x => x.rekanan === 'UJIW PT Matriks' && x.tgl_surat === '2026-03-01'))
+
+    // ── PIC/Kontak: cermin SQL migrasi = pisahPicKontak (blok bertanda di berkas migrasi, dijalankan pada tabel sementara).
+    const migM = sumber('docs/migrations/migration-bba-penawaran-master.sql')
+    const blok = migM.split('-- [pisah-pic:mulai]')[1].split('-- [pisah-pic:selesai]')[0].replaceAll('bba_penawaran', 'uji_pic_w')
+    await k.query('CREATE TEMPORARY TABLE uji_pic_w (id INT PRIMARY KEY, pic_kontak VARCHAR(255), pic_nama VARCHAR(160), kontak VARCHAR(255))')
+    await k.query('INSERT INTO uji_pic_w (id, pic_kontak) VALUES ?', [CONTOH_PIC.map(([t], i) => [i + 1, t])])
+    for (const s of blok.split(/;\s*(?:\r?\n|$)/).map(x => x.split(/\r?\n/).filter(l => !l.trim().startsWith('--')).join('\n').trim()).filter(Boolean)) await k.query(s)
+    const [cermin] = await k.query('SELECT id, pic_nama, kontak FROM uji_pic_w ORDER BY id') as [Array<{ id: number; pic_nama: string | null; kontak: string | null }>, unknown]
+    const bedaSql = cermin.filter(r => { const j = pisahPicKontak(CONTOH_PIC[r.id - 1][0]); return j.pic !== r.pic_nama || j.kontak !== r.kontak })
+    ok('D20 cermin SQL migrasi = pisahPicKontak di semua contoh (pola satu sumber, dua bahasa)', cermin.length === CONTOH_PIC.length && bedaSql.length === 0,
+      JSON.stringify(bedaSql.map(r => [CONTOH_PIC[r.id - 1][0], [r.pic_nama, r.kontak], pisahPicKontak(CONTOH_PIC[r.id - 1][0])])))
+    await k.query('DROP TEMPORARY TABLE uji_pic_w')
+
+    const suratLama = await W.simpanPenawaran({ kepala: { rekanan: 'UJIW PT Bentuk Lama', tgl_surat: '2026-07-01', jenis_surat: 'Permohonan Presentasi', pic_kontak: 'Moch. Soleh (+62 812-1021-5628)' }, item: [] }, userId)
+    const sl = (await W.listPenawaran('UJIW PT Bentuk Lama')).find(s => s.id === suratLama.id)!
+    ok('D21 tab lama mengirim "PIC & Kontak" satu kolom → server memecahnya dengan aturan yang sama', sl.pic_nama === 'Moch. Soleh' && sl.kontak === '+62 812-1021-5628', JSON.stringify([sl.pic_nama, sl.kontak]))
+
+    // ── Lampiran surat
+    const fidUji = (n: number) => `UJIWLAMP${String(n).padStart(16, '0')}`
+    await k.query("INSERT IGNORE INTO uploaded_files (file_id, uploaded_by, context, sniff_ok) VALUES ?", [[1, 2, 3].map(n => [fidUji(n), userId, 'buku_besar_aset', 1])])
+    await k.query("INSERT IGNORE INTO uploaded_files (file_id, uploaded_by, context, sniff_ok) VALUES (?, ?, 'lkjip', 1)", [fidUji(9), userId])
+    const sL = await W.simpanPenawaran({ kepala: { rekanan: 'UJIW PT Lampiran', tgl_surat: '2026-07-02', lampiran: [{ file_id: fidUji(1), nama: 'foto unit.jpg' }, { file_id: fidUji(2), nama: 'SPH resmi.pdf' }] },
+      item: [{ barang_id: lap.id, nama_barang: 'Laptop', harga_satuan: 12_000_000 }] }, userId)
+    const ambilL = async () => (await W.listPenawaran('UJIW PT Lampiran')).find(s => s.id === sL.id)!
+    const l1 = await ambilL()
+    const itL = (await W.itemPenawaran(lap.id)).find(i => i.penawaran_id === sL.id)!
+    ok('D22 lampiran tersimpan; DOKUMEN di depan (= lampiran utama), jenis dari nama berkas; item.file_id = dokumen pertama, ikut tersalin ke referensi',
+      l1.lampiran.map(x => x.nama).join('|') === 'SPH resmi.pdf|foto unit.jpg' && l1.lampiran[1].jenis === 'FOTO' && itL.file_id === fidUji(2)
+      && referensiDariPenawaran(itL as ItemBerharga).file_id === fidUji(2) && itL.lampiran === '2 berkas: SPH resmi.pdf, foto unit.jpg', JSON.stringify([l1.lampiran, itL.file_id, itL.lampiran]))
+    await W.simpanPenawaran({ id: sL.id, expected_version: l1.version, kepala: { rekanan: 'UJIW PT Lampiran', tgl_surat: '2026-07-02' }, item: l1.item.map(i => ({ id: i.id, barang_id: i.barang_id, nama_barang: i.nama_barang, harga_satuan: i.harga_satuan })) }, userId)
+    const l2 = await ambilL()
+    ok('D23 Simpan tanpa `lampiran` (tab lama, Drive balik) TIDAK menyentuh lampiran (L87)', l2.lampiran.length === 2)
+    await W.simpanPenawaran({ id: sL.id, expected_version: l2.version, kepala: { rekanan: 'UJIW PT Lampiran', tgl_surat: '2026-07-02', file_id: fidUji(3) }, item: l2.item.map(i => ({ id: i.id, barang_id: i.barang_id, nama_barang: i.nama_barang, harga_satuan: i.harga_satuan })) }, userId)
+    const l3 = await ambilL()
+    await W.simpanPenawaran({ id: sL.id, expected_version: l3.version, kepala: { rekanan: 'UJIW PT Lampiran', tgl_surat: '2026-07-02', file_id: fidUji(3) }, item: l3.item.map(i => ({ id: i.id, barang_id: i.barang_id, nama_barang: i.nama_barang, harga_satuan: i.harga_satuan })) }, userId)
+    const l4 = await ambilL()
+    ok('D24 `file_id` bentuk lama hanya MENAMBAHKAN berkas itu sekali (dikirim ulang tidak kembar, lampiran lain tidak dilepas)', l3.lampiran.length === 3 && l4.lampiran.length === 3 && l4.lampiran.some(x => x.file_id === fidUji(3)))
+    const asing = await coba(() => W.simpanPenawaran({ id: sL.id, expected_version: l4.version, kepala: { rekanan: 'UJIW PT Lampiran', tgl_surat: '2026-07-02', lampiran: [{ file_id: fidUji(9), nama: 'x.pdf' }] }, item: [] }, userId))
+    ok('D25 berkas modul lain (context ≠ buku_besar_aset) ditolak (L68), lampiran tetap', asing instanceof Error && (await ambilL()).lampiran.length === 3, asing instanceof Error ? asing.message : 'diterima')
+    await W.simpanPenawaran({ id: sL.id, expected_version: l4.version, kepala: { rekanan: 'UJIW PT Lampiran', tgl_surat: '2026-07-02', lampiran: [] }, item: l4.item.map(i => ({ id: i.id, barang_id: i.barang_id, nama_barang: i.nama_barang, harga_satuan: i.harga_satuan })) }, userId)
+    const [masih] = await k.query('SELECT COUNT(*) AS n FROM uploaded_files WHERE file_id IN (?)', [[1, 2, 3].map(fidUji)]) as [Array<{ n: number }>, unknown]
+    ok('D26 `lampiran: []` melepas semua lampiran; catatan unggahan (berkas Drive) TIDAK ikut terhapus', (await ambilL()).lampiran.length === 0 && Number(masih[0].n) === 3)
+    const daftarL = await W.daftarLampiranPenawaran()
+    void daftarL
+    await k.query('DELETE FROM uploaded_files WHERE file_id IN (?)', [[1, 2, 3, 9].map(fidUji)])
 
     // ── Balapan (deterministik lewat performance_schema). Impor Matriks × ganti nama jenis kategori di Master.
     const menunggu = async (tabel: string) => {

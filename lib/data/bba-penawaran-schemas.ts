@@ -1,7 +1,7 @@
 // ═══ PRIMA — BBA Penawaran Rekanan (CONCEPT-bba-revamp-alur §5A, CONCEPT-bba-penawaran-matriks) — Zod ═══
 import { z } from 'zod';
 import { TanggalSchema, FileIdSchema } from './buku-besar-aset-schemas';
-import { STATUS_PAJAK, STATUS_TINDAK_LANJUT, syaratSurat } from '@/lib/bba/penawaran';
+import { STATUS_PAJAK, STATUS_TINDAK_LANJUT, MAKS_LAMPIRAN_PENAWARAN, syaratSurat } from '@/lib/bba/penawaran';
 import { isSafeHttpUrl } from '@/lib/shared/url';
 
 const Teks = (maks: number) => z.string().trim().max(maks);
@@ -36,11 +36,20 @@ export const KepalaPenawaranSchema = z.object({
   jenis_kategori:    Teks(255).nullish(),
   kode_rekening:     Teks(64).nullish(),
   kelompok_kib:      Teks(128).nullish(),
+  /** Bentuk lama (satu berkas surat): hanya MENAMBAHKAN berkas itu ke lampiran bila belum ada — `lampiran` yang menentukan. */
   file_id:           FileIdSchema.nullish(),
+  /** Daftar lampiran utuh (ganti semua). Tidak dikirim = jangan sentuh (L87). Jenis dokumen/foto ditentukan server dari nama. */
+  lampiran: z.array(z.object({ file_id: FileIdSchema, nama: Teks(200).min(1, 'Nama lampiran wajib') }))
+    .max(MAKS_LAMPIRAN_PENAWARAN, `Lampiran surat paling banyak ${MAKS_LAMPIRAN_PENAWARAN}`)
+    .refine(xs => new Set(xs.map(x => x.file_id)).size === xs.length, 'Berkas lampiran yang sama terpasang dua kali')
+    .optional(),
   /** Syarat & pengecualian. */
   catatan:           Teks(1000).nullish(),
   // L87: kolom Matriks yang tidak dikirim (tab lama, tinjauan Drive berbentuk lama) = jangan sentuh.
   jenis_surat:          Teks(80).nullish(),
+  pic_nama:             Teks(160).nullish(),
+  kontak:               Teks(255).nullish(),
+  /** Bentuk lama "PIC & Kontak" satu kolom — dipecah server (`pisahPicKontak`) bila pic_nama/kontak tidak dikirim. */
   pic_kontak:           Teks(255).nullish(),
   masa_berlaku_teks:    Teks(60).nullish(),
   status_tindak_lanjut: z.enum(STATUS_TINDAK_LANJUT).nullish(),
