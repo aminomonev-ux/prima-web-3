@@ -140,7 +140,7 @@ function ekspr(x) {
 
 const baris = []
 const tanpa = []
-for (const f of readdirSync(DIR).filter((x) => x.endsWith('.sql')).sort()) {
+for (const f of readdirSync(DIR).filter((x) => /^(migration-|\d{3}_).*\.sql$/.test(x)).sort()) {
   const semua = penanda(readFileSync(join(DIR, f), 'utf8'))
   const kunci = new Set()
   const p = semua.filter(sah).filter((x) => { const k = JSON.stringify(x); if (kunci.has(k)) return false; kunci.add(k); return true })
