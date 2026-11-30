@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import mysql from 'mysql2/promise'
 import { namaFolderAman, namaUnik, pemilikDanPintasan, keadaanArsip, type Klaim } from '../lib/shared/arsip-folder'
 import { jalurSurat, jalurRencana } from '../lib/data/arsip-folder-bba'
+import { idDariFileUrl, jalurUsulan, jalurLkjip } from '../lib/data/arsip-folder-usulan-lkjip'
 
 let lulus = 0
 const gagal: string[] = []
@@ -45,6 +46,17 @@ console.log('\nA. Aturan murni')
     && keadaanArsip(k('f', 'a'), { folder_kunci: 'a', rapikan_galat: 'x' }) === 'galat' && keadaanArsip(k('f', 'a'), undefined) === 'menunggu')
 }
 
+{
+  ok('A7 id berkas usulan hanya dari tautan proxy PRIMA (/api/upload/download?id=…); tautan luar / Drive langsung bukan berkas PRIMA',
+    idDariFileUrl('/api/upload/download?id=1AbC_def-GhIjK') === '1AbC_def-GhIjK' && idDariFileUrl('/api/upload/download?x=1&id=1AbC_def-GhIjK&y') === '1AbC_def-GhIjK'
+    && idDariFileUrl('https://drive.google.com/file/d/1AbC_def-GhIjK/view') === null && idDariFileUrl('/api/upload/download?id=pendek') === null && idDariFileUrl(null) === null
+    && idDariFileUrl('https://jahat.id/api/upload/download?id=1AbC_def-GhIjK') === null)
+  const ju = jalurUsulan({ id: 45, tahun: '2027', no_usulan: 'USL-0045', sub_bidang: 'Instalasi Gizi' }), jl = jalurLkjip({ id: 3, tahun: 2026, judul: 'LKJIP RSJD Amino' }, 'arsip')
+  ok('A8 jalur Usulan "2027/USL-0045 Instalasi Gizi", tahun kosong = "tanpa tahun"; LKJIP "2026 <judul>/Gambar · Arsip versi"',
+    ju[0].nama === '2027' && ju[1].nama === 'USL-0045 Instalasi Gizi' && jalurUsulan({ id: 1, tahun: '', no_usulan: 'X', sub_bidang: 'Y' })[0].nama === 'tanpa tahun'
+    && jl[0].nama === '2026 LKJIP RSJD Amino' && jl[1].nama === 'Arsip versi' && jalurLkjip({ id: 3, tahun: 2026, judul: 'x' }, 'gambar')[1].nama === 'Gambar')
+}
+
 // ─── C. Statis ───────────────────────────────────────────────────────────────
 console.log('\nC. Statis')
 {
@@ -73,6 +85,9 @@ if (c) {
   const [folderAwal] = await k.query('SELECT kunci FROM drive_folder_catatan') as [Array<{ kunci: string }>, unknown]
   const ids: Record<string, number> = {}
   const bersih = async () => {
+    await k.query("DELETE FROM usulan_items WHERE no_usulan LIKE 'UJIG7%'")
+    await k.query("DELETE FROM usulan_headers WHERE no_usulan LIKE 'UJIG7%'")
+    await k.query("DELETE FROM lkjip_dokumen WHERE judul LIKE 'UJIG7%'")
     await k.query("DELETE FROM bba_penawaran WHERE rekanan LIKE 'UJIG7%'")
     await k.query("DELETE FROM buku_besar_aset WHERE tahun_anggaran = ? AND uraian LIKE 'UJIG7%'", [T])
     await k.query("DELETE FROM bba_aset WHERE nama_resmi LIKE 'UJIG7%'")
@@ -204,6 +219,25 @@ if (c) {
     const h6 = await L.rapikanArsip()
     const fR2 = await folderDari(`bba:rencana:item:${ids.r}`)
     ok('B13 folder catatan yang dihapus di Drive dibuat ulang (bukan semua berkasnya jadi gagal)', h6.status === 'selesai' && !!fR2 && fR2 !== fR && drive.get('UJIG7F10')!.parent === fR2, JSON.stringify(h6))
+
+    // Tahap H: Usulan & LKJIP.
+    const [hu] = await k.query("INSERT INTO usulan_headers (no_usulan, pengusul, sub_bidang, tahun_anggaran) VALUES ('UJIG7-USL-1', 'uji', 'Instalasi Gizi', '2060')") as [{ insertId: number }, unknown]
+    await k.query("INSERT INTO usulan_items (usulan_id, no_usulan, no_item, sub_bidang, pengusul, nama_barang, file_url) VALUES (?, 'UJIG7-USL-1', 1, 'Instalasi Gizi', 'uji', 'Kompor', '/api/upload/download?id=UJIG7U1abcdef'), (?, 'UJIG7-USL-1', 2, 'Instalasi Gizi', 'uji', 'Panci', 'https://toko.id/panci')", [hu.insertId, hu.insertId])
+    const [dk] = await k.query("INSERT INTO lkjip_dokumen (tahun, judul) VALUES (2060, 'UJIG7 LKJIP')") as [{ insertId: number }, unknown]
+    const [sk] = await k.query("INSERT INTO lkjip_section (dokumen_id, judul) VALUES (?, 'BAB I')", [dk.insertId]) as [{ insertId: number }, unknown]
+    await k.query("INSERT INTO lkjip_block (section_id, tipe, payload) VALUES (?, 'GAMBAR', ?), (?, 'GRAFIK', ?), (?, 'NARASI', ?)",
+      [sk.insertId, JSON.stringify({ fileId: 'UJIG7L1abcdef', tambahan: [{ fileId: 'UJIG7L2abcdef' }] }), sk.insertId, JSON.stringify({ imageFileId: 'UJIG7L3abcdef' }), sk.insertId, JSON.stringify({ html: '<p>x</p>' })])
+    await k.query("INSERT INTO lkjip_versi (dokumen_id, versi_no, snapshot, drive_file_id, pdf_file_id) VALUES (?, 1, '{}', 'UJIG7L4abcdef', 'UJIG7L5abcdef')", [dk.insertId])
+    for (const f of ['UJIG7U1abcdef', 'UJIG7L1abcdef', 'UJIG7L2abcdef', 'UJIG7L3abcdef', 'UJIG7L4abcdef', 'UJIG7L5abcdef']) berkasLama(f, lamaBba)
+    await L.rapikanArsip()
+    ok('B16 Usulan: lampiran item ke "05 Lampiran Usulan/2060/<no> <sub bidang>"; tautan toko luar tidak disentuh',
+      JSON.stringify(jalan('UJIG7U1abcdef').slice(1, 4)) === JSON.stringify(['05 Lampiran Usulan', '2060', 'UJIG7-USL-1 Instalasi Gizi']), JSON.stringify(jalan('UJIG7U1abcdef')))
+    ok('B17 LKJIP: gambar (termasuk gambar TAMBAHAN) & grafik ke "02 LKJIP/2060 UJIG7 LKJIP/Gambar"; arsip Word & PDF versi ke ".../Arsip versi"',
+      ['UJIG7L1abcdef', 'UJIG7L2abcdef', 'UJIG7L3abcdef'].every(f => JSON.stringify(jalan(f).slice(1, 4)) === JSON.stringify(['02 LKJIP', '2060 UJIG7 LKJIP', 'Gambar']))
+      && ['UJIG7L4abcdef', 'UJIG7L5abcdef'].every(f => JSON.stringify(jalan(f).slice(1, 4)) === JSON.stringify(['02 LKJIP', '2060 UJIG7 LKJIP', 'Arsip versi'])),
+      JSON.stringify(['UJIG7L1abcdef', 'UJIG7L4abcdef'].map(jalan)))
+    const [[tj]] = await k.query("SELECT GROUP_CONCAT(DISTINCT tujuan ORDER BY tujuan) AS t FROM drive_arsip WHERE file_id IN ('UJIG7L1abcdef', 'UJIG7L4abcdef', 'UJIG7U1abcdef')") as [Array<{ t: string }>, unknown]
+    ok('B18 berkas lama tanpa manifest dicatat dengan tujuan modulnya (lkjip, lkjip_arsip, usulan)', tj.t === 'lkjip,lkjip_arsip,usulan', tj.t)
 
     await L.segarkanAksesFolder()
     await k.query('UPDATE users SET email = ? WHERE id = ?', ['pemilik@contoh.id', uid]).catch(() => null)

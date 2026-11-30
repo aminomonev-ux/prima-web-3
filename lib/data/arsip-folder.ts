@@ -10,6 +10,7 @@
 import { sql, queryMany, withTransaction, bulkInsert, type TxSql } from '@/lib/data/db';
 import { acquireBludLock } from '@/lib/data/locks';
 import { klaimArsipBba } from '@/lib/data/arsip-folder-bba';
+import { klaimArsipUsulan, klaimArsipLkjip } from '@/lib/data/arsip-folder-usulan-lkjip';
 import { pemilikDanPintasan, keadaanArsip, folderKlaim, BATAS_LANGKAH_ARSIP, BATAS_WAKTU_ARSIP_MS, type Klaim, type Segmen } from '@/lib/shared/arsip-folder';
 import { buatFolderDrive, ubahNamaDrive, pindahkanDrive, buatPintasanDrive, aksesFolderDrive, kodeGalatDrive } from '@/lib/services/drive';
 import { folderInduk, folderUntuk, type DriveTujuan } from '@/lib/services/drive-tujuan';
@@ -18,6 +19,8 @@ import { ringkasGalat } from '@/lib/services/drive-catatan';
 /** Urutan = prioritas pemilik berkas lintas modul. */
 export const PENYEDIA_ARSIP: ReadonlyArray<{ nama: string; klaim: () => Promise<Klaim[]> }> = [
   { nama: 'Buku Besar Aset', klaim: klaimArsipBba },
+  { nama: 'Usulan', klaim: klaimArsipUsulan },
+  { nama: 'LKJIP', klaim: klaimArsipLkjip },
 ];
 
 export async function semuaKlaim(): Promise<Klaim[]> {

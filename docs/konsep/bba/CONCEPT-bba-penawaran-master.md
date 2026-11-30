@@ -1,6 +1,6 @@
 # Konsep FINAL: Penawaran Rekanan sebagai master + Drive aman dua arah + arsip lampiran per folder
 
-> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A–G selesai (lihat §8). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
+> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A–H selesai (lihat §8); yang tersisa hanya pembuktian di kantor (§7 butir terakhir). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
 > `CONCEPT-bba-drive-balik.md`, `CONCEPT-bba-drive-dua-arah.md`, `docs/konsep/sistem/CONCEPT-drive-terpusat.md`.
 > Contoh bentuk dari pemilik: `Matriks_Inventarisasi_Penawaran_RSJD dr AMINO.xlsx` (4 lembar: Matriks Inventarisasi,
 > Ringkasan & Dashboard, Petunjuk Pengisian; berkas tidak di-commit).
@@ -249,4 +249,14 @@ buatan aplikasi (izin folder induk terwariskan; folder induk buatan tangan tak t
 (retensi singkat). Regresi: `test-arsip-folder` (26; bagian B MySQL + Drive tiruan berinduk), 8 uji mutasi tertangkap — 2 awalnya
 LOLOS karena putaran kedua hanya diperiksa nol TULISAN; kini nol bacaan juga dan berkas bergalat tidak dicoba ulang.
 Belum dicoba di Google Drive sungguhan (tidak ada sambungan dari sini) — perilaku 403 & pewarisan izin dipastikan di kantor.
+
+**Tahap H (2026-11-30) — arsip per folder: Usulan & LKJIP.** Penyedia `lib/data/arsip-folder-usulan-lkjip.ts`, terdaftar di
+`PENYEDIA_ARSIP` sesudah BBA. Usulan: berkas item dari `usulan_items.file_url` — HANYA bentuk proxy `/api/upload/download?id=…`
+(tautan toko/Drive langsung bukan berkas PRIMA, tidak disentuh) → `05 Lampiran Usulan/<tahun>/<no usulan> <sub bidang>/`.
+LKJIP: berkas blok lewat `berkasBlok` (gambar tambahan & grafik ikut) → `02 LKJIP/<tahun> <judul>/Gambar/`, arsip Word & PDF tiap
+Simpan Versi → `…/Arsip versi/` (tujuan `lkjip_arsip`, folder yang sama). Gambar yang hanya hidup di foto riwayat versi lama
+tidak diklaim (dibiarkan di tempatnya). Tombol **Buka folder Drive** di kepala Detail Usulan (`GET /api/usulan/[id]/folder-drive`,
+sakelar Usulan, aturan akses Google yang sama); komponen tautannya kini bersama (`components/drive/BukaFolderDrive.tsx`). LKJIP
+sengaja belum diberi tombol — editornya tidak punya tempat yang wajar, dan pemakainya bekerja dari Unduh Word/PDF. Nol migrasi
+tambahan. Regresi: `test-arsip-folder` (31; A7–A8, B16–B18), 4 uji mutasi tertangkap.
 

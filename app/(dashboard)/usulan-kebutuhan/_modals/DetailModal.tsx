@@ -4,6 +4,7 @@ import React from 'react';
 import { X, Send } from 'lucide-react';
 import { InputNominal } from '@/components/ui/input-nominal';
 import PrimaButton from '@/components/ui/PrimaButton';
+import { BukaFolderDrive } from '@/components/drive/BukaFolderDrive';
 import PrimaNumberField from '@/components/ui/PrimaNumberField';
 import type { Role } from '@/types';
 import { UsulanHeader, UsulanItem, STATUS_BADGE, fmtRp, fmtTgl, fmtNum } from '../_types';
@@ -101,7 +102,8 @@ export function DetailModal({
         <div className="modal-header">
           <div>
             <div className="modal-title">📋 Detail Usulan</div>
-            {data && <div className="modal-sub">{data.header.no_usulan} · {data.header.sub_bidang}</div>}
+            {data && <div className="modal-sub" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>{data.header.no_usulan} · {data.header.sub_bidang}
+              <BukaFolderDrive api={`/api/usulan/${data.header.id}/folder-drive`} warnaSub="inherit" /></div>}
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
             <X size={18} />
