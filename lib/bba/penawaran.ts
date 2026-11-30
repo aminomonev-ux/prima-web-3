@@ -32,6 +32,17 @@ export function syaratSurat(jenis: string | null | undefined, item: ReadonlyArra
   return null;
 }
 
+/** Kalimat barang wajib dari Master Barang — satu bunyi untuk dialog form, catatan baris, dan penolakan route. */
+export const PETUNJUK_BARANG_MASTER = 'Pilih dari Master Barang (dikelola di menu Master → Barang). Belum ada di daftar? Ketik namanya lalu pilih "+ Buat barang baru" — barangnya ikut dibuat saat Simpan.';
+
+/**
+ * Nomor baris (1, 2, …) yang belum memilih barang Master. Berlaku untuk form surat (layar + route POST/PATCH);
+ * impor Matriks dan Drive balik boleh membawa barang "belum ditautkan" — ditautkan sesudahnya lewat form ini.
+ */
+export function barisTanpaBarang(item: ReadonlyArray<{ barang_id?: number | null; barang_baru?: string | null; nama_barang?: string }>): number[] {
+  return item.flatMap((i, n) => (i.barang_id || i.barang_baru?.trim() ? [] : [n + 1]));
+}
+
 const huruf = (t: string) => t.toLowerCase().replace(/[^a-z]/g, '');
 /**
  * Teks pajak di berkas → status. `undefined` = tidak dikenali (pembaca menyebutnya), `null` = kosong/"-".

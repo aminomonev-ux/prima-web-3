@@ -28,6 +28,10 @@ type Props = {
   /** Batas baris daftar. */
   maks?: number;
   onBlur?: () => void;
+  /** Dipanggil saat baris "pakai yang diketik" dipilih (klik/Enter). Tanpa ini barisnya cuma menutup daftar. */
+  onManual?: (t: string) => void;
+  /** Kalimat di bawah daftar (mis. dari mana daftarnya dikelola). */
+  kaki?: string;
 };
 
 type Posisi = { left: number; top: number; width: number; atas: boolean };
@@ -41,7 +45,7 @@ function posisiDaftar(el: HTMLElement | null): Posisi | null {
 
 const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-export default function CariPilih({ c, inp, teks, onTeks, opsi, onPilih, placeholder, judul, manual, ariaLabel, disabled, maks = 60, onBlur }: Props) {
+export default function CariPilih({ c, inp, teks, onTeks, opsi, onPilih, placeholder, judul, manual, ariaLabel, disabled, maks = 60, onBlur, onManual, kaki }: Props) {
   const [buka, setBuka] = useState(false);
   const [sorot, setSorot] = useState(0);
   const [pos, setPos] = useState<Posisi | null>(null);
@@ -78,6 +82,7 @@ export default function CariPilih({ c, inp, teks, onTeks, opsi, onPilih, placeho
 
   const pilih = (i: number) => {
     if (i < cocok.length) onPilih(cocok[i]);
+    else if (tawarManual) onManual?.(teks.trim());
     setBuka(false);
   };
 
@@ -111,11 +116,12 @@ export default function CariPilih({ c, inp, teks, onTeks, opsi, onPilih, placeho
             </div>
           ))}
           {tawarManual && (
-            <div role="option" aria-selected={sorot === cocok.length} onMouseDown={e => { e.preventDefault(); setBuka(false); }} onMouseEnter={() => setSorot(cocok.length)}
+            <div role="option" aria-selected={sorot === cocok.length} onMouseDown={e => { e.preventDefault(); pilih(cocok.length); }} onMouseEnter={() => setSorot(cocok.length)}
               style={{ padding: '7px 10px', fontSize: 12.5, cursor: 'pointer', color: '#7C5CFC', background: sorot === cocok.length ? 'rgba(124,92,252,.2)' : 'transparent' }}>
               {manual!(teks.trim())}
             </div>
           )}
+          {kaki && <div style={{ fontSize: 10.8, color: c.sub, padding: '6px 10px', borderTop: `1px solid ${c.border}` }}>{kaki}</div>}
         </div>, document.body)}
     </>
   );

@@ -191,3 +191,12 @@ Excel (COM): Uraian baris data & baris baru bisa diketik, Nilai/JUMLAH/kepala/Ri
 Google Sheets belum dicoba — kalau Sheets mengabaikan proteksinya, aturan "diabaikan + disebut" tetap menjaga. Satu mutan setara (daftar
 lembar penerima baris baru — Pengadaan memang tanpa kolom berperan baru) → pemeriksaan mubazir dibuang.
 Regresi: `test-bba-laporan` (50, bagian K + C9); 4 uji mutasi tertangkap.
+
+**Susulan form surat (2026-11-30, permintaan pemilik).** Barang Master **wajib** sebelum Simpan surat: `barisTanpaBarang` +
+`PETUNJUK_BARANG_MASTER` dipakai layar (Simpan menandai baris merah + toast, menggulir ke baris pertama tanpa membuka daftar —
+daftar yang terbuka menutupi catatannya) DAN route POST/PATCH (400 `BARANG_WAJIB`, L82). Impor Matriks & Drive balik sengaja
+tidak ikut dipagari: berkas pemilik memang membawa barang yang belum ada di Master. Pemilih barang pindah ke `CariPilih` (portal):
+daftar lama `position: absolute` di dalam pembungkus tabel `overflow-x: auto` — yang memaksa `overflow-y` ikut auto — sehingga
+hasil cari baru terlihat sesudah digulir. Kaki daftar menyebut "dikelola di menu Master → Barang". Regresi: `test-bba-penawaran`
+E19–E23; 5 uji mutasi tertangkap. Dicoba di peramban (dev, akun superadmin, data uji).
+

@@ -10,7 +10,7 @@ import mysql from 'mysql2/promise'
 import {
   bandingkanPenawaran, urutUntukRencana, referensiDariPenawaran, masihBerlaku, kunciSatuan, jenisBerharga, syaratSurat, cocokJenisSurat, rapikanNamaRekanan,
   kunciRekanan, saranRekananDari, gabungMerkTipe, durasiDariTeks, tambahDurasi, bacaStatusPajak, bacaTindakLanjut, JENIS_SURAT, angka, barisTempelBarang,
-  pisahPicKontak, gabungPicKontak, jenisLampiran, ringkasLampiran, MAKS_LAMPIRAN_PENAWARAN,
+  pisahPicKontak, gabungPicKontak, jenisLampiran, ringkasLampiran, MAKS_LAMPIRAN_PENAWARAN, barisTanpaBarang, PETUNJUK_BARANG_MASTER,
   type ItemPenawaran, type ItemBerharga,
 } from '../lib/bba/penawaran'
 import { bacaPenawaranGrid, tulisTemplatPenawaran, KOLOM_MATRIKS } from '../lib/bba/penawaran-impor'
@@ -183,6 +183,29 @@ for (const [berkas, nama] of [['excel-id.txt', 'pemisah Indonesia'], ['excel-en.
 }
 ok('E18 tempel: baris kepala yang ikut tersalin dilewati, baris data pertama tidak', barisTempelBarang('Nama Barang\tMerk\tTipe\tSatuan\tHarga\nLaptop\tAsus\tB1\tunit\t10.000').length === 1
   && barisTempelBarang('Nama\tA\tB\tunit\t5000\nKursi\tX\tY\tbuah\t7000').length === 2)
+ok('E19 barang wajib: baris tanpa barang_id/barang_baru disebut nomornya (1-based); barang baru berisi spasi saja = kosong',
+  JSON.stringify(barisTanpaBarang([{ barang_id: 3 }, { barang_baru: 'Laptop' }, { nama_barang: 'CT Scan' }, { barang_baru: '  ' }, { barang_id: null, barang_baru: null }])) === '[3,4,5]'
+  && barisTanpaBarang([]).length === 0)
+{
+  const route = sumber('app/api/buku-besar-aset/penawaran/route.ts')
+  const badanSimpan = route.slice(route.indexOf('async function simpan('), route.indexOf('export async function POST'))
+  ok('E20 route form surat menolak barang kosong SEBELUM simpanPenawaran (L82), kalimat petunjuk Master → Barang ikut',
+    /const tanpaBarang = barisTanpaBarang\(p\.data\.item\);\s*if \(tanpaBarang\.length\) return/.test(badanSimpan)
+    && badanSimpan.indexOf('barisTanpaBarang(') < badanSimpan.indexOf('simpanPenawaran(') && /PETUNJUK_BARANG_MASTER/.test(badanSimpan)
+    && /Master → Barang/.test(PETUNJUK_BARANG_MASTER))
+  const layar = sumber('app/(dashboard)/buku-besar-aset/penawaran/penawaran-client.tsx')
+  const badanLayar = layar.slice(layar.indexOf('async function simpan('), layar.indexOf('// Penawaran lain per barang'))
+  ok('E21 layar: Simpan memeriksa barang dulu (fungsi yang SAMA), tanpa memanggil server bila kurang',
+    /const kurang = barisTanpaBarang\(terisi\.map\(itemBody\)\);\s*if \(kurang\.length\) \{/.test(badanLayar)
+    && badanLayar.indexOf('barisTanpaBarang(') < badanLayar.indexOf('fetchJson'))
+  const pilih = sumber('app/(dashboard)/buku-besar-aset/_components/PilihBarang.tsx')
+  ok('E22 daftar barang lewat CariPilih (portal fixed) — bukan position:absolute yang terpotong overflow tabel',
+    /<CariPilih\b/.test(pilih) && !/position: 'absolute'/.test(pilih) && /onManual=\{/.test(pilih)
+    && /createPortal\(/.test(sumber('app/(dashboard)/buku-besar-aset/_components/CariPilih.tsx')))
+  const cari = sumber('app/(dashboard)/buku-besar-aset/_components/CariPilih.tsx')
+  ok('E23 CariPilih: baris "pakai yang diketik" memanggil onManual (klik DAN Enter lewat pilih())',
+    /else if \(tawarManual\) onManual\?\.\(teks\.trim\(\)\);/.test(cari) && /onMouseDown=\{e => \{ e\.preventDefault\(\); pilih\(cocok\.length\); \}\}/.test(cari))
+}
 {
   const g = [['Tgl Surat', 'Nama Rekanan', 'Nama Barang', 'Harga Penawaran (Rp)', 'Syarat & Pengecualian'],
     ['2026-01-02', 'PT Ukur', 'Total Station', 98500000, ''], ['2026-01-02', 'PT Ukur', 'Waterpass', 5000000, 'Jumlah minimal pemesanan 2 unit'],

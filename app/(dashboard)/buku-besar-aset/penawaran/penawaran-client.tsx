@@ -14,7 +14,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import {
-  bandingkanPenawaran, masihBerlaku, gabungMerkTipe, syaratSurat, durasiDariTeks, tambahDurasi, teksDurasi, kunciRekanan, rapikanNamaRekanan,
+  bandingkanPenawaran, masihBerlaku, barisTanpaBarang, PETUNJUK_BARANG_MASTER, gabungMerkTipe, syaratSurat, durasiDariTeks, tambahDurasi, teksDurasi, kunciRekanan, rapikanNamaRekanan,
   JENIS_SURAT, STATUS_PAJAK, LABEL_PAJAK, STATUS_TINDAK_LANJUT, LABEL_TINDAK_LANJUT, kunciSatuan, barisTempelBarang,
   gabungPicKontak, jenisLampiran, MAKS_LAMPIRAN_PENAWARAN,
   type ItemPenawaran, type SaranRekanan, type StatusPajak, type StatusTindakLanjut, type Durasi,
@@ -418,6 +418,8 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
   const [item, setItem] = useState<IsianItem[]>(() => (awal ? (awal.item.length ? awal.item.map(isianDariItem) : []) : [itemKosong()]));
   const [dasar] = useState(() => JSON.stringify([kepalaDari(awal, kategori), (awal?.item ?? []).map(isianDariItem).map(itemBody)]));
   const [sibuk, setSibuk] = useState(false);
+  // Sesudah Simpan ditolak karena barang belum dipilih, baris yang kurang ditandai merah sampai diisi.
+  const [tandaiBarang, setTandaiBarang] = useState(false);
   const inp: React.CSSProperties = { border: `1px solid ${c.border}`, borderRadius: 6, padding: '6px 9px', fontSize: 12.5, color: c.text, background: c.input, width: '100%', boxSizing: 'border-box', minHeight: 32 };
   const label: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: c.sub, minWidth: 0 };
   const tagOtomatis = (t: string) => <span style={{ fontSize: 9.5, fontWeight: 700, color: '#1D9E75', border: '1px solid #1D9E75', borderRadius: 10, padding: '0 6px', whiteSpace: 'nowrap' }}>{t}</span>;
@@ -490,11 +492,21 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
   }
 
   async function simpan() {
+    const kurang = barisTanpaBarang(terisi.map(itemBody));
+    if (kurang.length) {
+      setTandaiBarang(true);
+      toast.error(`Barang ke-${kurang.join(', ')} belum dipilih dari Master Barang.`, { description: PETUNJUK_BARANG_MASTER, duration: 9000 });
+      const pertama = terisi[kurang[0] - 1];
+      const el = pertama && document.querySelector<HTMLElement>(`[data-barang-baris="${pertama.kunci}"]`);
+      // Tanpa fokus: fokus membuka daftar barang, dan daftar itu menutupi catatan merah "Barang wajib" di bawah kotaknya.
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
     setSibuk(true);
     try {
       const body = { ...(awal ? { id: awal.id, expected_version: awal.version } : {}), kepala: kepalaBody(k), item: terisi.map(itemBody) };
       const d = await fetchJson<unknown>('/api/buku-besar-aset/penawaran', { method: awal ? 'PATCH' : 'POST', body: JSON.stringify(body) });
-      if (!d.ok) { toast.error(d.message || 'Gagal menyimpan'); return; }
+      if (!d.ok) { if (d.code === 'BARANG_WAJIB') setTandaiBarang(true); toast.error(d.message || 'Gagal menyimpan'); return; }
       toast.success(`Surat ${rapikanNamaRekanan(k.rekanan)} tersimpan — ${terisi.length} barang`); onTersimpan();
     } finally { setSibuk(false); }
   }
@@ -595,13 +607,15 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
                                 setItem(xs => { const i = xs.findIndex(v => v.kunci === it.kunci); const kosongIni = !xs[i].nama_barang.trim() && !xs[i].barang; return [...xs.slice(0, kosongIni ? i : i + 1), ...baru, ...xs.slice(i + 1)]; });
                                 toast.success(`${baru.length} barang ditempel dari Excel`);
                               }} />
-                            <div style={{ marginTop: 4 }}>
-                              <PilihBarang daftar={barang} nilai={it.barang} saran={null} c={c} inp={inp}
+                            <div style={{ marginTop: 4 }} data-barang-baris={it.kunci}>
+                              <PilihBarang daftar={barang} nilai={it.barang} saran={null} c={c} inp={tandaiBarang && !it.barang ? { ...inp, borderColor: '#E24B4A' } : inp}
                                 onUbah={p => {
                                   const b = p && 'id' in p ? barangPer.get(p.id) : undefined;
                                   ubahItem(it.kunci, { barang: p, ...(p && !it.nama_barang.trim() ? { nama_barang: 'id' in p ? p.nama : p.baru } : {}), ...(b?.satuan && !it.satuan.trim() ? { satuan: b.satuan } : {}) });
                                 }} />
                             </div>
+                            {!it.barang && (it.nama_barang.trim() || tandaiBarang) && <div role={tandaiBarang ? 'alert' : undefined} style={{ fontSize: 10.8, marginTop: 4, lineHeight: 1.4, color: tandaiBarang ? '#E24B4A' : '#BA7517' }}>
+                              <b>Barang wajib.</b> {PETUNJUK_BARANG_MASTER}</div>}
                             {brg && <div style={{ fontSize: 10.5, color: c.sub, marginTop: 3 }}>{[brg.kategori, brg.jenis_kategori].filter(Boolean).join(' › ')}{brg.kode_rekening && <span style={{ fontFamily: MONO }}> · {brg.kode_rekening}</span>}
                               {lain.length > 0 ? <div style={{ color: '#BA7517' }}>terakhir {fmtRp(lain[0].harga_satuan ?? 0)} · {lain[0].rekanan} · {fmtTanggal(lain[0].tgl_surat)}{lain.length > 1 ? ` · ${lain.length - 1} penawaran lain` : ''}</div> : <div>belum pernah ditawarkan rekanan lain</div>}</div>}
                           </td>
@@ -676,12 +690,13 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
           <div style={{ ...bagian, marginBottom: 0 }}>
             <div style={{ fontSize: 10.5, color: c.sub, textTransform: 'uppercase', letterSpacing: '.05em', fontWeight: 600, marginBottom: 6 }}>Kelengkapan</div>
             {[
-              sebab ? { ok: false, t: sebab } : { ok: true, t: 'Siap disimpan' },
+              sebab ? { ok: false, t: sebab }
+                : terisi.some(i => !i.barang) ? { ok: false, t: `${terisi.filter(i => !i.barang).length} barang belum dipilih dari Master Barang — wajib sebelum Simpan (Master → Barang, atau "+ Buat barang baru")` }
+                : { ok: true, t: 'Siap disimpan' },
               { ok: k.lampiran.length > 0, t: k.lampiran.length ? `${k.lampiran.length} lampiran — dokumen pertama ikut tersalin saat "Ambil dari penawaran"` : 'Belum ada lampiran surat — referensi dari barang tanpa link e-Katalog belum dihitung sah' },
               ...(berharga.length ? [{ ok: berharga.every(i => k.lampiran.length > 0 || isSafeHttpUrl(i.tautan.trim())), t: berharga.every(i => k.lampiran.length > 0 || isSafeHttpUrl(i.tautan.trim())) ? 'Semua barang berharga bisa jadi referensi rencana yang sah' : 'Sebagian barang berharga belum bisa jadi referensi sah (perlu berkas atau link)' }] : []),
               ...(terisi.length > berharga.length ? [{ ok: false, t: `${terisi.length - berharga.length} barang belum berharga — tetap tersimpan, tidak ikut Bandingkan & "Ambil dari penawaran"` }] : []),
               ...(kedaluwarsa ? [{ ok: false, t: 'Masa berlaku sudah lewat — harganya tidak ikut rata-rata & termurah' }] : []),
-              ...(terisi.some(i => !i.barang) ? [{ ok: false, t: 'Ada barang belum ditautkan ke Master Barang — tidak ikut Bandingkan' }] : []),
             ].map((x, i) => <div key={i} style={{ display: 'flex', gap: 7, fontSize: 12, padding: '3px 0', lineHeight: 1.35 }}><b style={{ color: x.ok ? '#1D9E75' : '#BA7517' }}>{x.ok ? '✓' : '!'}</b><span>{x.t}</span></div>)}
           </div>
           {berharga.some(i => i.barang && 'id' in i.barang) && (
