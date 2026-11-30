@@ -13,7 +13,7 @@ import { masukBukuResmi } from '@/lib/bba/lembar';
 import { GOLONGAN } from '@/lib/bba/kib';
 import { tulisLembarKib } from '@/lib/bba/kib-excel';
 import { tulisBukuRencana, sidikBahan, namaBerkasBukuRencana, NAMA_BERKAS_KIB_DRIVE, type BahanBukuRencana, type LembarBuku } from '@/lib/bba/laporan-excel';
-import { putuskanKirim, catatHasilKirim, periksaLuar, revisiTertimpa, type StatusBerkasDrive } from '@/lib/bba/drive-kirim';
+import { putuskanKirim, catatHasilKirim, periksaLuar, revisiTertimpa, tahunBerkasRencana, type StatusBerkasDrive } from '@/lib/bba/drive-kirim';
 import { potretDariBahan, type Potret } from '@/lib/bba/drive-balik';
 import { timpaDiTujuan, ringkasGalat } from '@/lib/services/drive-catatan';
 import { metadataBerkasDrive, daftarRevisiDrive, kodeGalatDrive } from '@/lib/services/drive';
@@ -139,7 +139,22 @@ async function simpanPotret(tx: TxSql, kunci: string, md5: string, revisi: strin
   `;
 }
 
-export type HasilKirim = { status: 'belum-diatur' } | { status: 'sibuk' } | { status: 'selesai'; dikirim: string[]; gagal: string[]; tetap: number; ditahan: string[] };
+export type HasilKirim = { status: 'belum-diatur' } | { status: 'sibuk' } | { status: 'selesai'; dikirim: string[]; gagal: string[]; tetap: number; ditahan: string[]; diperiksa: string[] };
+
+/** Tahun berkas Rencana yang dijaga di Drive — dipakai pengirim DAN status "menunggu dikirim" (satu daftar). */
+export async function tahunDriveRencana(penawaran?: ItemPenawaran[]): Promise<number[]> {
+  const [rows, items, tanpaBarang] = await Promise.all([
+    queryMany<{ t: number }>(sql`SELECT DISTINCT tahun_anggaran AS t FROM buku_besar_aset ORDER BY t`),
+    penawaran ? Promise.resolve(penawaran) : itemPenawaran(),
+    suratTanpaBarang(),
+  ]);
+  return tahunBerkasRencana(rows.map(x => Number(x.t)), items.length > 0 || tanpaBarang.length > 0, Number(tanggalHariIniWIB().slice(0, 4)));
+}
+
+/** Kunci status berkas yang masih dijaga; kunci lain (tahun yang rencananya sudah habis) bukan "menunggu dikirim". */
+export async function kunciBerkasAktif(): Promise<Set<string>> {
+  return new Set([...(await tahunDriveRencana()).map(t => `rencana:${t}`), 'kib']);
+}
 
 /**
  * Cron tiap 5 menit DAN tombol "Kirim ke Drive sekarang" (`paksa` = tanpa menunggu 2 menit diam). Satu pengirim pada satu
@@ -157,8 +172,8 @@ export async function kirimLaporanKeDrive(paksa: boolean): Promise<HasilKirim> {
     const kini = Date.now();
     const dikirim: string[] = [], gagal: string[] = [], ditahan: string[] = [];
     let tetap = 0;
-    const tahun = (await queryMany<{ t: number }>(sql`SELECT DISTINCT tahun_anggaran AS t FROM buku_besar_aset ORDER BY t`)).map(x => Number(x.t));
     const penawaran = await itemPenawaran();
+    const tahun = await tahunDriveRencana(penawaran);
     type Bahan = { sidik: string; nama: string; subfolder?: string; tulis: () => Promise<Buffer>; potret?: () => Potret };
     const kerja: Array<{ kunci: string; nama: string; bahan: () => Promise<Bahan> }> = [
       ...tahun.map(t => ({ kunci: `rencana:${t}`, nama: namaBerkasBukuRencana(t), bahan: async (): Promise<Bahan> => {
@@ -205,6 +220,6 @@ export async function kirimLaporanKeDrive(paksa: boolean): Promise<HasilKirim> {
     }
     if (dikirim.length || gagal.length) st.terakhir = { pada: waktuSekarangWIB(), ok: gagal.length === 0, pesan: gagal.length ? gagal.join(' · ') : `${dikirim.length} berkas terkirim` };
     await tulisStatusDrive(tx, st);
-    return { status: 'selesai', dikirim, gagal, tetap, ditahan };
+    return { status: 'selesai', dikirim, gagal, tetap, ditahan, diperiksa: kerja.map(w => w.nama) };
   });
 }

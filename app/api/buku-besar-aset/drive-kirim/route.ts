@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { bbaRateLimit } from '@/lib/data/buku-besar-aset-schemas';
-import { kirimLaporanKeDrive, bacaStatusDrive } from '@/lib/data/bba-laporan';
+import { kirimLaporanKeDrive, bacaStatusDrive, kunciBerkasAktif } from '@/lib/data/bba-laporan';
 import { tujuanTerkonfigurasi } from '@/lib/services/drive-tujuan';
 import { bolehBatalkanFinal } from '@/lib/constants';
 import { guard, tolakKecualiEdit } from '../_guard';
@@ -11,9 +11,9 @@ import { guard, tolakKecualiEdit } from '../_guard';
 export async function GET() {
   const g = await guard();
   if (!g.ok) return g.res;
-  const [st, diatur] = await Promise.all([bacaStatusDrive(), tujuanTerkonfigurasi('bba_laporan')]);
+  const [st, diatur, aktif] = await Promise.all([bacaStatusDrive(), tujuanTerkonfigurasi('bba_laporan'), kunciBerkasAktif()]);
   return NextResponse.json({ ok: true, diatur, terakhir: st.terakhir ?? null,
-    berkas: Object.entries(st.berkas).map(([kunci, s]) => ({ kunci, terkirim_pada: s.terkirim_pada ?? null, galat: s.galat ?? null, menunggu: s.sidik_terlihat !== s.sidik_terkirim })) });
+    berkas: Object.entries(st.berkas).map(([kunci, s]) => ({ kunci, terkirim_pada: s.terkirim_pada ?? null, galat: s.galat ?? null, menunggu: aktif.has(kunci) && s.sidik_terlihat !== s.sidik_terkirim })) });
 }
 
 export async function POST(req: NextRequest) {

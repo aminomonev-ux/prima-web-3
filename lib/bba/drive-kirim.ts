@@ -6,6 +6,20 @@
 // MAX(updated_at). Perilaku yang terlihat sama: rentetan simpan dalam rapat anggaran jadi satu unggahan, gagal Drive tidak
 // pernah menyentuh Simpan, dan tanda "perlu dikirim" baru lepas bila unggahan berhasil.
 
+/** Tahun rencana bawaan layar (Cetak → Unduh Excel, Rencana) = tahun depan. */
+export const tahunRencanaBawaan = (tahunIni: number) => tahunIni + 1;
+
+/**
+ * Tahun berkas "BBA {tahun} — Rencana s.d. Pengadaan" yang dijaga di Drive: tiap tahun yang punya rencana, ditambah tahun
+ * rencana bawaan bila ada surat penawaran. Penawaran tidak terikat tahun — dulu daftar ini hanya dari rencana, jadi BBA yang
+ * baru berisi Penawaran (atau rencananya di tahun lain) tidak pernah melahirkan berkas tahun yang dibuka orang di Cetak.
+ */
+export function tahunBerkasRencana(tahunRencana: readonly number[], adaPenawaran: boolean, tahunIni: number): number[] {
+  const s = new Set(tahunRencana);
+  if (adaPenawaran) s.add(tahunRencanaBawaan(tahunIni));
+  return [...s].sort((a, b) => a - b);
+}
+
 /** Kirim hanya bila isi sudah DIAM selama ini — rentetan simpan menunggu yang terakhir. */
 export const JEDA_DIAM_MS = 2 * 60_000;
 

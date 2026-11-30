@@ -34,13 +34,14 @@ export function StatusDriveBba({ c, bolehKirim }: { c: WarnaBba; bolehKirim: boo
   async function kirim() {
     setSibuk(true);
     try {
-      const d = await fetchJson<unknown>('/api/buku-besar-aset/drive-kirim', { method: 'POST' }) as unknown as { ok: boolean; message?: string; dikirim?: string[]; gagal?: string[]; ditahan?: string[] };
+      const d = await fetchJson<unknown>('/api/buku-besar-aset/drive-kirim', { method: 'POST' }) as unknown as { ok: boolean; message?: string; dikirim?: string[]; gagal?: string[]; ditahan?: string[]; diperiksa?: string[] };
+      const diperiksa = d.diperiksa?.length ? ` Diperiksa: ${d.diperiksa.map(n => n.replace(/\.xlsx$/, '')).join(', ')}.` : '';
       // Berkas yang diubah di luar PRIMA tidak ditimpa sampai ditinjau (spanduk di atas halaman).
       const tahan = d.ditahan?.length ? ` ${d.ditahan.length} berkas ditahan — ada perubahan di Drive yang menunggu ditinjau.` : '';
       if (!d.ok) toast.error(d.message || 'Gagal mengirim');
       else if (d.gagal?.length) toast.error(`${d.dikirim?.length ?? 0} terkirim, ${d.gagal.length} gagal: ${d.gagal[0]}${tahan}`);
       else if (tahan && !d.dikirim?.length) toast.warning(tahan.trim());
-      else toast.success((d.dikirim?.length ? `${d.dikirim.length} berkas terkirim ke Drive.` : 'Tidak ada yang berubah sejak kiriman terakhir.') + tahan);
+      else toast.success((d.dikirim?.length ? `${d.dikirim.length} berkas terkirim ke Drive: ${d.dikirim.map(n => n.replace(/\.xlsx$/, '')).join(', ')}.` : `Tidak ada yang berubah sejak kiriman terakhir.${diperiksa}`) + tahan);
       void muat();
     } finally { setSibuk(false); }
   }

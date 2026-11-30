@@ -12,6 +12,7 @@ import type { PetaIzinLayar } from '../_components/BbaNav';
 import { TombolUnduhBuku, StatusDriveBba } from '../_components/UnduhBuku';
 import { bolehBatalkanFinal } from '@/lib/constants';
 import type { MasterKategoriData } from '@/lib/bba/kategori';
+import { tahunRencanaBawaan } from '@/lib/bba/drive-kirim';
 
 const MONO = "'JetBrains Mono', ui-monospace, monospace";
 const URL_EXCEL = '/api/buku-besar-aset/aset/excel';
@@ -45,7 +46,7 @@ export default function CetakClient({ username, role, themePreference, beku, izi
   const berisi = ruangan.filter(r => r.n > 0);
   const [ruang, setRuang] = useState('SEMUA');
   const [tahunSensus, setTahunSensus] = useState(String(tahunIni));
-  const [tahunRencana, setTahunRencana] = useState(String(tahunIni + 1));
+  const [tahunRencana, setTahunRencana] = useState(String(tahunRencanaBawaan(tahunIni)));
   // Saringan kategori berlaku untuk KEDUA unduhan rencana — satu pilihan, bukan dua yang bisa berbeda.
   const [fKat, setFKat] = useState('');
   const [fJenisKat, setFJenisKat] = useState('');

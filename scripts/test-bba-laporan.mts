@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import ExcelJS from 'exceljs'
 import mysql from 'mysql2/promise'
-import { putuskanKirim, catatHasilKirim, JEDA_DIAM_MS } from '../lib/bba/drive-kirim'
+import { putuskanKirim, catatHasilKirim, JEDA_DIAM_MS, tahunBerkasRencana } from '../lib/bba/drive-kirim'
 import { tulisBukuRencana, sidikBahan, LEMBAR_BUKU, KOLOM_LAPORAN, type BahanBukuRencana } from '../lib/bba/laporan-excel'
 import { kelengkapanRef } from '../lib/bba/referensi'
 
@@ -34,6 +34,10 @@ console.log('A. Kapan dikirim')
   const gagalKirim = catatHasilKirim(c.status, 'S1', { galat: 'quota' })
   ok('A5 gagal kirim: tanda "perlu dikirim" tetap, dicoba lagi di putaran berikut; galat disebut', putuskanKirim(gagalKirim, 'S1', t0 + 2 * JEDA_DIAM_MS, false).kirim && gagalKirim.galat === 'quota')
   ok('A6 berkas Drive hilang dari catatan → dikirim ulang walau isinya sama', putuskanKirim({ ...terkirim, file_id: null }, 'S1', t0 + 2 * JEDA_DIAM_MS, false).kirim)
+  ok('A7 belum ada rencana, ada penawaran → berkas tahun rencana bawaan (tahun depan) tetap dijaga', JSON.stringify(tahunBerkasRencana([], true, 2026)) === '[2027]')
+  ok('A8 rencana di tahun lain + penawaran → tahun-tahun rencana DAN tahun depan, urut, tanpa kembar', JSON.stringify(tahunBerkasRencana([2027, 2026], true, 2026)) === '[2026,2027]'
+    && JSON.stringify(tahunBerkasRencana([2025], true, 2026)) === '[2025,2027]')
+  ok('A9 tanpa penawaran → hanya tahun yang punya rencana (tidak ada berkas kosong)', JSON.stringify(tahunBerkasRencana([], false, 2026)) === '[]' && JSON.stringify(tahunBerkasRencana([2040], false, 2026)) === '[2040]')
 }
 
 console.log('\nB. Isi workbook')
@@ -90,6 +94,9 @@ console.log('\nC. Route & sambungan')
     && dl.includes("timpaDiTujuan('bba_laporan'") && !dl.includes('perbaruiBerkasDrive'))
   ok('C6 workbook dibangun SESUDAH putusan kirim (putaran cron yang tidak mengirim tidak menulis Excel)',
     dl.indexOf('putuskanKirim(') > 0 && dl.indexOf('await isi.tulis()') > dl.indexOf('putuskanKirim(') && !/const isi = await w\.(buat|tulis)\(/.test(dl))
+  ok('C7 pengirim & status "menunggu dikirim" memakai daftar tahun yang SAMA (tahunDriveRencana); Cetak memakai tahun bawaan yang sama',
+    dl.includes('const tahun = await tahunDriveRencana(penawaran)') && !dl.includes('FROM buku_besar_aset ORDER BY t`)).map')
+    && kirim.includes('aktif.has(kunci) && s.sidik_terlihat !== s.sidik_terkirim') && sumber('app/(dashboard)/buku-besar-aset/cetak/cetak-client.tsx').includes('useState(String(tahunRencanaBawaan(tahunIni)))'))
   ok('C5 jalur Simpan BBA tidak menyentuh Drive (gagal Drive tidak bisa menggagalkan simpan)', !sumber('lib/data/buku-besar-aset.ts').includes('bba-laporan') && !sumber('lib/data/bba-penerimaan.ts').includes('bba-laporan'))
 }
 
@@ -172,6 +179,22 @@ if (c) {
     const lama = Date.now() - mulai
     await k.query('ROLLBACK')
     ok('D11 kunci pengirim sedang dipegang → status sibuk tanpa menunggu', sibuk.status === 'sibuk' && lama < 5000, `${JSON.stringify(sibuk)} ${lama} ms`)
+    const aktif = await L.kunciBerkasAktif()
+    const akhir = await L.kirimLaporanKeDrive(true)
+    ok('D12 tahun berrencana dijaga, tahun tanpa rencana & penawaran tidak; hasil kirim menyebut berkas yang diperiksa',
+      aktif.has('rencana:2066') && aktif.has('kib') && !aktif.has('rencana:1999')
+      && akhir.status === 'selesai' && akhir.diperiksa.includes('BBA 2066 — Rencana s.d. Pengadaan.xlsx'), JSON.stringify([[...aktif], akhir]))
+    // Kasus laporan pemakai: surat penawaran dicatat, rencana tahun depan belum ada → berkas tahun depan tetap dibuat.
+    const depan = Number(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 4)) + 1
+    const [adaDepan] = await k.query('SELECT COUNT(*) AS n FROM buku_besar_aset WHERE tahun_anggaran = ?', [depan]) as [Array<{ n: number }>, unknown]
+    await k.query("INSERT INTO bba_penawaran (rekanan, nomor_surat, tgl_surat) VALUES ('UJIL Rekanan', 'UJIL-1', '2066-01-02')")
+    try {
+      const nDepan = log.length
+      const h = await L.kirimLaporanKeDrive(true)
+      ok(`D13 ada surat penawaran, ${depan} ${Number(adaDepan[0].n) ? 'berencana' : 'belum berencana'} → "BBA ${depan}" dijaga & terkirim, penawaran ikut mengubah berkas 2066`,
+        (await L.kunciBerkasAktif()).has(`rencana:${depan}`) && h.status === 'selesai' && h.dikirim.includes(`BBA ${depan} — Rencana s.d. Pengadaan.xlsx`)
+        && h.dikirim.includes('BBA 2066 — Rencana s.d. Pengadaan.xlsx') && log.slice(nDepan).length > 0, JSON.stringify(h))
+    } finally { await k.query("DELETE FROM bba_penawaran WHERE rekanan = 'UJIL Rekanan'") }
   } finally {
     ;(google as unknown as { drive: unknown }).drive = asli
     await bersih()
