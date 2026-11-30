@@ -4,6 +4,7 @@
 -- WAJIB dijalankan di server kantor SEBELUM kodenya dipasang: cron "rapikan arsip" dan status Admin Panel → Drive & Backup
 -- membaca tabel/kolom ini. Jalankan SESUDAH migration-drive-arsip.sql dan migration-drive-arsip-asal.sql.
 -- Kalau MySQL menjawab 1060 "Duplicate column name" / 1061 "Duplicate key name", kolomnya sudah ada — aman diabaikan.
+-- (Pemasangan BARU dari migration-drive-arsip.sql sudah membawa ketiga kolom drive_arsip di CREATE TABLE-nya → 1060 di sini wajar.)
 
 -- Folder diingat lewat KUNCI catatan (mis. bba:penawaran:surat:12), bukan nama: nama berubah = folder diganti nama, bukan
 -- folder kembar; induk berubah (rekanan surat diganti) = folder dipindah.

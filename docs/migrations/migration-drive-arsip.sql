@@ -12,8 +12,11 @@ CREATE TABLE IF NOT EXISTS drive_arsip (
   ukuran        BIGINT UNSIGNED NULL,            -- byte, dari Drive
   sha256        CHAR(64)     NULL,               -- hash berkas YANG DIUNGGAH (backup: .sql.gz.enc, bukan dump polos)
   folder_id     VARCHAR(64)  NULL,               -- folder tempat ia ditaruh
+  folder_kunci  VARCHAR(191) NULL,               -- kunci folder catatan tempat ia dirapikan (migration-drive-arsip-folder.sql)
   sumber        VARCHAR(20)  NOT NULL DEFAULT 'aplikasi', -- 'aplikasi' | 'backup_db' | 'salinan'
   asal_file_id  VARCHAR(64)  NULL,               -- salinan lampiran: ID berkas ASLI yang disalin (penanda 'sudah disalin')
+  rapikan_galat VARCHAR(255) NULL,               -- rapikan arsip: berkas hilang/ditolak Drive (putaran berikutnya melewatinya)
+  rapikan_pada  DATETIME     NULL,
   dibuat_pada   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   dihapus_pada  DATETIME     NULL,               -- diisi rotasi; baris TIDAK dihapus
   PRIMARY KEY (id),
