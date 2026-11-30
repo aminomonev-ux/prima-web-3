@@ -128,8 +128,8 @@ console.log('\nC. Route & sambungan')
     dl.includes('const tahun = await tahunDriveRencana()') && dl.includes('penawaranDijaga(st, bahanW)') && dl.includes('tulis: () => tulisPenawaran(bahanW)')
     && dl.includes('tulisBukuPenawaran(wb, b)') && un.includes('bukuPenawaranBuffer()')
     && kirim.includes('aktif.has(kunci) && s.sidik_terlihat !== s.sidik_terkirim') && sumber('app/(dashboard)/buku-besar-aset/cetak/cetak-client.tsx').includes('useState(String(tahunRencanaBawaan(tahunIni)))'))
-  ok('C8 deteksi suntingan luar (md5) berlaku untuk SEMUA berkas yang dibawa balik (rencana & penawaran), bukan hanya rencana:',
-    dl.includes('if (jenisBerkas(w.kunci) && s0?.file_id && s0.md5_terkirim)') && !dl.includes("w.kunci.startsWith('rencana:')"))
+  ok('C8 deteksi suntingan luar (md5) & suntingan tertimpa berlaku untuk SEMUA berkas yang dijaga (rencana, penawaran, KIB)',
+    dl.includes('if (dijagaDariLuar(w.kunci) && s0?.file_id && s0.md5_terkirim)') && dl.includes('if (h.md5 && dijagaDariLuar(w.kunci) && !h.baru') && !dl.includes("w.kunci.startsWith('rencana:')"))
   ok('C5 jalur Simpan BBA tidak menyentuh Drive (gagal Drive tidak bisa menggagalkan simpan)', !sumber('lib/data/buku-besar-aset.ts').includes('bba-laporan') && !sumber('lib/data/bba-penerimaan.ts').includes('bba-laporan'))
 }
 

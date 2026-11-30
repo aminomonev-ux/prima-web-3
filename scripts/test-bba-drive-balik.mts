@@ -496,6 +496,43 @@ if (c) {
     ok('E22 kolom PIC Drive berisi nama + telepon → diterapkan terpecah ke PIC & Kontak', !!hPic && hPic.ditolak.length === 0 && sPic.pic_nama === 'Sari' && sPic.kontak === '0812-3456-7890',
       JSON.stringify([pPic.tinjauan.ubah, hPic, sPic.pic_nama, sPic.kontak]))
 
+    // ── Berkas KIB disunting di Drive (konsep §4 #1): ditahan, bisa diunduh, ditimpa hanya dengan sadar.
+    await L.kirimLaporanKeDrive(false)
+    const fidKib = [...berkas].find(([, f]) => f.name === 'BBA — Buku Aset (KIB).xlsx')?.[0]
+    ok('E23a berkas KIB terkirim dengan md5 tercatat (syarat deteksi)', !!fidKib && !!(await L.bacaStatusDrive()).berkas.kib?.md5_terkirim)
+    if (fidKib) {
+      await sunting(fidKib, wb => { wb.worksheets[0].getCell(2, 1).value = 'disunting di Drive oleh Pengguna A' })
+      const mdA = berkas.get(fidKib)!.revs.at(-1)!.md5
+      panggilUpdate = []
+      const kk = await L.kirimLaporanKeDrive(true)
+      const stK = (await L.bacaStatusDrive()).berkas.kib
+      const spK = (await D.menungguTinjauan()).find(m => m.kunci === 'kib')
+      ok('E23 KIB diubah di luar PRIMA → DITAHAN, "Kirim sekarang" pun tidak menimpa; spanduk menyebutnya (jenis kib)',
+        kk.status === 'selesai' && kk.ditahan.includes('BBA — Buku Aset (KIB).xlsx') && !panggilUpdate.includes(fidKib) && stK?.luar?.oleh === 'Pengguna A' && spK?.jenis === 'kib' && spK.judul === 'Buku Aset (KIB)',
+        JSON.stringify([kk, stK?.luar, spK]))
+      const u = await D.unduhKibDrive()
+      ok('E24 unduh versi Drive = isi suntingan Pengguna A (revisi yang menahan)', createHash('md5').update(u.buf).digest('hex') === mdA && !u.revisiHilang)
+      const basiK = await coba(() => D.timpaKibDrive('revisi-lama'))
+      ok('E25 timpa dengan revisi basi → PRATINJAU_BASI, tahanan tetap', basiK instanceof D.TinjauanDriveError && basiK.code === 'PRATINJAU_BASI' && !!(await L.bacaStatusDrive()).berkas.kib?.luar)
+      await D.timpaKibDrive(stK!.luar!.revisi)
+      panggilUpdate = []
+      const kk2 = await L.kirimLaporanKeDrive(false)
+      const stK2 = (await L.bacaStatusDrive()).berkas.kib
+      ok('E26 sesudah "Timpa dengan versi PRIMA": tahanan lepas, kiriman berikutnya PASTI menimpa berkas KIB, tidak ditahan lagi',
+        !stK2?.luar && panggilUpdate.includes(fidKib) && kk2.status === 'selesai' && !kk2.ditahan.length && berkas.get(fidKib)!.revs.at(-1)!.md5 !== mdA, JSON.stringify([kk2, stK2]))
+      const unduhLepas = await coba(() => D.unduhKibDrive())
+      ok('E27 tidak ditahan lagi → unduh versi Drive dijawab "tidak ditahan" (bukan berkas lama)', unduhLepas instanceof D.TinjauanDriveError && unduhLepas.code === 'TIDAK_ADA')
+      // Pengguna A menyimpan KIB tepat saat PRIMA menimpanya: suntingannya terdeteksi dari riwayat revisi (KIB tanpa potret).
+      await sunting(fidKib, wb => { wb.worksheets[0].getCell(2, 1).value = 'suntingan kedua' })
+      await L.kirimLaporanKeDrive(false)
+      await D.timpaKibDrive((await L.bacaStatusDrive()).berkas.kib!.luar!.revisi)
+      sebelumTimpa = { fileId: fidKib, f: () => sunting(fidKib, wb => { wb.worksheets[0].getCell(3, 1).value = 'disimpan saat ditimpa' }) }
+      const kk3 = await L.kirimLaporanKeDrive(false)
+      const stK3 = (await L.bacaStatusDrive()).berkas.kib
+      ok('E28 suntingan KIB yang tertimpa kiriman otomatis terdeteksi dari riwayat revisi ("tertimpa") dan ditahan', kk3.status === 'selesai' && kk3.ditahan.includes('BBA — Buku Aset (KIB).xlsx') && !!stK3?.luar?.tertimpa && stK3.luar.oleh === 'Pengguna A', JSON.stringify([kk3, stK3?.luar]))
+      if (stK3?.luar) await D.timpaKibDrive(stK3.luar.revisi)
+    }
+
     // §6A urutan 3: A menyimpan tepat saat PRIMA sedang menimpa.
     await B.updateAset({ id: r2.id, expected_version: await versi(r2.id), alasan: 'pemicu kiriman' }, uid)
     sebelumTimpa = { fileId: fid, f: () => sunting(fid, wb => { const ws = wb.getWorksheet('Rencana')!; ws.getCell(barisKode(ws, r1.canonical_id), kolom(ws, 'Uraian')).value = 'UJID laptop kantor' }) }

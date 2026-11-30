@@ -1,6 +1,6 @@
 # Konsep FINAL: Penawaran Rekanan sebagai master + Drive aman dua arah + arsip lampiran per folder
 
-> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A selesai (lihat §8). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
+> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A, B, C selesai (lihat §8). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
 > `CONCEPT-bba-drive-balik.md`, `CONCEPT-bba-drive-dua-arah.md`, `docs/konsep/sistem/CONCEPT-drive-terpusat.md`.
 > Contoh bentuk dari pemilik: `Matriks_Inventarisasi_Penawaran_RSJD dr AMINO.xlsx` (4 lembar: Matriks Inventarisasi,
 > Ringkasan & Dashboard, Petunjuk Pengisian; berkas tidak di-commit).
@@ -175,3 +175,9 @@ aturannya: kurung hanya dilepas bila MEMBUNGKUS seluruh kontak. Ditemukan saat d
 sebelum perubahan lib tetap memakai kode lama (menulis `pic_kontak`) — dimulai ulang. Templat impor Matriks kini berkolom PIC &
 Kontak; berkas lama berkolom "PIC & Kontak" tetap terbaca dan dipecah. Tombol hapus barang di panel memakai `DeleteButton`
 (dulu `<Trash2>` polos, dilarang DESIGN-SYSTEM).
+
+**Tahap C (2026-11-30).** `dijagaDariLuar` (`lib/bba/laporan-excel.ts`) = berkas yang dibawa balik + `kib`: deteksi md5, tahanan, dan
+deteksi suntingan yang tertimpa (riwayat revisi) kini juga untuk KIB — sebelumnya hanya berkas berpotret. Spanduk jenis `kib`:
+**Unduh versi Drive** (`GET /api/buku-besar-aset/drive-kib`, LIHAT Buku Aset) dan **Timpa dengan versi PRIMA** (`POST`, EDIT Buku Aset —
+semua pemegangnya, keputusan P5) yang memakai pelepas tahanan yang sama dengan Abaikan (`abaikanDriveBalik`), lalu langsung mengirim.
+Regresi: `test-bba-drive-balik` E23–E28, `test-bba-peran` C3 (route baru berpagar `'aset'`); 3 uji mutasi tertangkap.

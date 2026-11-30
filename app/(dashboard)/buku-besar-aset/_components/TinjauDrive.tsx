@@ -30,18 +30,36 @@ function tampil(kunci: string, v: NilaiBaku | undefined): string {
   return typeof v === 'number' ? v.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : String(v);
 }
 
-type Menunggu = { kunci: string; tahun: number | null; judul: string; luar: PerubahanLuar };
+type Menunggu = { kunci: string; tahun: number | null; judul: string; jenis: 'tinjau' | 'kib'; luar: PerubahanLuar };
+type Hak = { tinjau: boolean; lihatKib: boolean; timpaKib: boolean };
 
 /** Spanduk di atas semua halaman BBA. Hanya membaca status dari DB — membuka BBA tidak menunggu Google. */
 export function SpandukDrive({ c }: { c: WarnaBba }) {
   const [daftar, setDaftar] = useState<Menunggu[]>([]);
-  const [bolehTinjau, setBolehTinjau] = useState(false);
+  const [hak, setHak] = useState<Hak>({ tinjau: false, lihatKib: false, timpaKib: false });
   const [buka, setBuka] = useState<string | null>(null);
+  const [sibuk, setSibuk] = useState(false);
   const muat = useCallback(async () => {
     const d = await fetchJson<unknown>('/api/buku-besar-aset/drive-balik');
-    if (d.ok) { const x = d as unknown as { menunggu: Menunggu[]; bolehTinjau: boolean }; setDaftar(x.menunggu); setBolehTinjau(x.bolehTinjau); }
+    if (!d.ok) return;
+    const x = d as unknown as { menunggu: Menunggu[]; bolehTinjau: boolean; bolehLihatKib?: boolean; bolehTimpaKib?: boolean };
+    setDaftar(x.menunggu); setHak({ tinjau: x.bolehTinjau, lihatKib: !!x.bolehLihatKib, timpaKib: !!x.bolehTimpaKib });
   }, []);
   useEffect(() => { void Promise.resolve().then(muat); }, [muat]);
+
+  // KIB tidak dibawa balik (sumbernya impor sistem aset provinsi): suntingannya diunduh, atau ditimpa dengan sadar.
+  async function timpaKib(m: Menunggu) {
+    if (!(await confirmDialog({ title: 'Timpa berkas KIB di Drive?', variant: 'danger', confirmLabel: 'Timpa dengan versi PRIMA',
+      message: `Suntingan ${m.luar.oleh ? `${m.luar.oleh} ` : ''}di "BBA — Buku Aset (KIB).xlsx" akan ditimpa versi PRIMA. Isinya tidak dibawa ke PRIMA — unduh dulu versi Drive kalau masih diperlukan, lalu betulkan di sistem aset provinsi dan impor ulang. Versi lama tetap ada di riwayat revisi Google Drive.` }))) return;
+    setSibuk(true);
+    try {
+      const d = await fetchJson<unknown>('/api/buku-besar-aset/drive-kib', { method: 'POST', body: JSON.stringify({ revisi: m.luar.revisi }) });
+      if (!d.ok) { toast.error(d.message || 'Gagal menimpa'); void muat(); return; }
+      toast.success((d as unknown as { terkirim: boolean }).terkirim ? 'Berkas KIB di Drive sudah ditimpa versi PRIMA.' : 'Tahanan dilepas — berkas KIB ditimpa versi PRIMA pada kiriman otomatis berikutnya.');
+      void muat();
+    } finally { setSibuk(false); }
+  }
+
   if (!daftar.length) return null;
   return (<>
     {daftar.map(m => (
@@ -49,18 +67,26 @@ export function SpandukDrive({ c }: { c: WarnaBba }) {
         <AlertTriangle size={18} color={KUNING} style={{ flexShrink: 0 }} />
         <span style={{ flex: '1 1 320px', minWidth: 0 }}>
           <b>{m.judul} di Google Drive diubah di luar PRIMA</b>{m.luar.oleh ? <> oleh <b>{m.luar.oleh}</b></> : null} · {waktu(m.luar.pada)}.
-          {m.luar.tertimpa && ' Suntingan itu sempat tertimpa salinan otomatis, tapi isinya masih bisa ditinjau dari riwayat Drive.'}
-          <span style={{ color: c.sub }}> Salinan otomatis untuk berkas ini ditahan sampai perubahannya ditinjau.</span>
+          {m.luar.tertimpa && ' Suntingan itu sempat tertimpa salinan otomatis, tapi isinya masih bisa diambil dari riwayat Drive.'}
+          {m.jenis === 'kib'
+            ? <span style={{ color: c.sub }}> Isinya tidak dibawa ke PRIMA (KIB bersumber dari sistem aset provinsi) — kalau perubahannya benar, betulkan di sana lalu impor ulang. Salinan otomatis berkas ini ditahan supaya suntingan itu tidak hilang.</span>
+            : <span style={{ color: c.sub }}> Salinan otomatis untuk berkas ini ditahan sampai perubahannya ditinjau.</span>}
         </span>
-        {bolehTinjau
-          ? <PrimaButton variant="warning" size="sm" onClick={() => setBuka(m.kunci)}>Tinjau perubahan</PrimaButton>
-          : <span style={{ fontSize: 12, color: c.sub }}>Menunggu ditinjau pemegang bagian Rencana atau Pengadaan.</span>}
+        {m.jenis === 'kib'
+          ? <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {hak.lihatKib && <a href="/api/buku-besar-aset/drive-kib" style={{ fontSize: 12.5, color: '#7C5CFC', alignSelf: 'center' }}>Unduh versi Drive</a>}
+              {hak.timpaKib
+                ? <PrimaButton menulis variant="warning" size="sm" disabled={sibuk} onClick={() => void timpaKib(m)}>{sibuk ? 'Menimpa…' : 'Timpa dengan versi PRIMA'}</PrimaButton>
+                : <span style={{ fontSize: 12, color: c.sub }}>Diputuskan pemegang bagian Buku Aset.</span>}
+            </span>
+          : hak.tinjau
+            ? <PrimaButton variant="warning" size="sm" onClick={() => setBuka(m.kunci)}>Tinjau perubahan</PrimaButton>
+            : <span style={{ fontSize: 12, color: c.sub }}>Menunggu ditinjau pemegang bagian Rencana atau Pengadaan.</span>}
       </div>
     ))}
     {buka && <TinjauDrive c={c} kunci={buka} onTutup={() => setBuka(null)} onSelesai={() => { setBuka(null); window.location.reload(); }} />}
   </>);
 }
-
 type Pilih = Record<string, Record<string, 'drive' | 'prima'>>;
 const kunciUbah = (u: { lembar: LembarBalik; id: number }) => `${u.lembar}:${u.id}`;
 const kunciBaru = (b: { lembar: LembarBalik; baris: number }) => `${b.lembar}:${b.baris}`;

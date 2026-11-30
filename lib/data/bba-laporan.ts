@@ -14,7 +14,7 @@ import { GOLONGAN } from '@/lib/bba/kib';
 import { tulisLembarKib } from '@/lib/bba/kib-excel';
 import {
   tulisBukuRencana, tulisBukuPenawaran, sidikBahan, sidikPenawaran, namaBerkasBukuRencana, NAMA_BERKAS_KIB_DRIVE, NAMA_BERKAS_PENAWARAN, LEMBAR_BERKAS,
-  jenisBerkas, type BahanBukuRencana, type BahanPenawaran, type LembarBuku,
+  dijagaDariLuar, type BahanBukuRencana, type BahanPenawaran, type LembarBuku,
 } from '@/lib/bba/laporan-excel';
 import { putuskanKirim, catatHasilKirim, periksaLuar, revisiTertimpa, type StatusBerkasDrive } from '@/lib/bba/drive-kirim';
 import { potretDariBahan, potretPenawaran, type Potret } from '@/lib/bba/drive-balik';
@@ -204,7 +204,7 @@ export async function kirimLaporanKeDrive(paksa: boolean): Promise<HasilKirim> {
     for (const w of kerja) {
       const s0 = st.berkas[w.kunci];
       // Deteksi DULU, sebelum bahan dihitung: berkas yang menunggu tinjauan tidak perlu disusun sama sekali.
-      if (jenisBerkas(w.kunci) && s0?.file_id && s0.md5_terkirim) {
+      if (dijagaDariLuar(w.kunci) && s0?.file_id && s0.md5_terkirim) {
         try {
           const luar = periksaLuar(s0, await metadataBerkasDrive(s0.file_id));
           if (luar) { st.berkas[w.kunci] = { ...s0, luar }; ditahan.push(w.nama); continue; }
@@ -221,14 +221,13 @@ export async function kirimLaporanKeDrive(paksa: boolean): Promise<HasilKirim> {
       try {
         const h = await timpaDiTujuan('bba_laporan', { buffer: await isi.tulis(), name: isi.nama, mimeType: MIME_XLSX, fileId: status.file_id, subfolder: isi.subfolder });
         let baru = catatHasilKirim(status, isi.sidik, { fileId: h.fileId, pada: waktuSekarangWIB(), md5: h.md5, revisi: h.revisi });
-        if (isi.potret && h.md5) {
-          await simpanPotret(tx, w.kunci, h.md5, h.revisi, isi.potret());
-          // §6A urutan 3: suntingan yang masuk di sela pemeriksaan & timpa — tertimpa, tapi masih ada di riwayat revisi.
-          if (!h.baru && (status.revisi_terkirim || status.revisi_ditinjau)) {
-            const kami = new Set([status.md5_terkirim, status.md5_ditinjau, h.md5].filter((x): x is string => !!x));
-            const tertimpa = revisiTertimpa(await daftarRevisiDrive(h.fileId), [status.revisi_terkirim, status.revisi_ditinjau], h.revisi, kami);
-            if (tertimpa) { baru = { ...baru, luar: tertimpa }; ditahan.push(isi.nama); }
-          }
+        if (isi.potret && h.md5) await simpanPotret(tx, w.kunci, h.md5, h.revisi, isi.potret());
+        // §6A urutan 3: suntingan yang masuk di sela pemeriksaan & timpa — tertimpa, tapi masih ada di riwayat revisi.
+        // Berlaku juga untuk KIB (tanpa potret): suntingannya tetap bisa diunduh dari riwayat revisi.
+        if (h.md5 && dijagaDariLuar(w.kunci) && !h.baru && (status.revisi_terkirim || status.revisi_ditinjau)) {
+          const kami = new Set([status.md5_terkirim, status.md5_ditinjau, h.md5].filter((x): x is string => !!x));
+          const tertimpa = revisiTertimpa(await daftarRevisiDrive(h.fileId), [status.revisi_terkirim, status.revisi_ditinjau], h.revisi, kami);
+          if (tertimpa) { baru = { ...baru, luar: tertimpa }; ditahan.push(isi.nama); }
         }
         st.berkas[w.kunci] = baru;
         dikirim.push(isi.nama);

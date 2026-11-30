@@ -57,8 +57,15 @@ export function jenisBerkas(kunci: string): { jenis: JenisBerkas; tahun: number 
   const m = /^rencana:(\d{4})$/.exec(kunci);
   return m ? { jenis: 'rencana', tahun: Number(m[1]) } : null;
 }
+export const KUNCI_KIB = 'kib';
+/**
+ * Berkas yang suntingan luarnya (md5 ≠ kiriman PRIMA) DITAHAN, tidak ditimpa: berkas yang dibawa balik (rencana/penawaran)
+ * dan berkas KIB. KIB tidak dibawa balik — sumbernya impor sistem aset provinsi — tapi menimpanya diam-diam menghapus
+ * suntingan orang (CONCEPT-bba-penawaran-master §4 #1); pilihannya diunduh atau ditimpa dengan sadar.
+ */
+export const dijagaDariLuar = (kunci: string) => kunci === KUNCI_KIB || !!jenisBerkas(kunci);
 /** Nama tampilan berkas untuk spanduk & tinjauan. */
-export const judulBerkas = (kunci: string) => { const j = jenisBerkas(kunci); return !j ? kunci : j.tahun ? `Laporan BBA ${j.tahun}` : 'Laporan Penawaran Rekanan'; };
+export const judulBerkas = (kunci: string) => { if (kunci === KUNCI_KIB) return 'Buku Aset (KIB)'; const j = jenisBerkas(kunci); return !j ? kunci : j.tahun ? `Laporan BBA ${j.tahun}` : 'Laporan Penawaran Rekanan'; };
 
 export type KolomLaporan = KolomDok & { kunci: string };
 const k = (kunci: string, judul: string, jenis: KolomDok['jenis'], lebar: number): KolomLaporan => ({ kunci, judul, jenis, lebar });

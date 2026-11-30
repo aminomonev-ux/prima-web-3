@@ -5,7 +5,7 @@
 import { sql, queryMany, withTransaction } from '@/lib/data/db';
 import { polosSelExcel } from '@/lib/shared/excel-sel';
 import {
-  LEMBAR_BALIK, NAMA_LEMBAR, NAMA_LEMBAR_LAMA, LEMBAR_BERKAS, jenisBerkas, judulBerkas, type LembarBalik,
+  LEMBAR_BALIK, NAMA_LEMBAR, NAMA_LEMBAR_LAMA, LEMBAR_BERKAS, KUNCI_KIB, jenisBerkas, judulBerkas, type LembarBalik,
 } from '@/lib/bba/laporan-excel';
 import {
   bacaLembar, potretDariBahan, potretPenawaran, pilihAsal, gabungTigaArah, barangBelumAda, tampilNilai,
@@ -249,12 +249,35 @@ export async function pratinjauDriveBalik(kunci: string, koreksi?: Partial<Recor
 }
 
 /** Status untuk spanduk: berkas yang menunggu ditinjau. Hanya membaca DB. */
-export async function menungguTinjauan(): Promise<Array<{ kunci: string; tahun: number | null; judul: string; luar: PerubahanLuar }>> {
+export type MenungguTinjau = { kunci: string; tahun: number | null; judul: string; jenis: 'tinjau' | 'kib'; luar: PerubahanLuar };
+export async function menungguTinjauan(): Promise<MenungguTinjau[]> {
   const st = await bacaStatusDrive();
-  return Object.entries(st.berkas).flatMap(([kunci, s]) => {
+  return Object.entries(st.berkas).flatMap(([kunci, s]): MenungguTinjau[] => {
+    if (!s.luar) return [];
+    if (kunci === KUNCI_KIB) return [{ kunci, tahun: null, judul: judulBerkas(kunci), jenis: 'kib' as const, luar: s.luar }];
     const jb = jenisBerkas(kunci);
-    return jb && s.luar ? [{ kunci, tahun: jb.tahun, judul: judulBerkas(kunci), luar: s.luar }] : [];
+    return jb ? [{ kunci, tahun: jb.tahun, judul: judulBerkas(kunci), jenis: 'tinjau' as const, luar: s.luar }] : [];
   });
+}
+
+// ─── Berkas KIB yang disunting di Drive (CONCEPT-bba-penawaran-master §4 #1) ──
+
+/**
+ * Isi berkas KIB versi Drive yang menahan kiriman (revisi yang tercatat; kalau dipangkas Drive, kepala berkas). Isinya TIDAK
+ * dibawa balik — sumber KIB = impor sistem aset provinsi; orangnya mengunduh lalu membetulkan di sana bila perlu.
+ */
+export async function unduhKibDrive(): Promise<{ buf: Buffer; luar: PerubahanLuar; revisiHilang: boolean }> {
+  const s = (await bacaStatusDrive()).berkas[KUNCI_KIB];
+  if (!s?.luar || !s.file_id) throw new TinjauanDriveError('TIDAK_ADA', 'Berkas KIB di Drive tidak sedang ditahan — mungkin sudah ditimpa orang lain.');
+  try { return { buf: await unduhRevisiDrive(s.file_id, s.luar.revisi), luar: s.luar, revisiHilang: false }; } catch (e) {
+    if (kodeGalatDrive(e) !== 404) throw e;
+    return { buf: await unduhRevisiDrive(s.file_id, null), luar: s.luar, revisiHilang: true };
+  }
+}
+
+/** "Timpa dengan versi PRIMA": tahanan dilepas tanpa menulis apa pun ke data — kiriman berikutnya PASTI jalan dan menimpa berkas. */
+export async function timpaKibDrive(revisi: string): Promise<PerubahanLuar> {
+  return abaikanDriveBalik(KUNCI_KIB, revisi);
 }
 
 // ─── Terapkan ────────────────────────────────────────────────────────────────
