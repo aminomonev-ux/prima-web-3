@@ -7,8 +7,8 @@
 import { readFileSync } from 'node:fs'
 import ExcelJS from 'exceljs'
 import mysql from 'mysql2/promise'
-import { putuskanKirim, catatHasilKirim, JEDA_DIAM_MS, tahunBerkasRencana } from '../lib/bba/drive-kirim'
-import { tulisBukuRencana, sidikBahan, LEMBAR_BUKU, KOLOM_LAPORAN, type BahanBukuRencana } from '../lib/bba/laporan-excel'
+import { putuskanKirim, catatHasilKirim, JEDA_DIAM_MS } from '../lib/bba/drive-kirim'
+import { tulisBukuRencana, tulisBukuPenawaran, sidikBahan, sidikPenawaran, LEMBAR_BUKU, LEMBAR_PENAWARAN, KOLOM_LAPORAN, jenisBerkas, type BahanBukuRencana, type BahanPenawaran } from '../lib/bba/laporan-excel'
 import { kelengkapanRef } from '../lib/bba/referensi'
 
 let lulus = 0
@@ -34,10 +34,8 @@ console.log('A. Kapan dikirim')
   const gagalKirim = catatHasilKirim(c.status, 'S1', { galat: 'quota' })
   ok('A5 gagal kirim: tanda "perlu dikirim" tetap, dicoba lagi di putaran berikut; galat disebut', putuskanKirim(gagalKirim, 'S1', t0 + 2 * JEDA_DIAM_MS, false).kirim && gagalKirim.galat === 'quota')
   ok('A6 berkas Drive hilang dari catatan → dikirim ulang walau isinya sama', putuskanKirim({ ...terkirim, file_id: null }, 'S1', t0 + 2 * JEDA_DIAM_MS, false).kirim)
-  ok('A7 belum ada rencana, ada penawaran → berkas tahun rencana bawaan (tahun depan) tetap dijaga', JSON.stringify(tahunBerkasRencana([], true, 2026)) === '[2027]')
-  ok('A8 rencana di tahun lain + penawaran → tahun-tahun rencana DAN tahun depan, urut, tanpa kembar', JSON.stringify(tahunBerkasRencana([2027, 2026], true, 2026)) === '[2026,2027]'
-    && JSON.stringify(tahunBerkasRencana([2025], true, 2026)) === '[2025,2027]')
-  ok('A9 tanpa penawaran → hanya tahun yang punya rencana (tidak ada berkas kosong)', JSON.stringify(tahunBerkasRencana([], false, 2026)) === '[]' && JSON.stringify(tahunBerkasRencana([2040], false, 2026)) === '[2040]')
+  ok('A7 kunci berkas → jenis: rencana:{tahun} = buku tahunan, penawaran = master tanpa tahun, kib = tidak dibawa balik',
+    JSON.stringify(jenisBerkas('rencana:2027')) === '{"jenis":"rencana","tahun":2027}' && JSON.stringify(jenisBerkas('penawaran')) === '{"jenis":"penawaran","tahun":null}' && jenisBerkas('kib') === null)
 }
 
 console.log('\nB. Isi workbook')
@@ -56,9 +54,10 @@ const bahan: BahanBukuRencana = {
   const wb = new ExcelJS.Workbook()
   tulisBukuRencana(wb, bahan, 'Pengadaan')
   const buf = await wb.xlsx.writeBuffer(); const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.load(buf as ArrayBuffer)
-  ok('B1 lima lembar urut alur; lembar menu yang dibuka aktif', JSON.stringify(wb2.worksheets.map(w => w.name)) === JSON.stringify(LEMBAR_BUKU) && wb2.views?.[0]?.activeTab === 2)
+  ok('B1 empat lembar urut alur (Penawaran TIDAK lagi di buku tahunan); lembar menu yang dibuka aktif',
+    JSON.stringify(wb2.worksheets.map(w => w.name)) === JSON.stringify(LEMBAR_BUKU) && LEMBAR_BUKU.length === 4 && !wb2.getWorksheet('Penawaran') && wb2.views?.[0]?.activeTab === 2)
   const ws = wb2.getWorksheet('Rencana')!
-  ok('B2 templat seragam: kepala tabel di baris 7 ("No")', String(ws.getCell(7, 1).value) === 'No' && String(wb2.getWorksheet('Penawaran')!.getCell(7, 5).value) === 'Nama Rekanan / Vendor')
+  ok('B2 templat seragam: kepala tabel di baris 7 ("No")', String(ws.getCell(7, 1).value) === 'No')
   const sel = (w: string, r: number, k: number) => wb2.getWorksheet(w)!.getCell(r, k).value
   const isiRencana: string[] = []
   ws.eachRow((row, r) => { if (r > 7) isiRencana.push(String(row.getCell(12).value ?? '')) })
@@ -69,15 +68,33 @@ const bahan: BahanBukuRencana = {
   let pengadaan = 0
   wb2.getWorksheet('Pengadaan')!.eachRow((row, r) => { if (r > 7 && /^BBA-/.test(String(row.getCell(2).value ?? ''))) pengadaan++ })
   ok('B5 lembar Pengadaan = rencana didanai saja', pengadaan === 1)
-  ok('B6 penawaran kedaluwarsa ditandai (data mulai baris 9, sesudah nomor kolom); Ringkasan memuat unit belum dicatat', sel('Penawaran', 8, 1) === '(1)' && sel('Penawaran', 9, KOLOM_LAPORAN.penawaran.findIndex(x => x.kunci === 'status') + 1) === 'kedaluwarsa' && JSON.stringify(wb2.getWorksheet('Ringkasan')!.getSheetValues()).includes('belum dicatat'))
+  ok('B6 Ringkasan memuat unit belum dicatat', JSON.stringify(wb2.getWorksheet('Ringkasan')!.getSheetValues()).includes('belum dicatat'))
+  void sel
   const s1 = sidikBahan(bahan)
   ok('B7 sidik stabil untuk bahan yang sama; berubah saat baris DIHAPUS (bukan cuma saat diubah)', s1 === sidikBahan(structuredClone(bahan))
     && s1 !== sidikBahan({ ...bahan, penerimaan: [] }) && s1 !== sidikBahan({ ...bahan, rencana: bahan.rencana.slice(1) }))
-  {
-    // Data uji: surat berlaku s.d. 2066-05-01, hari ini 2066-06-01 (sudah kedaluwarsa).
-    ok('B8 sidik berubah saat penawaran lewat masa berlaku (lembar Penawaran menulis "kedaluwarsa"), tidak berubah sekadar ganti hari',
-      sidikBahan({ ...bahan, hariIni: '2066-04-30' }) !== s1 && sidikBahan({ ...bahan, hariIni: '2066-06-02' }) === s1)
-  }
+  ok('B7b surat penawaran baru TIDAK mengubah sidik buku tahunan (tidak mengirim ulang semua tahun)', s1 === sidikBahan({ ...bahan, penawaran: [] }))
+}
+
+console.log('\nB2. Berkas Penawaran Rekanan')
+const bahanW: BahanPenawaran = { penawaran: bahan.penawaran, suratTanpaBarang: [{ ...bahan.penawaran[0], id: 0, penawaran_id: 5, rekanan: 'CV Y', nama_barang: '', harga_satuan: null, tgl_surat: '2066-02-01' }], hariIni: bahan.hariIni }
+{
+  const wb = new ExcelJS.Workbook()
+  tulisBukuPenawaran(wb, bahanW)
+  const buf = await wb.xlsx.writeBuffer(); const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.load(buf as ArrayBuffer)
+  const ws = wb2.getWorksheet('Matriks Inventarisasi')!
+  ok('W1 tiga lembar seperti berkas Matriks pemilik: Matriks Inventarisasi · Ringkasan & Dashboard · Petunjuk Pengisian', JSON.stringify(wb2.worksheets.map(w => w.name)) === JSON.stringify(LEMBAR_PENAWARAN))
+  ok('W2 kepala baris 7 "Nama Rekanan / Vendor", nomor kolom baris 8, surat kedaluwarsa ditandai',
+    String(ws.getCell(7, 5).value) === 'Nama Rekanan / Vendor' && ws.getCell(8, 1).value === '(1)'
+    && [9, 10].some(r => ws.getCell(r, KOLOM_LAPORAN.penawaran.findIndex(x => x.kunci === 'status') + 1).value === 'kedaluwarsa'))
+  const jangkar = KOLOM_LAPORAN.penawaran.length + 1
+  ok('W3 kolom Jangkar tersembunyi: item = W:{id}, surat tanpa barang = W:S{id}', ws.getColumn(jangkar).hidden && [9, 10].map(r => String(ws.getCell(r, jangkar).value)).sort().join(',') === 'W:9,W:S5')
+  const ring = JSON.stringify(wb2.getWorksheet('Ringkasan & Dashboard')!.getSheetValues())
+  ok('W4 Ringkasan: total surat 2, surat berharga 1, rekap per status tindak lanjut', ring.includes('Total surat masuk terdata",2') && ring.includes('Surat dengan penawaran harga",1') && ring.includes('REKAPITULASI STATUS TINDAK LANJUT'), ring.slice(0, 300))
+  const sw = sidikPenawaran(bahanW)
+  ok('W5 sidik Penawaran: stabil; berubah saat surat dihapus & saat surat lewat masa berlaku, tidak sekadar ganti hari',
+    sw === sidikPenawaran(structuredClone(bahanW)) && sw !== sidikPenawaran({ ...bahanW, suratTanpaBarang: [] })
+    && sidikPenawaran({ ...bahanW, hariIni: '2066-04-30' }) !== sw && sidikPenawaran({ ...bahanW, hariIni: '2066-06-02' }) === sw)
 }
 
 console.log('\nC. Route & sambungan')
@@ -94,9 +111,12 @@ console.log('\nC. Route & sambungan')
     && dl.includes("timpaDiTujuan('bba_laporan'") && !dl.includes('perbaruiBerkasDrive'))
   ok('C6 workbook dibangun SESUDAH putusan kirim (putaran cron yang tidak mengirim tidak menulis Excel)',
     dl.indexOf('putuskanKirim(') > 0 && dl.indexOf('await isi.tulis()') > dl.indexOf('putuskanKirim(') && !/const isi = await w\.(buat|tulis)\(/.test(dl))
-  ok('C7 pengirim & status "menunggu dikirim" memakai daftar tahun yang SAMA (tahunDriveRencana); Cetak memakai tahun bawaan yang sama',
-    dl.includes('const tahun = await tahunDriveRencana(penawaran)') && !dl.includes('FROM buku_besar_aset ORDER BY t`)).map')
+  ok('C7 pengirim & status "menunggu dikirim" memakai daftar berkas yang SAMA; berkas Penawaran = satu penyusun untuk Unduh & Drive',
+    dl.includes('const tahun = await tahunDriveRencana()') && dl.includes('penawaranDijaga(st, bahanW)') && dl.includes('tulis: () => tulisPenawaran(bahanW)')
+    && dl.includes('tulisBukuPenawaran(wb, b)') && un.includes('bukuPenawaranBuffer()')
     && kirim.includes('aktif.has(kunci) && s.sidik_terlihat !== s.sidik_terkirim') && sumber('app/(dashboard)/buku-besar-aset/cetak/cetak-client.tsx').includes('useState(String(tahunRencanaBawaan(tahunIni)))'))
+  ok('C8 deteksi suntingan luar (md5) berlaku untuk SEMUA berkas yang dibawa balik (rencana & penawaran), bukan hanya rencana:',
+    dl.includes('if (jenisBerkas(w.kunci) && s0?.file_id && s0.md5_terkirim)') && !dl.includes("w.kunci.startsWith('rencana:')"))
   ok('C5 jalur Simpan BBA tidak menyentuh Drive (gagal Drive tidak bisa menggagalkan simpan)', !sumber('lib/data/buku-besar-aset.ts').includes('bba-laporan') && !sumber('lib/data/bba-penerimaan.ts').includes('bba-laporan'))
 }
 
@@ -184,17 +204,22 @@ if (c) {
     ok('D12 tahun berrencana dijaga, tahun tanpa rencana & penawaran tidak; hasil kirim menyebut berkas yang diperiksa',
       aktif.has('rencana:2066') && aktif.has('kib') && !aktif.has('rencana:1999')
       && akhir.status === 'selesai' && akhir.diperiksa.includes('BBA 2066 — Rencana s.d. Pengadaan.xlsx'), JSON.stringify([[...aktif], akhir]))
-    // Kasus laporan pemakai: surat penawaran dicatat, rencana tahun depan belum ada → berkas tahun depan tetap dibuat.
-    const depan = Number(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 4)) + 1
-    const [adaDepan] = await k.query('SELECT COUNT(*) AS n FROM buku_besar_aset WHERE tahun_anggaran = ?', [depan]) as [Array<{ n: number }>, unknown]
+    // Laporan pemakai 2026-11-30: surat penawaran dicatat tanpa rencana → harus sampai ke Drive. Kini lewat berkasnya sendiri.
+    const [adaW] = await k.query('SELECT COUNT(*) AS n FROM bba_penawaran') as [Array<{ n: number }>, unknown]
+    const [mp] = await k.query('SELECT COALESCE(MAX(id), 0) AS m FROM bba_drive_potret') as [Array<{ m: number }>, unknown]
     await k.query("INSERT INTO bba_penawaran (rekanan, nomor_surat, tgl_surat) VALUES ('UJIL Rekanan', 'UJIL-1', '2066-01-02')")
     try {
-      const nDepan = log.length
+      const nW = log.length
       const h = await L.kirimLaporanKeDrive(true)
-      ok(`D13 ada surat penawaran, ${depan} ${Number(adaDepan[0].n) ? 'berencana' : 'belum berencana'} → "BBA ${depan}" dijaga & terkirim, penawaran ikut mengubah berkas 2066`,
-        (await L.kunciBerkasAktif()).has(`rencana:${depan}`) && h.status === 'selesai' && h.dikirim.includes(`BBA ${depan} — Rencana s.d. Pengadaan.xlsx`)
-        && h.dikirim.includes('BBA 2066 — Rencana s.d. Pengadaan.xlsx') && log.slice(nDepan).length > 0, JSON.stringify(h))
-    } finally { await k.query("DELETE FROM bba_penawaran WHERE rekanan = 'UJIL Rekanan'") }
+      ok(`D13 surat penawaran baru → "BBA — Penawaran Rekanan.xlsx" dijaga & terkirim di akar folder laporan; buku 2066 TIDAK dikirim ulang (${Number(adaW[0].n)} surat lain)`,
+        (await L.kunciBerkasAktif()).has('penawaran') && h.status === 'selesai' && h.dikirim.includes('BBA — Penawaran Rekanan.xlsx')
+        && !h.dikirim.includes('BBA 2066 — Rencana s.d. Pengadaan.xlsx') && log.slice(nW).length > 0, JSON.stringify(h))
+      // Pengaman berkas Penawaran (md5, tahan, potret, tinjauan) diuji di test-bba-drive-balik bagian F — Drive tiruannya berrevisi.
+    } finally {
+      await k.query("DELETE FROM bba_penawaran WHERE rekanan = 'UJIL Rekanan'")
+      // Potret kotak pasir saja: rencana:2066 seluruhnya, penawaran hanya yang lahir di uji ini (L92).
+      await k.query("DELETE FROM bba_drive_potret WHERE kunci = 'rencana:2066' OR (kunci = 'penawaran' AND id > ?)", [Number(mp[0].m)])
+    }
   } finally {
     ;(google as unknown as { drive: unknown }).drive = asli
     await bersih()

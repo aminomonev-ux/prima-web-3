@@ -20,7 +20,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const Lembar = z.enum(LEMBAR_BALIK as unknown as [string, ...string[]]);
-const Kunci = z.string().regex(/^rencana:\d{4}$/, 'Berkas tidak dikenal');
+const Kunci = z.string().regex(/^(rencana:\d{4}|penawaran)$/, 'Berkas tidak dikenal');
 const Peta = z.record(Lembar, z.record(z.string().max(40), z.number().int().min(0).max(60).nullable())).nullish();
 const PratinjauSchema = z.object({ kunci: Kunci, peta: Peta });
 const TahunSchema = z.coerce.number().int().min(2000).max(2100).optional();

@@ -9,7 +9,7 @@ import { GOLONGAN, NAMA_GOLONGAN, JUDUL_KIB, type Golongan } from '@/lib/bba/kib
 import type { InfoBeku } from '@/lib/security/beku';
 import BbaShell, { type WarnaBba } from '../_components/BbaShell';
 import type { PetaIzinLayar } from '../_components/BbaNav';
-import { TombolUnduhBuku, StatusDriveBba } from '../_components/UnduhBuku';
+import { TombolUnduhBuku, TombolUnduhPenawaran, StatusDriveBba } from '../_components/UnduhBuku';
 import { bolehBatalkanFinal } from '@/lib/constants';
 import type { MasterKategoriData } from '@/lib/bba/kategori';
 import { tahunRencanaBawaan } from '@/lib/bba/drive-kirim';
@@ -78,10 +78,13 @@ export default function CetakClient({ username, role, themePreference, beku, izi
           <StatusDriveBba c={c} bolehKirim={bolehBatalkanFinal(role)} />
           {judulBagian('RENCANA S.D. PENGADAAN')}
           <div style={grid}>
-            <Kartu c={c} judul={`BBA ${tahunRencanaSah ? tahunRencana : '…'} — Rencana s.d. Pengadaan`} ket="Ringkasan · Rencana · Pengadaan · Penerimaan · Penawaran — format seragam, sama dengan salinan di Drive">
+            <Kartu c={c} judul={`BBA ${tahunRencanaSah ? tahunRencana : '…'} — Rencana s.d. Pengadaan`} ket="Ringkasan · Rencana · Pengadaan · Penerimaan — format seragam, sama dengan salinan di Drive">
               <input value={tahunRencana} onChange={e => setTahunRencana(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" aria-label="Tahun buku rencana" style={{ ...inp, width: 70, fontFamily: MONO }} />
               {pilihKategori}
               {tahunRencanaSah ? <TombolUnduhBuku tahun={Number(tahunRencana)} lembar="Ringkasan" saring={saring} /> : <span style={{ fontSize: 11.5, color: c.sub }}>isi tahun</span>}
+            </Kartu>
+            <Kartu c={c} judul="BBA — Penawaran Rekanan" ket="Matriks Inventarisasi · Ringkasan & Dashboard · Petunjuk — semua surat, tidak terikat tahun, sama dengan salinan di Drive">
+              <TombolUnduhPenawaran />
             </Kartu>
           </div>
 

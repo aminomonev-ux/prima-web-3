@@ -120,6 +120,8 @@ if (c) {
   const [simpanan] = await k.query('SELECT `key`, value FROM app_config WHERE `key` IN (?)', [CFG]) as [Array<{ key: string; value: string }>, unknown]
   const [[potretAwal]] = await k.query('SELECT COALESCE(MAX(id), 0) AS m FROM bba_drive_potret') as [Array<{ m: number }>, unknown]
   const [[kunciAda]] = await k.query("SELECT COUNT(*) AS n FROM blud_locks WHERE entity = 'bba_drive_menunggu' AND key_id = ?", [KUNCI]) as [Array<{ n: number }>, unknown]
+  const [[kunciAdaW]] = await k.query("SELECT COUNT(*) AS n FROM blud_locks WHERE entity = 'bba_drive_menunggu' AND key_id = 'penawaran'") as [Array<{ n: number }>, unknown]
+  const [[menungguWAwal]] = await k.query("SELECT value FROM app_config WHERE `key` = 'bba_drive_menunggu:penawaran'") as [Array<{ value: string }>, unknown]
   const bersih = async () => {
     await k.query("DELETE FROM buku_besar_aset WHERE tahun_anggaran = ? AND uraian LIKE 'UJIM%'", [T])
     await k.query("DELETE FROM bba_penawaran WHERE rekanan LIKE 'UJIM%'")
@@ -192,32 +194,40 @@ if (c) {
   const status = async () => (await L.bacaStatusDrive()).berkas[KUNCI]
   const versi = async (id: number) => (await B.getAsetById(id))!.version
   const menunggu = async () => (await D.menungguPerBaris(T)).find(x => x.kunci === KUNCI)?.sel ?? []
+  const KW = 'penawaran'
+  // Berkas Penawaran tidak terikat tahun: tetap ikut walau layar menyaring tahun.
+  const menungguW = async () => (await D.menungguPerBaris(T)).find(x => x.kunci === KW)?.sel ?? []
+  const statusW = async () => (await L.bacaStatusDrive()).berkas[KW]
+  const berkasPenawaran = () => [...berkas].find(([, f]) => f.name === 'BBA — Penawaran Rekanan.xlsx')?.[0]
   try {
     await Tj.aturFolderInduk('UJIMINDUK0000001')
     const r1 = await B.createAset({ tahun_anggaran: T, uraian: 'UJIM laptop', sumber_anggaran: 'BLUD', vol: 2, harga: 1000 }, uid)
     const r2 = await B.createAset({ tahun_anggaran: T, uraian: 'UJIM kursi', sumber_anggaran: 'BLUD', vol: 1, harga: 500 }, uid)
     const surat = await W.simpanPenawaran({ kepala: { rekanan: 'UJIM PT Satu', nomor_surat: 'S-1', tgl_surat: '2064-01-02' }, item: [{ nama_barang: 'UJIM meja', harga_satuan: 300 }] }, uid)
     await L.kirimLaporanKeDrive(true)
-    const fid = berkasLaporan()!
+    const fid = berkasLaporan()!, fidW = berkasPenawaran()!
 
     await sunting(fid, wb => {
       const ws = wb.getWorksheet('Rencana')!
       ws.getCell(barisKode(ws, r1.canonical_id), kolom(ws, 'Harga Satuan')).value = 1200
       ws.getCell(barisKode(ws, r2.canonical_id), kolom(ws, 'Harga Satuan')).value = 700
-      const wp = wb.getWorksheet('Penawaran')!
+    })
+    await sunting(fidW, wb => {
+      const wp = wb.getWorksheet('Matriks Inventarisasi')!
       for (let r = 8; r <= wp.rowCount; r++) if (String(wp.getCell(r, kolom(wp, 'Nama Barang')).value) === 'UJIM meja') wp.getCell(r, kolom(wp, 'Harga Penawaran (Rp)')).value = 280
     })
     await B.updateAset({ id: r2.id, expected_version: await versi(r2.id), harga: 800 }, uid)
     const k1 = await L.kirimLaporanKeDrive(false)
-    ok('D1 berkas ditahan; tanpa ringkasan cron, layar belum menampilkan apa pun (tidak menunggu Google)', k1.status === 'selesai' && k1.ditahan.length === 1 && (await menunggu()).length === 0)
+    ok('D1 kedua berkas ditahan; tanpa ringkasan cron, layar belum menampilkan apa pun (tidak menunggu Google)', k1.status === 'selesai' && k1.ditahan.length === 2 && (await menunggu()).length === 0 && (await menungguW()).length === 0)
 
     const s1 = await D.segarkanMenunggu()
-    const m1 = await menunggu()
+    const m1 = await menunggu(), mW = await menungguW()
     const sel = (l: string, id: number) => m1.find(s => s.l === l && s.id === id && s.k === 'harga')
     const meja = (await W.listPenawaran('UJIM PT Satu'))[0].item[0]
-    ok('D2 cron menyusun ringkasan: laptop "usul", kursi "benturan" (Drive 700, PRIMA 800, semula 500), harga meja di Penawaran "usul"',
-      s1.some(x => x.kunci === KUNCI && !x.dilepas) && sel('rencana', r1.id)?.jenis === 'usul' && sel('rencana', r2.id)?.jenis === 'benturan'
-      && sel('rencana', r2.id)?.teks.asal === '500' && sel('penawaran', meja.id)?.jenis === 'usul', JSON.stringify(m1.map(s => [s.l, s.id, s.k, s.jenis, s.teks])))
+    ok('D2 cron menyusun ringkasan: laptop "usul", kursi "benturan" (Drive 700, PRIMA 800, semula 500); harga meja "usul" dari berkas Penawaran (ikut walau layar menyaring tahun)',
+      s1.some(x => x.kunci === KUNCI && !x.dilepas) && s1.some(x => x.kunci === KW && !x.dilepas) && sel('rencana', r1.id)?.jenis === 'usul' && sel('rencana', r2.id)?.jenis === 'benturan'
+      && sel('rencana', r2.id)?.teks.asal === '500' && mW.find(s => s.l === 'penawaran' && s.id === meja.id && s.k === 'harga')?.jenis === 'usul' && !m1.some(s => s.l === 'penawaran'),
+      JSON.stringify([m1.map(s => [s.l, s.id, s.k, s.jenis, s.teks]), mW.map(s => [s.l, s.id, s.k, s.jenis])]))
     const unduh1 = unduhRevisi
     await D.segarkanMenunggu()
     ok('D3 revisi yang sama tidak diunduh ulang tiap putaran cron', unduhRevisi === unduh1)
@@ -235,15 +245,20 @@ if (c) {
       JSON.stringify([p.diputuskanWeb, p.tinjauan.ubah.map(x => [x.lembar, x.id])]))
 
     const s2 = await D.segarkanMenunggu()
-    ok('D7 masih ada yang menunggu (harga meja) → tahanan TIDAK dilepas', s2.some(x => x.kunci === KUNCI && !x.dilepas) && !!(await status())?.luar)
+    const st2 = await status()
+    // Buku tahunan berbentuk baru (TANPA lembar Penawaran) tetap bisa dilepas sendiri: lembar yang hanya dikenali tidak
+    // dihitung sebagai peringatan. Berkas Penawaran masih menunggu harga meja → tetap ditahan.
+    ok('D7 buku tahunan: semua sudah diputuskan di web → DILEPAS sendiri walau tanpa lembar Penawaran; berkas Penawaran (harga meja menunggu) TIDAK dilepas',
+      s2.some(x => x.kunci === KUNCI && x.dilepas) && !st2?.luar && !!st2?.kirim_segera && (await M.bacaMenunggu(KUNCI)) === null
+      && s2.some(x => x.kunci === KW && !x.dilepas) && !!(await statusW())?.luar, JSON.stringify([s2, st2?.luar]))
 
     const sm = (await W.listPenawaran('UJIM PT Satu'))[0]
     await W.simpanPenawaran({ id: sm.id, expected_version: sm.version, kepala: { rekanan: sm.rekanan, nomor_surat: sm.nomor_surat, tgl_surat: sm.tgl_surat },
       item: sm.item.map(i => ({ id: i.id, nama_barang: i.nama_barang, harga_satuan: 280 })) }, uid)
     const s3 = await D.segarkanMenunggu()
-    const st3 = await status()
-    ok('D8 semua sudah diputuskan di web → tahanan DILEPAS sendiri, ringkasan dibuang, kiriman berikutnya segera',
-      s3.some(x => x.kunci === KUNCI && x.dilepas) && !st3?.luar && !!st3?.kirim_segera && (await M.bacaMenunggu(KUNCI)) === null, JSON.stringify([s3, st3?.luar]))
+    const stW3 = await statusW()
+    ok('D8 berkas Penawaran: semua sudah diputuskan di web → tahanan DILEPAS sendiri, ringkasan dibuang, kiriman berikutnya segera',
+      s3.some(x => x.kunci === KW && x.dilepas) && !stW3?.luar && !!stW3?.kirim_segera && (await M.bacaMenunggu(KW)) === null, JSON.stringify([s3, stW3?.luar]))
     panggilUpdate = []
     await L.kirimLaporanKeDrive(false)
     const wbAkhir = new ExcelJS.Workbook(); await wbAkhir.xlsx.load(berkas.get(fid)!.revs.at(-1)!.buf as unknown as ArrayBuffer)
@@ -266,6 +281,8 @@ if (c) {
     await bersih()
     for (const s of simpanan) await k.query('INSERT INTO app_config (`key`, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)', [s.key, s.value])
     if (Number(kunciAda.n) === 0) await k.query("DELETE FROM blud_locks WHERE entity = 'bba_drive_menunggu' AND key_id = ?", [KUNCI]) // L92: kunci uji ini saja
+    if (Number(kunciAdaW.n) === 0) await k.query("DELETE FROM blud_locks WHERE entity = 'bba_drive_menunggu' AND key_id = 'penawaran'")
+    if (!menungguWAwal) await k.query("DELETE FROM app_config WHERE `key` = 'bba_drive_menunggu:penawaran'")
     const [[x]] = await k.query("SELECT COUNT(*) AS n FROM buku_besar_aset WHERE tahun_anggaran = ? AND uraian LIKE 'UJIM%'", [T]) as [Array<{ n: number }>, unknown]
     ok('D12 kotak pasir bersih, app_config dikembalikan', Number(x.n) === 0)
     await k.end()

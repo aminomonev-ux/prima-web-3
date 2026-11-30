@@ -1,0 +1,169 @@
+# Konsep FINAL: Penawaran Rekanan sebagai master + Drive aman dua arah + arsip lampiran per folder
+
+> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A selesai (lihat §8). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
+> `CONCEPT-bba-drive-balik.md`, `CONCEPT-bba-drive-dua-arah.md`, `docs/konsep/sistem/CONCEPT-drive-terpusat.md`.
+> Contoh bentuk dari pemilik: `Matriks_Inventarisasi_Penawaran_RSJD dr AMINO.xlsx` (4 lembar: Matriks Inventarisasi,
+> Ringkasan & Dashboard, Petunjuk Pengisian; berkas tidak di-commit).
+
+## 0. Keputusan pemilik (2026-11-30)
+
+| # | Keputusan |
+|---|---|
+| P1 | Penawaran = **master** surat rekanan yang dipakai lintas tahun → **berkas Excel sendiri**, satu untuk semua tahun, surat kedaluwarsa tetap ada (ditandai). |
+| P2 | Pengaman berkas Penawaran **sama persis** dengan Excel Rencana: tidak ada penimpaan diam-diam, gabung tiga arah, lencana per baris, dan semua celah §4 ditutup untuk keduanya. |
+| P3 | PIC dan Kontak dipisah. |
+| P4 | Satu surat boleh ≤ 10 lampiran (dokumen/foto), tombol **Tambah lampiran**. "Ambil dari penawaran" menyalin lampiran **dokumen pertama** ke referensi rencana. |
+| P5 | Penjaga berkas KIB: **Timpa dengan versi PRIMA** boleh untuk **semua pemegang izin Buku Aset**. |
+| P6 | Kunci lembar (U4) dikerjakan walau perilakunya di Google Sheets baru bisa dipastikan di kantor. |
+| P7 | Lampiran semua modul (BBA dulu, lalu Usulan, LKJIP), termasuk berkas lama, dirapikan **satu folder per catatan** di Drive terpusat. |
+| P8 | Folder Penawaran per **nama rekanan**, surat-suratnya subfolder di dalamnya (§5.2). |
+| P9 | Berkas yang dipakai dua catatan: aslinya di satu folder, catatan lain mendapat **pintasan**. |
+
+## 1. Berkas Excel di Drive sesudah konsep ini
+
+| Berkas (folder `07 Laporan Buku Besar Aset`) | Kunci status | Isi | Dibawa balik ke PRIMA |
+|---|---|---|---|
+| `BBA {tahun} — Rencana s.d. Pengadaan.xlsx` (subfolder tahun) | `rencana:{tahun}` | Ringkasan · Rencana · Pengadaan · Penerimaan (**lembar Penawaran dibuang**) | Ya (sudah) |
+| `BBA — Penawaran Rekanan.xlsx` | `penawaran` | §2 | **Ya (baru, mesin yang sama)** |
+| `BBA — Buku Aset (KIB).xlsx` | `kib` | format provinsi | Tidak — dijaga, tidak ditimpa (§4 #1) |
+
+Tahun berkas Rencana kembali = tahun yang punya rencana saja. Siasat "tahun depan bila ada penawaran" (`961f2af`)
+**dicabut**, karena penawaran kini punya berkas sendiri. Kolom referensi di lembar Rencana tetap menyebut surat
+sumbernya (jejak `penawaran_item_id`).
+
+## 2. Bentuk "BBA — Penawaran Rekanan.xlsx" (mengikuti berkas Matriks pemilik)
+
+**Lembar 1 · Matriks Inventarisasi** — kop & judul seperti berkas pemilik, satu baris per barang, kepala dua tingkat:
+
+| I. Identitas Surat & Rekanan | II. Detail Barang / Jasa & Spesifikasi | III. Informasi Harga & Syarat Komersial | IV. Tindak Lanjut |
+|---|---|---|---|
+| No · Tgl Surat · No. Surat Rekanan · Jenis Surat · Nama Rekanan / Vendor · **PIC** · **Kontak** | Kategori Belanja · Jenis Kategori / Kode Rekening · Nama Barang · Merk · Tipe / Spesifikasi · Satuan | Harga Penawaran (Rp) · Status Pajak · Link E-Katalog / Ref. · Garansi · Masa Berlaku SPH · Berlaku s.d. | Syarat & Pengecualian · Status Tindak Lanjut · **Lampiran** (jumlah + nama) · Dipakai di rencana |
+
+Baris JUMLAH (hanya barang berharga) seperti berkas pemilik. Kolom Jangkar tersembunyi seperti Excel Rencana.
+
+**Lembar 2 · Ringkasan & Dashboard** — total surat, surat dengan harga, total nilai, rekap per kategori (dari Master
+Kategori PRIMA), rekap per status tindak lanjut. Angka ditulis PRIMA, bukan dibaca balik.
+
+**Lembar 3 · Lampiran** — satu baris per berkas: surat (tgl · rekanan · nomor), nama berkas, jenis (Dokumen/Foto),
+tanggal unggah, tautan buka, dan **tautan folder Drive surat** (§5).
+
+**Lembar 4 · Petunjuk Pengisian** — kolom yang boleh diketik di Drive, lampiran ditambah lewat PRIMA, cara baris baru.
+
+Satu penyusun untuk tombol **Unduh Excel** di menu Penawaran, kartu di Cetak, dan salinan Drive (L78). Kolom HANYA di
+`KOLOM_LAPORAN.penawaran` (+ Jangkar); tambah kolom = penulis & pembaca ikut.
+
+## 3. Data baru (migrasi `migration-bba-penawaran-master.sql`, WAJIB sebelum kodenya dipasang)
+
+- `bba_penawaran.pic_nama` VARCHAR(160) NULL + `kontak` VARCHAR(255) NULL. Isi awal dipecah dari `pic_kontak` dengan SATU
+  aturan `pisahPicKontak` (murni) yang punya cermin SQL di berkas migrasi (pola `pisahTargetSatuan`, dijaga uji): kontak
+  dimulai di nomor telepon pertama (`+62`/`0…`, ≥ 7 angka), alamat email, atau kata `Telp/HP/WA/email`; sisanya di depan
+  (tanpa `:`/`(`) = nama. Yang tak terpecah tetap utuh di nama. Contoh nyata:
+  "Moch. Soleh (+62 812-1021-5628)" → Moch. Soleh | +62 812-1021-5628; "Giovana Nopa Prancisca" → nama saja;
+  "Telp : 081293268098 email : …" → nama kosong | seluruhnya kontak. `pic_kontak` tidak di-DROP, tidak ditulis lagi.
+- Tabel `bba_penawaran_lampiran` (id, penawaran_id FK CASCADE, file_id, nama, jenis DOKUMEN/FOTO dari MIME, urutan,
+  created_by, created_at), ≤ 10 per surat, `file_id` wajib ber-context `buku_besar_aset` (L68). Isi awal: `bba_penawaran.
+  file_id` lama → lampiran urutan 1. Hapus lampiran = lepas catatan, berkas Drive tetap (pola bukti dukung).
+- Impor Matriks menerima kolom gabungan "PIC & Kontak" (berkas pemilik) MAUPUN dua kolom terpisah (unduhan PRIMA).
+
+## 4. Celah keamanan Drive — semuanya untuk Rencana DAN Penawaran
+
+Dasar yang sudah ada (tidak dibongkar, kini juga berlaku untuk `penawaran`): md5 isi dibandingkan tiap putaran cron,
+berkas yang diubah di luar PRIMA **ditahan**, potret kiriman + gabung tiga arah per sel, benturan wajib dipilih manusia,
+revisi sela yang tertimpa tetap ditinjau, satu pengirim/peninjau (kunci `bba_drive:kirim`), lencana "Diubah di Drive"
+per baris + kotak Pakai/Tetap (U2), pelepasan tahanan otomatis yang ketat.
+
+| # | Celah | Penutup |
+|---|---|---|
+| 1 | Berkas KIB disunting di Drive → tertimpa diam-diam | Deteksi md5 yang sama untuk `kib`. Ditahan + spanduk di Buku Aset & Cetak ("diubah oleh X, jam …"). Pilihan: **Unduh versi Drive** (revisi itu) atau **Timpa dengan versi PRIMA** (semua pemegang EDIT Buku Aset, audit). Isinya tidak dibawa balik — sumber KIB = impor provinsi; spanduk mengingatkan membetulkannya di sistem provinsi. |
+| 2 | Selama ditahan, Drive membeku → orang di Drive menyunting angka basi | **U1 berkas gabungan**: cron tetap menulis; sel yang tidak diubah penyunting Drive = nilai PRIMA terbaru, sel usulannya tetap nilainya berlatar kuning + catatan, benturan berlatar merah + "di PRIMA: …". Potret menyimpan **asal lama** untuk sel menunggu (syarat mutlak, uji mutasi). |
+| 3 | Kolom hitungan / Jangkar diketik atau tergeser | **U4 kunci lembar**: hanya sel isian terbuka; lembar Ringkasan, Lampiran, Petunjuk terkunci penuh. Bila Sheets tidak menghormatinya, aturan "diabaikan + disebut" tetap berlaku. |
+| 4 | Penawaran disunting berbeda di dua berkas tahun | **Hilang dengan sendirinya** — satu berkas Penawaran (§1). |
+| 5 | Salinan diunduh, disunting offline, dikirim lewat WA | **U5 Unggah laporan yang disunting** (Cetak + menu Penawaran): sel tersembunyi tiap unduhan/kiriman menyimpan penanda berkas (`rencana:{tahun}` / `penawaran`) + nomor potret + sidik → asal tepat; tanpa penanda = potret paling cocok, disebut di pratinjau. Mesin tinjauan & jalur simpan yang sama. |
+| 6 | **Peralihan**: berkas Rencana yang sedang ditahan dengan suntingan di lembar Penawaran lama | Pembaca tetap mengenali lembar Penawaran di berkas tahunan versi lama, jadi suntingan yang menunggu tidak hilang. Lembar yang **tidak ada** di berkas baru ≠ "semua surat dihapus" (uji khusus). |
+| 7 | Satu barang penawaran sudah disalin ke referensi rencana, lalu harganya diubah di Drive | Sesuai rancangan: referensi = **salinan**, tidak ikut berubah. Panel item menyebut "penawaran sumber sudah berubah" (bacaan saja). |
+
+U3 (terapkan otomatis tanpa ditinjau) tetap **tidak** dipakai.
+
+## 5. Arsip lampiran per folder di Drive terpusat
+
+### 5.1 Cara kerja
+- Unggah tetap seperti sekarang (catatan sering belum tersimpan saat berkas diunggah). Jalur Simpan tidak pernah
+  menyentuh Drive.
+- Cron **rapikan arsip** tiap 10 menit (kunci `drive_arsip:rapikan`, NOWAIT): membaca tautan berkas di DB lewat
+  **penyedia per modul** (memulangkan berkas → jalur folder + peran pemilik/pintasan), membuat folder yang belum ada,
+  memindahkan berkas (addParents/removeParents), membuat pintasan untuk pemakai kedua. ≤ 200 langkah per putaran;
+  berkas lama ikut bertahap.
+- Folder diingat lewat **kunci catatan**, bukan nama: tabel `drive_folder_catatan` (kunci UNIK, folder_id, nama,
+  induk_id) + kolom `drive_arsip.folder_id` (berkas yang sudah di tempatnya tidak ditanyakan ulang ke Google).
+  Nama berubah = folder diganti nama, bukan folder kembar. Migrasi `migration-drive-arsip-folder.sql`.
+- Tidak pernah menghapus berkas. Lampiran yang dilepas tetap di folder catatannya.
+- Tombol **Buka folder Drive** di panel surat, modal item, kartu aset, item usulan (hanya bagi yang punya akses folder
+  induk — induk tetap Restricted). Admin Panel → Drive & Backup: "Arsip lampiran: N rapi · M menunggu · gagal …".
+- Modul BARU yang menyimpan berkas WAJIB mendaftarkan penyedianya (sama dengan aturan `daftarLampiran`).
+
+### 5.2 Susunan folder (revisi usulan pemilik)
+Usulan pemilik: folder per nama rekanan; kalau nanti ada surat lain dari rekanan yang sama, dibuat subfolder bertanggal.
+Revisinya: **setiap surat selalu subfolder**, termasuk surat pertama. Kalau surat pertama ditaruh langsung di folder
+rekanan, begitu surat kedua datang isinya harus dipindah dan susunannya tidak seragam.
+
+```
+04 Buku Besar Aset/
+  Penawaran/
+    PT Global Medik Persada/                     ← satu folder per rekanan (nama dirapikan; "PT." = "PT")
+      2026-10-30 610-SPH-GMP-X-2026/             ← satu subfolder per surat: tanggal + nomor
+      2027-02-14 tanpa nomor/                     ← surat tanpa nomor
+    PT Aneka Medika Indonesia/
+      2026-10-27 QH-260809-X-DIR-EK-SS/
+  Rencana 2027/
+    BBA-000012 CT Scan/                          ← bukti dukung, bukti penerimaan, referensi (+ pintasan surat penawaran)
+  Buku Aset/
+    B Peralatan dan Mesin/1.3.2.05.01.03 000123 Laptop/
+05 Lampiran Usulan/
+  2027/USL-0045 Instalasi Gizi/
+02 LKJIP/
+  2026 LKJIP RSJD Amino/Gambar/ · Arsip versi/
+```
+
+- Folder rekanan dikunci lewat `kunciRekanan` (aturan yang sudah dipakai saran rekanan): ejaan "PT. Global Medik
+  Persada" dan "PT Global Medik Persada" masuk satu folder.
+- Dua surat dengan tanggal + nomor sama → akhiran ` (2)` (kuncinya id surat, jadi tetap stabil).
+- Nama rekanan surat diganti → subfolder surat pindah ke folder rekanan baru; folder rekanan yang kosong dibiarkan.
+- Karakter `/ \ : * ? " < > |` di nomor surat diganti `-`.
+
+## 6. Urutan eksekusi (tiap tahap: uji + mutasi, commit, push)
+
+| Tahap | Isi | Migrasi |
+|---|---|---|
+| A | Berkas Penawaran terpisah + pengaman dasar (md5, tahan, potret, tinjauan, U2 dari berkas Penawaran), lembar Penawaran dibuang dari berkas tahunan, siasat tahun depan dicabut, peralihan §4 #6 | — |
+| B | PIC/Kontak + lampiran ganda (layar, Zod, impor, Excel, Ambil dari penawaran) | `migration-bba-penawaran-master.sql` |
+| C | Penjaga KIB (§4 #1) | — |
+| D | U4 kunci lembar (ketiga berkas) | — |
+| E | U1 berkas gabungan (Rencana + Penawaran) | — |
+| F | U5 unggah laporan yang disunting | — |
+| G | Arsip per folder: BBA (Penawaran, Rencana, Buku Aset) | `migration-drive-arsip-folder.sql` |
+| H | Arsip per folder: Usulan, LKJIP | — |
+
+## 7. Uji yang wajib
+
+- Berkas Penawaran: suntingan Drive ditahan & tidak ditimpa; gabung tiga arah dengan PRIMA; revisi sela; dua peninjau →
+  sibuk; baris baru dari Drive; lencana U2 di panel surat — Drive tiruan berrevisi + MySQL kotak pasir.
+- Peralihan: potret lama berlembar Penawaran vs berkas baru tanpa lembar itu → nol "surat dihapus"; berkas tertahan versi
+  lama tetap bisa diterapkan.
+- KIB: md5 beda → ditahan; Timpa → terkirim + audit; tanpa izin Buku Aset → 403.
+- U1: sel menunggu bertahan 3 kiriman gabungan berturut-turut; benturan tetap benturan; balapan web × Drive deterministik;
+  uji mutasi "asal sel menunggu tidak maju".
+- `pisahPicKontak` = cermin SQL pada semua contoh berkas pemilik.
+- Rapikan arsip: idempoten (putaran kedua nol langkah), ganti nama rekanan memindah subfolder, pintasan untuk pemakai
+  kedua, batas langkah per putaran, berkas yang hilang di Drive (404) dicatat tanpa menghentikan putaran.
+- Sekali di kantor (dua orang sungguhan): U1 terlihat di Sheets? U4 dihormati Sheets?
+
+## 8. Catatan pelaksanaan
+
+**Tahap A (2026-11-30).** `tulisBukuPenawaran` + `sidikPenawaran` (`lib/bba/laporan-excel.ts`), kunci status `penawaran`
+(`jenisBerkas`, `LEMBAR_BERKAS` = lembar `tulis` & `kenal` per jenis), unduhan `GET /api/buku-besar-aset/unduh?berkas=penawaran`,
+kartu Cetak, tombol Unduh di menu Penawaran. Lembar Matriks memakai NAMA "Matriks Inventarisasi"; pembaca juga mengenali
+"Penawaran" (nama lembar di buku tahunan lama). Ditemukan saat membaca kode: `segarkanMenunggu` menghitung setiap lembar yang
+tidak ada sebagai peringatan — buku tahunan tanpa lembar Penawaran tidak akan pernah lepas otomatis; kini hanya lembar `tulis`
+yang wajib (uji drive-menunggu D7). Lembar PIC/Kontak terpisah & Lampiran menyusul di Tahap B.
+Regresi: `test-bba-laporan` (41), `test-bba-drive-balik` (71, termasuk E1b/E2/E5b/E11–E14b berkas Penawaran, E19 lembar
+"Rencana" selundupan, E20–E21 peralihan buku tahunan lama), `test-bba-drive-menunggu` (35); 8 uji mutasi tertangkap.

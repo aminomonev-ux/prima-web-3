@@ -1,6 +1,7 @@
 // lib/bba/laporan-excel.ts — "BBA {tahun} — Rencana s.d. Pengadaan.xlsx" (docs/konsep/bba/CONCEPT-bba-revamp-alur.md §5B).
 // SATU penyusun untuk tombol Unduh Excel DAN salinan otomatis ke Drive — isinya tidak bisa berbeda (L78). Lembar urut alur:
-// Ringkasan · Rencana · Pengadaan · Penerimaan · Penawaran, semuanya templat seragam (`tulisTabelExcel`). Server saja (node:crypto).
+// Ringkasan · Rencana · Pengadaan · Penerimaan, semuanya templat seragam (`tulisTabelExcel`). Server saja (node:crypto).
+// "BBA — Penawaran Rekanan.xlsx" (master lintas tahun) disusun `tulisBukuPenawaran` di berkas yang sama.
 // Daftar kolom per lembar (`KOLOM_LAPORAN`) juga dibaca balik oleh lib/bba/drive-balik.ts — tambah kolom di SINI saja.
 import type ExcelJS from 'exceljs';
 import { createHash } from 'node:crypto';
@@ -26,15 +27,38 @@ export type BahanBukuRencana = {
   suratTanpaBarang?: ItemPenawaran[];
 };
 
-export const LEMBAR_BUKU = ['Ringkasan', 'Rencana', 'Pengadaan', 'Penerimaan', 'Penawaran'] as const;
+// Penawaran = master lintas tahun → berkasnya sendiri (CONCEPT-bba-penawaran-master §1), tidak lagi lembar di buku tahunan.
+export const LEMBAR_BUKU = ['Ringkasan', 'Rencana', 'Pengadaan', 'Penerimaan'] as const;
 export type LembarBuku = typeof LEMBAR_BUKU[number];
 export const namaBerkasBukuRencana = (tahun: number) => `BBA ${tahun} — Rencana s.d. Pengadaan.xlsx`;
 export const NAMA_BERKAS_KIB_DRIVE = 'BBA — Buku Aset (KIB).xlsx';
+export const NAMA_BERKAS_PENAWARAN = 'BBA — Penawaran Rekanan.xlsx';
 
 /** Lembar yang bisa dibawa balik dari Drive (CONCEPT-bba-drive-balik §6). Ringkasan = hitungan semua. */
 export type LembarBalik = 'rencana' | 'pengadaan' | 'penerimaan' | 'penawaran';
 export const LEMBAR_BALIK: readonly LembarBalik[] = ['rencana', 'pengadaan', 'penerimaan', 'penawaran'];
-export const NAMA_LEMBAR: Record<LembarBalik, LembarBuku> = { rencana: 'Rencana', pengadaan: 'Pengadaan', penerimaan: 'Penerimaan', penawaran: 'Penawaran' };
+export const NAMA_LEMBAR: Record<LembarBalik, string> = { rencana: 'Rencana', pengadaan: 'Pengadaan', penerimaan: 'Penerimaan', penawaran: 'Matriks Inventarisasi' };
+/** Nama lembar lama yang tetap dikenali pembaca: buku tahunan sebelum Penawaran dipisah memuat lembar "Penawaran". */
+export const NAMA_LEMBAR_LAMA: Partial<Record<LembarBalik, string[]>> = { penawaran: ['Penawaran'] };
+
+/**
+ * Jenis berkas di Drive → lembar yang ditulisnya (= yang wajib ada) + lembar yang hanya DIKENALI (bentuk lama).
+ * Buku tahunan versi lama masih bisa memuat lembar Penawaran berisi suntingan yang menunggu (konsep §4 #6), jadi lembar itu
+ * tetap dibaca; tidak ada = bukan "semua surat dihapus" dan bukan peringatan.
+ */
+export type JenisBerkas = 'rencana' | 'penawaran';
+export const LEMBAR_BERKAS: Record<JenisBerkas, { tulis: readonly LembarBalik[]; kenal: readonly LembarBalik[] }> = {
+  rencana: { tulis: ['rencana', 'pengadaan', 'penerimaan'], kenal: ['rencana', 'pengadaan', 'penerimaan', 'penawaran'] },
+  penawaran: { tulis: ['penawaran'], kenal: ['penawaran'] },
+};
+/** Kunci status Drive → jenis berkas & tahun. `null` = bukan berkas yang dibawa balik (mis. `kib`). */
+export function jenisBerkas(kunci: string): { jenis: JenisBerkas; tahun: number | null } | null {
+  if (kunci === 'penawaran') return { jenis: 'penawaran', tahun: null };
+  const m = /^rencana:(\d{4})$/.exec(kunci);
+  return m ? { jenis: 'rencana', tahun: Number(m[1]) } : null;
+}
+/** Nama tampilan berkas untuk spanduk & tinjauan. */
+export const judulBerkas = (kunci: string) => { const j = jenisBerkas(kunci); return !j ? kunci : j.tahun ? `Laporan BBA ${j.tahun}` : 'Laporan Penawaran Rekanan'; };
 
 export type KolomLaporan = KolomDok & { kunci: string };
 const k = (kunci: string, judul: string, jenis: KolomDok['jenis'], lebar: number): KolomLaporan => ({ kunci, judul, jenis, lebar });
@@ -82,8 +106,17 @@ const MODUL = 'BUKU BESAR ASET';
  * dihitung darinya ikut — kalau tidak, salinan Drive tetap menulis "berlaku" sesudah suratnya lewat masa berlaku.
  */
 export function sidikBahan(b: BahanBukuRencana): string {
-  const berlaku = [...b.penawaran, ...(b.suratTanpaBarang ?? [])].map(i => masihBerlaku(i.berlaku_sampai, b.hariIni));
-  return createHash('sha256').update(JSON.stringify([b.tahun, b.rencana, b.penerimaan, b.penawaran, b.suratTanpaBarang ?? [], berlaku])).digest('hex');
+  // Penawaran tidak ikut: ia punya berkas sendiri — kalau ikut, satu surat baru mengirim ulang semua buku tahunan.
+  return createHash('sha256').update(JSON.stringify([b.tahun, b.rencana, b.penerimaan])).digest('hex');
+}
+
+/** Bahan "BBA — Penawaran Rekanan.xlsx": semua surat yang tercatat, tidak terikat tahun anggaran. */
+export type BahanPenawaran = { penawaran: ItemPenawaran[]; suratTanpaBarang: ItemPenawaran[]; hariIni: string };
+
+/** Sidik berkas Penawaran — keberlakuan ikut (lembar menulis "kedaluwarsa" begitu surat lewat masa berlaku). */
+export function sidikPenawaran(b: BahanPenawaran): string {
+  const berlaku = [...b.penawaran, ...b.suratTanpaBarang].map(i => masihBerlaku(i.berlaku_sampai, b.hariIni));
+  return createHash('sha256').update(JSON.stringify([b.penawaran, b.suratTanpaBarang, berlaku])).digest('hex');
 }
 
 const labelKeputusan = (r: RencanaLaporan) => (r.usulan_keputusan === 'DITOLAK' ? 'Usulan ditolak' : LABEL_ANGGARAN[r.anggaran]);
@@ -167,17 +200,77 @@ export function tulisBukuRencana(wb: ExcelJS.Workbook, b: BahanBukuRencana, akti
   pasangJangkar(wsT, 'penerimaan', tulisTabelExcel(wsT, { kop: { judul: 'PENERIMAAN BARANG', periode: periodeTahun(b.tahun), modul: MODUL }, kolom: KOLOM_LAPORAN.penerimaan, baris: barisTerima, mendatar: true }),
     b.penerimaan.map(p => p.id));
 
+  const ix = LEMBAR_BUKU.indexOf(aktif);
+  wb.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: ix < 0 ? 0 : ix, visibility: 'visible' }];
+}
+
+export const LEMBAR_PENAWARAN = ['Matriks Inventarisasi', 'Ringkasan & Dashboard', 'Petunjuk Pengisian'] as const;
+
+/**
+ * "BBA — Penawaran Rekanan.xlsx" (CONCEPT-bba-penawaran-master §2) — bentuk berkas Matriks pemilik: lembar Matriks (dibawa balik
+ * dari Drive, berjangkar), Ringkasan & Dashboard, Petunjuk Pengisian. Satu penyusun untuk Unduh Excel DAN salinan Drive.
+ */
+export function tulisBukuPenawaran(wb: ExcelJS.Workbook, b: BahanPenawaran): void {
   // Urut tanggal surat terbaru dulu (urutan daftar Penawaran); surat tanpa barang menyisip di tanggalnya.
-  const barisW = [...b.penawaran.map(i => ({ i, kosong: false })), ...(b.suratTanpaBarang ?? []).map(i => ({ i, kosong: true }))]
+  const barisW = [...b.penawaran.map(i => ({ i, kosong: false })), ...b.suratTanpaBarang.map(i => ({ i, kosong: true }))]
     .sort((x, y) => (x.i.tgl_surat === y.i.tgl_surat ? y.i.penawaran_id - x.i.penawaran_id : x.i.tgl_surat < y.i.tgl_surat ? 1 : -1));
-  const wsW = wb.addWorksheet('Penawaran');
+  const berharga = b.penawaran.filter(i => i.harga_satuan !== null && i.harga_satuan !== undefined);
+  const wsW = wb.addWorksheet(LEMBAR_PENAWARAN[0]);
   pasangJangkar(wsW, 'penawaran', tulisTabelExcel(wsW, {
     kop: { judul: 'MATRIKS INVENTARISASI PENAWARAN & PERMOHONAN REKANAN', modul: MODUL, keterangan: 'Satu baris per barang. Semua surat yang tercatat (tidak terikat tahun anggaran).' },
     kolom: KOLOM_LAPORAN.penawaran, mendatar: true,
     baris: [...barisW.map((x, n): BarisDok => ({ sel: urut('penawaran', selPenawaran(x.i, b.hariIni, n + 1)) })),
-      { total: true, sel: urut('penawaran', { nama: 'JUMLAH NILAI PENAWARAN YANG MENCANTUMKAN HARGA', harga: b.penawaran.reduce((t, i) => t + (i.harga_satuan ?? 0), 0) }) }],
+      { total: true, sel: urut('penawaran', { nama: 'JUMLAH NILAI PENAWARAN YANG MENCANTUMKAN HARGA', harga: berharga.reduce((t, i) => t + (i.harga_satuan ?? 0), 0) }) }],
   }), barisW.map(x => (x.kosong ? jangkarSuratKosong(x.i.penawaran_id) : x.i.id)));
 
-  const ix = LEMBAR_BUKU.indexOf(aktif);
-  wb.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: ix < 0 ? 0 : ix, visibility: 'visible' }];
+  // Ringkasan & Dashboard — angka ditulis PRIMA (bukan rumus), tidak dibawa balik.
+  const semua = [...b.penawaran, ...b.suratTanpaBarang];
+  const surat = new Map<number, ItemPenawaran>();
+  for (const i of semua) if (!surat.has(i.penawaran_id)) surat.set(i.penawaran_id, i);
+  const suratBerharga = new Set(berharga.map(i => i.penawaran_id));
+  const perKategori = new Map<string, { surat: Set<number>; nilai: number }>();
+  for (const i of semua) {
+    const k = [i.kategori, i.jenis_kategori].filter(Boolean).join(' · ') || 'Belum dikategorikan';
+    const x = perKategori.get(k) ?? { surat: new Set<number>(), nilai: 0 };
+    x.surat.add(i.penawaran_id); x.nilai += i.harga_satuan ?? 0;
+    perKategori.set(k, x);
+  }
+  const perStatus = new Map<string, number>();
+  for (const s of surat.values()) {
+    const k = s.status_tindak_lanjut ? LABEL_TINDAK_LANJUT[s.status_tindak_lanjut] : 'Belum ditentukan';
+    perStatus.set(k, (perStatus.get(k) ?? 0) + 1);
+  }
+  const kedaluwarsa = [...surat.values()].filter(s => !masihBerlaku(s.berlaku_sampai, b.hariIni)).length;
+  tulisTabelExcel(wb.addWorksheet(LEMBAR_PENAWARAN[1]), {
+    kop: { judul: 'RINGKASAN INVENTARISASI PENAWARAN REKANAN', modul: MODUL, keterangan: 'Dihitung dari lembar Matriks Inventarisasi saat berkas disusun PRIMA.' },
+    kolom: [k('u', 'Uraian', 'uraian', 48), k('j', 'Jumlah Surat', 'angka', 14), k('n', 'Nilai Penawaran (Rp)', 'rupiah', 22)],
+    baris: [
+      { sel: ['Total surat masuk terdata', surat.size, ''] },
+      { sel: ['Surat dengan penawaran harga', suratBerharga.size, berharga.reduce((t, i) => t + (i.harga_satuan ?? 0), 0)] },
+      { sel: ['Surat lewat masa berlaku', kedaluwarsa, ''] },
+      { sel: ['REKAPITULASI PER KATEGORI', '', ''] },
+      ...[...perKategori].sort((x, y) => y[1].nilai - x[1].nilai).map(([nama, x]) => ({ sel: [`   ${nama}`, x.surat.size, x.nilai] })),
+      { sel: ['REKAPITULASI STATUS TINDAK LANJUT', '', ''] },
+      ...[...perStatus].map(([nama, n]) => ({ sel: [`   ${nama}`, n, ''] })),
+    ],
+    tanpaNomorKolom: true,
+  });
+
+  tulisTabelExcel(wb.addWorksheet(LEMBAR_PENAWARAN[2]), {
+    kop: { judul: 'PETUNJUK PENGISIAN MATRIKS INVENTARISASI', modul: MODUL, keterangan: 'Berlaku untuk salinan di Google Drive maupun unduhan.' },
+    kolom: [k('a', 'Kolom / Hal', 'teks', 30), k('b', 'Cara Pengisian', 'uraian', 70)],
+    baris: PETUNJUK_PENAWARAN.map(([a, c]) => ({ sel: [a, c] })),
+    tanpaNomorKolom: true,
+  });
+  wb.views = [{ x: 0, y: 0, width: 20000, height: 12000, firstSheet: 0, activeTab: 0, visibility: 'visible' }];
 }
+
+export const PETUNJUK_PENAWARAN: ReadonlyArray<readonly [string, string]> = [
+  ['Perubahan di Google Drive', 'Suntingan di berkas ini dibawa balik ke PRIMA lewat tinjauan (menu BBA → spanduk "diubah di luar PRIMA"). Sebelum ditinjau, berkas tidak ditimpa PRIMA.'],
+  ['Baris baru', 'Tambahkan di bawah baris terakhir, isi minimal Nama Rekanan, Tgl Surat, dan Nama Barang. Kolom Jangkar (tersembunyi) jangan diisi.'],
+  ['Kolom yang dihitung', 'No dan Keberlakuan diisi PRIMA — perubahan di kolom itu diabaikan.'],
+  ['Kategori', 'Diubah di menu Penawaran PRIMA (Master Kategori), bukan di berkas ini.'],
+  ['Harga Penawaran', 'Isi angka (boleh 12.500.000 atau 12500000). Kosong = surat belum mencantumkan harga.'],
+  ['Status Pajak & Tindak Lanjut', 'Tulis seperti yang tampil di PRIMA, mis. "Termasuk PPN", "Menunggu jadwal presentasi".'],
+  ['Lampiran surat', 'Berkas surat & foto ditambahkan lewat PRIMA (menu Penawaran → buka surat → Tambah lampiran), bukan lewat Excel.'],
+];

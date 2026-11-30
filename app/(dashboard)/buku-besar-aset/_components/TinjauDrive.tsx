@@ -30,7 +30,7 @@ function tampil(kunci: string, v: NilaiBaku | undefined): string {
   return typeof v === 'number' ? v.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : String(v);
 }
 
-type Menunggu = { kunci: string; tahun: number; luar: PerubahanLuar };
+type Menunggu = { kunci: string; tahun: number | null; judul: string; luar: PerubahanLuar };
 
 /** Spanduk di atas semua halaman BBA. Hanya membaca status dari DB — membuka BBA tidak menunggu Google. */
 export function SpandukDrive({ c }: { c: WarnaBba }) {
@@ -48,7 +48,7 @@ export function SpandukDrive({ c }: { c: WarnaBba }) {
       <div key={m.kunci} role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', border: `1px solid ${KUNING}`, background: 'rgba(186,117,23,.12)', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: 13 }}>
         <AlertTriangle size={18} color={KUNING} style={{ flexShrink: 0 }} />
         <span style={{ flex: '1 1 320px', minWidth: 0 }}>
-          <b>Laporan BBA {m.tahun} di Google Drive diubah di luar PRIMA</b>{m.luar.oleh ? <> oleh <b>{m.luar.oleh}</b></> : null} · {waktu(m.luar.pada)}.
+          <b>{m.judul} di Google Drive diubah di luar PRIMA</b>{m.luar.oleh ? <> oleh <b>{m.luar.oleh}</b></> : null} · {waktu(m.luar.pada)}.
           {m.luar.tertimpa && ' Suntingan itu sempat tertimpa salinan otomatis, tapi isinya masih bisa ditinjau dari riwayat Drive.'}
           <span style={{ color: c.sub }}> Salinan otomatis untuk berkas ini ditahan sampai perubahannya ditinjau.</span>
         </span>
@@ -178,7 +178,7 @@ function TinjauDrive({ c, kunci, onTutup, onSelesai }: { c: WarnaBba; kunci: str
 
   return (
     <Bingkai c={c} judul="Tinjau perubahan dari Google Drive" lebar={980} onTutup={onTutup}
-      sub={p ? `Laporan BBA ${p.tahun} · diubah ${p.luar.oleh ? `oleh ${p.luar.oleh} ` : ''}${waktu(p.luar.pada)}` : 'Membaca berkas di Drive…'}
+      sub={p ? `${p.judul} · diubah ${p.luar.oleh ? `oleh ${p.luar.oleh} ` : ''}${waktu(p.luar.pada)}` : 'Membaca berkas di Drive…'}
       kaki={<>
         {p && <span style={{ marginRight: 'auto' }}><PrimaButton variant="danger" disabled={sibuk} onClick={() => void abaikan()}>Abaikan perubahan Drive</PrimaButton></span>}
         <PrimaButton variant="ghost" onClick={onTutup}>Tutup</PrimaButton>

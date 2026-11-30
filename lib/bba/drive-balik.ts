@@ -264,16 +264,25 @@ export type Potret = Record<LembarBalik, Record<string, Record<string, NilaiBaku
 const bakukan = (l: LembarBalik, sel: Record<string, string | number>) =>
   Object.fromEntries(Object.entries(SPEK[l]).map(([k, s]) => [k, bacaNilai(s.nilai, sel[k] ?? '').nilai]));
 
-/** Bentuk baku dari bahan laporan — lewat penulis sel YANG SAMA dengan berkas, lalu pembaca yang sama dengan berkas. */
-export function potretDariBahan(b: BahanBukuRencana): Potret {
+/**
+ * Bentuk baku dari bahan laporan — lewat penulis sel YANG SAMA dengan berkas, lalu pembaca yang sama dengan berkas.
+ * `lembar` = lembar yang dimuat; sisanya kosong. Potret kiriman memuat lembar yang memang DITULIS ke berkas itu
+ * (`LEMBAR_BERKAS[jenis].tulis`); PRIMA sekarang untuk tinjauan memuat semua (buku tahunan lama masih berlembar Penawaran).
+ */
+export function potretDariBahan(b: Pick<BahanBukuRencana, 'rencana' | 'penerimaan' | 'penawaran' | 'hariIni'>, lembar: readonly LembarBalik[] = LEMBAR_BALIK): Potret {
   const per = new Map(b.rencana.map(r => [r.id, r]));
+  const muat = (l: LembarBalik, f: () => Record<string, Record<string, NilaiBaku>>) => (lembar.includes(l) ? f() : {});
   return {
-    rencana: Object.fromEntries(b.rencana.map((r, i) => [String(r.id), bakukan('rencana', selRencana(r, i + 1))])),
-    pengadaan: Object.fromEntries(b.rencana.filter(r => r.anggaran === 'DIDANAI' && r.usulan_keputusan !== 'DITOLAK').map((r, i) => [String(r.id), bakukan('pengadaan', selPengadaan(r, i + 1))])),
-    penerimaan: Object.fromEntries(b.penerimaan.map((p, i) => [String(p.id), bakukan('penerimaan', selPenerimaan(p, per.get(p.rencana_id), i + 1))])),
-    penawaran: Object.fromEntries(b.penawaran.map((w, i) => [String(w.id), bakukan('penawaran', selPenawaran(w, b.hariIni, i + 1))])),
+    rencana: muat('rencana', () => Object.fromEntries(b.rencana.map((r, i) => [String(r.id), bakukan('rencana', selRencana(r, i + 1))]))),
+    pengadaan: muat('pengadaan', () => Object.fromEntries(b.rencana.filter(r => r.anggaran === 'DIDANAI' && r.usulan_keputusan !== 'DITOLAK').map((r, i) => [String(r.id), bakukan('pengadaan', selPengadaan(r, i + 1))]))),
+    penerimaan: muat('penerimaan', () => Object.fromEntries(b.penerimaan.map((p, i) => [String(p.id), bakukan('penerimaan', selPenerimaan(p, per.get(p.rencana_id), i + 1))]))),
+    penawaran: muat('penawaran', () => Object.fromEntries(b.penawaran.map((w, i) => [String(w.id), bakukan('penawaran', selPenawaran(w, b.hariIni, i + 1))]))),
   };
 }
+
+/** Potret PRIMA untuk berkas Penawaran (hanya lembar Matriks). */
+export const potretPenawaran = (penawaran: BahanBukuRencana['penawaran'], hariIni: string): Potret =>
+  potretDariBahan({ rencana: [], penerimaan: [], penawaran, hariIni }, ['penawaran']);
 
 // ─── Membaca lembar berkas ───────────────────────────────────────────────────
 

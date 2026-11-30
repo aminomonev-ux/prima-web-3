@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import ExcelJS from 'exceljs'
 import mysql from 'mysql2/promise'
-import { tulisBukuRencana, KOLOM_LAPORAN, JUDUL_JANGKAR, type BahanBukuRencana, type LembarBalik } from '../lib/bba/laporan-excel'
+import { tulisBukuRencana, tulisBukuPenawaran, KOLOM_LAPORAN, JUDUL_JANGKAR, type BahanBukuRencana, type LembarBalik } from '../lib/bba/laporan-excel'
 import {
   petakanKolom, bacaNilai, bacaTanggal, bacaLembar, potretDariBahan, pilihAsal, gabungTigaArah, samaNilai, barangBelumAda, barangMirip, SPEK,
   type Potret, type BacaanBerkas, type MetaPrima,
@@ -32,8 +32,16 @@ function grid(ws: ExcelJS.Worksheet): unknown[][] {
 }
 async function bacaWb(wb: ExcelJS.Workbook): Promise<BacaanBerkas> {
   const buf = await wb.xlsx.writeBuffer(); const w2 = new ExcelJS.Workbook(); await w2.xlsx.load(buf as ArrayBuffer)
-  const nama: Record<LembarBalik, string> = { rencana: 'Rencana', pengadaan: 'Pengadaan', penerimaan: 'Penerimaan', penawaran: 'Penawaran' }
-  return Object.fromEntries((Object.keys(nama) as LembarBalik[]).map(l => [l, bacaLembar(l, grid(w2.getWorksheet(nama[l])!))])) as BacaanBerkas
+  const nama: Record<LembarBalik, string[]> = { rencana: ['Rencana'], pengadaan: ['Pengadaan'], penerimaan: ['Penerimaan'], penawaran: ['Matriks Inventarisasi', 'Penawaran'] }
+  return Object.fromEntries((Object.keys(nama) as LembarBalik[]).map(l => {
+    const ws = nama[l].map(n => w2.getWorksheet(n)).find(Boolean)
+    return [l, ws ? bacaLembar(l, grid(ws)) : { ada: false, peta: null, baris: [] }]
+  })) as BacaanBerkas
+}
+/** Buku tahunan + berkas Penawaran dalam satu workbook uji (nama lembarnya tidak bertabrakan). */
+function tulisKeduanya(wb: ExcelJS.Workbook, b: BahanBukuRencana) {
+  tulisBukuRencana(wb, b)
+  tulisBukuPenawaran(wb, { penawaran: b.penawaran, suratTanpaBarang: b.suratTanpaBarang ?? [], hariIni: b.hariIni })
 }
 /** Kolom (1-based) menurut judul di baris kepala 7. */
 const kolom = (ws: ExcelJS.Worksheet, judul: string) => { for (let c = 1; c <= 40; c++) if (String(ws.getCell(7, c).value ?? '') === judul) return c; return -1 }
@@ -87,7 +95,7 @@ const meta: MetaPrima = {
   pengadaan: { 1: { label: 'BBA-1 · Laptop', versi: 4 } }, penerimaan: { 7: { label: 'BBA-1 · diterima' } }, penawaran: { 9: { label: 'PT X · Laptop', versi: 2 } },
 }
 {
-  const wb = new ExcelJS.Workbook(); tulisBukuRencana(wb, bahan)
+  const wb = new ExcelJS.Workbook(); tulisKeduanya(wb, bahan)
   const b = await bacaWb(wb)
   const beda: string[] = []
   for (const l of ['rencana', 'pengadaan', 'penerimaan', 'penawaran'] as LembarBalik[]) {
@@ -119,6 +127,17 @@ const meta: MetaPrima = {
   ok('B5 baris baru (tanpa jangkar, sesudah baris JUMLAH) → rencana baru dengan angka gaya Indonesia & keputusan', t2.baru.length === 1 && t2.baru[0].nilai.harga === 250000 && t2.baru[0].nilai.vol === 3 && t2.baru[0].nilai.keputusan === 'DIDANAI' && !t2.baru[0].tolak, JSON.stringify(t2.baru))
   ok('B5b kolom buatan pengguna "Catatan rapat" tidak dibaca sebagai kolom PRIMA apa pun (bukan Alasan)', (await bacaWb(wb)).rencana.peta?.asing.some(a => a.judul === 'Catatan rapat') && !t2.ubah.some(u => u.sel.some(s => s.kunci === 'alasan')))
   ok('B6 kolom hitungan diubah → disebut "dihitung PRIMA", bukan usulan; usulan ditolak tidak diubah', t2.catatan.some(c => c.jenis === 'hitung' && c.teks.includes('BBA-2')) && t2.catatan.some(c => c.jenis === 'terkunci-usulan' && c.teks.includes('BBA-3')) && !t2.ubah.some(u => u.id === 2 || u.id === 3))
+}
+{
+  // Peralihan (CONCEPT-bba-penawaran-master §4 #6): buku tahunan baru TANPA lembar Penawaran, potret asal lama MASIH berisi
+  // penawaran. Lembar yang tidak ada ≠ "semua surat dihapus".
+  const wb = new ExcelJS.Workbook(); tulisBukuRencana(wb, bahan)
+  const b = await bacaWb(wb)
+  const t = gabungTigaArah(b, asal, asal, meta)
+  ok('B7 buku tahunan baru tanpa lembar Penawaran + potret lama berisi penawaran → TIDAK ada "dihapus di Drive", tidak ada usulan',
+    !b.penawaran.ada && !t.catatan.some(c => c.lembar === 'penawaran') && !t.ubah.length && !t.baru.length, JSON.stringify(t.catatan))
+  ok('B8 potret kiriman buku tahunan hanya memuat lembar yang ditulis (penawaran kosong)', Object.keys(potretDariBahan(bahan, ['rencana', 'pengadaan', 'penerimaan']).penawaran).length === 0
+    && Object.keys(potretDariBahan(bahan, ['rencana', 'pengadaan', 'penerimaan']).rencana).length === 3)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -187,7 +206,7 @@ console.log('\nC2. Kolom Matriks penawaran')
   const bm: BahanBukuRencana = { ...bahan, penawaran: [{ ...bahan.penawaran[0], merk: 'Lenovo', status_pajak: 'TERMASUK', tautan: 'https://katalog.inaproc.id/x', garansi: '3 Tahun',
     jenis_surat: 'Penawaran Harga (SPH)', pic_kontak: 'Budi', status_tindak_lanjut: 'PERLU_TELAAH', syarat: 'tanpa kabel' }],
     suratTanpaBarang: [{ ...bahan.penawaran[0], id: 0, penawaran_id: 77, nama_barang: '', barang_id: null, barang_nama: null, harga_satuan: null, jenis_surat: 'Permohonan Presentasi' }] }
-  const wb = new ExcelJS.Workbook(); tulisBukuRencana(wb, bm)
+  const wb = new ExcelJS.Workbook(); tulisKeduanya(wb, bm)
   const b = await bacaWb(wb)
   const pw = b.penawaran
   ok('C2a lembar Matriks terbaca balik: kolom baru dikenali, nilai baku sama dengan potret, baris surat tanpa barang (W:S) dilewati',
@@ -302,6 +321,8 @@ if (c) {
     tambahRev(id, Buffer.from(await wb.xlsx.writeBuffer()), 'Pengguna A', false)
   }
   const berkasLaporan = () => [...berkas].find(([, f]) => f.name === `BBA ${T} — Rencana s.d. Pengadaan.xlsx`)?.[0]
+  const berkasPenawaran = () => [...berkas].find(([, f]) => f.name === 'BBA — Penawaran Rekanan.xlsx')?.[0]
+  const KW = 'penawaran'
 
   const B = await import('../lib/data/buku-besar-aset')
   const L = await import('../lib/data/bba-laporan')
@@ -321,19 +342,26 @@ if (c) {
     await W.simpanPenawaran({ kepala: { rekanan: 'UJID PT Satu', nomor_surat: 'S-1', tgl_surat: '2065-01-02' }, item: [{ nama_barang: 'UJID meja', harga_satuan: 300 }, { nama_barang: 'UJID kursi', harga_satuan: 150 }] }, uid)
 
     const k1 = await L.kirimLaporanKeDrive(true)
-    const fid = berkasLaporan()!
-    const st1 = await status()
+    const fid = berkasLaporan()!, fidW = berkasPenawaran()!
+    const st1 = await status(), stW1 = (await L.bacaStatusDrive()).berkas[KW]
     const [[np1]] = await k.query('SELECT COUNT(*) AS n FROM bba_drive_potret WHERE kunci = ?', [KUNCI]) as [Array<{ n: number }>, unknown]
+    const [[npW]] = await k.query('SELECT isi FROM bba_drive_potret WHERE kunci = ? ORDER BY id DESC LIMIT 1', [KW]) as [Array<{ isi: unknown }>, unknown]
+    const isiW = (typeof npW?.isi === 'string' ? JSON.parse(npW.isi) : npW?.isi) as Potret | undefined
     ok('E1 kiriman mencatat md5 & revisi Drive dan menyimpan potret', k1.status === 'selesai' && !!fid && st1?.md5_terkirim === berkas.get(fid)!.revs.at(-1)!.md5 && !!st1.revisi_terkirim && Number(np1.n) === 1)
+    ok('E1b berkas Penawaran sendiri di AKAR folder laporan (bukan subfolder tahun), md5 tercatat, potret hanya lembar Matriks',
+      !!fidW && !berkas.get(berkas.get(fidW)!.parents[0])!.name.match(/^\d{4}$/) && stW1?.md5_terkirim === berkas.get(fidW)!.revs.at(-1)!.md5
+      && !!isiW && Object.keys(isiW.penawaran).length === 2 && Object.keys(isiW.rencana).length === 0, JSON.stringify([stW1, isiW && Object.keys(isiW.penawaran)]))
 
-    // A menyunting di Drive; B menyimpan di PRIMA.
+    // A menyunting di Drive (buku tahunan DAN berkas Penawaran); B menyimpan di PRIMA.
     await sunting(fid, wb => {
       const ws = wb.getWorksheet('Rencana')!
       ws.getCell(barisKode(ws, r1.canonical_id), kolom(ws, 'Harga Satuan')).value = 1200
       ws.getCell(barisKode(ws, r2.canonical_id), kolom(ws, 'Harga Satuan')).value = 700
       const n = ws.rowCount + 1
       ws.getCell(n, kolom(ws, 'Uraian')).value = 'UJID lemari'; ws.getCell(n, kolom(ws, 'Vol')).value = 3; ws.getCell(n, kolom(ws, 'Harga Satuan')).value = 250
-      const wp = wb.getWorksheet('Penawaran')!
+    })
+    await sunting(fidW, wb => {
+      const wp = wb.getWorksheet('Matriks Inventarisasi')!
       for (let r = 8; r <= wp.rowCount; r++) if (String(wp.getCell(r, kolom(wp, 'Nama Barang')).value) === 'UJID meja') wp.getCell(r, kolom(wp, 'Harga Penawaran (Rp)')).value = 280
     })
     await B.updateAset({ id: r1.id, expected_version: await versi(r1.id), alasan: 'dari B' }, uid)
@@ -345,25 +373,33 @@ if (c) {
     panggilUpdate = []
     const k2 = await L.kirimLaporanKeDrive(false)
     const st2 = await status()
-    ok('E2 cron: berkas diubah di luar PRIMA → DITAHAN, tidak ditimpa; pengubah tercatat', k2.status === 'selesai' && k2.ditahan.length === 1 && !panggilUpdate.includes(fid) && st2?.luar?.oleh === 'Pengguna A' && !st2.luar.tertimpa, JSON.stringify([k2, st2?.luar]))
-    ok('E3 status spanduk (baca DB saja) menyebut berkasnya', (await D.menungguTinjauan()).some(m => m.kunci === KUNCI && m.tahun === T))
+    const stW2 = (await L.bacaStatusDrive()).berkas[KW]
+    ok('E2 cron: berkas diubah di luar PRIMA → DITAHAN, tidak ditimpa; pengubah tercatat — buku tahunan DAN berkas Penawaran',
+      k2.status === 'selesai' && k2.ditahan.length === 2 && !panggilUpdate.includes(fid) && !panggilUpdate.includes(fidW) && st2?.luar?.oleh === 'Pengguna A' && !st2.luar.tertimpa && stW2?.luar?.oleh === 'Pengguna A', JSON.stringify([k2, st2?.luar, stW2?.luar]))
+    const spanduk = await D.menungguTinjauan()
+    ok('E3 status spanduk (baca DB saja) menyebut kedua berkas — Penawaran tanpa tahun, berjudul sendiri',
+      spanduk.some(m => m.kunci === KUNCI && m.tahun === T) && spanduk.some(m => m.kunci === KW && m.tahun === null && m.judul === 'Laporan Penawaran Rekanan'), JSON.stringify(spanduk))
     const k2b = await L.kirimLaporanKeDrive(true)
-    ok('E3b "Kirim sekarang" juga tidak menimpa berkas yang ditahan', k2b.status === 'selesai' && !panggilUpdate.includes(fid))
+    ok('E3b "Kirim sekarang" juga tidak menimpa berkas yang ditahan', k2b.status === 'selesai' && !panggilUpdate.includes(fid) && !panggilUpdate.includes(fidW))
 
     const p = await D.pratinjauDriveBalik(KUNCI)
+    const pW = await D.pratinjauDriveBalik(KW)
     const u1 = p.tinjauan.ubah.find(x => x.lembar === 'rencana' && x.id === r1.id), u2 = p.tinjauan.ubah.find(x => x.lembar === 'rencana' && x.id === r2.id)
-    const w1 = p.tinjauan.ubah.find(x => x.lembar === 'penawaran')
+    const w1 = pW.tinjauan.ubah.find(x => x.lembar === 'penawaran')
     ok('E4 pratinjau: harga A (tanpa benturan) = usulan; alasan B tidak diusulkan balik; harga A vs B = benturan',
       u1?.sel.length === 1 && u1.sel[0].kunci === 'harga' && u1.sel[0].jenis === 'usul' && u1.sel[0].drive === 1200
       && u2?.sel[0].jenis === 'benturan' && u2.sel[0].drive === 700 && u2.sel[0].prima === 800 && p.tinjauan.dipertahankan >= 1 && p.asal.ada, JSON.stringify(p.tinjauan.ubah))
-    ok('E5 pratinjau: baris baru A = rencana baru; item penawaran baru B tidak dibaca sebagai "dihapus"; harga item penawaran = usulan',
-      p.tinjauan.baru.some(b => b.lembar === 'rencana' && b.label === 'UJID lemari') && w1?.sel[0].drive === 280 && !p.tinjauan.catatan.some(c => c.teks.includes('rak dari B')), JSON.stringify([p.tinjauan.baru, w1]))
+    ok('E5 pratinjau buku tahunan: baris baru A = rencana baru; tanpa lembar Penawaran = tidak ada catatan/lembar hilang',
+      p.tinjauan.baru.some(b => b.lembar === 'rencana' && b.label === 'UJID lemari') && !p.tinjauan.ubah.some(x => x.lembar === 'penawaran')
+      && !p.tinjauan.catatan.some(c => c.lembar === 'penawaran') && p.lembarHilang.length === 0, JSON.stringify([p.tinjauan.baru, p.lembarHilang]))
+    ok('E5b pratinjau berkas Penawaran: harga item = usulan, item baru B di PRIMA tidak dibaca "dihapus", asal ada, lembar wajib lengkap',
+      w1?.sel[0].drive === 280 && w1.sel[0].jenis === 'usul' && !pW.tinjauan.catatan.some(c => c.teks.includes('rak dari B')) && pW.asal.ada && pW.lembarHilang.length === 0 && pW.tahun === null,
+      JSON.stringify([pW.tinjauan, pW.lembarHilang]))
     ok('E6 pratinjau tidak menulis apa pun', (await B.getAsetById(r1.id))!.harga === 1000 && !!(await status())?.luar)
 
     const pilih = (sel2: Record<string, 'drive' | 'prima'>) => ({
       kunci: KUNCI, revisi: p.luar.revisi, peta: null, barangBaru: [], barangPeta: {},
-      ubah: [{ lembar: 'rencana' as const, id: r1.id, versi: u1!.versi, sel: { harga: 'drive' as const } }, { lembar: 'rencana' as const, id: r2.id, versi: u2!.versi, sel: sel2 },
-        { lembar: 'penawaran' as const, id: w1!.id, versi: w1!.versi, sel: { harga: 'drive' as const } }],
+      ubah: [{ lembar: 'rencana' as const, id: r1.id, versi: u1!.versi, sel: { harga: 'drive' as const } }, { lembar: 'rencana' as const, id: r2.id, versi: u2!.versi, sel: sel2 }],
       baru: p.tinjauan.baru.filter(b => b.label === 'UJID lemari').map(b => ({ lembar: b.lembar, baris: b.baris })),
     })
     const tanpaPilih = await coba(() => D.terapkanDriveBalik(pilih({}), uid, izin))
@@ -382,22 +418,68 @@ if (c) {
     ok('E9 pengirim/peninjau lain memegang kunci → SIBUK tanpa menunggu', sibuk instanceof D.TinjauanDriveError && sibuk.code === 'SIBUK')
 
     const h = await D.terapkanDriveBalik(pilih({ harga: 'prima' }), uid, izin)
+    const hW = await D.terapkanDriveBalik({ kunci: KW, revisi: pW.luar.revisi, peta: null, barangBaru: [], barangPeta: {}, baru: [],
+      ubah: [{ lembar: 'penawaran', id: w1!.id, versi: w1!.versi, sel: { harga: 'drive' } }] }, uid, izin)
     const a1 = await B.getAsetById(r1.id), a2 = await B.getAsetById(r2.id)
     const [lemari] = await k.query("SELECT COUNT(*) AS n FROM buku_besar_aset WHERE tahun_anggaran = ? AND uraian = 'UJID lemari'", [T]) as [Array<{ n: number }>, unknown]
     const suratKini = (await W.listPenawaran('UJID PT Satu'))[0]
     ok('E10 terapkan: harga A masuk, alasan B tetap, benturan dipilih PRIMA, rencana baru dibuat', a1!.harga === 1200 && a1!.alasan === 'dari B' && a2!.harga === 800 && Number(lemari[0].n) === 1 && h.ditolak.length === 0, JSON.stringify(h))
-    ok('E11 penawaran: harga item A diterapkan dan item yang baru ditambahkan B di PRIMA TETAP ada', suratKini.item.length === 3 && suratKini.item.find(i => i.nama_barang === 'UJID meja')?.harga_satuan === 280 && suratKini.item.some(i => i.nama_barang === 'UJID rak dari B'), JSON.stringify(suratKini.item.map(i => [i.nama_barang, i.harga_satuan])))
-    const st3 = await status()
+    ok('E11 penawaran (tinjauan berkasnya sendiri): harga item A diterapkan dan item yang baru ditambahkan B di PRIMA TETAP ada',
+      hW.ditolak.length === 0 && suratKini.item.length === 3 && suratKini.item.find(i => i.nama_barang === 'UJID meja')?.harga_satuan === 280 && suratKini.item.some(i => i.nama_barang === 'UJID rak dari B'),
+      JSON.stringify([hW, suratKini.item.map(i => [i.nama_barang, i.harga_satuan])]))
+    const st3 = await status(), stW3 = (await L.bacaStatusDrive()).berkas[KW]
     const [[np2]] = await k.query('SELECT COUNT(*) AS n FROM bba_drive_potret WHERE kunci = ?', [KUNCI]) as [Array<{ n: number }>, unknown]
-    ok('E12 tahanan dilepas; potret dipangkas jadi satu', !st3?.luar && !!st3?.md5_ditinjau && Number(np2.n) === 1)
+    ok('E12 tahanan dilepas (kedua berkas); potret dipangkas jadi satu', !st3?.luar && !!st3?.md5_ditinjau && Number(np2.n) === 1 && !stW3?.luar && !!stW3?.kirim_segera)
 
     panggilUpdate = []
     const k3 = await L.kirimLaporanKeDrive(false)
     const st4 = await status()
-    ok('E13 kiriman berikutnya PASTI jalan dan menimpa berkas dengan hasil gabungan; tidak ada tahanan baru', k3.status === 'selesai' && panggilUpdate.includes(fid) && !st4?.luar && st4?.md5_terkirim === berkas.get(fid)!.revs.at(-1)!.md5, JSON.stringify([k3, st4?.luar]))
+    ok('E13 kiriman berikutnya PASTI jalan dan menimpa kedua berkas dengan hasil gabungan; tidak ada tahanan baru',
+      k3.status === 'selesai' && panggilUpdate.includes(fid) && panggilUpdate.includes(fidW) && !st4?.luar && st4?.md5_terkirim === berkas.get(fid)!.revs.at(-1)!.md5, JSON.stringify([k3, st4?.luar]))
     const isiBaru = new ExcelJS.Workbook(); await isiBaru.xlsx.load(berkas.get(fid)!.revs.at(-1)!.buf as unknown as ArrayBuffer)
     const wr = isiBaru.getWorksheet('Rencana')!
     ok('E14 berkas Drive kini memuat hasil gabungan', Number(wr.getCell(barisKode(wr, r1.canonical_id), kolom(wr, 'Harga Satuan')).value) === 1200 && String(wr.getCell(barisKode(wr, r1.canonical_id), kolom(wr, 'Alasan')).value) === 'dari B')
+    const isiW2 = new ExcelJS.Workbook(); await isiW2.xlsx.load(berkas.get(fidW)!.revs.at(-1)!.buf as unknown as ArrayBuffer)
+    const wm = isiW2.getWorksheet('Matriks Inventarisasi')!
+    const namaW: string[] = []; const hargaMeja: unknown[] = []
+    for (let r = 9; r <= wm.rowCount; r++) { const n = String(wm.getCell(r, kolom(wm, 'Nama Barang')).value ?? ''); namaW.push(n); if (n === 'UJID meja') hargaMeja.push(wm.getCell(r, kolom(wm, 'Harga Penawaran (Rp)')).value) }
+    ok('E14b berkas Penawaran di Drive memuat hasil gabungan (harga A + item baru B)', Number(hargaMeja[0]) === 280 && namaW.includes('UJID rak dari B'), JSON.stringify([namaW, hargaMeja]))
+
+    // Berkas Penawaran yang diselipi lembar "Rencana" tidak boleh melahirkan rencana (lembar dikenali per jenis berkas).
+    await sunting(fidW, wb => {
+      const ws = wb.addWorksheet('Rencana')
+      ws.getRow(7).values = ['No', 'Kode', 'Uraian', 'Vol', 'Harga Satuan']; ws.getRow(8).values = [1, '', 'UJID selundupan', 1, 5]
+    })
+    await L.kirimLaporanKeDrive(false)
+    const pSel = await D.pratinjauDriveBalik(KW)
+    ok('E19 lembar "Rencana" yang diselipkan ke berkas Penawaran tidak dibaca (tidak ada rencana baru, tidak ada peta lembar itu)',
+      !pSel.tinjauan.baru.some(b => b.lembar === 'rencana') && !pSel.peta.rencana && !pSel.tinjauan.ubah.length, JSON.stringify([pSel.tinjauan, Object.keys(pSel.peta)]))
+    await D.abaikanDriveBalik(KW, pSel.luar.revisi)
+    await L.kirimLaporanKeDrive(false)
+
+    // Peralihan (konsep §4 #6): buku tahunan versi LAMA masih berlembar "Penawaran" dan suntingannya tertahan sebelum PRIMA
+    // diperbarui. Potret kirimannya (lama) memuat penawaran. Suntingan itu harus tetap terbaca dan bisa diterapkan.
+    const bahanKini = await L.bahanBukuRencana(T)
+    await k.query('INSERT INTO bba_drive_potret (kunci, md5, revisi, dikirim_pada, isi) VALUES (?, ?, ?, NOW(), ?)', [KUNCI, 'lama', 'lama', JSON.stringify(potretDariBahan(bahanKini))])
+    const bufW = berkas.get(fidW)!.revs.at(-1)!.buf
+    {
+      const wbW = new ExcelJS.Workbook(); await wbW.xlsx.load(bufW as unknown as ArrayBuffer)
+      const wm2 = wbW.getWorksheet('Matriks Inventarisasi')!
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(berkas.get(fid)!.revs.at(-1)!.buf as unknown as ArrayBuffer)
+      const wl = wb.addWorksheet('Penawaran')
+      wm2.eachRow({ includeEmpty: true }, (row, r) => { row.eachCell({ includeEmpty: true }, (cell, cc) => { wl.getCell(r, cc).value = cell.value }) })
+      for (let r = 9; r <= wl.rowCount; r++) if (String(wl.getCell(r, kolom(wl, 'Nama Barang')).value) === 'UJID meja') wl.getCell(r, kolom(wl, 'Harga Penawaran (Rp)')).value = 275
+      tambahRev(fid, Buffer.from(await wb.xlsx.writeBuffer()), 'Pengguna A', false)
+    }
+    await L.kirimLaporanKeDrive(false)
+    const pLama = await D.pratinjauDriveBalik(KUNCI)
+    const wLama = pLama.tinjauan.ubah.find(x => x.lembar === 'penawaran')
+    ok('E20 buku tahunan versi lama (berlembar "Penawaran") yang tertahan: suntingan Penawaran-nya terbaca sebagai usulan, tanpa "dihapus"',
+      wLama?.sel.length === 1 && wLama.sel[0].kunci === 'harga' && wLama.sel[0].drive === 275 && wLama.sel[0].jenis === 'usul' && !pLama.tinjauan.catatan.some(c => c.jenis === 'dihapus-drive'),
+      JSON.stringify([pLama.tinjauan.ubah, pLama.tinjauan.catatan]))
+    const hLama = wLama ? await D.terapkanDriveBalik({ kunci: KUNCI, revisi: pLama.luar.revisi, peta: null, barangBaru: [], barangPeta: {}, baru: [],
+      ubah: [{ lembar: 'penawaran', id: wLama.id, versi: wLama.versi, sel: { harga: 'drive' } }] }, uid, izin) : null
+    ok('E21 ... dan bisa diterapkan lewat tinjauan buku tahunan (harga meja 275 di PRIMA)', !!hLama && hLama.ditolak.length === 0 && (await W.listPenawaran('UJID PT Satu'))[0].item.find(i => i.nama_barang === 'UJID meja')?.harga_satuan === 275, JSON.stringify(hLama))
 
     // §6A urutan 3: A menyimpan tepat saat PRIMA sedang menimpa.
     await B.updateAset({ id: r2.id, expected_version: await versi(r2.id), alasan: 'pemicu kiriman' }, uid)

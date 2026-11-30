@@ -12,9 +12,12 @@ import { asetUntukKib, bacaPengaturanBba } from '@/lib/data/bba-aset';
 import { masukBukuResmi } from '@/lib/bba/lembar';
 import { GOLONGAN } from '@/lib/bba/kib';
 import { tulisLembarKib } from '@/lib/bba/kib-excel';
-import { tulisBukuRencana, sidikBahan, namaBerkasBukuRencana, NAMA_BERKAS_KIB_DRIVE, type BahanBukuRencana, type LembarBuku } from '@/lib/bba/laporan-excel';
-import { putuskanKirim, catatHasilKirim, periksaLuar, revisiTertimpa, tahunBerkasRencana, type StatusBerkasDrive } from '@/lib/bba/drive-kirim';
-import { potretDariBahan, type Potret } from '@/lib/bba/drive-balik';
+import {
+  tulisBukuRencana, tulisBukuPenawaran, sidikBahan, sidikPenawaran, namaBerkasBukuRencana, NAMA_BERKAS_KIB_DRIVE, NAMA_BERKAS_PENAWARAN, LEMBAR_BERKAS,
+  jenisBerkas, type BahanBukuRencana, type BahanPenawaran, type LembarBuku,
+} from '@/lib/bba/laporan-excel';
+import { putuskanKirim, catatHasilKirim, periksaLuar, revisiTertimpa, type StatusBerkasDrive } from '@/lib/bba/drive-kirim';
+import { potretDariBahan, potretPenawaran, type Potret } from '@/lib/bba/drive-balik';
 import { timpaDiTujuan, ringkasGalat } from '@/lib/services/drive-catatan';
 import { metadataBerkasDrive, daftarRevisiDrive, kodeGalatDrive } from '@/lib/services/drive';
 import { tujuanTerkonfigurasi } from '@/lib/services/drive-tujuan';
@@ -45,7 +48,9 @@ async function susunBahan(tahun: number, rows: BbaRow[], penawaran?: ItemPenawar
     status: r.status, usulan_keputusan: r.usulan_keputusan, barang_id: r.barang_id, ref: r.ref, belum_dicatat: r.belum_dicatat,
   }));
   const penerimaan = Object.values(per).flat().map(p => ({ id: p.id, rencana_id: p.rencana_id, tgl: p.tgl, vol: p.vol, harga_satuan: p.harga_satuan, nilai: p.nilai, merk_tipe: p.merk_tipe, penyedia: p.penyedia, catatan: p.catatan, pindahan: p.pindahan, ditempatkan: p.ditempatkan }));
-  return { tahun, rencana, penerimaan, penawaran: penawaran ?? await itemPenawaran(), suratTanpaBarang: await suratTanpaBarang(), hariIni: tanggalHariIniWIB() };
+  // Penawaran tidak ditulis ke buku tahunan lagi, tapi tetap dimuat: tinjauan berkas tahunan versi lama (masih berlembar
+  // Penawaran) butuh isi PRIMA sekarangnya (konsep §4 #6).
+  return { tahun, rencana, penerimaan, penawaran: penawaran ?? await itemPenawaran(), hariIni: tanggalHariIniWIB() };
 }
 
 async function tulisBuku(b: BahanBukuRencana, aktif: LembarBuku): Promise<Buffer> {
@@ -61,27 +66,35 @@ export async function bukuRencanaBuffer(
   filter: SaringKategori = {},
 ): Promise<{ buffer: Buffer; nama: string; sidik: string }> {
   const dasar = await bahanBukuRencana(tahun);
-  // Surat penawaran tidak punya aturan "dianggap Modal" — kategorinya dicocokkan apa adanya.
-  const cocokSurat = (x: { kategori?: string | null; jenis_kategori?: string | null }) =>
-    (!filter.kategori || (x.kategori ?? '').toLowerCase() === filter.kategori.toLowerCase())
-    && (!filter.jenis_kategori || (x.jenis_kategori ?? '').toLowerCase() === filter.jenis_kategori.toLowerCase());
   const tersaring = !!(filter.kategori || filter.jenis_kategori);
   const b: BahanBukuRencana = tersaring
     ? (() => {
         const rencana = dasar.rencana.filter(r => cocokSaringKategori(r, filter));
         const ids = new Set(rencana.map(r => r.id));
-        return {
-          ...dasar,
-          rencana,
-          penerimaan: dasar.penerimaan.filter(p => ids.has(p.rencana_id)),
-          penawaran: dasar.penawaran.filter(cocokSurat),
-          suratTanpaBarang: dasar.suratTanpaBarang?.filter(cocokSurat),
-        };
+        return { ...dasar, rencana, penerimaan: dasar.penerimaan.filter(p => ids.has(p.rencana_id)) };
       })()
     : dasar;
   // Nama berkas tersaring dibedakan — kalau sama, salinan sebagian mudah tertukar dengan buku utuhnya.
   const nama = tersaring ? namaBerkasBukuRencana(tahun).replace(/\.xlsx$/, ` (${[filter.kategori, filter.jenis_kategori].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g, '-')}).xlsx`) : namaBerkasBukuRencana(tahun);
   return { buffer: await tulisBuku(b, aktif), nama, sidik: sidikBahan(b) };
+}
+
+/** Bahan "BBA — Penawaran Rekanan.xlsx" — satu untuk tombol Unduh Excel DAN salinan Drive (L78). */
+export async function bahanBukuPenawaran(penawaran?: ItemPenawaran[]): Promise<BahanPenawaran> {
+  const [items, tanpaBarang] = await Promise.all([penawaran ? Promise.resolve(penawaran) : itemPenawaran(), suratTanpaBarang()]);
+  return { penawaran: items, suratTanpaBarang: tanpaBarang, hariIni: tanggalHariIniWIB() };
+}
+
+async function tulisPenawaran(b: BahanPenawaran): Promise<Buffer> {
+  const ExcelJS = (await import('exceljs')).default;
+  const wb = new ExcelJS.Workbook();
+  tulisBukuPenawaran(wb, b);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export async function bukuPenawaranBuffer(): Promise<{ buffer: Buffer; nama: string; sidik: string }> {
+  const b = await bahanBukuPenawaran();
+  return { buffer: await tulisPenawaran(b), nama: NAMA_BERKAS_PENAWARAN, sidik: sidikPenawaran(b) };
 }
 
 /** Buku Aset (KIB) — format provinsi yang sudah ada, satu lembar per golongan (§5B.1), hanya buku resmi. */
@@ -141,19 +154,21 @@ async function simpanPotret(tx: TxSql, kunci: string, md5: string, revisi: strin
 
 export type HasilKirim = { status: 'belum-diatur' } | { status: 'sibuk' } | { status: 'selesai'; dikirim: string[]; gagal: string[]; tetap: number; ditahan: string[]; diperiksa: string[] };
 
-/** Tahun berkas Rencana yang dijaga di Drive — dipakai pengirim DAN status "menunggu dikirim" (satu daftar). */
-export async function tahunDriveRencana(penawaran?: ItemPenawaran[]): Promise<number[]> {
-  const [rows, items, tanpaBarang] = await Promise.all([
-    queryMany<{ t: number }>(sql`SELECT DISTINCT tahun_anggaran AS t FROM buku_besar_aset ORDER BY t`),
-    penawaran ? Promise.resolve(penawaran) : itemPenawaran(),
-    suratTanpaBarang(),
-  ]);
-  return tahunBerkasRencana(rows.map(x => Number(x.t)), items.length > 0 || tanpaBarang.length > 0, Number(tanggalHariIniWIB().slice(0, 4)));
+/** Tahun buku Rencana yang dijaga di Drive = tahun yang punya rencana. Penawaran punya berkas sendiri (tidak terikat tahun). */
+export async function tahunDriveRencana(): Promise<number[]> {
+  return (await queryMany<{ t: number }>(sql`SELECT DISTINCT tahun_anggaran AS t FROM buku_besar_aset ORDER BY t`)).map(x => Number(x.t));
 }
 
-/** Kunci status berkas yang masih dijaga; kunci lain (tahun yang rencananya sudah habis) bukan "menunggu dikirim". */
+/** Berkas Penawaran dijaga bila ada surat, atau sudah pernah dikirim (surat terakhir dihapus = berkasnya ikut dikosongkan). */
+async function penawaranDijaga(st: StatusDrive, b?: BahanPenawaran): Promise<boolean> {
+  const x = b ?? await bahanBukuPenawaran();
+  return x.penawaran.length > 0 || x.suratTanpaBarang.length > 0 || !!st.berkas.penawaran?.file_id;
+}
+
+/** Kunci status berkas yang masih dijaga — pengirim & status "menunggu dikirim" memakai daftar yang sama. */
 export async function kunciBerkasAktif(): Promise<Set<string>> {
-  return new Set([...(await tahunDriveRencana()).map(t => `rencana:${t}`), 'kib']);
+  const [tahun, st] = await Promise.all([tahunDriveRencana(), bacaStatusDrive()]);
+  return new Set([...tahun.map(t => `rencana:${t}`), ...((await penawaranDijaga(st)) ? ['penawaran'] : []), 'kib']);
 }
 
 /**
@@ -173,19 +188,23 @@ export async function kirimLaporanKeDrive(paksa: boolean): Promise<HasilKirim> {
     const dikirim: string[] = [], gagal: string[] = [], ditahan: string[] = [];
     let tetap = 0;
     const penawaran = await itemPenawaran();
-    const tahun = await tahunDriveRencana(penawaran);
+    const tahun = await tahunDriveRencana();
+    const bahanW = await bahanBukuPenawaran(penawaran);
     type Bahan = { sidik: string; nama: string; subfolder?: string; tulis: () => Promise<Buffer>; potret?: () => Potret };
     const kerja: Array<{ kunci: string; nama: string; bahan: () => Promise<Bahan> }> = [
       ...tahun.map(t => ({ kunci: `rencana:${t}`, nama: namaBerkasBukuRencana(t), bahan: async (): Promise<Bahan> => {
         const b = await bahanBukuRencana(t, penawaran);
-        return { sidik: sidikBahan(b), nama: namaBerkasBukuRencana(t), subfolder: String(t), tulis: () => tulisBuku(b, 'Ringkasan'), potret: () => potretDariBahan(b) };
+        return { sidik: sidikBahan(b), nama: namaBerkasBukuRencana(t), subfolder: String(t), tulis: () => tulisBuku(b, 'Ringkasan'), potret: () => potretDariBahan(b, LEMBAR_BERKAS.rencana.tulis) };
       } })),
+      ...((await penawaranDijaga(st, bahanW)) ? [{ kunci: 'penawaran', nama: NAMA_BERKAS_PENAWARAN, bahan: async (): Promise<Bahan> => ({
+        sidik: sidikPenawaran(bahanW), nama: NAMA_BERKAS_PENAWARAN, tulis: () => tulisPenawaran(bahanW), potret: () => potretPenawaran(bahanW.penawaran, bahanW.hariIni),
+      }) }] : []),
       { kunci: 'kib', nama: NAMA_BERKAS_KIB_DRIVE, bahan: async (): Promise<Bahan> => ({ ...(await bahanKib()), nama: NAMA_BERKAS_KIB_DRIVE }) },
     ];
     for (const w of kerja) {
       const s0 = st.berkas[w.kunci];
       // Deteksi DULU, sebelum bahan dihitung: berkas yang menunggu tinjauan tidak perlu disusun sama sekali.
-      if (w.kunci.startsWith('rencana:') && s0?.file_id && s0.md5_terkirim) {
+      if (jenisBerkas(w.kunci) && s0?.file_id && s0.md5_terkirim) {
         try {
           const luar = periksaLuar(s0, await metadataBerkasDrive(s0.file_id));
           if (luar) { st.berkas[w.kunci] = { ...s0, luar }; ditahan.push(w.nama); continue; }

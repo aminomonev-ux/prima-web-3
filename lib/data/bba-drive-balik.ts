@@ -5,10 +5,10 @@
 import { sql, queryMany, withTransaction } from '@/lib/data/db';
 import { polosSelExcel } from '@/lib/shared/excel-sel';
 import {
-  LEMBAR_BALIK, NAMA_LEMBAR, type LembarBalik,
+  LEMBAR_BALIK, NAMA_LEMBAR, NAMA_LEMBAR_LAMA, LEMBAR_BERKAS, jenisBerkas, judulBerkas, type LembarBalik,
 } from '@/lib/bba/laporan-excel';
 import {
-  bacaLembar, potretDariBahan, pilihAsal, gabungTigaArah, barangBelumAda, tampilNilai,
+  bacaLembar, potretDariBahan, potretPenawaran, pilihAsal, gabungTigaArah, barangBelumAda, tampilNilai,
   type BacaanBerkas, type MetaPrima, type PetaLembar, type Potret, type Tinjauan, type NilaiBaku, type UsulUbah, type UsulBaru,
 } from '@/lib/bba/drive-balik';
 import { JUDUL as JUDUL_KOLOM } from '@/lib/bba/drive-balik';
@@ -17,7 +17,7 @@ import { selisihDrive, nilaiMenunggu, bolehLepasOtomatis, saringTetap, kunciSel,
 import { bacaMenunggu, kunciMenunggu, tulisMenunggu } from '@/lib/data/bba-drive-menunggu';
 import { kunciNamaBarang } from '@/lib/bba/barang';
 import type { Anggaran, JenisRencana } from '@/lib/bba/rencana';
-import { muatBahanBukuRencana, bacaStatusDrive, tulisStatusDrive, kunciPengirim } from '@/lib/data/bba-laporan';
+import { muatBahanBukuRencana, bahanBukuPenawaran, bacaStatusDrive, tulisStatusDrive, kunciPengirim } from '@/lib/data/bba-laporan';
 import { listBarang, createAset, updateAset, tandaiAnggaran, ubahStatusProses, getAsetById, BbaVersionConflictError, type BbaRow } from '@/lib/data/buku-besar-aset';
 import { BbaCreateSchema, BbaUpdateSchema, AnggaranSchema, BbaProsesSchema } from '@/lib/data/buku-besar-aset-schemas';
 import { catatPenerimaan } from '@/lib/data/bba-penerimaan';
@@ -36,15 +36,19 @@ export const IZIN_LEMBAR: Record<LembarBalik, MenuBba[]> = { rencana: ['rencana'
 
 const MAKS_LEMBAR = 20, MAKS_BARIS = 5000, MAKS_KOLOM = 40;
 
-/** Grid sel mentah per lembar laporan (L67: batas lembar/baris/kolom; sel lewat penolong bersama). */
-export async function bacaBerkasLaporan(buf: Buffer, koreksi?: Partial<Record<LembarBalik, PetaLembar>> | null): Promise<BacaanBerkas> {
+/**
+ * Grid sel mentah per lembar laporan (L67: batas lembar/baris/kolom; sel lewat penolong bersama). `lembar` = lembar yang
+ * DIKENALI untuk jenis berkas itu — berkas Penawaran yang ditambahi lembar "Rencana" tidak melahirkan rencana.
+ */
+export async function bacaBerkasLaporan(buf: Buffer, koreksi?: Partial<Record<LembarBalik, PetaLembar>> | null, lembar: readonly LembarBalik[] = LEMBAR_BALIK): Promise<BacaanBerkas> {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   try { await wb.xlsx.load(buf as unknown as ArrayBuffer); } catch { throw new TinjauanDriveError('BERKAS_RUSAK', 'Berkas di Drive tidak bisa dibaca sebagai Excel — mungkin disimpan dalam format lain.'); }
   if (wb.worksheets.length > MAKS_LEMBAR) throw new TinjauanDriveError('BERKAS_RUSAK', `Berkas berisi ${wb.worksheets.length} lembar — paling banyak ${MAKS_LEMBAR}.`);
   const hasil = {} as BacaanBerkas;
   for (const l of LEMBAR_BALIK) {
-    const ws = wb.worksheets.find(w => w.name.trim().toLowerCase() === NAMA_LEMBAR[l].toLowerCase());
+    const nama = [NAMA_LEMBAR[l], ...(NAMA_LEMBAR_LAMA[l] ?? [])].map(x => x.toLowerCase());
+    const ws = lembar.includes(l) ? wb.worksheets.find(w => nama.includes(w.name.trim().toLowerCase())) : undefined;
     if (!ws) { hasil[l] = { ada: false, peta: null, baris: [] }; continue; }
     const grid: unknown[][] = [];
     ws.eachRow({ includeEmpty: true }, (row, r) => {
@@ -72,7 +76,8 @@ function metaDari(rows: BbaRow[], surat: SuratPenawaran[], penerimaan: Array<{ i
 }
 
 export interface Pratinjau {
-  kunci: string; tahun: number; luar: PerubahanLuar;
+  /** `tahun` null = berkas Penawaran (tidak terikat tahun). `judul` = nama tampilan berkas. */
+  kunci: string; tahun: number | null; judul: string; luar: PerubahanLuar;
   /** Revisi yang dibaca (bisa kepala berkas bila revisi yang dicatat sudah dipangkas Drive). */
   revisiDibaca: string | null; revisiHilang: boolean;
   peta: Partial<Record<LembarBalik, NonNullable<BacaanBerkas[LembarBalik]['peta']>>>;
@@ -86,29 +91,47 @@ export interface Pratinjau {
 
 type Bahan = { pratinjau: Pratinjau; rows: BbaRow[]; surat: SuratPenawaran[]; master: Array<{ id: number; nama: string }> };
 
-const tahunDari = (kunci: string) => { const m = /^rencana:(\d{4})$/.exec(kunci); return m ? Number(m[1]) : null; };
+/**
+ * Isi PRIMA SEKARANG untuk satu berkas. Buku tahunan memuat semua lembar termasuk Penawaran: versi lama berkas itu masih
+ * berlembar Penawaran, dan suntingannya yang menunggu tetap harus bisa dinilai (konsep §4 #6).
+ */
+async function primaSekarang(kunci: string): Promise<{ prima: Potret; rows: BbaRow[]; penerimaan: Array<{ id: number; rencana_id: number; tgl: string; vol: number }> }> {
+  const jb = jenisBerkas(kunci);
+  if (!jb) throw new TinjauanDriveError('TIDAK_ADA', 'Berkas tidak dikenal.');
+  if (jb.jenis === 'penawaran') { const b = await bahanBukuPenawaran(); return { prima: potretPenawaran(b.penawaran, b.hariIni), rows: [], penerimaan: [] }; }
+  const { bahan, rows } = await muatBahanBukuRencana(jb.tahun!);
+  return { prima: potretDariBahan(bahan), rows, penerimaan: bahan.penerimaan };
+}
+
+/** Peringatan berkas: kolom asing/ragu di lembar yang ada, dan lembar WAJIB yang hilang (lembar yang hanya dikenali tidak dihitung). */
+function hitungPeringatan(kunci: string, berkas: BacaanBerkas): number {
+  const jb = jenisBerkas(kunci)!;
+  return LEMBAR_BERKAS[jb.jenis].kenal.reduce((n, l) => n + (berkas[l].ada
+    ? (berkas[l].peta?.asing.filter(x => x.contoh.length).length ?? 0) + (berkas[l].peta?.ragu.length ?? 0)
+    : LEMBAR_BERKAS[jb.jenis].tulis.includes(l) ? 1 : 0), 0);
+}
 
 /** Bahan gabung tiga arah satu berkas — dipakai pratinjau/terapkan DAN ringkasan cron (satu jalur baca, L78). */
 async function bahanTigaArah(kunci: string, koreksi?: Partial<Record<LembarBalik, PetaLembar>> | null) {
-  const tahun = tahunDari(kunci);
+  const jb = jenisBerkas(kunci);
+  const tahun = jb?.tahun ?? null;
   const s = (await bacaStatusDrive()).berkas[kunci];
-  if (!tahun || !s?.luar || !s.file_id) throw new TinjauanDriveError('TIDAK_ADA', 'Tidak ada perubahan Drive yang menunggu ditinjau untuk berkas ini — mungkin sudah ditinjau orang lain.');
+  if (!jb || !s?.luar || !s.file_id) throw new TinjauanDriveError('TIDAK_ADA', 'Tidak ada perubahan Drive yang menunggu ditinjau untuk berkas ini — mungkin sudah ditinjau orang lain.');
   let revisiDibaca: string | null = s.luar.revisi, revisiHilang = false, buf: Buffer;
   try { buf = await unduhRevisiDrive(s.file_id, s.luar.revisi); } catch (e) {
     if (kodeGalatDrive(e) !== 404) throw e;
     // Revisi biner dipangkas Drive (± 30 hari) — yang terbaru dipakai dan disebut.
     buf = await unduhRevisiDrive(s.file_id, null); revisiDibaca = null; revisiHilang = true;
   }
-  const berkas = await bacaBerkasLaporan(buf, koreksi);
-  const [{ bahan, rows }, surat, masterBarang, kandidat] = await Promise.all([
-    muatBahanBukuRencana(tahun), listPenawaran(), listBarang(),
+  const berkas = await bacaBerkasLaporan(buf, koreksi, LEMBAR_BERKAS[jb.jenis].kenal);
+  const [{ prima, rows, penerimaan }, surat, masterBarang, kandidat] = await Promise.all([
+    primaSekarang(kunci), listPenawaran(), listBarang(),
     queryMany<{ isi: unknown; dikirim_pada: string }>(sql`SELECT isi, DATE_FORMAT(dikirim_pada, '%Y-%m-%d %H:%i') AS dikirim_pada FROM bba_drive_potret WHERE kunci = ${kunci} ORDER BY id`),
   ]);
-  const prima = potretDariBahan(bahan);
   const potret = kandidat.map(k => (typeof k.isi === 'string' ? JSON.parse(k.isi) : k.isi) as Potret);
   const i = pilihAsal(berkas, potret);
-  return { tahun, luar: s.luar, revisiDibaca, revisiHilang, berkas, asal: i >= 0 ? potret[i] : null, i, kandidat, prima,
-    meta: metaDari(rows, surat, bahan.penerimaan), rows, surat, masterBarang };
+  return { jenis: jb.jenis, tahun, luar: s.luar, revisiDibaca, revisiHilang, berkas, asal: i >= 0 ? potret[i] : null, i, kandidat, prima,
+    meta: metaDari(rows, surat, penerimaan), rows, surat, masterBarang };
 }
 
 async function susunPratinjau(kunci: string, koreksi?: Partial<Record<LembarBalik, PetaLembar>> | null): Promise<Bahan> {
@@ -120,9 +143,9 @@ async function susunPratinjau(kunci: string, koreksi?: Partial<Record<LembarBali
   return {
     rows: b.rows, surat: b.surat, master,
     pratinjau: {
-      kunci, tahun: b.tahun, luar: b.luar, revisiDibaca: b.revisiDibaca, revisiHilang: b.revisiHilang,
+      kunci, tahun: b.tahun, judul: judulBerkas(kunci), luar: b.luar, revisiDibaca: b.revisiDibaca, revisiHilang: b.revisiHilang,
       peta: Object.fromEntries(LEMBAR_BALIK.filter(l => berkas[l].peta).map(l => [l, berkas[l].peta!])),
-      lembarHilang: LEMBAR_BALIK.filter(l => !berkas[l].ada),
+      lembarHilang: LEMBAR_BERKAS[b.jenis].tulis.filter(l => !berkas[l].ada),
       tinjauan, barangBaru: barangBelumAda(tinjauan, master.map(x => x.nama)),
       asal: { ada: i >= 0, dikirimPada: i >= 0 ? kandidat[i].dikirim_pada : null, terbaru: i === kandidat.length - 1 },
       diputuskanWeb: diputuskan,
@@ -140,14 +163,13 @@ async function susunPratinjau(kunci: string, koreksi?: Partial<Record<LembarBali
 export async function segarkanMenunggu(): Promise<Array<{ kunci: string; dilepas: boolean; galat?: string }>> {
   const hasil: Array<{ kunci: string; dilepas: boolean; galat?: string }> = [];
   for (const [kunci, s] of Object.entries((await bacaStatusDrive()).berkas)) {
-    if (!tahunDari(kunci) || !s.luar || !s.file_id) continue;
+    if (!jenisBerkas(kunci) || !s.luar || !s.file_id) continue;
     try {
       let ringkas = await bacaMenunggu(kunci);
       if (ringkas?.revisi !== s.luar.revisi) {
         const b = await bahanTigaArah(kunci);
         const sel = selisihDrive(b.berkas, b.asal, b.prima, b.meta);
-        const peringatan = LEMBAR_BALIK.reduce((n, l) => n + (b.berkas[l].ada ? (b.berkas[l].peta?.asing.filter(x => x.contoh.length).length ?? 0) + (b.berkas[l].peta?.ragu.length ?? 0) : 1), 0)
-          + (b.revisiHilang ? 1 : 0);
+        const peringatan = hitungPeringatan(kunci, b.berkas) + (b.revisiHilang ? 1 : 0);
         const revisi = b.luar.revisi;
         ringkas = await withTransaction(async ({ tx }) => {
           await kunciMenunggu(tx, kunci);
@@ -159,8 +181,7 @@ export async function segarkanMenunggu(): Promise<Array<{ kunci: string; dilepas
         });
         if (!ringkas) continue;
       }
-      const { bahan } = await muatBahanBukuRencana(tahunDari(kunci)!);
-      const menunggu = nilaiMenunggu(ringkas, potretDariBahan(bahan));
+      const menunggu = nilaiMenunggu(ringkas, (await primaSekarang(kunci)).prima);
       if (!bolehLepasOtomatis(ringkas, menunggu)) { hasil.push({ kunci, dilepas: false }); continue; }
       const kepala = await metadataBerkasDrive(s.file_id);
       // Disunting lagi sesudah ringkasan disusun = ada yang belum terlihat; putaran berikutnya mendeteksi revisi barunya.
@@ -185,20 +206,22 @@ export async function segarkanMenunggu(): Promise<Array<{ kunci: string; dilepas
   return hasil;
 }
 
-export type MenungguBerkas = { kunci: string; tahun: number; revisi: string; oleh: string | null; pada: string | null; terpotong: boolean; baru: number; sel: SelMenunggu[] };
+export type MenungguBerkas = { kunci: string; tahun: number | null; revisi: string; oleh: string | null; pada: string | null; terpotong: boolean; baru: number; sel: SelMenunggu[] };
 
-/** Untuk layar: sel yang masih menunggu, dinilai terhadap PRIMA SEKARANG. Hanya membaca DB — tidak pernah menunggu Google. */
+/**
+ * Untuk layar: sel yang masih menunggu, dinilai terhadap PRIMA SEKARANG. Hanya membaca DB — tidak pernah menunggu Google.
+ * `tahun` menyaring buku tahunan; berkas Penawaran (tanpa tahun) selalu ikut.
+ */
 export async function menungguPerBaris(tahun?: number): Promise<MenungguBerkas[]> {
   const st = await bacaStatusDrive();
   const hasil: MenungguBerkas[] = [];
   for (const [kunci, s] of Object.entries(st.berkas)) {
-    const t = tahunDari(kunci);
-    if (!t || !s.luar || (tahun && t !== tahun)) continue;
+    const jb = jenisBerkas(kunci);
+    if (!jb || !s.luar || (tahun && jb.tahun !== null && jb.tahun !== tahun)) continue;
     const r = await bacaMenunggu(kunci);
     if (!r || r.revisi !== s.luar.revisi) continue;
-    const { bahan } = await muatBahanBukuRencana(t);
-    hasil.push({ kunci, tahun: t, revisi: r.revisi, oleh: s.luar.oleh, pada: s.luar.pada, terpotong: r.terpotong, baru: r.baru,
-      sel: nilaiMenunggu(r, potretDariBahan(bahan)) });
+    hasil.push({ kunci, tahun: jb.tahun, revisi: r.revisi, oleh: s.luar.oleh, pada: s.luar.pada, terpotong: r.terpotong, baru: r.baru,
+      sel: nilaiMenunggu(r, (await primaSekarang(kunci)).prima) });
   }
   return hasil;
 }
@@ -225,11 +248,11 @@ export async function pratinjauDriveBalik(kunci: string, koreksi?: Partial<Recor
 }
 
 /** Status untuk spanduk: berkas yang menunggu ditinjau. Hanya membaca DB. */
-export async function menungguTinjauan(): Promise<Array<{ kunci: string; tahun: number; luar: PerubahanLuar }>> {
+export async function menungguTinjauan(): Promise<Array<{ kunci: string; tahun: number | null; judul: string; luar: PerubahanLuar }>> {
   const st = await bacaStatusDrive();
   return Object.entries(st.berkas).flatMap(([kunci, s]) => {
-    const tahun = tahunDari(kunci);
-    return tahun && s.luar ? [{ kunci, tahun, luar: s.luar }] : [];
+    const jb = jenisBerkas(kunci);
+    return jb && s.luar ? [{ kunci, tahun: jb.tahun, judul: judulBerkas(kunci), luar: s.luar }] : [];
   });
 }
 
@@ -340,13 +363,14 @@ export async function terapkanDriveBalik(p: PilihanTerapkan, userId: number, izi
     // 2. Rencana baru.
     for (const pb of p.baru.filter(x => x.lembar === 'rencana')) {
       const b = cariBaru('rencana', pb.baris);
-      if (!b || b.tolak) { hasil.ditolak.push(`Rencana baris ${pb.baris}: ${b?.tolak ?? 'tidak ada lagi di pratinjau terbaru'}`); continue; }
+      if (!b || b.tolak || pratinjau.tahun === null) { hasil.ditolak.push(`Rencana baris ${pb.baris}: ${b?.tolak ?? 'tidak ada lagi di pratinjau terbaru'}`); continue; }
+      const tahunRencana = pratinjau.tahun;
       if (!boleh('rencana')) { hasil.ditolak.push(`Rencana baris ${pb.baris}: izin Anda di bagian Rencana hanya melihat`); continue; }
       await coba(`Rencana baru (baris ${pb.baris}) ${b.label}`, async () => {
         const v = b.nilai;
         const bar = barang(v.barang);
         const z = BbaCreateSchema.safeParse({
-          tahun_anggaran: pratinjau.tahun, uraian: s(v.uraian), sumber_anggaran: v.sumber ?? 'BLUD', vol: n(v.vol) ?? 0, harga: n(v.harga) ?? 0,
+          tahun_anggaran: tahunRencana, uraian: s(v.uraian), sumber_anggaran: v.sumber ?? 'BLUD', vol: n(v.vol) ?? 0, harga: n(v.harga) ?? 0,
           satuan: s(v.satuan), alasan: s(v.alasan), kode_rekening: s(v.kode_rekening), jenis_rencana: v.jenis ?? null, ...(bar ?? {}),
         });
         if (!z.success) throw new Error(z.error.issues[0].message);

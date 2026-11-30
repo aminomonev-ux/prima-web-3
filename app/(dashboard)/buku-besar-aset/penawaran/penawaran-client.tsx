@@ -26,7 +26,7 @@ import { Bingkai } from '../_components/AksiAset';
 import PilihBarang, { type PilihanBarang } from '../_components/PilihBarang';
 import { unggahBerkas, unduhBerkas } from '../_components/ModalItem';
 import MenuBaris, { type ButirMenu } from '../_components/MenuBaris';
-import { TombolUnduhBuku } from '../_components/UnduhBuku';
+import { TombolUnduhPenawaran } from '../_components/UnduhBuku';
 import PilihKategori, { type NilaiKategori } from '../_components/PilihKategori';
 import CariPilih from '../_components/CariPilih';
 import { useDriveMenunggu, selUntuk, gabungKembar, LencanaDrive, KotakDrive, type DataMenunggu, type SelBerkas } from '../_components/DriveMenunggu';
@@ -137,7 +137,7 @@ export default function PenawaranClient({ username, role, themePreference, beku,
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               {bolehUbah && <PrimaButton variant="purple" onClick={() => setBuka({ surat: null })}>+ Catat surat penawaran</PrimaButton>}
               {bolehUbah && <PrimaButton variant="ghost" iconLeft={<Upload size={14} />} onClick={() => setImpor(true)}>Impor Matriks Excel</PrimaButton>}
-              <TombolUnduhBuku tahun={Number(hariIni.slice(0, 4))} lembar="Penawaran" />
+              <TombolUnduhPenawaran />
             </div>
           </div>
 

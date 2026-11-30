@@ -23,6 +23,18 @@ export function TombolUnduhBuku({ tahun, lembar, saring }: { tahun: number; lemb
   );
 }
 
+export const URL_BUKU_PENAWARAN = '/api/buku-besar-aset/unduh?berkas=penawaran';
+
+/** "BBA — Penawaran Rekanan.xlsx" — master lintas tahun, sama dengan salinan di Drive (CONCEPT-bba-penawaran-master §2). */
+export function TombolUnduhPenawaran() {
+  return (
+    <PrimaButton variant="success" size="sm" iconLeft={<FileSpreadsheet size={14} />}
+      data-tooltip="BBA — Penawaran Rekanan: Matriks Inventarisasi, Ringkasan & Dashboard, Petunjuk Pengisian — semua surat, tidak terikat tahun"
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- route unduhan API (Content-Disposition attachment), bukan halaman; halaman tidak berpindah
+      onClick={() => { window.location.href = URL_BUKU_PENAWARAN; }}>Unduh Excel</PrimaButton>
+  );
+}
+
 type Status = { diatur: boolean; terakhir: { pada: string; ok: boolean; pesan: string } | null; berkas: Array<{ kunci: string; terkirim_pada: string | null; galat: string | null; menunggu: boolean }> };
 
 /** Tanda hidup salinan otomatis (pelajaran cadangan DB yang dulu berhenti 2 bulan tanpa ada yang sadar). */
