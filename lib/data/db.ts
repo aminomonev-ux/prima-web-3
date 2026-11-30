@@ -226,10 +226,12 @@ export async function bulkInsert(
   columns: readonly string[],
   rows: unknown[][],
   conn?: mysql.PoolConnection,
+  /** `abaikanKembar` = INSERT IGNORE — baris yang kuncinya sudah ada dilewati (mis. manifest yang bisa ditulis jalur lain bersamaan). */
+  opsi?: { abaikanKembar?: boolean },
 ): Promise<{ insertId: number; affectedRows: number }> {
   if (rows.length === 0) return { insertId: 0, affectedRows: 0 };
   const colList = columns.map(c => `\`${c}\``).join(', ');
-  const query   = `INSERT INTO \`${table}\` (${colList}) VALUES ?`;
+  const query   = `INSERT${opsi?.abaikanKembar ? ' IGNORE' : ''} INTO \`${table}\` (${colList}) VALUES ?`;
   const executor = conn ?? pool;
   const [result] = await executor.query(query, [rows]);
   const ok = result as mysql.OkPacket;

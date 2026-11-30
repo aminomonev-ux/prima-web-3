@@ -10,6 +10,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
 import { LABEL_TUJUAN, SARAN_KODE, bacaIdFolder, ukuranBerkas, type KodeUji } from '@/lib/services/drive-status';
 import type { HasilUji, RingkasSalinan, StatusDrive } from '@/lib/services/drive-uji';
+import type { StatusArsip } from '@/lib/data/arsip-folder';
 
 const potongId = (id: string) => (id.length > 14 ? `${id.slice(0, 6)}…${id.slice(-5)}` : id);
 const tautanFolder = (id: string) => `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
@@ -53,6 +54,21 @@ function HasilUjiTabel({ hasil }: { hasil: HasilUji }) {
 }
 
 /** Ringkasan yang ditulis `scripts/backup-db.js` tiap jalan (konsep §20). */
+/** Cron "rapikan arsip" tiap 10 menit — lampiran pindah ke satu folder per catatan (surat, rencana, aset) di Drive terpusat. */
+function ArsipFolder({ a }: { a: StatusArsip | null }) {
+  if (!a) return <div style={{ fontSize: 12, color: 'var(--ap-dim)' }}>Belum bisa dibaca — jalankan <code>docs/migrations/migration-drive-arsip-folder.sql</code> dulu.</div>;
+  return (
+    <div style={{ fontSize: 12, lineHeight: 1.6 }}>
+      <div><b>{a.rapi}</b> rapi · <b>{a.menunggu}</b> menunggu{a.galat ? <> · <b style={{ color: '#E24B4A' }}>{a.galat} gagal</b></> : null}</div>
+      <div style={{ color: 'var(--ap-dim)' }}>
+        Dirapikan cron <code>/api/cron/drive-arsip</code> tiap 10 menit (≤ 200 langkah per putaran, berkas lama ikut bertahap), hanya di mode folder induk.
+        Tidak pernah menghapus berkas; berkas yang dipakai dua catatan mendapat pintasan di catatan kedua.
+      </div>
+      {a.contohGalat.map((g, i) => <div key={i} style={{ color: '#E24B4A' }}>{g}</div>)}
+    </div>
+  );
+}
+
 function SalinanLampiran({ r }: { r: RingkasSalinan | null }) {
   const teks = { fontSize: 12.5, color: 'var(--ap-fg2)', lineHeight: 1.7 } as const;
   if (!r) {
@@ -99,7 +115,7 @@ function SalinanLampiran({ r }: { r: RingkasSalinan | null }) {
 }
 
 export function TabDriveBackup() {
-  const [s, setS] = useState<StatusDrive | null>(null);
+  const [s, setS] = useState<(StatusDrive & { arsipFolder?: StatusArsip | null }) | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
   const [isian, setIsian] = useState('');
   const [sibuk, setSibuk] = useState<'uji' | 'induk' | null>(null);
@@ -243,6 +259,11 @@ export function TabDriveBackup() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="ap-card" style={{ marginBottom: 16 }}>
+        <div className="ap-card-title">Arsip lampiran per catatan</div>
+        <ArsipFolder a={s.arsipFolder ?? null} />
       </div>
 
       <div className="ap-card" style={{ marginBottom: 16 }}>

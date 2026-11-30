@@ -1785,8 +1785,11 @@ CREATE TABLE IF NOT EXISTS drive_arsip (
   ukuran        BIGINT UNSIGNED NULL,            -- byte, dari Drive
   sha256        CHAR(64)     NULL,               -- hash berkas YANG DIUNGGAH (backup: .sql.gz.enc, bukan dump polos)
   folder_id     VARCHAR(64)  NULL,               -- folder tempat ia ditaruh
+  folder_kunci  VARCHAR(191) NULL,               -- kunci folder catatan tempat ia dirapikan (migration-drive-arsip-folder.sql)
   sumber        VARCHAR(20)  NOT NULL DEFAULT 'aplikasi', -- 'aplikasi' | 'backup_db' | 'salinan'
   asal_file_id  VARCHAR(64)  NULL,               -- salinan lampiran: ID berkas ASLI yang disalin (penanda 'sudah disalin')
+  rapikan_galat VARCHAR(255) NULL,               -- rapikan arsip: berkas hilang/ditolak Drive (putaran berikutnya melewatinya)
+  rapikan_pada  DATETIME     NULL,
   dibuat_pada   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   dihapus_pada  DATETIME     NULL,               -- diisi rotasi; baris TIDAK dihapus
   PRIMARY KEY (id),
@@ -1794,6 +1797,27 @@ CREATE TABLE IF NOT EXISTS drive_arsip (
   KEY idx_drive_arsip_tujuan (tujuan, dibuat_pada),
   KEY idx_drive_arsip_hapus (dihapus_pada),
   KEY idx_drive_arsip_asal (asal_file_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Arsip lampiran satu folder per catatan (migration-drive-arsip-folder.sql, CONCEPT-bba-penawaran-master §5).
+CREATE TABLE IF NOT EXISTS drive_folder_catatan (
+  kunci        VARCHAR(191) NOT NULL,
+  folder_id    VARCHAR(64)  NOT NULL,
+  nama         VARCHAR(255) NOT NULL,
+  induk_id     VARCHAR(64)  NOT NULL COMMENT 'Folder Drive tempat folder ini berada',
+  dibuat_pada  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  diubah_pada  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (kunci),
+  UNIQUE KEY uq_dfc_folder (folder_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Folder arsip lampiran per catatan (cron rapikan arsip) — tidak pernah dihapus';
+
+CREATE TABLE IF NOT EXISTS drive_pintasan (
+  file_id      VARCHAR(64)  NOT NULL,
+  folder_kunci VARCHAR(191) NOT NULL,
+  pintasan_id  VARCHAR(64)  NOT NULL,
+  dibuat_pada  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (file_id, folder_kunci)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS drive_health (

@@ -8,6 +8,7 @@ import { checkRateLimit } from '@/lib/security/ratelimit';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { aturFolderInduk, folderInduk, POLA_ID_DRIVE } from '@/lib/services/drive-tujuan';
 import { bacaStatusDrive, ujiDrive } from '@/lib/services/drive-uji';
+import { statusArsip } from '@/lib/data/arsip-folder';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs'; // googleapis
@@ -29,7 +30,9 @@ async function sesiSuperAdmin() {
 export async function GET() {
   const session = await sesiSuperAdmin();
   if (!session) return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 403 });
-  return NextResponse.json({ ok: true, ...(await bacaStatusDrive()) });
+  // Arsip lampiran per catatan (CONCEPT-bba-penawaran-master §5): dari DB saja. Gagal (migrasi belum jalan) = null, panel tetap tampil.
+  const arsipFolder = await statusArsip().catch(() => null);
+  return NextResponse.json({ ok: true, ...(await bacaStatusDrive()), arsipFolder });
 }
 
 export async function POST(req: NextRequest) {

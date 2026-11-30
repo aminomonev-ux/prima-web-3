@@ -168,3 +168,45 @@ export async function cariAtauBuatFolder(induk: string, nama: string): Promise<{
   if (!baru.data.id) throw new Error(`Drive tidak mengembalikan id folder "${nama}".`);
   return { id: baru.data.id, dibuat: true };
 }
+
+// ─── Arsip lampiran per folder catatan (CONCEPT-bba-penawaran-master §5) ─────
+// Hanya dipanggil cron "rapikan arsip" (lib/data/arsip-folder.ts). Tidak pernah menghapus berkas.
+
+/** Folder BARU (tanpa mencari nama): folder arsip diingat lewat kunci catatan — nama sama milik catatan lain bukan foldernya. */
+export async function buatFolderDrive(induk: string, nama: string): Promise<string> {
+  const r = await getDriveClient().files.create({ requestBody: { name: nama, mimeType: MIME_FOLDER, parents: [induk] }, fields: 'id' }, { timeout: BATAS_WAKTU_DRIVE_MS });
+  if (!r.data.id) throw new Error(`Drive tidak mengembalikan id folder "${nama}".`);
+  return r.data.id;
+}
+
+export async function ubahNamaDrive(fileId: string, nama: string): Promise<void> {
+  await getDriveClient().files.update({ fileId, requestBody: { name: nama }, fields: 'id' }, { timeout: BATAS_WAKTU_DRIVE_MS });
+}
+
+/** Pindahkan berkas/folder ke `keFolder` (Drive: satu induk per berkas — induk lama dilepas). Sudah di sana = tanpa tulisan. */
+export async function pindahkanDrive(fileId: string, keFolder: string): Promise<{ dipindah: boolean }> {
+  const drive = getDriveClient();
+  const r = await drive.files.get({ fileId, fields: 'parents,trashed' }, { timeout: BATAS_WAKTU_DRIVE_MS });
+  const induk = r.data.parents ?? [];
+  if (induk.length === 1 && induk[0] === keFolder) return { dipindah: false };
+  await drive.files.update({ fileId, addParents: keFolder, removeParents: induk.filter(x => x !== keFolder).join(',') || undefined, fields: 'id' }, { timeout: BATAS_WAKTU_DRIVE_MS });
+  return { dipindah: true };
+}
+
+/** Pintasan ke `targetId` di `folderId` — catatan kedua yang memakai berkas yang sama (P9). */
+export async function buatPintasanDrive(targetId: string, folderId: string, nama: string): Promise<string> {
+  const r = await getDriveClient().files.create({
+    requestBody: { name: nama, mimeType: 'application/vnd.google-apps.shortcut', parents: [folderId], shortcutDetails: { targetId } }, fields: 'id',
+  }, { timeout: BATAS_WAKTU_DRIVE_MS });
+  if (!r.data.id) throw new Error('Drive tidak mengembalikan id pintasan.');
+  return r.data.id;
+}
+
+/** Alamat surel yang punya akses ke folder (diwarisi dari folder induk). `null` = tidak bisa dibaca (izin token). */
+export async function aksesFolderDrive(folderId: string): Promise<{ semua: boolean; email: string[] } | null> {
+  try {
+    const r = await getDriveClient().permissions.list({ fileId: folderId, fields: 'permissions(type,emailAddress)', pageSize: 100 }, { timeout: BATAS_WAKTU_DRIVE_MS });
+    const p = r.data.permissions ?? [];
+    return { semua: p.some(x => x.type === 'anyone'), email: p.map(x => (x.emailAddress ?? '').toLowerCase()).filter(Boolean) };
+  } catch { return null; }
+}

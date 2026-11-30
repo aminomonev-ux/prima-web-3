@@ -4,6 +4,7 @@
 // impor; yang disunting di sini hanya tambahan PRIMA (satu Simpan, angka kunci dari muatan segar — L77).
 // Catat kondisi & pindah ruangan memakai modal yang sama dengan aksi borongan Buku Aset.
 import { useEffect, useRef, useState } from 'react';
+import { BukaFolderDrive } from './BukaFolderDrive';
 import { toast } from 'sonner';
 import { X, Paperclip } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
@@ -115,6 +116,7 @@ export default function KartuAset({ id, c, bolehUbah, bolehAdmin, onTutup, onPin
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 15, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a ? namaTampil(a) : 'Memuat aset…'}</div>
             {a && <div style={{ fontSize: 11.5, color: c.sub }}>KIB {a.golongan} · {NAMA_GOLONGAN[a.golongan]}{a.tahun_perolehan ? ` · perolehan ${a.tahun_perolehan}` : ''}{a.status === 'DIHAPUS' ? ' · DIHAPUS' : ''}</div>}
+            {a && <BukaFolderDrive jenis="aset" id={a.id} warnaSub={c.sub} />}
           </div>
           <button type="button" aria-label="Tutup" onClick={onTutup} style={{ background: 'none', border: 'none', color: c.text, cursor: 'pointer', padding: 4, display: 'flex' }}><X size={18} /></button>
         </div>

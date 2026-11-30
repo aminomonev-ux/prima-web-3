@@ -5,6 +5,7 @@
 // satu tombol yang menulis Data item + referensi (L78). Bukti ditulis per aksi (§4.2).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BukaFolderDrive } from './BukaFolderDrive';
 import { toast } from 'sonner';
 import { ChevronLeft, ChevronRight, ExternalLink, Link2, Paperclip, X } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
@@ -574,7 +575,7 @@ export default function ModalItem({ c, daftar: daftarAwal, awalId, tabAwal, sari
         {/* Kaki */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderTop: `1px solid ${c.border}`, flexWrap: 'wrap' }}>
           {tampilDaftar && <PrimaButton variant="ghost" disabled={idSebelum === null} onClick={() => idSebelum !== null && void pindahKe(idSebelum)}>← Sebelumnya</PrimaButton>}
-          <span style={{ flex: 1, fontSize: 11.5, color: belumTersimpan ? '#BA7517' : c.sub }}>{belumTersimpan ? 'Ada perubahan yang belum disimpan' : ''}</span>
+          <span style={{ flex: 1, fontSize: 11.5, color: belumTersimpan ? '#BA7517' : c.sub }}>{belumTersimpan ? 'Ada perubahan yang belum disimpan' : item ? <BukaFolderDrive jenis="rencana" id={item.id} warnaSub={c.sub} /> : ''}</span>
           {bolehUbah && (
           <PrimaButton menulis variant={tampilDaftar ? 'ghost' : 'primary'} disabled={menyimpan || memuat || !!galatMuat || !belumTersimpan}
             data-tooltip={!belumTersimpan && !menyimpan ? 'Belum ada perubahan' : undefined} onClick={() => void simpan(false)}>

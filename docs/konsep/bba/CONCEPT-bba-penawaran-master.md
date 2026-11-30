@@ -1,6 +1,6 @@
 # Konsep FINAL: Penawaran Rekanan sebagai master + Drive aman dua arah + arsip lampiran per folder
 
-> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A–F selesai (lihat §8). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
+> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A–G selesai (lihat §8). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
 > `CONCEPT-bba-drive-balik.md`, `CONCEPT-bba-drive-dua-arah.md`, `docs/konsep/sistem/CONCEPT-drive-terpusat.md`.
 > Contoh bentuk dari pemilik: `Matriks_Inventarisasi_Penawaran_RSJD dr AMINO.xlsx` (4 lembar: Matriks Inventarisasi,
 > Ringkasan & Dashboard, Petunjuk Pengisian; berkas tidak di-commit).
@@ -231,4 +231,22 @@ memanggil data layer langsung sehingga tidak pernah melihatnya. Kini `PetaKoreks
 dipakai kedua route. Nol migrasi. Regresi: `test-bba-unggah-laporan` (23, bagian B MySQL kotak pasir 2061), `test-bba-drive-gabungan`
 B4b; 6 uji mutasi tertangkap. `test-bba-peran` C3 mendaftar route baru; `test-bba-drive-menunggu` C3 & `test-bba-laporan` C1/C6
 menyesuaikan kutipan.
+
+**Tahap G (2026-11-30) — arsip per folder: BBA.** Migrasi `migration-drive-arsip-folder.sql` (WAJIB sebelum kodenya dipasang):
+`drive_folder_catatan` (kunci catatan → folder), `drive_pintasan`, dan `drive_arsip.folder_kunci/rapikan_galat/rapikan_pada`
+(`folder_id` sudah ada sejak manifest). Aturan murni `lib/shared/arsip-folder.ts` (nama aman, nama kembar " (2)" urut id, pemilik =
+klaim pertama, sisanya pintasan), penyedia `lib/data/arsip-folder-bba.ts` (urut prioritas: lampiran surat penawaran → bukti &
+referensi rencana → foto riwayat aset), mesin `lib/data/arsip-folder.ts` + cron `/api/cron/drive-arsip` tiap 10 menit (kunci NOWAIT,
+hanya mode folder induk, ≤ 200 tulisan **dan ≤ 90 detik** per putaran — `cron.ps1` kantor memutus sesudah 120 detik; batas waktu
+ini tambahan dari konsep). Nama rekanan folder = ejaan surat TERTUA (stabil), bukan ejaan yang dirapikan ulang tiap putaran.
+Berkas lama tanpa baris manifest dicatat dulu (`bulkInsert` ber-`abaikanKembar` — opsi baru, pemakai lama tak tersentuh).
+**Dua jalan keluar yang tidak ada di konsep**: (1) token `drive.file` mungkin ditolak (403) melepas berkas dari folder buatan
+tangan → dibuatkan pintasan di folder catatannya + dicatat, asli tetap; (2) folder catatan yang dihapus orang di Drive → dibuat
+ulang saat perlu diubah, bukan semua berkasnya jadi gagal. Status Admin Panel → Drive & Backup "Arsip lampiran per catatan" dari DB
+saja. Tombol **Buka folder Drive** (panel surat, modal item rencana, kartu aset; route `GET /api/buku-besar-aset/folder-drive`) hanya
+bagi akun yang surel PRIMA-nya ada di daftar akses Google folder arsip — daftar itu dibaca cron dari folder "04 Buku Besar Aset"
+buatan aplikasi (izin folder induk terwariskan; folder induk buatan tangan tak terbaca token `drive.file`). Audit `DRIVE_ARSIP_RAPIKAN`
+(retensi singkat). Regresi: `test-arsip-folder` (26; bagian B MySQL + Drive tiruan berinduk), 8 uji mutasi tertangkap — 2 awalnya
+LOLOS karena putaran kedua hanya diperiksa nol TULISAN; kini nol bacaan juga dan berkas bergalat tidak dicoba ulang.
+Belum dicoba di Google Drive sungguhan (tidak ada sambungan dari sini) — perilaku 403 & pewarisan izin dipastikan di kantor.
 

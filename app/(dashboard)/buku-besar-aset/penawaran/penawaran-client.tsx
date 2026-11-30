@@ -3,6 +3,7 @@
 // tampilan dari data yang sama — Matriks (satu baris per barang, kolom lembar "Matriks Inventarisasi") dan Bandingkan
 // (barang × rekanan, aturan `bandingkanPenawaran`). Catat/ubah/hapus = EDIT Rencana atau Pengadaan; yang lain melihat.
 import { Fragment, useMemo, useRef, useState } from 'react';
+import { BukaFolderDrive } from '../_components/BukaFolderDrive';
 import { toast } from 'sonner';
 import { ChevronDown, ChevronUp, ExternalLink, FileSpreadsheet, Image as ImageIcon, Paperclip, Pencil, RefreshCw, Upload, Download } from 'lucide-react';
 import DeleteButton from '@/components/ui/DeleteButton';
@@ -532,7 +533,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
   return (
     <Bingkai c={c} judul={awal ? 'Ubah surat penawaran' : 'Catat surat penawaran'} sub="Isi berurutan seperti kolom Matriks. Yang bertanda hijau terisi otomatis (dari Master / surat terakhir) dan tetap bisa diubah." lebar={1360} onTutup={() => void tutup()}
       kaki={<>
-        <span style={{ marginRight: 'auto', fontSize: 11.5, color: c.sub }}>Satu Simpan menulis surat + semua barangnya. Barang baru dibuat saat Simpan.</span>
+        <span style={{ marginRight: 'auto', fontSize: 11.5, color: c.sub, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>Satu Simpan menulis surat + semua barangnya. Barang baru dibuat saat Simpan.{awal && <BukaFolderDrive jenis="surat" id={awal.id} warnaSub={c.sub} />}</span>
         <PrimaButton variant="ghost" onClick={() => void tutup()}>Batal</PrimaButton>
         <PrimaButton menulis variant="primary" disabled={sibuk || !!sebab} data-tooltip={sebab ?? undefined} onClick={() => void simpan()}>{sibuk ? 'Menyimpan…' : `Simpan surat · ${terisi.length} barang`}</PrimaButton>
       </>}>
