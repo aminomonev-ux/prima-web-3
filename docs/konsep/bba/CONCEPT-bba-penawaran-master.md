@@ -181,3 +181,13 @@ deteksi suntingan yang tertimpa (riwayat revisi) kini juga untuk KIB — sebelum
 **Unduh versi Drive** (`GET /api/buku-besar-aset/drive-kib`, LIHAT Buku Aset) dan **Timpa dengan versi PRIMA** (`POST`, EDIT Buku Aset —
 semua pemegangnya, keputusan P5) yang memakai pelepas tahanan yang sama dengan Abaikan (`abaikanDriveBalik`), lalu langsung mengirim.
 Regresi: `test-bba-drive-balik` E23–E28, `test-bba-peran` C3 (route baru berpagar `'aset'`); 3 uji mutasi tertangkap.
+
+**Tahap D (2026-11-30).** `kunciLembarLaporan` (`lib/bba/drive-balik.ts`) dipanggil ketiga penulis berkas Drive (buku tahunan, Penawaran,
+KIB) tepat sebelum `writeBuffer`, jadi Unduh & salinan Drive terkunci sama. Proteksi tanpa sandi (`OPSI_KUNCI_LEMBAR`: sisip baris boleh,
+hapus baris/kolom tidak, saring boleh, urut tidak). Yang terbuka hanya sel isian (`bolehUbah`) di baris berjangkar; kolom berperan baru
+dibuka untuk baris di bawah tabel. KIB terkunci penuh (tidak dibawa balik). **Jebakan exceljs**: gaya kolom ikut menimpa SEMUA sel yang
+sudah ada di kolom itu — tanpa penilaian ulang tiap sel, JUMLAH & kepala ikut terbuka (tertangkap uji K3–K5). Dibuktikan di Microsoft
+Excel (COM): Uraian baris data & baris baru bisa diketik, Nilai/JUMLAH/kepala/Ringkasan ditolak, sisip baris jalan, hapus baris tidak.
+Google Sheets belum dicoba — kalau Sheets mengabaikan proteksinya, aturan "diabaikan + disebut" tetap menjaga. Satu mutan setara (daftar
+lembar penerima baris baru — Pengadaan memang tanpa kolom berperan baru) → pemeriksaan mubazir dibuang.
+Regresi: `test-bba-laporan` (50, bagian K + C9); 4 uji mutasi tertangkap.

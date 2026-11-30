@@ -17,7 +17,7 @@ import {
   dijagaDariLuar, type BahanBukuRencana, type BahanPenawaran, type LembarBuku,
 } from '@/lib/bba/laporan-excel';
 import { putuskanKirim, catatHasilKirim, periksaLuar, revisiTertimpa, type StatusBerkasDrive } from '@/lib/bba/drive-kirim';
-import { potretDariBahan, potretPenawaran, type Potret } from '@/lib/bba/drive-balik';
+import { potretDariBahan, potretPenawaran, kunciLembarLaporan, type Potret } from '@/lib/bba/drive-balik';
 import { timpaDiTujuan, ringkasGalat } from '@/lib/services/drive-catatan';
 import { metadataBerkasDrive, daftarRevisiDrive, kodeGalatDrive } from '@/lib/services/drive';
 import { tujuanTerkonfigurasi } from '@/lib/services/drive-tujuan';
@@ -57,6 +57,7 @@ async function tulisBuku(b: BahanBukuRencana, aktif: LembarBuku): Promise<Buffer
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   tulisBukuRencana(wb, b, aktif);
+  await kunciLembarLaporan(wb.worksheets);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -89,6 +90,7 @@ async function tulisPenawaran(b: BahanPenawaran): Promise<Buffer> {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   tulisBukuPenawaran(wb, b);
+  await kunciLembarLaporan(wb.worksheets);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -108,6 +110,8 @@ async function bahanKib(): Promise<{ sidik: string; tulis: () => Promise<Buffer>
       const wb = new ExcelJS.Workbook();
       const tanggal = tanggalHariIniWIB();
       GOLONGAN.forEach((g, i) => tulisLembarKib(wb, g, resmi[i], pengaturan, tanggal));
+      // KIB tidak dibawa balik: terkunci penuh (salah ketik di sini tidak pernah sampai ke PRIMA).
+      await kunciLembarLaporan(wb.worksheets);
       return Buffer.from(await wb.xlsx.writeBuffer());
     },
   };

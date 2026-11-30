@@ -6,9 +6,10 @@ import { kunciNamaBarang, rapikanNamaBarang } from './barang';
 import { angka } from './penawaran-impor';
 import { bacaStatusPajak, bacaTindakLanjut } from './penawaran';
 import {
-  KOLOM_LAPORAN, LEMBAR_BALIK, AWALAN_JANGKAR, JUDUL_JANGKAR, selRencana, selPengadaan, selPenerimaan, selPenawaran,
+  KOLOM_LAPORAN, LEMBAR_BALIK, AWALAN_JANGKAR, JUDUL_JANGKAR, NAMA_LEMBAR, NAMA_LEMBAR_LAMA, selRencana, selPengadaan, selPenerimaan, selPenawaran,
   type LembarBalik, type BahanBukuRencana,
 } from './laporan-excel';
+import type ExcelJS from 'exceljs';
 import { cariBarisKepala, adalahBarisHiasan } from '@/lib/shared/impor-tabel';
 
 // ─── Kolom: peran, jenis nilai, sinonim ──────────────────────────────────────
@@ -492,6 +493,51 @@ export function barangMirip(nama: string, master: readonly string[]): string | n
     .filter(x => x.d <= 2 || x.muat).sort((a, b) => a.d - b.d);
   if (!calon.length) return null;
   return calon.length > 1 && calon[1].d === calon[0].d ? null : calon[0].n;
+}
+
+// ─── Kunci lembar (U4, CONCEPT-bba-penawaran-master §4 #3) ────────────────────
+
+/**
+ * Proteksi lembar TANPA sandi: mencegah salah ketik di kolom hitungan & Jangkar, bukan pengaman — orang yang sengaja bisa
+ * membukanya lewat Review → Unprotect, dan aturan "diabaikan + disebut" saat ditinjau tetap berlaku. Sisip baris boleh
+ * (baris baru di tengah), hapus baris tidak (menghapus dilakukan di PRIMA). Dibuktikan di Microsoft Excel (COM, 2026-11-30).
+ */
+export const OPSI_KUNCI_LEMBAR = {
+  selectLockedCells: true, selectUnlockedCells: true, formatColumns: true, formatRows: true,
+  insertRows: true, deleteRows: false, insertColumns: false, deleteColumns: false, autoFilter: true, sort: false,
+} as const;
+
+
+/**
+ * Sel yang boleh diketik — dari PERAN kolom yang sama dengan pembaca Drive (`SPEK`), jadi kunci & pembaca tidak bisa berbeda
+ * pendapat: baris berjangkar → kolom `ubah/ubahbaru`; baris baru (seluruh kolom di bawah tabel) → kolom `baru/ubahbaru`
+ * (+ Kode di lembar Penerimaan). Baris surat tanpa barang, baris JUMLAH, kop, kepala, dan kolom Jangkar tetap terkunci.
+ */
+export function bukaSelIsian(ws: ExcelJS.Worksheet, l: LembarBalik): void {
+  const kol = KOLOM_LAPORAN[l], cJ = kol.length + 1;
+  let kepala = -1;
+  for (let r = 1; r <= Math.min(ws.rowCount, 40); r++) if (teksSel(ws.getCell(r, cJ).value) === JUDUL_JANGKAR) { kepala = r; break; }
+  if (kepala < 0) return;
+  const baru = (k: string) => { const p = SPEK[l][k].peran; return bolehBaru(p) || (p === 'acuan' && l === 'penerimaan'); };
+  // Kolom (sel kosong di bawah tabel = baris baru): gaya kolom. exceljs IKUT memasang gaya kolom ke semua sel yang SUDAH ada
+  // di kolom itu (kop, kepala, baris tercatat, JUMLAH) — karena itu tiap sel yang sudah ada dinilai ulang di bawah.
+  // Pengadaan tidak punya kolom berperan baru → tanpa baris baru (rencana baru ditambahkan di lembar Rencana).
+  kol.forEach((k, i) => { if (baru(k.kunci)) ws.getColumn(i + 1).protection = { locked: false }; });
+  const berjangkar = new RegExp(`^${AWALAN_JANGKAR[l]}:\\d+$`);
+  for (let r = 1; r <= ws.rowCount; r++) {
+    const data = r > kepala && berjangkar.test(teksSel(ws.getCell(r, cJ).value));
+    kol.forEach((k, i) => { ws.getCell(r, i + 1).protection = { locked: !(data && bolehUbah(SPEK[l][k.kunci].peran)) }; });
+  }
+}
+
+/** Kunci semua lembar workbook laporan; lembar yang dibawa balik membuka sel isiannya dulu. Lembar lain (Ringkasan, Lampiran, Petunjuk, KIB) terkunci penuh. */
+export async function kunciLembarLaporan(lembar: readonly ExcelJS.Worksheet[]): Promise<void> {
+  for (const ws of lembar) {
+    const nama = ws.name.trim().toLowerCase();
+    const l = LEMBAR_BALIK.find(x => [NAMA_LEMBAR[x], ...(NAMA_LEMBAR_LAMA[x] ?? [])].some(n => n.toLowerCase() === nama));
+    if (l) bukaSelIsian(ws, l);
+    await ws.protect('', OPSI_KUNCI_LEMBAR);
+  }
 }
 
 export const LABEL_LEMBAR: Record<LembarBalik, string> = { rencana: 'Rencana', pengadaan: 'Pengadaan', penerimaan: 'Penerimaan', penawaran: 'Penawaran' };

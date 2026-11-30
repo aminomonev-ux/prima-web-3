@@ -293,6 +293,7 @@ export const PETUNJUK_PENAWARAN: ReadonlyArray<readonly [string, string]> = [
   ['Baris baru', 'Tambahkan di bawah baris terakhir, isi minimal Nama Rekanan, Tgl Surat, dan Nama Barang. Kolom Jangkar (tersembunyi) jangan diisi.'],
   ['Kolom yang dihitung', 'No, Keberlakuan, Lampiran, dan Dipakai di Rencana diisi PRIMA — perubahan di kolom itu diabaikan.'],
   ['PIC & Kontak', 'Nama PIC di kolom PIC, telepon/email di kolom Kontak.'],
+  ['Lembar terkunci', 'Hanya kolom isian yang bisa diketik; kolom hitungan, kepala, dan lembar ringkasan dikunci tanpa sandi supaya tidak salah ketik. Menghapus baris dilakukan di PRIMA.'],
   ['Kategori', 'Diubah di menu Penawaran PRIMA (Master Kategori), bukan di berkas ini.'],
   ['Harga Penawaran', 'Isi angka (boleh 12.500.000 atau 12500000). Kosong = surat belum mencantumkan harga.'],
   ['Status Pajak & Tindak Lanjut', 'Tulis seperti yang tampil di PRIMA, mis. "Termasuk PPN", "Menunggu jadwal presentasi".'],

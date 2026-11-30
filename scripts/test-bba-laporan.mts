@@ -10,6 +10,7 @@ import mysql from 'mysql2/promise'
 import { putuskanKirim, catatHasilKirim, JEDA_DIAM_MS } from '../lib/bba/drive-kirim'
 import { tulisBukuRencana, tulisBukuPenawaran, sidikBahan, sidikPenawaran, LEMBAR_BUKU, LEMBAR_PENAWARAN, KOLOM_LAPORAN, jenisBerkas, type BahanBukuRencana, type BahanPenawaran } from '../lib/bba/laporan-excel'
 import { kelengkapanRef } from '../lib/bba/referensi'
+import { kunciLembarLaporan } from '../lib/bba/drive-balik'
 
 let lulus = 0
 const gagal: string[] = []
@@ -110,6 +111,37 @@ const bahanW: BahanPenawaran = { penawaran: bahan.penawaran, suratTanpaBarang: [
     && sidikPenawaran({ ...bahanW, hariIni: '2066-04-30' }) !== sw && sidikPenawaran({ ...bahanW, hariIni: '2066-06-02' }) === sw)
 }
 
+console.log('\nK. Kunci lembar (U4)')
+{
+  const prot = (ws: ExcelJS.Worksheet) => (ws as unknown as { sheetProtection?: Record<string, boolean> }).sheetProtection
+  const terbuka = (ws: ExcelJS.Worksheet, r: number, k: string, l: keyof typeof KOLOM_LAPORAN) => ws.getCell(r, KOLOM_LAPORAN[l].findIndex(x => x.kunci === k) + 1).protection?.locked === false
+  const kolomTerbuka = (ws: ExcelJS.Worksheet, k: string, l: keyof typeof KOLOM_LAPORAN) => ws.getColumn(KOLOM_LAPORAN[l].findIndex(x => x.kunci === k) + 1).style?.protection?.locked === false
+  const muat = async (wb: ExcelJS.Workbook) => { await kunciLembarLaporan(wb.worksheets); const b = await wb.xlsx.writeBuffer(); const w = new ExcelJS.Workbook(); await w.xlsx.load(b as ArrayBuffer); return w }
+  const wb = new ExcelJS.Workbook(); tulisBukuRencana(wb, bahan)
+  const w = await muat(wb)
+  const R = w.getWorksheet('Rencana')!, P = w.getWorksheet('Pengadaan')!, T = w.getWorksheet('Penerimaan')!
+  const pr = prot(R)
+  ok('K1 semua lembar terkunci tanpa sandi; sisip baris & filter boleh, hapus baris tidak', w.worksheets.every(x => prot(x)?.sheet) && !!pr?.insertRows && !!pr.autoFilter && !pr.deleteRows && !('password' in (pr ?? {})))
+  const jangkar = (ws: ExcelJS.Worksheet, l: keyof typeof KOLOM_LAPORAN) => ws.getCell(9, KOLOM_LAPORAN[l].length + 1).protection?.locked !== false
+  ok('K2 Rencana: baris berjangkar → kolom isian terbuka (Uraian, Harga, Keputusan), hitungan & Jangkar terkunci (Nilai, Tahap, Kode)',
+    terbuka(R, 9, 'uraian', 'rencana') && terbuka(R, 9, 'harga', 'rencana') && terbuka(R, 9, 'keputusan', 'rencana') && !terbuka(R, 9, 'nilai', 'rencana') && !terbuka(R, 9, 'tahap', 'rencana')
+    && !terbuka(R, 9, 'kode', 'rencana') && jangkar(R, 'rencana'))
+  ok('K3 Rencana: baris baru di bawah tabel → kolom isian terbuka lewat gaya kolom; kolom hitungan tidak; baris JUMLAH terkunci',
+    kolomTerbuka(R, 'uraian', 'rencana') && !kolomTerbuka(R, 'nilai', 'rencana') && !kolomTerbuka(R, 'kode', 'rencana') && !terbuka(R, R.rowCount, 'uraian', 'rencana'))
+  ok('K4 Pengadaan: hanya Tgl Pesan baris berjangkar yang terbuka, tanpa baris baru; Penerimaan: baris tercatat terkunci penuh, baris baru (Kode, Tanggal, Jumlah) terbuka',
+    terbuka(P, 9, 'tgl_pesan', 'pengadaan') && !terbuka(P, 9, 'uraian', 'pengadaan') && !kolomTerbuka(P, 'tgl_pesan', 'pengadaan')
+    && !terbuka(T, 9, 'tgl', 'penerimaan') && !terbuka(T, 9, 'vol', 'penerimaan') && kolomTerbuka(T, 'kode', 'penerimaan') && kolomTerbuka(T, 'tgl', 'penerimaan') && !kolomTerbuka(T, 'nilai', 'penerimaan'))
+  const wbW = new ExcelJS.Workbook(); tulisBukuPenawaran(wbW, bahanW)
+  const ww = await muat(wbW)
+  const M = ww.getWorksheet('Matriks Inventarisasi')!
+  const cJ = KOLOM_LAPORAN.penawaran.length + 1
+  const rItem = [9, 10].find(r => String(M.getCell(r, cJ).value) === 'W:9')!, rSurat = [9, 10].find(r => String(M.getCell(r, cJ).value).startsWith('W:S'))!
+  ok('K5 Matriks: baris barang → PIC/Harga/Status terbuka, Kategori (menu) & Lampiran (hitung) terkunci; baris surat tanpa barang terkunci penuh; lembar lain terkunci',
+    terbuka(M, rItem, 'pic', 'penawaran') && terbuka(M, rItem, 'harga', 'penawaran') && terbuka(M, rItem, 'status_tl', 'penawaran') && !terbuka(M, rItem, 'kategori', 'penawaran')
+    && !terbuka(M, rItem, 'lampiran', 'penawaran') && !terbuka(M, rSurat, 'pic', 'penawaran') && ww.worksheets.every(x => prot(x)?.sheet), `item=${rItem} surat=${rSurat}`)
+  ok('K6 lembar terkunci tetap terbaca balik sama persis (kunci tidak mengubah isi)', String(M.getCell(rItem, KOLOM_LAPORAN.penawaran.findIndex(x => x.kunci === 'nama') + 1).value) === 'Laptop')
+}
+
 console.log('\nC. Route & sambungan')
 {
   const un = sumber('app/api/buku-besar-aset/unduh/route.ts'), dl = sumber('lib/data/bba-laporan.ts')
@@ -130,6 +162,8 @@ console.log('\nC. Route & sambungan')
     && kirim.includes('aktif.has(kunci) && s.sidik_terlihat !== s.sidik_terkirim') && sumber('app/(dashboard)/buku-besar-aset/cetak/cetak-client.tsx').includes('useState(String(tahunRencanaBawaan(tahunIni)))'))
   ok('C8 deteksi suntingan luar (md5) & suntingan tertimpa berlaku untuk SEMUA berkas yang dijaga (rencana, penawaran, KIB)',
     dl.includes('if (dijagaDariLuar(w.kunci) && s0?.file_id && s0.md5_terkirim)') && dl.includes('if (h.md5 && dijagaDariLuar(w.kunci) && !h.baru') && !dl.includes("w.kunci.startsWith('rencana:')"))
+  ok('C9 ketiga penyusun berkas (buku tahunan, Penawaran, KIB) memasang kunci lembar sebelum ditulis — unduhan & Drive sama',
+    (dl.match(/await kunciLembarLaporan\(wb\.worksheets\);\n\s*return Buffer\.from\(await wb\.xlsx\.writeBuffer\(\)\);/g) ?? []).length === 3)
   ok('C5 jalur Simpan BBA tidak menyentuh Drive (gagal Drive tidak bisa menggagalkan simpan)', !sumber('lib/data/buku-besar-aset.ts').includes('bba-laporan') && !sumber('lib/data/bba-penerimaan.ts').includes('bba-laporan'))
 }
 
