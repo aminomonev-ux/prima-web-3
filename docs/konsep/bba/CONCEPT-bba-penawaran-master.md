@@ -1,6 +1,6 @@
 # Konsep FINAL: Penawaran Rekanan sebagai master + Drive aman dua arah + arsip lampiran per folder
 
-> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A, B, C selesai (lihat §8). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
+> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A–E selesai (lihat §8). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
 > `CONCEPT-bba-drive-balik.md`, `CONCEPT-bba-drive-dua-arah.md`, `docs/konsep/sistem/CONCEPT-drive-terpusat.md`.
 > Contoh bentuk dari pemilik: `Matriks_Inventarisasi_Penawaran_RSJD dr AMINO.xlsx` (4 lembar: Matriks Inventarisasi,
 > Ringkasan & Dashboard, Petunjuk Pengisian; berkas tidak di-commit).
@@ -199,4 +199,20 @@ tidak ikut dipagari: berkas pemilik memang membawa barang yang belum ada di Mast
 daftar lama `position: absolute` di dalam pembungkus tabel `overflow-x: auto` — yang memaksa `overflow-y` ikut auto — sehingga
 hasil cari baru terlihat sesudah digulir. Kaki daftar menyebut "dikelola di menu Master → Barang". Regresi: `test-bba-penawaran`
 E19–E23; 5 uji mutasi tertangkap. Dicoba di peramban (dev, akun superadmin, data uji).
+
+**Tahap E (2026-11-30) — U1 berkas gabungan.** `lib/bba/drive-gabungan.ts` (MURNI) + jalur kirim `kirimLaporanKeDrive`. Berkas yang
+ditahan dikirim GABUNGAN bila `bolehGabungan`: ringkasan cron untuk revisi tahanan itu ada, tanpa baris baru, catatan, peringatan,
+ringkasan tidak terpotong, dan semua sel menunggu di lembar yang masih ditulis — selebihnya dibekukan seperti dulu (yang tidak
+bisa dipertahankan hilang saat ditimpa). Isi = PRIMA terbaru; sel menunggu (`selGabungan` = `bedaDrive` isi penuh + aturan
+`nilaiMenunggu`, jadi sel yang sudah dipakai/ditolak di web ditulis biasa) diberi nilai Drive, latar krem (usul) / merah muda
+(benturan), dan catatan sel yang menyebut penyunting + nilai PRIMA. **Potret kiriman gabungan menyimpan ASAL LAMA sel menunggu**
+(`potretGabungan`) — uji mutasi "asal maju" tertangkap A4/B4. Sesudah kirim, tahanan TETAP tapi menunjuk berkas gabungan
+(`tahanSesudahGabungan`), jadi suntingan berikutnya di atasnya terdeteksi biasa dan asalnya = berkas gabungan. Sidik gabungan =
+isi PRIMA + sel menunggu, tanpa revisi (memuat revisi = kirim ulang tanpa henti). Gabungan pertama baru jalan putaran cron
+SESUDAH suntingan terdeteksi (ringkasan disusun `segarkanMenunggu` sesudah pengirim). Spanduk menyebut "salinan otomatis tetap
+berjalan" + jam gabungan terakhir (`gabungan_pada`). Nol migrasi. Regresi: `test-bba-drive-gabungan` (28, bagian B MySQL kotak
+pasir 2062 + Drive tiruan: sel menunggu bertahan 3 kiriman berturut-turut, suntingan kedua di berkas gabungan, Simpan web di sela
+ringkasan & kiriman, baris baru = dibekukan, Abaikan); 8 uji mutasi — 7 tertangkap, 1 setara (gaya bersama, lihat komentar
+`tandaiSelGabungan`). `test-bba-laporan` C1/C6/C7 menyesuaikan kutipan `tulis: g => …`. Yang belum: dilihat di Google Sheets
+sungguhan (warna & catatan sel) — di kantor.
 

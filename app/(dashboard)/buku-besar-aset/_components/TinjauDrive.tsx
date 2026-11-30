@@ -30,7 +30,9 @@ function tampil(kunci: string, v: NilaiBaku | undefined): string {
   return typeof v === 'number' ? v.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : String(v);
 }
 
-type Menunggu = { kunci: string; tahun: number | null; judul: string; jenis: 'tinjau' | 'kib'; luar: PerubahanLuar };
+type Menunggu = { kunci: string; tahun: number | null; judul: string; jenis: 'tinjau' | 'kib'; luar: PerubahanLuar; gabunganPada?: string | null };
+/** Stempel WIB server ("YYYY-MM-DD HH:MM:SS") — sudah jam WIB, jadi tidak lewat `new Date()` (zona peramban bisa lain). */
+const jamWib = (t: string) => `${t.slice(8, 10)}/${t.slice(5, 7)} ${t.slice(11, 16)} WIB`;
 type Hak = { tinjau: boolean; lihatKib: boolean; timpaKib: boolean };
 
 /** Spanduk di atas semua halaman BBA. Hanya membaca status dari DB — membuka BBA tidak menunggu Google. */
@@ -70,7 +72,9 @@ export function SpandukDrive({ c }: { c: WarnaBba }) {
           {m.luar.tertimpa && ' Suntingan itu sempat tertimpa salinan otomatis, tapi isinya masih bisa diambil dari riwayat Drive.'}
           {m.jenis === 'kib'
             ? <span style={{ color: c.sub }}> Isinya tidak dibawa ke PRIMA (KIB bersumber dari sistem aset provinsi) — kalau perubahannya benar, betulkan di sana lalu impor ulang. Salinan otomatis berkas ini ditahan supaya suntingan itu tidak hilang.</span>
-            : <span style={{ color: c.sub }}> Salinan otomatis untuk berkas ini ditahan sampai perubahannya ditinjau.</span>}
+            : m.gabunganPada
+              ? <span style={{ color: c.sub }}> Salinan otomatis tetap berjalan (terakhir {jamWib(m.gabunganPada)}): isi PRIMA terbaru ditulis, sel yang diubah di Drive dipertahankan berlatar kuning — merah bila PRIMA juga mengubahnya — sampai ditinjau.</span>
+              : <span style={{ color: c.sub }}> Salinan otomatis untuk berkas ini ditahan sampai perubahannya ditinjau.</span>}
         </span>
         {m.jenis === 'kib'
           ? <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

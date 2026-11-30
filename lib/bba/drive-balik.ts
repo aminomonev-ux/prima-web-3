@@ -173,7 +173,7 @@ export function petakanKolom(lembar: LembarBalik, judul: string[], contoh: (i: n
 export type NilaiBaku = string | number | null;
 export type Bacaan = { nilai: NilaiBaku; galat?: string };
 
-const teksSel = (v: unknown): string => {
+export const teksSel = (v: unknown): string => {
   if (v == null) return '';
   if (v instanceof Date) return v.toISOString().slice(0, 10); // tanggal-utc-ok: sel Excel — exceljs memberi tengah malam UTC, bukan kolom DATE
   return String(v).replace(/\s+/g, ' ').trim();

@@ -43,13 +43,18 @@ export interface StatusBerkasDrive {
   luar?: PerubahanLuar | null;
   /** Sesudah tinjauan: kirim pada putaran berikutnya TANPA menunggu diam — berkas di Drive harus segera memuat hasil gabungan. */
   kirim_segera?: boolean;
+  /** Kiriman GABUNGAN terakhir selama ditahan (U1): isi PRIMA terbaru + sel Drive yang menunggu ditandai. WIB. */
+  gabungan_pada?: string | null;
 }
 
-export function putuskanKirim(lama: StatusBerkasDrive | undefined, sidik: string, kini: number, paksa: boolean): { kirim: boolean; status: StatusBerkasDrive } {
+/**
+ * `gabungan` = kiriman U1 selama ditahan: sidiknya sudah memuat sel Drive yang menunggu, dan berkasnya MEMPERTAHANKAN sel itu —
+ * jadi boleh ditulis walau `luar` ada. Tanpa `gabungan`, suntingan luar yang belum ditinjau menahan kiriman ("Kirim sekarang" pun).
+ */
+export function putuskanKirim(lama: StatusBerkasDrive | undefined, sidik: string, kini: number, paksa: boolean, gabungan = false): { kirim: boolean; status: StatusBerkasDrive } {
   const status: StatusBerkasDrive = { ...lama };
   if (status.sidik_terlihat !== sidik) { status.sidik_terlihat = sidik; status.berubah_pada = kini; }
-  // Ada suntingan luar yang belum ditinjau: menimpa = membuangnya. "Kirim sekarang" pun tidak.
-  if (status.luar) return { kirim: false, status };
+  if (status.luar && !gabungan) return { kirim: false, status };
   if (status.kirim_segera) return { kirim: true, status };
   if (status.sidik_terkirim === sidik && status.file_id) return { kirim: false, status };
   return { kirim: paksa || kini - (status.berubah_pada ?? kini) >= JEDA_DIAM_MS, status };
@@ -94,5 +99,15 @@ export function revisiTertimpa(
 
 /** Sesudah Terapkan/Abaikan: tahanan dilepas, isi yang ditinjau tidak dianggap baru lagi, dan kiriman berikutnya PASTI jalan. */
 export function lepasTahanan(s: StatusBerkasDrive, md5Ditinjau: string | null): StatusBerkasDrive {
-  return { ...s, luar: null, md5_ditinjau: md5Ditinjau, revisi_ditinjau: s.luar?.revisi ?? null, kirim_segera: true };
+  return { ...s, luar: null, md5_ditinjau: md5Ditinjau, revisi_ditinjau: s.luar?.revisi ?? null, kirim_segera: true, gabungan_pada: null };
+}
+
+/**
+ * Sesudah kiriman gabungan berhasil: tahanan TETAP (sel Drive masih menunggu), tapi yang ditinjau kini berkas gabungan itu —
+ * penanda isinya = kiriman barusan, jadi pemeriksa tidak menganggapnya suntingan luar, sementara suntingan berikutnya di atasnya
+ * terdeteksi seperti biasa. Siapa & kapan suntingan pertama tetap disebut di spanduk.
+ */
+export function tahanSesudahGabungan(s: StatusBerkasDrive, luar: PerubahanLuar, kiriman: { md5: string | null; revisi: string | null; pada: string }): StatusBerkasDrive {
+  if (!kiriman.revisi) return { ...s, luar, gabungan_pada: kiriman.pada };
+  return { ...s, luar: { ...luar, revisi: kiriman.revisi, md5: kiriman.md5, tertimpa: false }, gabungan_pada: kiriman.pada };
 }

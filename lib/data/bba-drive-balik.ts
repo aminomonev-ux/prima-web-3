@@ -12,7 +12,8 @@ import {
   type BacaanBerkas, type MetaPrima, type PetaLembar, type Potret, type Tinjauan, type NilaiBaku, type UsulUbah, type UsulBaru,
 } from '@/lib/bba/drive-balik';
 import { JUDUL as JUDUL_KOLOM } from '@/lib/bba/drive-balik';
-import { lepasTahanan, type PerubahanLuar } from '@/lib/bba/drive-kirim';
+import { lepasTahanan, type PerubahanLuar, type StatusBerkasDrive } from '@/lib/bba/drive-kirim';
+import { selGabungan } from '@/lib/bba/drive-gabungan';
 import { selisihDrive, nilaiMenunggu, bolehLepasOtomatis, saringTetap, kunciSel, type SelMenunggu } from '@/lib/bba/drive-menunggu';
 import { bacaMenunggu, kunciMenunggu, tulisMenunggu } from '@/lib/data/bba-drive-menunggu';
 import { kunciNamaBarang } from '@/lib/bba/barang';
@@ -113,10 +114,11 @@ function hitungPeringatan(kunci: string, berkas: BacaanBerkas): number {
 }
 
 /** Bahan gabung tiga arah satu berkas — dipakai pratinjau/terapkan DAN ringkasan cron (satu jalur baca, L78). */
-async function bahanTigaArah(kunci: string, koreksi?: Partial<Record<LembarBalik, PetaLembar>> | null) {
+async function bahanTigaArah(kunci: string, koreksi?: Partial<Record<LembarBalik, PetaLembar>> | null, status?: StatusBerkasDrive) {
   const jb = jenisBerkas(kunci);
   const tahun = jb?.tahun ?? null;
-  const s = (await bacaStatusDrive()).berkas[kunci];
+  // Pengirim Drive mengoper status yang sedang dipegangnya (di bawah kunci pengirim, belum ditulis ke DB).
+  const s = status ?? (await bacaStatusDrive()).berkas[kunci];
   if (!jb || !s?.luar || !s.file_id) throw new TinjauanDriveError('TIDAK_ADA', 'Tidak ada perubahan Drive yang menunggu ditinjau untuk berkas ini — mungkin sudah ditinjau orang lain.');
   let revisiDibaca: string | null = s.luar.revisi, revisiHilang = false, buf: Buffer;
   try { buf = await unduhRevisiDrive(s.file_id, s.luar.revisi); } catch (e) {
@@ -152,6 +154,19 @@ async function susunPratinjau(kunci: string, koreksi?: Partial<Record<LembarBali
       diputuskanWeb: diputuskan,
     },
   };
+}
+
+// ─── Berkas gabungan selama ditahan (CONCEPT-bba-penawaran-master §4 #2, U1) ─
+
+/**
+ * Sel Drive yang masih menunggu, isi PENUH, untuk kiriman gabungan. Membaca revisi tahanan & potret asal lewat jalur baca yang
+ * SAMA dengan tinjauan; `prima` = isi yang akan ditulis (bukan bacaan kedua — simpanan di selanya tidak boleh membuat berkas &
+ * selnya berbeda pendapat). `null` = tidak bisa digabung (tanpa asal, revisi terpangkas): berkas tetap dibekukan.
+ */
+export async function selGabunganBerkas(kunci: string, status: StatusBerkasDrive, prima: Potret, tetap: Record<string, NilaiBaku>): Promise<ReturnType<typeof selGabungan> | null> {
+  const b = await bahanTigaArah(kunci, null, status);
+  if (!b.asal || b.revisiHilang) return null;
+  return selGabungan(b.berkas, b.asal, prima, b.meta, tetap);
 }
 
 // ─── Perubahan menunggu per baris (CONCEPT-bba-drive-dua-arah U2) ───────────
@@ -249,14 +264,14 @@ export async function pratinjauDriveBalik(kunci: string, koreksi?: Partial<Recor
 }
 
 /** Status untuk spanduk: berkas yang menunggu ditinjau. Hanya membaca DB. */
-export type MenungguTinjau = { kunci: string; tahun: number | null; judul: string; jenis: 'tinjau' | 'kib'; luar: PerubahanLuar };
+export type MenungguTinjau = { kunci: string; tahun: number | null; judul: string; jenis: 'tinjau' | 'kib'; luar: PerubahanLuar; gabunganPada: string | null };
 export async function menungguTinjauan(): Promise<MenungguTinjau[]> {
   const st = await bacaStatusDrive();
   return Object.entries(st.berkas).flatMap(([kunci, s]): MenungguTinjau[] => {
     if (!s.luar) return [];
-    if (kunci === KUNCI_KIB) return [{ kunci, tahun: null, judul: judulBerkas(kunci), jenis: 'kib' as const, luar: s.luar }];
+    if (kunci === KUNCI_KIB) return [{ kunci, tahun: null, judul: judulBerkas(kunci), jenis: 'kib' as const, luar: s.luar, gabunganPada: null }];
     const jb = jenisBerkas(kunci);
-    return jb ? [{ kunci, tahun: jb.tahun, judul: judulBerkas(kunci), jenis: 'tinjau' as const, luar: s.luar }] : [];
+    return jb ? [{ kunci, tahun: jb.tahun, judul: judulBerkas(kunci), jenis: 'tinjau' as const, luar: s.luar, gabunganPada: s.gabungan_pada ?? null }] : [];
   });
 }
 

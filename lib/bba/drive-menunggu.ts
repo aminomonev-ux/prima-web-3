@@ -41,14 +41,19 @@ const potong = (v: NilaiBaku | undefined): NilaiBaku => (typeof v === 'string' &
  * terkunci, baris dihapus di PRIMA).
  */
 export function selisihDrive(berkas: BacaanBerkas, asal: Potret | null, prima: Potret, meta: MetaPrima): Omit<RingkasMenunggu, 'revisi' | 'peringatan' | 'tetap'> {
+  const { sel, t } = bedaDrive(berkas, asal, prima, meta);
+  // Kolom hitungan (Nilai, Tahap, …) ikut berubah sendiri saat Vol/Harga disunting di Sheets — PRIMA menghitungnya ulang,
+  // jadi tidak ada yang hilang saat berkas ditimpa. Catatan lain (dihapus, kolom lembar lain, galat) tetap menahan.
+  return { sel: sel.slice(0, MAKS_SEL_MENUNGGU).map(x => ({ ...x, a: potong(x.a), d: potong(x.d) })), terpotong: sel.length > MAKS_SEL_MENUNGGU, baru: t.baru.length,
+    catatan: t.catatan.filter(c => c.jenis !== 'hitung').length };
+}
+
+/** Isi penuh `selisihDrive` (tanpa dipotong 150 huruf) — berkas gabungan menulis nilai Drive apa adanya (CONCEPT-bba-penawaran-master §4 #2). */
+export function bedaDrive(berkas: BacaanBerkas, asal: Potret | null, prima: Potret, meta: MetaPrima): { sel: SelDrive[]; t: Tinjauan } {
   const semu = Object.fromEntries(LEMBAR_BALIK.map(l => [l, Object.fromEntries(Object.entries(prima[l]).map(([id, p]) =>
     [id, asal?.[l]?.[id] ? { ...p, ...asal[l][id] } : p]))])) as Potret;
   const t = gabungTigaArah(berkas, asal, semu, meta);
-  const sel = t.ubah.flatMap(u => u.sel.map(s => ({ l: u.lembar, id: u.id, k: s.kunci, a: potong(s.asal ?? s.prima), d: potong(s.drive) })));
-  // Kolom hitungan (Nilai, Tahap, …) ikut berubah sendiri saat Vol/Harga disunting di Sheets — PRIMA menghitungnya ulang,
-  // jadi tidak ada yang hilang saat berkas ditimpa. Catatan lain (dihapus, kolom lembar lain, galat) tetap menahan.
-  return { sel: sel.slice(0, MAKS_SEL_MENUNGGU), terpotong: sel.length > MAKS_SEL_MENUNGGU, baru: t.baru.length,
-    catatan: t.catatan.filter(c => c.jenis !== 'hitung').length };
+  return { t, sel: t.ubah.flatMap(u => u.sel.map(s => ({ l: u.lembar, id: u.id, k: s.kunci, a: s.asal ?? s.prima, d: s.drive }))) };
 }
 
 export type JenisMenunggu = 'usul' | 'benturan';

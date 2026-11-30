@@ -14,9 +14,12 @@ import { GOLONGAN } from '@/lib/bba/kib';
 import { tulisLembarKib } from '@/lib/bba/kib-excel';
 import {
   tulisBukuRencana, tulisBukuPenawaran, sidikBahan, sidikPenawaran, namaBerkasBukuRencana, NAMA_BERKAS_KIB_DRIVE, NAMA_BERKAS_PENAWARAN, LEMBAR_BERKAS,
-  dijagaDariLuar, type BahanBukuRencana, type BahanPenawaran, type LembarBuku,
+  dijagaDariLuar, jenisBerkas, type BahanBukuRencana, type BahanPenawaran, type LembarBuku,
 } from '@/lib/bba/laporan-excel';
-import { putuskanKirim, catatHasilKirim, periksaLuar, revisiTertimpa, type StatusBerkasDrive } from '@/lib/bba/drive-kirim';
+import { putuskanKirim, catatHasilKirim, periksaLuar, revisiTertimpa, tahanSesudahGabungan, type StatusBerkasDrive } from '@/lib/bba/drive-kirim';
+import { bolehGabungan, sidikGabungan, potretGabungan, tandaiSelGabungan } from '@/lib/bba/drive-gabungan';
+import { nilaiMenunggu, type SelMenunggu } from '@/lib/bba/drive-menunggu';
+import { bacaMenunggu } from '@/lib/data/bba-drive-menunggu';
 import { potretDariBahan, potretPenawaran, kunciLembarLaporan, type Potret } from '@/lib/bba/drive-balik';
 import { timpaDiTujuan, ringkasGalat } from '@/lib/services/drive-catatan';
 import { metadataBerkasDrive, daftarRevisiDrive, kodeGalatDrive } from '@/lib/services/drive';
@@ -53,10 +56,14 @@ async function susunBahan(tahun: number, rows: BbaRow[], penawaran?: ItemPenawar
   return { tahun, rencana, penerimaan, penawaran: penawaran ?? await itemPenawaran(), hariIni: tanggalHariIniWIB() };
 }
 
-async function tulisBuku(b: BahanBukuRencana, aktif: LembarBuku): Promise<Buffer> {
+/** Sel Drive yang dipertahankan di kiriman gabungan (U1) — ditandai SEBELUM lembar dikunci. */
+type Gabungan = { sel: SelMenunggu[]; oleh: string | null };
+
+async function tulisBuku(b: BahanBukuRencana, aktif: LembarBuku, gabungan?: Gabungan): Promise<Buffer> {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   tulisBukuRencana(wb, b, aktif);
+  if (gabungan) tandaiSelGabungan(wb, gabungan.sel, gabungan.oleh);
   await kunciLembarLaporan(wb.worksheets);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -86,10 +93,11 @@ export async function bahanBukuPenawaran(penawaran?: ItemPenawaran[]): Promise<B
   return { penawaran: items, suratTanpaBarang: tanpaBarang, hariIni: tanggalHariIniWIB(), lampiran };
 }
 
-async function tulisPenawaran(b: BahanPenawaran): Promise<Buffer> {
+async function tulisPenawaran(b: BahanPenawaran, gabungan?: Gabungan): Promise<Buffer> {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   tulisBukuPenawaran(wb, b);
+  if (gabungan) tandaiSelGabungan(wb, gabungan.sel, gabungan.oleh);
   await kunciLembarLaporan(wb.worksheets);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -194,44 +202,67 @@ export async function kirimLaporanKeDrive(paksa: boolean): Promise<HasilKirim> {
     const penawaran = await itemPenawaran();
     const tahun = await tahunDriveRencana();
     const bahanW = await bahanBukuPenawaran(penawaran);
-    type Bahan = { sidik: string; nama: string; subfolder?: string; tulis: () => Promise<Buffer>; potret?: () => Potret };
+    type Bahan = { sidik: string; nama: string; subfolder?: string; tulis: (g?: Gabungan) => Promise<Buffer>; potret?: () => Potret };
     const kerja: Array<{ kunci: string; nama: string; bahan: () => Promise<Bahan> }> = [
       ...tahun.map(t => ({ kunci: `rencana:${t}`, nama: namaBerkasBukuRencana(t), bahan: async (): Promise<Bahan> => {
         const b = await bahanBukuRencana(t, penawaran);
-        return { sidik: sidikBahan(b), nama: namaBerkasBukuRencana(t), subfolder: String(t), tulis: () => tulisBuku(b, 'Ringkasan'), potret: () => potretDariBahan(b, LEMBAR_BERKAS.rencana.tulis) };
+        return { sidik: sidikBahan(b), nama: namaBerkasBukuRencana(t), subfolder: String(t), tulis: g => tulisBuku(b, 'Ringkasan', g), potret: () => potretDariBahan(b, LEMBAR_BERKAS.rencana.tulis) };
       } })),
       ...((await penawaranDijaga(st, bahanW)) ? [{ kunci: 'penawaran', nama: NAMA_BERKAS_PENAWARAN, bahan: async (): Promise<Bahan> => ({
-        sidik: sidikPenawaran(bahanW), nama: NAMA_BERKAS_PENAWARAN, tulis: () => tulisPenawaran(bahanW), potret: () => potretPenawaran(bahanW.penawaran, bahanW.hariIni),
+        sidik: sidikPenawaran(bahanW), nama: NAMA_BERKAS_PENAWARAN, tulis: g => tulisPenawaran(bahanW, g), potret: () => potretPenawaran(bahanW.penawaran, bahanW.hariIni),
       }) }] : []),
       { kunci: 'kib', nama: NAMA_BERKAS_KIB_DRIVE, bahan: async (): Promise<Bahan> => ({ ...(await bahanKib()), nama: NAMA_BERKAS_KIB_DRIVE }) },
     ];
     for (const w of kerja) {
       const s0 = st.berkas[w.kunci];
       // Deteksi DULU, sebelum bahan dihitung: berkas yang menunggu tinjauan tidak perlu disusun sama sekali.
+      let s1 = s0;
       if (dijagaDariLuar(w.kunci) && s0?.file_id && s0.md5_terkirim) {
         try {
           const luar = periksaLuar(s0, await metadataBerkasDrive(s0.file_id));
-          if (luar) { st.berkas[w.kunci] = { ...s0, luar }; ditahan.push(w.nama); continue; }
+          if (luar) st.berkas[w.kunci] = s1 = { ...s0, luar };
         } catch (e) {
           // 404 = berkas di Drive hilang → kiriman di bawah membuat yang baru. Galat lain: jangan menimpa sesuatu yang tidak bisa diperiksa.
           if (kodeGalatDrive(e) !== 404) { gagal.push(`${w.nama}: ${ringkasGalat(e)}`); continue; }
         }
       }
-      if (s0?.luar) { ditahan.push(w.nama); continue; }
+      // Ditahan: kirim GABUNGAN bila semua suntingan Drive bisa dipertahankan (U1), selebihnya berkas dibekukan. Suntingan yang
+      // baru terdeteksi putaran ini belum punya ringkasan (disusun `segarkanMenunggu` sesudah pengirim) → gabungan putaran berikutnya.
+      const luar = s1?.luar;
+      const jb = jenisBerkas(w.kunci);
+      const ringkas = luar && jb ? await bacaMenunggu(w.kunci) : null;
+      if (luar && (!jb || !bolehGabungan(ringkas, luar.revisi, jb.jenis))) { ditahan.push(w.nama); continue; }
       const isi = await w.bahan();
-      const { kirim, status } = putuskanKirim(s0, isi.sidik, kini, paksa);
+      const prima = luar ? isi.potret?.() : undefined;
+      const menunggu = luar && ringkas && prima ? nilaiMenunggu(ringkas, prima) : [];
+      // Semua sudah diputuskan di web → `segarkanMenunggu` melepas tahanannya; berkas biasa menyusul.
+      if (luar && !menunggu.length) { ditahan.push(w.nama); continue; }
+      const sidik = luar ? sidikGabungan(isi.sidik, menunggu) : isi.sidik;
+      const { kirim, status } = putuskanKirim(s1, sidik, kini, paksa, !!luar);
       st.berkas[w.kunci] = status;
+      if (luar) ditahan.push(w.nama);
       if (!kirim) { tetap++; continue; }
       try {
-        const h = await timpaDiTujuan('bba_laporan', { buffer: await isi.tulis(), name: isi.nama, mimeType: MIME_XLSX, fileId: status.file_id, subfolder: isi.subfolder });
-        let baru = catatHasilKirim(status, isi.sidik, { fileId: h.fileId, pada: waktuSekarangWIB(), md5: h.md5, revisi: h.revisi });
-        if (isi.potret && h.md5) await simpanPotret(tx, w.kunci, h.md5, h.revisi, isi.potret());
+        let gabungan: Gabungan | undefined;
+        if (luar) {
+          const { selGabunganBerkas } = await import('@/lib/data/bba-drive-balik');
+          const sel = await selGabunganBerkas(w.kunci, status, prima!, ringkas!.tetap);
+          if (!sel?.length) continue;
+          gabungan = { sel, oleh: luar.oleh };
+        }
+        const h = await timpaDiTujuan('bba_laporan', { buffer: await isi.tulis(gabungan), name: isi.nama, mimeType: MIME_XLSX, fileId: status.file_id, subfolder: isi.subfolder });
+        const pada = waktuSekarangWIB();
+        let baru = catatHasilKirim(status, sidik, { fileId: h.fileId, pada, md5: h.md5, revisi: h.revisi });
+        // Gabungan: potret menyimpan ASAL LAMA sel menunggu (lihat lib/bba/drive-gabungan.ts) — tanpa itu sel Drive hilang dua kiriman kemudian.
+        if (isi.potret && h.md5) await simpanPotret(tx, w.kunci, h.md5, h.revisi, gabungan ? potretGabungan(prima!, gabungan.sel) : isi.potret());
+        if (luar) baru = tahanSesudahGabungan(baru, luar, { md5: h.md5, revisi: h.revisi, pada });
         // §6A urutan 3: suntingan yang masuk di sela pemeriksaan & timpa — tertimpa, tapi masih ada di riwayat revisi.
-        // Berlaku juga untuk KIB (tanpa potret): suntingannya tetap bisa diunduh dari riwayat revisi.
-        if (h.md5 && dijagaDariLuar(w.kunci) && !h.baru && (status.revisi_terkirim || status.revisi_ditinjau)) {
-          const kami = new Set([status.md5_terkirim, status.md5_ditinjau, h.md5].filter((x): x is string => !!x));
-          const tertimpa = revisiTertimpa(await daftarRevisiDrive(h.fileId), [status.revisi_terkirim, status.revisi_ditinjau], h.revisi, kami);
-          if (tertimpa) { baru = { ...baru, luar: tertimpa }; ditahan.push(isi.nama); }
+        // Berlaku juga untuk KIB (tanpa potret): suntingannya tetap bisa diunduh dari riwayat revisi. Gabungan: revisi tahanan
+        // SUDAH termuat di berkas barusan, jadi titik awalnya ikut — yang di sela sesudahnya saja yang tertimpa.
+        if (h.md5 && dijagaDariLuar(w.kunci) && !h.baru && (status.revisi_terkirim || status.revisi_ditinjau || luar)) {
+          const kami = new Set([status.md5_terkirim, status.md5_ditinjau, luar?.md5, h.md5].filter((x): x is string => !!x));
+          const tertimpa = revisiTertimpa(await daftarRevisiDrive(h.fileId), [status.revisi_terkirim, status.revisi_ditinjau, luar?.revisi], h.revisi, kami);
+          if (tertimpa) { baru = { ...baru, luar: tertimpa }; if (!luar) ditahan.push(isi.nama); }
         }
         st.berkas[w.kunci] = baru;
         dikirim.push(isi.nama);
