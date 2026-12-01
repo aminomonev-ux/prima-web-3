@@ -12,7 +12,7 @@ import EditButton from '@/components/ui/EditButton';
 import Tip from '@/components/ui/Tip';
 import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
-import { BATAS_CARI_REKENING, deteksiKelompokKib, type JenisKategoriItem, type MasterKategoriData, type RekeningBludItem } from '@/lib/bba/kategori';
+import { BATAS_CARI_REKENING, deteksiKelompokKib, kataCariRekening, type JenisKategoriItem, type MasterKategoriData, type RekeningBludItem } from '@/lib/bba/kategori';
 
 type Warna = { card: string; text: string; sub: string; border: string; rowOdd: string; input: string };
 type Props = { c: Warna; data: MasterKategoriData; onData: (d: MasterKategoriData) => void; bolehUbah: boolean };
@@ -21,12 +21,21 @@ type IsianJenis = { kode: string; nama: string; kib: string };
 const MONO = "'JetBrains Mono', ui-monospace, monospace";
 const KIB_BARU = '__baru__';
 const isModal = (nama: string) => nama.trim().toLowerCase() === 'modal';
+/** Daftar jenis digambar per 100 (grup Modal bisa ratusan jenis) + saring di dalam grup bila lebih dari ini. */
+const PER_HALAMAN_JENIS = 100;
+const SARING_JENIS_MULAI = 15;
+const cocokJenis = (j: JenisKategoriItem, kata: string[]) => {
+  const teks = `${j.kode_rekening ?? ''} ${j.nama} ${j.kelompok_kib ?? ''}`.toLowerCase();
+  return kata.every(w => teks.includes(w.toLowerCase()));
+};
 
 export default function KategoriPanel({ c, data, onData, bolehUbah }: Props) {
   const [buka, setBuka] = useState<Set<number>>(() => new Set(data.induk.slice(0, 1).map(i => i.id)));
   const [isian, setIsian] = useState<Record<number, IsianJenis>>({});
   const [ubah, setUbah] = useState<(IsianJenis & { id: number }) | null>(null);
   const [sibuk, setSibuk] = useState(false);
+  const [saring, setSaring] = useState<Record<number, string>>({});
+  const [batas, setBatas] = useState<Record<number, number>>({});
 
   async function muat() {
     const d = await fetchJson<unknown>('/api/buku-besar-aset/kategori');
@@ -104,6 +113,11 @@ export default function KategoriPanel({ c, data, onData, bolehUbah }: Props) {
 
       {data.induk.map((ind, no) => {
         const milik = data.jenis.filter(j => j.kategori_id === ind.id);
+        const kata = kataCariRekening(saring[ind.id] ?? '');
+        const cocok = kata.length ? milik.filter(j => cocokJenis(j, kata)) : milik;
+        const nTampil = batas[ind.id] ?? PER_HALAMAN_JENIS;
+        // Baris yang sedang diubah tetap tergambar walau tersaring/terpotong — kalau hilang, Simpan-nya ikut hilang.
+        const tampil = cocok.slice(0, nTampil).concat(ubah && !cocok.slice(0, nTampil).some(j => j.id === ubah.id) ? milik.filter(j => j.id === ubah.id) : []);
         const terbuka = buka.has(ind.id);
         const modal = isModal(ind.nama);
         const v = isian[ind.id] ?? { kode: '', nama: '', kib: '' };
@@ -138,12 +152,26 @@ export default function KategoriPanel({ c, data, onData, bolehUbah }: Props) {
                     </div>
                   </div>
                 )}
-                {/* Di ponsel baris Modal (kode · nama · KIB · aksi) lebih lebar dari kartu — digeser, bukan terpotong. */}
-                <div style={{ overflowX: 'auto' }}>
+                {milik.length > SARING_JENIS_MULAI && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <div style={{ position: 'relative', flex: '1 1 260px' }}>
+                      <Search size={14} style={{ position: 'absolute', left: 10, top: 10, color: c.sub }} />
+                      <input value={saring[ind.id] ?? ''} onChange={e => { setSaring(s => ({ ...s, [ind.id]: e.target.value })); setBatas(b => ({ ...b, [ind.id]: PER_HALAMAN_JENIS })); }}
+                        placeholder={`Saring ${milik.length} jenis di ${ind.nama} (kode, nama, atau KIB)…`} aria-label={`Saring jenis ${ind.nama}`} style={{ ...inp, width: '100%', paddingLeft: 30 }} />
+                    </div>
+                    <span style={{ fontSize: 11.5, color: c.sub }}>
+                      {kata.length ? `${cocok.length} cocok · ` : ''}menampilkan {Math.min(cocok.length, nTampil)} dari {kata.length ? cocok.length : milik.length}
+                    </span>
+                  </div>
+                )}
+                {/* Di ponsel baris Modal (kode · nama · KIB · aksi) lebih lebar dari kartu — digeser, bukan terpotong.
+                    Tinggi dibatasi: grup Modal bisa ratusan jenis — halaman tidak lagi memanjang ribuan piksel. */}
+                <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: '60vh', border: milik.length > SARING_JENIS_MULAI ? `1px solid ${c.border}` : undefined, borderRadius: 6 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: modal ? 560 : 0 }}>
                   <tbody>
                     {milik.length === 0 && <tr><td style={{ ...td, color: c.sub, textAlign: 'center' }}>Belum ada jenis kategori.</td></tr>}
-                    {milik.map((j, i) => ubah?.id === j.id ? (
+                    {milik.length > 0 && cocok.length === 0 && <tr><td style={{ ...td, color: c.sub, textAlign: 'center' }}>Tidak ada jenis yang cocok dengan saringan.</td></tr>}
+                    {tampil.map((j, i) => ubah?.id === j.id ? (
                       <tr key={j.id} style={{ background: 'rgba(239,159,39,.08)' }}>
                         <td style={td} colSpan={3}>
                           <div className="bba-kat-form" style={{ gridTemplateColumns: modal ? undefined : 'minmax(0, 1fr) minmax(0, 2fr)' }}>
@@ -174,6 +202,13 @@ export default function KategoriPanel({ c, data, onData, bolehUbah }: Props) {
                     ))}
                   </tbody>
                 </table>
+                {cocok.length > nTampil && (
+                  <div style={{ padding: 10, textAlign: 'center' }}>
+                    <PrimaButton variant="ghost" size="sm" onClick={() => setBatas(b => ({ ...b, [ind.id]: nTampil + PER_HALAMAN_JENIS }))}>
+                      Tampilkan {Math.min(PER_HALAMAN_JENIS, cocok.length - nTampil)} lagi ({cocok.length - nTampil} tersisa)
+                    </PrimaButton>
+                  </div>
+                )}
                 </div>
               </div>
             )}
