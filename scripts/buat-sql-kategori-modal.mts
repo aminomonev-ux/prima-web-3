@@ -3,6 +3,9 @@
 // (jenis kategori + kode rekening + kelompok KIB), supaya tidak diketik satu per satu di Master → Kategori.
 //
 // Pakai: npx tsx scripts/buat-sql-kategori-modal.mts <rekap_master_akun.xlsx> [--tingkat=daun|sub-rincian] [--keluar=berkas.sql]
+//        [--keluar-barang=berkas.sql]
+// Menulis DUA berkas: Master Kategori (jenis Modal) dan Master Barang (satu barang per akun, nama tanpa "Belanja Modal",
+// bertaut ke jenis kategorinya). Berkas barang dijalankan SESUDAH berkas kategori — tautannya dicari lewat kode rekening.
 //   --tingkat=daun         (bawaan) akun paling rinci — yang dipakai baris DPA
 //   --tingkat=sub-rincian  satu tingkat di atasnya (mis. "Belanja Modal Alat Kantor"), jauh lebih sedikit
 // SQL yang dihasilkan aman diulang: kode yang sudah ada di Modal dilewati, baris yang sudah ada tidak diubah.
@@ -11,6 +14,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { polosSelExcel } from '../lib/shared/excel-sel'
 import { kelompokKodeModal, KELOMPOK_KIB_BAWAAN } from '../lib/bba/kategori'
+import { rapikanNamaBarang, kunciNamaBarang } from '../lib/bba/barang'
 
 const argv = process.argv.slice(2)
 const berkas = argv.find(a => !a.startsWith('--'))
@@ -88,6 +92,14 @@ async function bacaAkun(path: string): Promise<{ akun: Akun[]; peringatan: strin
 
 const q = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "''")}'`
 
+/** Jenis kategori Modal milik akun: kode lengkap sama, ATAU kode singkat ". . . . . ." + nama sama (isian tangan dari Master
+ *  Akun). Kode singkat saja tidak cukup — akun belanja operasi memakai bentuk singkat yang sama. Dipakai kedua berkas SQL. */
+const syaratJenis = (t: { kode: string; kode_asal: string; nama: string }) => {
+  const kodeAsal = t.kode_asal.replace(/\s+/g, '')
+  return `(REPLACE(COALESCE(k.kode_rekening, ''), ' ', '') = ${q(t.kode)}`
+    + (kodeAsal !== t.kode ? ` OR (REPLACE(COALESCE(k.kode_rekening, ''), ' ', '') = ${q(kodeAsal)} AND LOWER(TRIM(k.nama)) = LOWER(${q(t.nama)}))` : '') + ')'
+}
+
 const { akun, peringatan } = await bacaAkun(berkas)
 const perKode = new Map<string, Akun>()
 for (const a of akun) {
@@ -149,12 +161,9 @@ L.push(
   '',
 )
 terpilih.forEach((t, i) => {
-  const kodeAsal = t.kode_asal.replace(/\s+/g, '')
   L.push(
     `INSERT INTO bba_kategori_aset (kategori_id, nama, kode_rekening, kelompok_kib, urutan) SELECT @modal, ${q(t.nama)}, ${q(t.kode)}, ${q(t.kib)}, @dasar + ${i + 1} FROM DUAL`
-    + ` WHERE @modal IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bba_kategori_aset k WHERE k.kategori_id = @modal AND (REPLACE(COALESCE(k.kode_rekening, ''), ' ', '') = ${q(t.kode)}`
-    + (kodeAsal !== t.kode ? ` OR (REPLACE(COALESCE(k.kode_rekening, ''), ' ', '') = ${q(kodeAsal)} AND LOWER(TRIM(k.nama)) = LOWER(${q(t.nama)}))` : '')
-    + '));',
+    + ` WHERE @modal IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bba_kategori_aset k WHERE k.kategori_id = @modal AND ${syaratJenis(t)});`,
   )
 })
 L.push(
@@ -172,3 +181,65 @@ for (const [k, n] of perKib) console.log(`  ${k.padEnd(36)} ${n}`)
 if (namaKembar) console.log(`Nama jenis kembar (kode beda, nama sama): ${namaKembar}`)
 for (const p of peringatan) console.log(`PERINGATAN ${p}`)
 console.log(`Ditulis: ${keluar}`)
+
+/** Nama barang = uraian akun tanpa awalan "Belanja Modal" ("Belanja modal Personal computer" → "Personal computer"). */
+export function namaBarangDariAkun(uraian: string): string {
+  const n = rapikanNamaBarang(uraian.replace(/^\s*belanja\s+modal\s+/i, ''))
+  return n.charAt(0).toLocaleUpperCase('id-ID') + n.slice(1)
+}
+
+// Nama barang UNIK (kolasi ci): akun kembar beda bentuk kode ("5.2.0.2.9.9…" & "5.2.02.99.99.9999…") jadi satu barang,
+// bertaut ke akun yang muncul lebih dulu di berkas.
+const barang: Array<(typeof terpilih)[number] & { barang: string }> = []
+const kunciBarang = new Map<string, string>()
+const barangKembar: string[] = []
+for (const t of terpilih) {
+  const nama = namaBarangDariAkun(t.nama)
+  const k = kunciNamaBarang(nama)
+  if (!k) continue
+  if (kunciBarang.has(k)) { barangKembar.push(`${nama} (${t.kode}; dipakai ${kunciBarang.get(k)})`); continue }
+  kunciBarang.set(k, t.kode)
+  barang.push({ ...t, barang: nama })
+}
+const keluarBarang = opsi('keluar-barang') ?? `docs/migrations/data-bba-barang-modal-${tgl.replace(/-/g, '')}.sql`
+const B: string[] = [
+  '-- ═══════════════════════════════════════════════════════════════════════════════════════════════════',
+  `-- DATA Master Barang BBA — ${barang.length} barang Modal dari ${basename(berkas)}, satu per akun "${tingkat}".`,
+  `-- Dibuat ${tgl} oleh scripts/buat-sql-kategori-modal.mts. Nama = uraian akun tanpa "Belanja Modal".`,
+  '-- Tiap barang bertaut ke jenis kategori Modal yang kodenya sama — kategori, jenis, kode rekening, dan kelompok KIB',
+  '-- disalin dari jenis itu (cara yang sama dengan form Master Barang).',
+  ...(barangKembar.length ? [`-- ${barangKembar.length} akun tidak jadi barang karena namanya sama dengan akun lain (akun kembar dua bentuk kode).`] : []),
+  '--',
+  '-- CARA PAKAI (server kantor):',
+  `--   1. Jalankan DULU ${basename(keluar)} (Master Kategori). Barang yang jenis kategorinya tidak ditemukan DILEWATI.`,
+  '--   2. Cadangkan:  mysqldump -u prima -p prima_db bba_barang > cadangan-barang.sql',
+  '--   3. Jalankan berkas ini. Hasil terakhir: jumlah barang Modal per kelompok KIB.',
+  '-- AMAN DIULANG: barang yang namanya sudah ada (huruf besar-kecil tidak dibedakan) dilewati dan TIDAK diubah.',
+  '-- Satuan dibiarkan kosong (tidak ada di Master Akun).',
+  '-- ═══════════════════════════════════════════════════════════════════════════════════════════════════',
+  'SET NAMES utf8mb4;',
+  'START TRANSACTION;',
+  '',
+]
+for (const t of barang) {
+  B.push(
+    'INSERT INTO bba_barang (nama, kategori_aset, kategori_id, jenis_kategori_id, kategori, jenis_kategori, kode_rekening, kelompok_kib)'
+    + ` SELECT ${q(t.barang)}, LEFT(COALESCE(k.kelompok_kib, k.nama, i.nama), 64), i.id, k.id, i.nama, k.nama, k.kode_rekening, k.kelompok_kib`
+    + " FROM bba_kategori_aset k JOIN bba_kategori_induk i ON i.id = k.kategori_id"
+    + ` WHERE LOWER(TRIM(i.nama)) = 'modal' AND ${syaratJenis(t)}`
+    + ` AND NOT EXISTS (SELECT 1 FROM bba_barang b WHERE b.nama = ${q(t.barang)})`
+    + ` ORDER BY (REPLACE(COALESCE(k.kode_rekening, ''), ' ', '') = ${q(t.kode)}) DESC, k.id LIMIT 1;`,
+  )
+}
+B.push(
+  '',
+  'COMMIT;',
+  '',
+  "SELECT COALESCE(g.kelompok_kib, '(tanpa kelompok)') AS kelompok_kib, COUNT(*) AS barang FROM bba_barang g WHERE LOWER(TRIM(g.kategori)) = 'modal' GROUP BY g.kelompok_kib ORDER BY g.kelompok_kib;",
+  "SELECT COUNT(*) AS jenis_modal_tanpa_barang FROM bba_kategori_aset k JOIN bba_kategori_induk i ON i.id = k.kategori_id WHERE LOWER(TRIM(i.nama)) = 'modal' AND NOT EXISTS (SELECT 1 FROM bba_barang g WHERE g.jenis_kategori_id = k.id);",
+  '',
+)
+writeFileSync(keluarBarang, B.join('\n'))
+console.log(`Barang: ${barang.length}` + (barangKembar.length ? ` (${barangKembar.length} akun kembar nama dilewati)` : ''))
+for (const b of barangKembar) console.log(`  kembar: ${b}`)
+console.log(`Ditulis: ${keluarBarang}`)
