@@ -5,7 +5,7 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { BukaFolderDrive } from '../_components/BukaFolderDrive';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronUp, ExternalLink, FileSpreadsheet, Image as ImageIcon, Paperclip, Pencil, RefreshCw, Upload, Download } from 'lucide-react';
+import { ExternalLink, FileSpreadsheet, Image as ImageIcon, Paperclip, Pencil, RefreshCw, Upload, Download } from 'lucide-react';
 import DeleteButton from '@/components/ui/DeleteButton';
 import DeleteIcon from '@/components/ui/DeleteIcon';
 import PrimaButton from '@/components/ui/PrimaButton';
@@ -355,14 +355,14 @@ const KEPALA_SURAT = new Set(['rekanan', 'pic', 'kontak', 'jenis_surat', 'nomor'
 
 type IsianItem = {
   kunci: number; id: number | null; barang: PilihanBarang; nama_barang: string; merk: string; tipe: string; spesifikasi: string; satuan: string;
-  harga: number | null; pajak: StatusPajak | ''; tautan: string; garansi: string; buka: boolean;
+  harga: number | null; pajak: StatusPajak | ''; tautan: string; garansi: string;
 };
 let nomorItem = 0;
-const itemKosong = (pajak: StatusPajak | '' = ''): IsianItem => ({ kunci: ++nomorItem, id: null, barang: null, nama_barang: '', merk: '', tipe: '', spesifikasi: '', satuan: '', harga: null, pajak, tautan: '', garansi: '', buka: false });
+const itemKosong = (pajak: StatusPajak | '' = ''): IsianItem => ({ kunci: ++nomorItem, id: null, barang: null, nama_barang: '', merk: '', tipe: '', spesifikasi: '', satuan: '', harga: null, pajak, tautan: '', garansi: '' });
 const isianDariItem = (i: ItemPenawaran): IsianItem => ({
   kunci: ++nomorItem, id: i.id, barang: i.barang_id ? { id: i.barang_id, nama: i.barang_nama ?? i.nama_barang } : null, nama_barang: i.nama_barang,
   merk: i.merk ?? '', tipe: i.merk_tipe ?? '', spesifikasi: i.spesifikasi ?? '', satuan: i.satuan ?? '', harga: i.harga_satuan, pajak: i.status_pajak ?? '',
-  tautan: i.tautan ?? '', garansi: i.garansi ?? '', buka: false,
+  tautan: i.tautan ?? '', garansi: i.garansi ?? '',
 });
 
 type ModeBerlaku = { mode: 'durasi'; d: Durasi } | { mode: 'tanggal'; tgl: string } | { mode: 'tanpa' };
@@ -602,7 +602,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
                   {item.map((it, n) => {
                     const brg = it.barang && 'id' in it.barang ? barangPer.get(it.barang.id) : undefined;
                     const lain = brg ? (lainPerBarang.get(brg.id) ?? []).sort((a, b) => (a.tgl_surat < b.tgl_surat ? 1 : -1)) : [];
-                    const td: React.CSSProperties = { padding: '5px', verticalAlign: 'top', borderBottom: it.buka ? 'none' : `1px solid ${c.border}` };
+                    const td: React.CSSProperties = { padding: '5px', verticalAlign: 'top', borderBottom: 'none' };
                     return (
                       <Fragment key={it.kunci}>
                         <tr>
@@ -640,13 +640,12 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
                               <option value="">—</option>{STATUS_PAJAK.map(p => <option key={p} value={p}>{LABEL_PAJAK[p]}</option>)}
                             </select>
                           </td>
-                          <td style={{ ...td, width: 58, whiteSpace: 'nowrap', paddingTop: 9 }}>
-                            <button type="button" aria-label={it.buka ? 'Tutup rincian' : 'Buka rincian: spesifikasi, link, garansi'} aria-expanded={it.buka} onClick={() => ubahItem(it.kunci, { buka: !it.buka })} style={{ background: 'none', border: 'none', color: c.sub, cursor: 'pointer' }}>{it.buka ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</button>
+                          <td style={{ ...td, width: 44, whiteSpace: 'nowrap', paddingTop: 9 }}>
                             <DeleteButton aria-label="Buang barang" data-tooltip="Buang barang ini dari surat" onClick={() => setItem(xs => xs.filter(v => v.kunci !== it.kunci))} />
                           </td>
                         </tr>
-                        {it.buka && (
-                          <tr><td style={{ borderBottom: `1px solid ${c.border}` }} /><td colSpan={7} style={{ padding: '4px 5px 10px', borderBottom: `1px solid ${c.border}` }}>
+                        {/* Rincian selalu tampil (dulu di balik tombol panah — spesifikasi, link, garansi terlewat diisi). */}
+                        <tr><td style={{ borderBottom: `1px solid ${c.border}` }} /><td colSpan={7} style={{ padding: '4px 5px 10px', borderBottom: `1px solid ${c.border}` }}>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, padding: 10, borderRadius: 8, background: 'rgba(124,92,252,.07)' }}>
                               <label style={label}>Spesifikasi<textarea rows={2} value={it.spesifikasi} maxLength={500} onChange={e => ubahItem(it.kunci, { spesifikasi: e.target.value })} style={{ ...inp, resize: 'vertical' }} /></label>
                               <label style={label}>Link e-Katalog / referensi
@@ -659,7 +658,6 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
                               </div>
                             </div>
                           </td></tr>
-                        )}
                       </Fragment>
                     );
                   })}
