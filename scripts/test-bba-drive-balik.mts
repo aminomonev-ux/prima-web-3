@@ -197,6 +197,36 @@ const berkasDari = (p: Potret, ubah?: (b: BacaanBerkas) => void): BacaanBerkas =
   ok('C11 barang belum ada di Master → ditawarkan, dengan "maksudnya …?" bila mirip; nama beda huruf tidak dianggap baru',
     bt.length === 1 && bt[0].mirip === 'Laptop' && barangBelumAda(gabungTigaArah(berkasDari(asal, b => { b.rencana.baris[1].nilai.barang = 'laptop' }), asal, asal, meta), ['Laptop']).length === 0
     && barangMirip('Meja', ['Laptop', 'Kursi Roda']) === null)
+
+  // Baris disalin di Sheets → kolom Jangkar ikut tersalin (uji server 2026-12-01: salinan menimpa catatan aslinya, lalu
+  // berkas gabungan menghapus salinannya dari Drive).
+  const { selisihDrive } = await import('../lib/bba/drive-menunggu')
+  const { bolehGabungan } = await import('../lib/bba/drive-gabungan')
+  const salinBaris = (b: BacaanBerkas, l: LembarBalik, id: number, ubah: Record<string, unknown>, di: 'bawah' | 'atas', nomor: number) => {
+    const asli = b[l].baris.find(r => r.id === id)!
+    const kopi = { ...asli, baris: nomor, nilai: { ...asli.nilai, ...ubah } as typeof asli.nilai }
+    if (di === 'bawah') b[l].baris.push(kopi); else b[l].baris.unshift(kopi)
+  }
+  const ts = gabungTigaArah(berkasDari(asal, b => salinBaris(b, 'rencana', 1, { uraian: 'Laptop kopian' }, 'bawah', 60)), asal, asal, meta)
+  ok('C12 baris disalin lalu diubah → catatan ASLI tidak berubah; salinannya baris baru bertanda "salinan baris 8"',
+    !ts.ubah.some(u => u.id === 1) && ts.baru.length === 1 && ts.baru[0].baris === 60 && ts.baru[0].salinanDari === 8 && ts.baru[0].nilai.uraian === 'Laptop kopian',
+    JSON.stringify([ts.ubah, ts.baru]))
+  const tAtas = gabungTigaArah(berkasDari(asal, b => salinBaris(b, 'rencana', 1, { uraian: 'Laptop kopian' }, 'atas', 7)), asal, asal, meta)
+  ok('C12b salinan ditempel DI ATAS aslinya → tetap yang isinya sama dengan asal yang jadi catatan itu',
+    !tAtas.ubah.some(u => u.id === 1) && tAtas.baru[0]?.baris === 7 && tAtas.baru[0]?.salinanDari === 8, JSON.stringify(tAtas.baru))
+  const tUbahDua = gabungTigaArah(berkasDari(asal, b => { b.rencana.baris[0].nilai.harga = 99; salinBaris(b, 'rencana', 1, { uraian: 'Laptop kopian' }, 'bawah', 60) }), asal, asal, meta)
+  ok('C12c aslinya ikut disunting → suntingan aslinya tetap jadi usulan, salinannya tetap baris baru',
+    tUbahDua.ubah.find(u => u.id === 1)?.sel.some(s => s.kunci === 'harga' && s.drive === 99) === true && tUbahDua.baru.length === 1 && tUbahDua.baru[0].baris === 60, JSON.stringify([tUbahDua.ubah, tUbahDua.baru]))
+  const tPersis = gabungTigaArah(berkasDari(asal, b => salinBaris(b, 'rencana', 1, {}, 'bawah', 60)), asal, asal, meta)
+  ok('C12d salinan persis tanpa diubah → baris baru "mungkin kembar" (tidak dicentang), catatan asli tidak berubah',
+    !tPersis.ubah.length && tPersis.baru.length === 1 && !!tPersis.baru[0].kembar, JSON.stringify(tPersis.baru))
+  const ds = berkasDari(asal, b => salinBaris(b, 'rencana', 1, { uraian: 'Laptop kopian' }, 'bawah', 60))
+  const rs = selisihDrive(ds, asal, asal, meta)
+  ok('C12e berkas berisi salinan → dihitung baris baru, jadi berkas DIBEKUKAN (bukan gabungan yang menghapus salinannya)',
+    rs.baru === 1 && rs.sel.length === 0 && !bolehGabungan({ ...rs, revisi: 'r1', peringatan: 0, tetap: {} }, 'r1', 'rencana'), JSON.stringify(rs))
+  const tp = gabungTigaArah(berkasDari(asal, b => salinBaris(b, 'pengadaan', 1, { vol: 9 }, 'bawah', 60)), asal, asal, meta)
+  ok('C12f salinan di lembar Pengadaan → diabaikan dengan catatan "salinan baris …", catatan aslinya tidak berubah',
+    !tp.ubah.some(u => u.lembar === 'pengadaan') && tp.catatan.some(c => c.jenis === 'menu-lain' && c.teks.includes('salinan baris')), JSON.stringify([tp.ubah, tp.catatan]))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
