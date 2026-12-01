@@ -1,6 +1,6 @@
 # Konsep: Laporan semua modul otomatis di Google Drive (Excel & Word)
 
-Status: **Tahap 0, 1, 2 SELESAI** (2026-12-01): mesin + BLUD lengkap (DPA, DPA Perubahan, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ) + IKI + PK. Sisa (LKJIP, E-Anggaran, Renaksi, Usulan) dibahas lagi — §12.
+Status: **Tahap 0, 1, 2 SELESAI** (2026-12-01): mesin + BLUD lengkap (DPA, DPA Perubahan, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ) + IKI + PK. LKJIP lewat tombol (§13). Sisa (E-Anggaran, Renaksi, Usulan) dibahas lagi — §12.
 Asal: permintaan pemilik — "semua modul berkasnya bisa ditaruh di GD seperti BBA, otomatis, Word atau Excel, PDF tidak usah, supaya data bisa diakses di mana saja karena webnya lokal".
 Kelanjutan pilihan **A. Drive saja** di `docs/konsep/sistem/CONCEPT-akses-luar-kantor.md` §2 ("BBA §5B, modul lain menyusul").
 
@@ -219,3 +219,17 @@ Tiap tahap:
 - Realisasi per PJ: isi route `GET /api/blud/realisasi/pagu` pindah ke `bacaPaguRealisasi` (`lib/blud/pagu-realisasi.ts`) — route DAN Drive memanggilnya; argumen unduhan lewat `argEksporPj` (layar mengoper rekap tabelnya sendiri). Tahun berjalan s.d. bulan ini (bulan ikut jejak), tahun lalu s.d. Desember.
 - Ditemukan saat diuji: dokumen "belum bisa disusun" (IKI tanpa RHK) dicoba ulang tiap putaran — aturan "jejak sama = lewati" dulu mensyaratkan berkas sudah ada di Drive. Kini berlaku juga untuk catatan `lewat`.
 - Label PJ Form PK (`pk_unit_kerja`) TIDAK ikut jejak: mengubahnya saja tidak memperbarui catatan audit Rekap PJ di Drive sampai data BLUD tahun itu berubah.
+
+## 13. LKJIP — unggah lewat tombol, bukan cron (keputusan pemilik 2026-12-01)
+
+Tidak otomatis: berkas naik ke Drive saat **Simpan Versi** atau **Finalisasi** ditekan (dua tombol yang sudah ada), selalu, tanpa centang.
+
+| Tombol | Unggahan |
+|---|---|
+| Simpan Versi | arsip versi (Word + PDF, seperti sebelumnya, folder "02 LKJIP") + **"<judul> - terkini.docx"** ditimpa di `08 Laporan Modul/LKJIP/<Tahun>` (Word saja — PDF ± 10 detik LibreOffice tiap simpan) |
+| Finalisasi | arsip versi "Final" + "terkini" + **"<judul> - FINAL.docx"** + **"<judul> - FINAL.pdf"** |
+
+- Word & PDF salinan = buffer yang SAMA dengan arsip versinya (`arsipkanVersi` → `salinLaporanLkjip`), tanpa merakit ulang. Unggahnya lewat `tulisBerkasLaporan` — jalur & catatan status (`drive_laporan`) yang sama dengan cron, jadi kartu Admin menyebutnya (lencana MANUAL, tanpa sakelar).
+- Simpan Versi tanpa perubahan isi = tidak diunggah ulang (sidik isi Word tanpa docProps).
+- Gagal unggah tidak menggagalkan versi/Finalisasi; sebabnya disebut di toast & audit `LKJIP_DRIVE_ARCHIVE`.
+- Dokumen dihapus: berkas di Drive dibiarkan (kebijakan arsip LKJIP yang sudah ada), tidak dipindah ke `_Dihapus` — cron tidak memegang LKJIP.

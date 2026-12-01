@@ -10,6 +10,8 @@ export interface HasilArsip {
   pdfAlasan: string | null;
   /** Huruf dokumen yang tidak terpasang di server — PDF memakai huruf pengganti. */
   hurufHilang: string | null;
+  /** Salinan di "08 Laporan Modul/LKJIP" (CONCEPT-drive-laporan-modul §13). Tidak ada = folder induk belum diatur. */
+  laporan?: { terkini: boolean; final: boolean; finalPdf: boolean; terkiniSama: boolean; galat: string | null } | null;
 }
 
 /** Label versi yang dibuat otomatis saat Finalisasi (K7). */
@@ -32,6 +34,11 @@ export function ringkasArsip(h: HasilArsip): string {
   const bagian = [ada ? `arsip ${ada}` : 'arsip gagal diunggah'];
   if (!h.pdf && h.pdfAlasan) bagian.push(`PDF dilewati: ${h.pdfAlasan}`);
   if (h.pdf && h.hurufHilang) bagian.push(`huruf ${h.hurufHilang} tidak terpasang di server, PDF memakai huruf pengganti`);
+  const l = h.laporan;
+  if (l?.galat) bagian.push(`salinan di folder LKJIP Drive gagal: ${l.galat}`);
+  else if (l?.final) bagian.push(`salinan FINAL${l.finalPdf ? ' (Word + PDF)' : ' (Word, tanpa PDF)'} di folder LKJIP Drive`);
+  else if (l?.terkini) bagian.push('salinan terkini di folder LKJIP Drive diperbarui');
+  else if (l?.terkiniSama) bagian.push('salinan terkini di folder LKJIP Drive sudah sama');
   return bagian.join(' · ');
 }
 
@@ -44,4 +51,4 @@ export function teksArsipVersi(v: { drive_file_id: string | null; pdf_file_id: s
 }
 
 /** Arsip lengkap = Word dan PDF ada. Selain itu toast memakai nada peringatan, supaya kekurangannya terbaca. */
-export const arsipLengkap = (h: HasilArsip | null | undefined): boolean => !!h && (!h.diatur || (!!h.word && !!h.pdf && !h.hurufHilang));
+export const arsipLengkap = (h: HasilArsip | null | undefined): boolean => !!h && (!h.diatur || (!!h.word && !!h.pdf && !h.hurufHilang && !h.laporan?.galat));

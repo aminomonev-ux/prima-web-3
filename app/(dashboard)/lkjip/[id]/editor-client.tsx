@@ -1112,7 +1112,7 @@ const PANDUAN: { t: string; b: React.ReactNode }[] = [
   ) },
   { t: 'Simpan Versi & Riwayat', b: (
     <ol>
-      <li><b>Simpan Versi</b> (dock) = membuat checkpoint seluruh dokumen (disimpan maks 20 terakhir + arsip Word & PDF di Drive bila tersedia; Finalisasi otomatis membuat versi <b>Final</b>).</li>
+      <li><b>Simpan Versi</b> (dock) = membuat checkpoint seluruh dokumen (disimpan maks 20 terakhir + arsip Word & PDF di Drive bila tersedia) dan memperbarui berkas <b>terkini</b> di folder <i>08 Laporan Modul/LKJIP</i>; <b>Finalisasi</b> otomatis membuat versi <b>Final</b> dan menaruh Word + PDF <b>FINAL</b> di folder yang sama.</li>
       <li><b>Riwayat</b> (dock) → lihat daftar versi → <b>Pulihkan</b> untuk kembali ke versi lama.</li>
       <li>Beda dengan tombol <b>Simpan</b> di blok (hanya menyimpan 1 blok): Simpan Versi memotret seluruh dokumen.</li>
     </ol>

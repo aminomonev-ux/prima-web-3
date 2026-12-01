@@ -17,6 +17,9 @@ export const LABEL_MODUL_LAPORAN: Record<ModulLaporan, string> = {
 /** Modul yang penyedianya sudah ada. Sisanya tampil di Admin sebagai "menyusul" (konsep §10 Tahap 3–5). */
 export const MODUL_TERSEDIA: ReadonlySet<ModulLaporan> = new Set<ModulLaporan>(['blud', 'pk', 'iki']);
 
+/** Modul yang diunggah lewat TOMBOL (bukan cron): LKJIP di Simpan Versi & Finalisasi (konsep §13). Tanpa sakelar. */
+export const MODUL_MANUAL: ReadonlySet<ModulLaporan> = new Set<ModulLaporan>(['lkjip']);
+
 /** Isi berkas — ringkas di kartu Admin. */
 export const ISI_MODUL_LAPORAN: Record<ModulLaporan, string> = {
   blud: 'DPA, DPA Perubahan, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ per bulan',
@@ -24,7 +27,7 @@ export const ISI_MODUL_LAPORAN: Record<ModulLaporan, string> = {
   renaksi: 'Cetak gabungan, Data Entry',
   pk: 'Dokumen FINAL (Word)',
   iki: 'Tiap dokumen, Murni & Perubahan',
-  lkjip: 'Tiap dokumen (Word)',
+  lkjip: 'Word terkini (Simpan Versi), Word + PDF FINAL (Finalisasi)',
   usulan: 'Rekap usulan',
 };
 

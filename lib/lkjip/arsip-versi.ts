@@ -10,6 +10,7 @@ import { dasarNamaArsip, ringkasArsip, type HasilArsip } from './arsip-teks';
 import { tujuanTerkonfigurasi } from '@/lib/services/drive-tujuan';
 import { unggahKeTujuan } from '@/lib/services/drive-catatan';
 import { writeAuditLog } from '@/lib/security/auditlog';
+import { salinLaporanLkjip } from '@/lib/data/laporan-drive-lkjip';
 
 export { LABEL_VERSI_FINAL, type HasilArsip } from './arsip-teks';
 export const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -23,7 +24,8 @@ export function alasanPdf(err: unknown): string {
   return 'PDF gagal dibuat';
 }
 
-export async function arsipkanVersi(dokumenId: number, versi: { id: number; versi_no: number }, waktu = new Date()): Promise<HasilArsip> {
+/** `final` = Finalisasi: salinan Drive juga menulis berkas FINAL (Word + PDF), bukan hanya "terkini". */
+export async function arsipkanVersi(dokumenId: number, versi: { id: number; versi_no: number }, waktu = new Date(), final = false): Promise<HasilArsip> {
   const hasil: HasilArsip = { diatur: false, word: null, pdf: null, pdfAlasan: null, hurufHilang: null };
   if (!(await tujuanTerkonfigurasi('lkjip_arsip'))) return hasil;
   hasil.diatur = true;
@@ -43,14 +45,16 @@ export async function arsipkanVersi(dokumenId: number, versi: { id: number; vers
       if (up.fileId) { await setVersiPdf(versi.id, up.fileId, `${dasar}.pdf`); hasil.pdf = up.fileId; }
     } catch (e) { console.error('[LKJIP arsip PDF]', e); hasil.pdfAlasan = 'PDF gagal diunggah ke Drive'; }
   }
+  // Salinan "terkini"/FINAL di folder laporan modul — Word & PDF yang SAMA dengan arsip versi ini, tanpa merakit ulang.
+  hasil.laporan = await salinLaporanLkjip(dokumenId, final, docx.buffer, pdf);
   return hasil;
 }
 
 /** Dipakai Simpan Versi DAN Finalisasi: satu cara mengarsipkan, satu bentuk audit. Tidak pernah melempar. */
-export async function arsipkanDanCatat(req: NextRequest, sesi: { userId: number; username: string }, dokumenId: number, versi: { id: number; versi_no: number }): Promise<HasilArsip> {
+export async function arsipkanDanCatat(req: NextRequest, sesi: { userId: number; username: string }, dokumenId: number, versi: { id: number; versi_no: number }, final = false): Promise<HasilArsip> {
   let arsip: HasilArsip;
   try {
-    arsip = await arsipkanVersi(dokumenId, versi);
+    arsip = await arsipkanVersi(dokumenId, versi, new Date(), final);
   } catch (e) {
     console.error('[LKJIP arsip versi]', e);
     arsip = { diatur: true, word: null, pdf: null, pdfAlasan: 'dokumen gagal dirakit', hurufHilang: null };

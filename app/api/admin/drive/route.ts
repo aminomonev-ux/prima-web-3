@@ -11,7 +11,7 @@ import { aturFolderInduk, folderInduk, POLA_ID_DRIVE } from '@/lib/services/driv
 import { bacaStatusDrive, ujiDrive } from '@/lib/services/drive-uji';
 import { statusArsip } from '@/lib/data/arsip-folder';
 import { aturModul, kirimLaporanModul, statusLaporanModul } from '@/lib/data/laporan-drive';
-import { MODUL_LAPORAN, MODUL_TERSEDIA, LABEL_MODUL_LAPORAN, ringkasKirimLaporan } from '@/lib/shared/laporan-drive';
+import { MODUL_LAPORAN, MODUL_TERSEDIA, MODUL_MANUAL, LABEL_MODUL_LAPORAN, ringkasKirimLaporan } from '@/lib/shared/laporan-drive';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs'; // googleapis
@@ -70,6 +70,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (b.aksi === 'laporan_atur') {
+    if (MODUL_MANUAL.has(b.modul)) {
+      return NextResponse.json({ ok: false, message: `${LABEL_MODUL_LAPORAN[b.modul]} diunggah lewat tombolnya sendiri (Simpan Versi / Finalisasi), tanpa sakelar.` }, { status: 400 });
+    }
     if (b.nyala && !MODUL_TERSEDIA.has(b.modul)) {
       return NextResponse.json({ ok: false, message: `${LABEL_MODUL_LAPORAN[b.modul]} belum bisa disalin ke Drive — penyedianya menyusul.` }, { status: 400 });
     }

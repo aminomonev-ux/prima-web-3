@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import mysql from 'mysql2/promise'
 import PizZip from 'pizzip'
 import {
-  putuskanLaporan, kunciHilang, tahunDisalin, teksTentang, ringkasKirimLaporan, MODUL_TERSEDIA, MODUL_LAPORAN, JEDA_DIAM_LAPORAN_MS,
+  putuskanLaporan, kunciHilang, tahunDisalin, teksTentang, ringkasKirimLaporan, MODUL_TERSEDIA, MODUL_MANUAL, MODUL_LAPORAN, JEDA_DIAM_LAPORAN_MS,
   type BerkasLaporan, type StatusLaporan,
 } from '../lib/shared/laporan-drive'
 
@@ -47,7 +47,15 @@ ok('A12 catatan hilang = modul sama, sudah terkirim, belum dipindah, tidak ditaw
 ok('A13 lembar "Tentang berkas ini" tanpa jam (sidik stabil) dan tanpa teks pemicu pembaca impor DPA/IKI',
   teksTentang('blud', 'catatan').every(t => !/\d{1,2}[:.]\d{2}|KODE REKENING|FORM INDIKATOR/i.test(t)) && teksTentang('blud', 'catatan').at(-1) === 'catatan')
 ok('A14 kalimat audit menyebut terkirim/dipindah/tertimpa/gagal', /2 terkirim.*1 dipindah.*1 sempat disunting.*1 gagal/.test(ringkasKirimLaporan({ dikirim: ['x', 'y'], dipindah: ['z'], luar: ['l'], galat: ['g'], sisa: false }, 'cron')))
-ok('A15 modul tersedia = BLUD, PK, IKI (yang lain menyusul)', [...MODUL_TERSEDIA].sort().join() === 'blud,iki,pk' && MODUL_LAPORAN.length === 7)
+const AT = await import('../lib/lkjip/arsip-teks')
+const arsip = (laporan: unknown) => ({ diatur: true, word: 'w', pdf: 'p', pdfAlasan: null, hurufHilang: null, laporan } as Parameters<typeof AT.ringkasArsip>[0])
+ok('A16 LKJIP: kalimat toast/audit menyebut salinan terkini / FINAL / gagal; gagal = nada peringatan',
+  /salinan terkini di folder LKJIP Drive diperbarui/.test(AT.ringkasArsip(arsip({ terkini: true, final: false, finalPdf: false, terkiniSama: false, galat: null })))
+  && /salinan FINAL \(Word \+ PDF\)/.test(AT.ringkasArsip(arsip({ terkini: true, final: true, finalPdf: true, terkiniSama: false, galat: null })))
+  && /salinan FINAL \(Word, tanpa PDF\)/.test(AT.ringkasArsip(arsip({ terkini: true, final: true, finalPdf: false, terkiniSama: false, galat: null })))
+  && /sudah sama/.test(AT.ringkasArsip(arsip({ terkini: false, final: false, finalPdf: false, terkiniSama: true, galat: null })))
+  && !AT.arsipLengkap(arsip({ terkini: false, final: false, finalPdf: false, terkiniSama: false, galat: 'x' })) && AT.arsipLengkap(arsip(null)))
+ok('A15 modul tersedia = BLUD, PK, IKI (cron); LKJIP manual lewat tombol', [...MODUL_TERSEDIA].sort().join() === 'blud,iki,pk' && MODUL_LAPORAN.length === 7 && [...MODUL_MANUAL].join() === 'lkjip')
 
 // ─── B. Sidik isi & lembar keterangan ────────────────────────────────────────
 console.log('\nB. Sidik isi berkas & lembar keterangan')
@@ -99,6 +107,13 @@ ok('C1d Realisasi per PJ: tahun berjalan s.d. bulan ini, tahun lalu s.d. Desembe
 ok('C1c versi sebelumnya = terakhir yang lebih lama; acuan Pergeseran dari baris pertama, DPA tanpa acuan',
   RP.versiSebelumnya(['2026-03-31', '2026-01-31', '2026-05-31', '2026-02-28'], '2026-05-31') === '2026-03-31' && RP.versiSebelumnya(['2026-05-31'], '2026-05-31') === undefined
   && RP.acuanPergeseranPj('pergeseran', [{ dpa_versi_tanggal: '2026-01-05' }]) === '2026-01-05' && RP.acuanPergeseranPj('dpa', [{ dpa_versi_tanggal: '2026-01-05' }]) === undefined)
+const avs = tanpaKomentar(sumber('lib/lkjip/arsip-versi.ts'))
+ok('C3b LKJIP: salinan memakai Word/PDF arsip versi (tanpa merakit ulang); Finalisasi = final, Simpan Versi = terkini; unggah lewat jalur cron',
+  /hasil\.laporan = await salinLaporanLkjip\(dokumenId, final, docx\.buffer, pdf\)/.test(avs) && (avs.match(/generateLkjipDocx\(/g) ?? []).length === 1
+  && /arsipkanDanCatat\(req, g\.session, id, versi, true\)/.test(sumber('app/api/lkjip/[id]/finalize/route.ts'))
+  && /arsipkanDanCatat\(req, g\.session, id, saved\)/.test(sumber('app/api/lkjip/[id]/versi/route.ts'))
+  && /tulisBerkasLaporan\(\{/.test(sumber('lib/data/laporan-drive-lkjip.ts')) && /await tulisBerkasLaporan\(\{/.test(sumber('lib/data/laporan-drive.ts'))
+  && /MODUL_MANUAL\.has\(b\.modul\)/.test(sumber('app/api/admin/drive/route.ts')))
 ok('C3 PK hanya FINAL + Word tersimpan', /status = 'FINAL' AND generated_file IS NOT NULL/.test(sumber('lib/data/laporan-drive-pk.ts')))
 const penyedia = tanpaKomentar(sumber('lib/data/laporan-drive.ts'))
 ok('C4 setiap modul tersedia punya penyedia terdaftar', [...MODUL_TERSEDIA].every(m => new RegExp(`\\b${m}: penyedia`).test(penyedia)))
@@ -133,6 +148,9 @@ if (c) {
     await k.query('DELETE FROM blud_pejabat WHERE tahun_anggaran = ?', [T])
     await k.query("DELETE FROM iki_dokumen WHERE nama LIKE 'UJILD%'")
     await k.query("DELETE FROM pk_dokumen WHERE nama_pertama LIKE 'UJILD%'")
+    await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'lkjip:%' AND nama LIKE 'UJILD%'")
+    await k.query("DELETE FROM lkjip_versi WHERE dokumen_id IN (SELECT id FROM lkjip_dokumen WHERE judul LIKE 'UJILD%')")
+    await k.query("DELETE FROM lkjip_dokumen WHERE judul LIKE 'UJILD%'")
     await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'blud:2060:%' OR nama LIKE '%UJILD%'")
     await k.query("DELETE FROM drive_arsip WHERE file_id LIKE 'UJILD%'")
     await k.query('DELETE FROM drive_folder_catatan WHERE kunci NOT IN (?)', [folderAwal.length ? folderAwal.map(f => f.kunci) : ['-']])
@@ -277,6 +295,43 @@ if (c) {
     ok('D14 baris status IKI yang tak pernah terkirim ikut dibuang saat dokumennya hilang', await (async () => {
       await k.query('DELETE FROM iki_dokumen WHERE id = ?', [ids.i2]); await kirim(true); return !(await baris(`iki:${ids.i2}`))
     })())
+
+    // LKJIP — unggah lewat tombol (Simpan Versi / Finalisasi), tanpa sakelar.
+    const LL = await import('../lib/data/laporan-drive-lkjip')
+    const [l1] = await k.query("INSERT INTO lkjip_dokumen (canonical_id, tahun, judul) VALUES ('UJILD-LKJIP-1', 2060, 'UJILD LKJIP 2060')") as [{ insertId: number }, unknown]
+    ids.l1 = l1.insertId
+    const word = (t: string) => { const z = new PizZip(); z.file('word/document.xml', `<w:document>${t}</w:document>`); z.file('docProps/core.xml', String(Date.now() + Math.random())); return z.generate({ type: 'nodebuffer' }) }
+    const sl1 = await LL.salinLaporanLkjip(ids.l1, false, word('isi A'), null)
+    const rT = await baris(`lkjip:${ids.l1}:terkini`)
+    ok('D16a Simpan Versi: Word "terkini" di LKJIP/<tahun>, tanpa FINAL', sl1?.terkini === true && !sl1.final && !sl1.galat
+      && jalan(String(rT?.file_id)) === 'PRIMA/08 Laporan Modul/LKJIP/2060/UJILD LKJIP 2060 - terkini.docx' && !(await baris(`lkjip:${ids.l1}:final`)), JSON.stringify(sl1))
+    const sl2 = await LL.salinLaporanLkjip(ids.l1, false, word('isi A'), null)
+    ok('D16b Simpan Versi tanpa perubahan isi → tidak diunggah ulang', sl2?.terkiniSama === true && !sl2.terkini)
+    const sl3 = await LL.salinLaporanLkjip(ids.l1, true, word('isi B'), Buffer.from('%PDF-1.4 uji'))
+    const rF = await baris(`lkjip:${ids.l1}:final`), rP = await baris(`lkjip:${ids.l1}:final-pdf`)
+    ok('D16c Finalisasi: terkini ditimpa (tautan tetap) + FINAL Word & PDF', sl3?.terkini && sl3.final && sl3.finalPdf && (await baris(`lkjip:${ids.l1}:terkini`))?.file_id === rT?.file_id
+      && jalan(String(rF?.file_id)) === 'PRIMA/08 Laporan Modul/LKJIP/2060/UJILD LKJIP 2060 - FINAL.docx'
+      && jalan(String(rP?.file_id)) === 'PRIMA/08 Laporan Modul/LKJIP/2060/UJILD LKJIP 2060 - FINAL.pdf' && drive.get(String(rP?.file_id))!.isi!.toString() === '%PDF-1.4 uji', JSON.stringify(sl3))
+    const sL = (await LD.statusLaporanModul()).modul.find(m => m.modul === 'lkjip')!
+    ok('D16d kartu Admin: LKJIP manual, 3 berkas, tidak "menunggu"', sL.manual && sL.berkas === 3 && sL.menunggu === 0 && !!sL.folder_id, JSON.stringify(sL))
+    ok('D16e cron tidak menyentuh LKJIP (tanpa penyedia, tidak dipindah ke _Dihapus)', await (async () => {
+      const h = await kirim(true); return h.status === 'selesai' && !h.dipindah.some(x => x.startsWith('LKJIP')) && !(await baris(`lkjip:${ids.l1}:terkini`))?.dihapus_pada
+    })())
+
+    // Jalur sungguhan: dokumen LKJIP berkerangka standar → arsipkanVersi (Word dirakit docgen, PDF tanpa LibreOffice = dilewati).
+    const LK = await import('../lib/lkjip/data'), AV = await import('../lib/lkjip/arsip-versi'), VS = await import('../lib/lkjip/versi')
+    const [[uid]] = await k.query('SELECT id FROM users ORDER BY id LIMIT 1') as [Array<{ id: number }>, unknown]
+    const d2 = await LK.createDokumen(T, 'UJILD LKJIP Nyata', Number(uid.id))
+    ids.l2 = d2.id
+    const v2 = await VS.saveVersi(d2.id, 'uji', Number(uid.id))
+    const ha = await AV.arsipkanVersi(d2.id, v2, new Date(), true)
+    const rT2 = await baris(`lkjip:${d2.id}:terkini`), rF2 = await baris(`lkjip:${d2.id}:final`)
+    ok('D16f Finalisasi sungguhan: arsip versi + salinan terkini & FINAL dari Word yang SAMA',
+      !!ha.word && ha.laporan?.terkini === true && ha.laporan.final === true && !ha.laporan.galat
+      && jalan(String(rF2?.file_id)) === 'PRIMA/08 Laporan Modul/LKJIP/2060/UJILD LKJIP Nyata - FINAL.docx'
+      && Buffer.compare(drive.get(String(rT2?.file_id))!.isi!, drive.get(String(ha.word))!.isi!) === 0
+      && Buffer.compare(drive.get(String(rF2?.file_id))!.isi!, drive.get(String(ha.word))!.isi!) === 0
+      && (ha.pdf ? ha.laporan.finalPdf : !ha.laporan.finalPdf), JSON.stringify(ha))
 
     await LD.aturModul('pk', false)
     await k.query('UPDATE pk_dokumen SET generated_at = generated_at + INTERVAL 1 SECOND WHERE id = ?', [ids.p1])

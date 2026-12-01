@@ -113,9 +113,11 @@ function LaporanModul({ l, onUbah }: { l: StatusLaporanModul | null; onUbah: (l:
                 <td><b>{m.label}</b></td>
                 <td style={{ color: 'var(--ap-dim)' }}>{ISI_MODUL_LAPORAN[m.modul]}</td>
                 <td>
-                  {!m.tersedia ? <span className="ap-badge badge-gray">MENYUSUL</span>
+                  {m.manual ? <span className="ap-badge badge-green">MANUAL</span>
+                    : !m.tersedia ? <span className="ap-badge badge-gray">MENYUSUL</span>
                     : m.nyala ? <span className="ap-badge badge-green">NYALA</span> : <span className="ap-badge badge-gray">MATI</span>}
-                  {m.tersedia && (m.berkas || m.menunggu || m.galat) ? (
+                  {m.manual && <div style={{ color: 'var(--ap-dim)' }}>Diunggah saat tombol Simpan Versi / Finalisasi ditekan di editor.</div>}
+                  {(m.tersedia || m.manual) && (m.berkas || m.menunggu || m.galat) ? (
                     <div style={{ color: 'var(--ap-dim)' }}>
                       {m.berkas} berkas{m.menunggu ? ` · ${m.menunggu} menunggu` : ''}{m.terakhir ? ` · terakhir ${m.terakhir}` : ''}
                     </div>

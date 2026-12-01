@@ -18,7 +18,7 @@ import { folderUntuk, tujuanTerkonfigurasi } from '@/lib/services/drive-tujuan';
 import { ringkasGalat, timpaDiTujuan } from '@/lib/services/drive-catatan';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import {
-  MODUL_LAPORAN, MODUL_TERSEDIA, LABEL_MODUL_LAPORAN, BATAS_LANGKAH_LAPORAN, BATAS_WAKTU_LAPORAN_MS, MIME_XLSX, MIME_DOCX,
+  MODUL_LAPORAN, MODUL_TERSEDIA, MODUL_MANUAL, LABEL_MODUL_LAPORAN, BATAS_LANGKAH_LAPORAN, BATAS_WAKTU_LAPORAN_MS, MIME_XLSX, MIME_DOCX,
   NAMA_LEMBAR_TENTANG, putuskanLaporan, kunciHilang, segmenModul, segmenDihapus, teksTentang,
   type BerkasLaporan, type ModulLaporan, type StatusLaporan,
 } from '@/lib/shared/laporan-drive';
@@ -81,6 +81,46 @@ export async function bufferIsi(isi: Exclude<IsiLaporan, { lewat: string }>, mod
   return Buffer.from(await isi.wb.xlsx.writeBuffer() as ArrayBuffer);
 }
 
+// ─── Unggah satu berkas (cron DAN tombol LKJIP) ──────────────────────────────
+
+/**
+ * Timpa (atau buat) satu berkas laporan di folder sasaran lalu catat statusnya di `drive_laporan` — SATU jalur untuk mesin
+ * cron dan unggahan tombol Simpan Versi/Finalisasi LKJIP. Disunting di Drive sejak kiriman terakhir: tetap ditimpa
+ * (satu arah, konsep §6) tapi dicatat; nama berubah: berkasnya diganti nama, tautannya tetap.
+ */
+export async function tulisBerkasLaporan(o: {
+  kunci: string; modul: ModulLaporan; nama: string; mimeType: string; buffer: Buffer; sidik: string; jejak: string; folderId: string;
+  lama: StatusLaporan | undefined;
+}): Promise<{ fileId: string; luar: { oleh: string | null } | null; langkah: number }> {
+  const hidup = !!o.lama?.file_id && !o.lama.dihapus_pada;
+  let luar: { oleh: string | null } | null = null;
+  let langkah = 0;
+  if (hidup) {
+    try {
+      const m = await metadataBerkasDrive(o.lama!.file_id!);
+      const [lama] = await queryMany<{ md5: string | null }>(sql`SELECT md5 FROM drive_laporan WHERE kunci = ${o.kunci}`);
+      if (!m.trashed && lama?.md5 && m.md5 && m.md5 !== lama.md5 && m.olehKami === false) luar = { oleh: m.oleh };
+    } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
+    if (o.lama!.nama !== o.nama) {
+      try { await ubahNamaDrive(o.lama!.file_id!, o.nama); langkah++; } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
+    }
+  }
+  const t = await timpaDiTujuan('laporan_modul', { buffer: o.buffer, name: o.nama, mimeType: o.mimeType, fileId: hidup ? o.lama!.file_id : null, folderId: o.folderId });
+  langkah++;
+  await sql`INSERT INTO drive_laporan (kunci, modul, nama, file_id, folder_id, jejak, jejak_menunggu, sidik, md5, terkirim_pada, galat, galat_pada, dihapus_pada, luar_pada, luar_oleh)
+    VALUES (${o.kunci}, ${o.modul}, ${o.nama}, ${t.fileId}, ${o.folderId}, ${o.jejak}, ${o.jejak}, ${o.sidik}, ${t.md5 ?? null}, NOW(), NULL, NULL, NULL,
+            ${luar ? sql`NOW()` : null}, ${luar?.oleh ?? null})
+    ON DUPLICATE KEY UPDATE nama = VALUES(nama), file_id = VALUES(file_id), folder_id = VALUES(folder_id), jejak = VALUES(jejak),
+      jejak_menunggu = VALUES(jejak_menunggu), sidik = VALUES(sidik), md5 = VALUES(md5), terkirim_pada = NOW(), galat = NULL,
+      galat_pada = NULL, dihapus_pada = NULL,
+      luar_pada = ${luar ? sql`NOW()` : sql`luar_pada`}, luar_oleh = ${luar ? (luar.oleh ?? null) : sql`luar_oleh`}`;
+  return { fileId: t.fileId, luar, langkah };
+}
+
+export async function bacaStatusBerkas(kunci: string): Promise<StatusLaporan | undefined> {
+  return (await bacaStatus(kunci)).get(kunci);
+}
+
 // ─── Pengaturan (sakelar per modul) ──────────────────────────────────────────
 
 export const KUNCI_PENGATURAN = 'drive_laporan_modul';
@@ -114,11 +154,11 @@ async function kunciPengirim(tx: TxSql): Promise<boolean> {
   }
 }
 
-async function bacaStatus(): Promise<Map<string, StatusLaporan>> {
+async function bacaStatus(kunci?: string): Promise<Map<string, StatusLaporan>> {
   const rows = await queryMany<StatusLaporan & { berubah_ms: number | string | null }>(sql`
     SELECT kunci, modul, nama, file_id, jejak, jejak_menunggu, berubah_ms, sidik,
            DATE_FORMAT(dihapus_pada, '%Y-%m-%d %H:%i:%s') AS dihapus_pada
-      FROM drive_laporan`);
+      FROM drive_laporan ${kunci === undefined ? sql`` : sql`WHERE kunci = ${kunci}`}`);
   return new Map(rows.map(r => [r.kunci, { ...r, berubah_ms: r.berubah_ms === null ? null : Number(r.berubah_ms) }]));
 }
 
@@ -188,27 +228,11 @@ export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = 
           }
           const folderId = await pastikan(akar, [segmenModul(modul), ...b.jalur]);
           if (folderId === null) break;
-          // Disunting di Drive sejak kiriman terakhir? Tetap ditimpa (satu arah, §6) — dicatat supaya Admin tahu.
-          let luar: { oleh: string | null } | null = null;
-          if (hidup) {
-            try {
-              const m = await metadataBerkasDrive(r!.file_id!);
-              const [lama] = await queryMany<{ md5: string | null }>(sql`SELECT md5 FROM drive_laporan WHERE kunci = ${b.kunci}`);
-              if (!m.trashed && lama?.md5 && m.md5 && m.md5 !== lama.md5 && m.olehKami === false) luar = { oleh: m.oleh };
-            } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
-            if (r!.nama !== b.nama) {
-              try { await ubahNamaDrive(r!.file_id!, b.nama); h.langkah++; } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
-            }
-          }
-          const t = await timpaDiTujuan('laporan_modul', { buffer, name: b.nama, mimeType: b.jenis === 'docx' ? MIME_DOCX : MIME_XLSX, fileId: hidup ? r!.file_id : null, folderId });
-          h.langkah++;
-          await sql`INSERT INTO drive_laporan (kunci, modul, nama, file_id, folder_id, jejak, jejak_menunggu, sidik, md5, terkirim_pada, galat, galat_pada, dihapus_pada, luar_pada, luar_oleh)
-            VALUES (${b.kunci}, ${modul}, ${b.nama}, ${t.fileId}, ${folderId}, ${b.jejak}, ${b.jejak}, ${sidik}, ${t.md5 ?? null}, NOW(), NULL, NULL, NULL,
-                    ${luar ? sql`NOW()` : null}, ${luar?.oleh ?? null})
-            ON DUPLICATE KEY UPDATE nama = VALUES(nama), file_id = VALUES(file_id), folder_id = VALUES(folder_id), jejak = VALUES(jejak),
-              jejak_menunggu = VALUES(jejak_menunggu), sidik = VALUES(sidik), md5 = VALUES(md5), terkirim_pada = NOW(), galat = NULL,
-              galat_pada = NULL, dihapus_pada = NULL,
-              luar_pada = ${luar ? sql`NOW()` : sql`luar_pada`}, luar_oleh = ${luar ? (luar.oleh ?? null) : sql`luar_oleh`}`;
+          const t = await tulisBerkasLaporan({
+            kunci: b.kunci, modul, nama: b.nama, mimeType: b.jenis === 'docx' ? MIME_DOCX : MIME_XLSX, buffer, sidik, jejak: b.jejak, folderId, lama: r,
+          });
+          h.langkah += t.langkah;
+          const luar = t.luar;
           h.dikirim.push(`${LABEL_MODUL_LAPORAN[modul]}: ${b.nama}`);
           if (luar) h.luar.push(`${b.nama}${luar.oleh ? ` (disunting ${luar.oleh})` : ''}`);
         } catch (e) {
@@ -247,6 +271,8 @@ export interface StatusModulLaporan {
   modul: ModulLaporan;
   label: string;
   tersedia: boolean;
+  /** Diunggah lewat tombol modulnya, bukan cron — tanpa sakelar. */
+  manual: boolean;
   nyala: boolean;
   berkas: number;
   menunggu: number;
@@ -277,7 +303,7 @@ export async function statusLaporanModul(): Promise<{ diatur: boolean; modul: St
       const luar = milik.filter(r => r.luar).sort((a, b) => (b.luar ?? '').localeCompare(a.luar ?? ''));
       const terkirim = milik.map(r => r.terkirim).filter((x): x is string => !!x).sort();
       return {
-        modul: m, label: LABEL_MODUL_LAPORAN[m], tersedia: MODUL_TERSEDIA.has(m), nyala: !!nyala[m],
+        modul: m, label: LABEL_MODUL_LAPORAN[m], tersedia: MODUL_TERSEDIA.has(m), manual: MODUL_MANUAL.has(m), nyala: !!nyala[m],
         berkas: milik.filter(r => r.file_id).length,
         menunggu: milik.filter(r => !r.file_id || r.jejak !== r.jejak_menunggu).length,
         galat: galat.length,

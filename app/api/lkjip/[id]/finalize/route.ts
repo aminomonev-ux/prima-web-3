@@ -42,6 +42,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     versi = await saveVersi(id, LABEL_VERSI_FINAL, g.session.userId);
     await writeAuditLog({ req, eventType: 'LKJIP_VERSI_SAVE', userId: g.session.userId, username: g.session.username, detail: `LKJIP simpan versi ${versi.versi_no} doc=${id} (Finalisasi)` });
   } catch (e) { console.error('[LKJIP versi final]', e); }
-  const arsip = versi ? await arsipkanDanCatat(req, g.session, id, versi) : null;
+  const arsip = versi ? await arsipkanDanCatat(req, g.session, id, versi, true) : null;
   return NextResponse.json({ ok: true, versi_no: versi?.versi_no ?? null, arsip });
 }

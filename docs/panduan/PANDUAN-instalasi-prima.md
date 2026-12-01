@@ -1102,7 +1102,8 @@ Bukti di Drive: buka satu rencana / surat penawaran / usulan → **Buka folder D
 itu saja; akun tanpa akses folder induk yang membuka tautannya harus **ditolak** (folder induk Restricted).
 
 Kartu **Laporan modul di Drive** (sesudah `migration-drive-laporan.sql` + tugas `drive-laporan`, §9.2): semua modul
-bawaan **MATI**. Nyalakan per modul (BLUD, IKI, PK; yang lain "menyusul"), tekan **Kirim sekarang**, lalu buka
+bawaan **MATI**. LKJIP berlencana **MANUAL**: tanpa sakelar, berkasnya naik saat **Simpan Versi** (Word "terkini")
+dan **Finalisasi** (Word + PDF "FINAL") ditekan di editor LKJIP. Nyalakan per modul (BLUD, IKI, PK; yang lain "menyusul"), tekan **Kirim sekarang**, lalu buka
 **08 Laporan Modul** di Drive: tiap modul punya foldernya sendiri. Bagikan **per folder modul** hanya ke orang yang
 berhak — sebagai *Viewer* bila tidak boleh menyunting (berkas di Drive tidak tunduk pada hak akses PRIMA). Suntingan di
 Drive tertimpa kiriman berikutnya dan disebut di kartu ini.
