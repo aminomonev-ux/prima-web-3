@@ -287,7 +287,8 @@ export async function kirimLaporanKeDrive(paksa: boolean): Promise<HasilKirim> {
         // SUDAH termuat di berkas barusan, jadi titik awalnya ikut — yang di sela sesudahnya saja yang tertimpa.
         if (h.md5 && dijagaDariLuar(w.kunci) && !h.baru && (status.revisi_terkirim || status.revisi_ditinjau || luar)) {
           const kami = new Set([status.md5_terkirim, status.md5_ditinjau, luar?.md5, h.md5].filter((x): x is string => !!x));
-          const tertimpa = revisiTertimpa(await daftarRevisiDrive(h.fileId), [status.revisi_terkirim, status.revisi_ditinjau, luar?.revisi], h.revisi, kami);
+          const sejak = s1?.terkirim_pada ? `${s1.terkirim_pada.replace(' ', 'T')}+07:00` : null;
+          const tertimpa = revisiTertimpa(await daftarRevisiDrive(h.fileId), [status.revisi_terkirim, status.revisi_ditinjau, luar?.revisi], h.revisi, kami, sejak);
           if (tertimpa) { baru = { ...baru, luar: tertimpa }; if (!luar) ditahan.push(isi.nama); }
         }
         st.berkas[w.kunci] = baru;

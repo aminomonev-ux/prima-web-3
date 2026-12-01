@@ -273,7 +273,19 @@ console.log('\nD. Deteksi & tahanan')
   ok('D5 sesudah ditinjau: isi yang ditinjau tidak dianggap baru lagi, dan kiriman berikutnya PASTI jalan', periksaLuar(lepas, meta('M2', 'r2')) === null && putuskanKirim(lepas, 'S1', 1, false).kirim && lepas.revisi_ditinjau === 'r2')
   const rev = [{ id: 'r1', md5: 'M1' }, { id: 'rA', md5: 'MA' }, { id: 'r2', md5: 'M5' }].map(x => ({ ...x, diubahPada: null, oleh: 'A' }))
   ok('D6 suntingan di sela dua kiriman PRIMA → "tertimpa", dibaca dari riwayat', revisiTertimpa(rev, ['r1'], 'r2', new Set(['M1', 'M5']))?.revisi === 'rA' && revisiTertimpa(rev, ['r1'], 'r2', new Set(['M1', 'M5']))?.tertimpa === true)
-  ok('D7 revisi yang sudah ditinjau bukan "tertimpa"; revisi kiriman PRIMA sendiri juga bukan', revisiTertimpa(rev, ['r1', 'rA'], 'r2', new Set(['M1', 'M5'])) === null && revisiTertimpa(rev, ['r1'], 'r2', new Set(['M1', 'MA', 'M5'])) === null)
+  // Pemanggil selalu menyertakan md5 kiriman & md5 yang ditinjau di `md5Kami` (lib/data/bba-laporan.ts).
+  ok('D7 revisi yang sudah ditinjau bukan "tertimpa"; revisi kiriman PRIMA sendiri juga bukan', revisiTertimpa(rev, ['r1', 'rA'], 'r2', new Set(['M1', 'MA', 'M5'])) === null && revisiTertimpa(rev, ['r1'], 'r2', new Set(['M1', 'MA', 'M5'])) === null)
+  // Uji server 2026-12-01: suntingan Sheets yang tertimpa kiriman PRIMA tidak terdeteksi. Drive memangkas/menggabung revisi .xlsx.
+  const digabung = [{ id: 'r1', md5: 'M1' }, { id: 'rA', md5: 'MB' }, { id: 'r2', md5: 'M5' }].map(x => ({ ...x, diubahPada: null, oleh: 'A' }))
+  ok('D8 revisi yang ditinjau berganti isi di tempat (id sama, md5 baru) → "tertimpa"', revisiTertimpa(digabung, ['r1', 'rA'], 'r2', new Set(['M1', 'MA', 'M5']))?.revisi === 'rA')
+  const dipangkas = [{ id: 'r0', md5: 'M0', t: '2065-01-01T00:00:00Z' }, { id: 'rK', md5: 'MK', t: '2065-01-01T01:00:00Z' }, { id: 'rB', md5: 'MB', t: '2065-01-01T01:05:00Z' }, { id: 'r2', md5: 'M5', t: '2065-01-01T01:06:00Z' }]
+    .map(x => ({ id: x.id, md5: x.md5, diubahPada: x.t, oleh: 'A' }))
+  ok('D9 id patokan sudah dipangkas Drive → patokan dicari lewat md5 kiriman kami; suntingan sesudahnya "tertimpa"', revisiTertimpa(dipangkas, ['rHilang'], 'r2', new Set(['MK', 'M5']))?.revisi === 'rB'
+    && revisiTertimpa(dipangkas, ['rHilang'], 'r2', new Set(['MB', 'M5'])) === null)
+  ok('D10 id & md5 patokan sama-sama hilang → revisi sesudah kiriman sebelumnya (waktu); tanpa waktu tidak menebak',
+    revisiTertimpa(dipangkas, ['rHilang'], 'r2', new Set(['MX', 'M5']), '2065-01-01T01:02:00Z')?.revisi === 'rB'
+    && revisiTertimpa(dipangkas, ['rHilang'], 'r2', new Set(['MX', 'M5']), '2065-01-01T01:05:30Z') === null
+    && revisiTertimpa(dipangkas, ['rHilang'], 'r2', new Set(['MX', 'M5'])) === null)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

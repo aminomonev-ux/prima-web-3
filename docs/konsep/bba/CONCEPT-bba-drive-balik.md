@@ -161,6 +161,11 @@ bisa dilepas lagi** dan jumlahnya dibatasi Drive — mengunci tiap kiriman cepat
    sebagai `luar` (revisi A, bukan kepala berkas) dan menahan kiriman berikutnya; tinjauan membaca revisi A dari riwayat, jadi
    tidak ada yang hilang walau berkas di Drive sempat menampilkan versi PRIMA. Spanduk menyebut "suntingan A tertimpa kiriman
    otomatis pukul …, isinya masih bisa ditinjau".
+   **Uji server 2026-12-01**: suntingan Sheets yang jatuh tepat saat "Kirim ke Drive sekarang" tertimpa dan TIDAK terdeteksi,
+   walau tercatat di Histori versi Sheets. Dugaan (belum dibuktikan dari `revisions.list` server): Drive memangkas/menggabung revisi
+   .xlsx yang disunting Sheets, jadi id patokan hilang atau tetap ada dengan isi berganti, dan pencarian berbasis id menyerah.
+   `revisiTertimpa` kini mencari patokan lewat id → md5 milik kami → waktu kiriman sebelumnya (`sejak`), dan revisi patokan sendiri
+   ikut diperiksa (md5-nya bukan milik kami = isinya berganti). Uji D8–D10. Perlu diulang di server sesudah dipasang.
 
 Dua urutan lain cukup dengan pagar yang sudah ada: B menyimpan **selama** modal tinjauan terbuka → catatan itu 409 saat Terapkan,
 pratinjau dimuat ulang dan penggabungan dihitung lagi; **dua peninjau** bersamaan → kunci per berkas (`blud_locks bba_drive_balik`),
