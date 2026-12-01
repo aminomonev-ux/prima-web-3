@@ -184,6 +184,8 @@ export interface BbaRow {
   anggaran_pada: string | null;
   asal_rencana_id: number | null;
   jumlah_sasaran: number;
+  /** Ada register yang bisa dipilih sebagai sasaran (`SQL_SASARAN_TERSEDIA`) — syarat Didanai jenis yang butuh sasaran. */
+  sasaran_tersedia: boolean;
   /** Unit diterima yang belum jadi register; rehab = gedung sasaran yang kondisinya belum diperbarui (lib/bba/tahap.ts). */
   belum_dicatat: number;
   // Derived (runtime, tidak di DB):
@@ -208,6 +210,15 @@ export const SYARAT_MODAL = sql`(CASE
   ELSE COALESCE(TRIM(b.kode_rekening), '') NOT REGEXP ${POLA_KODE_OPERASI}
 END)`;
 
+/**
+ * Cermin SQL `sasaran_tersedia` (lib/bba/tahap.ts) untuk alias `b`: ada register Buku Aset yang BISA dipilih sebagai sasaran —
+ * rehab = gedung (KIB C) aktif mana pun, selain itu register aktif barang rencana. Dipakai daftar DAN `tandaiAnggaran` (satu aturan).
+ */
+export const SQL_SASARAN_TERSEDIA = sql`(CASE
+  WHEN b.jenis_rencana = 'REHAB' THEN EXISTS (SELECT 1 FROM bba_aset st WHERE st.golongan = 'C' AND st.status = 'AKTIF')
+  ELSE b.barang_id IS NOT NULL AND EXISTS (SELECT 1 FROM bba_aset st WHERE st.barang_id = b.barang_id AND st.status = 'AKTIF')
+END)`;
+
 export const SELECT_COLS = sql`
   b.id, b.canonical_id, b.tahun_anggaran, b.origin, b.usulan_item_id, b.usulan_no,
   b.usulan_keputusan, b.ditolak_oleh, b.sub_bidang, b.kode_rekening, b.uraian, b.kategori_aset,
@@ -220,6 +231,7 @@ export const SELECT_COLS = sql`
   b.jenis_rencana, b.alasan, b.anggaran, b.anggaran_vol, b.anggaran_nilai,
   DATE_FORMAT(b.anggaran_pada, '%Y-%m-%d %H:%i') AS anggaran_pada, b.asal_rencana_id,
   (SELECT COUNT(*) FROM bba_rencana_aset ra WHERE ra.rencana_id = b.id) AS jumlah_sasaran,
+  ${SQL_SASARAN_TERSEDIA} AS sasaran_tersedia,
   CASE
     WHEN b.status NOT IN ('REALISASI_PENUH', 'REALISASI_SEBAGIAN') THEN 0
     WHEN b.jenis_rencana = 'REHAB' THEN (
@@ -288,6 +300,7 @@ export function mapRow(r: Record<string, unknown>): BbaRow {
     anggaran_pada: (r.anggaran_pada as string | null) ?? null, // sudah teks: DATE_FORMAT di SQL
     asal_rencana_id: r.asal_rencana_id == null ? null : Number(r.asal_rencana_id),
     jumlah_sasaran: Number(r.jumlah_sasaran ?? 0),
+    sasaran_tersedia: Number(r.sasaran_tersedia ?? 0) === 1,
     belum_dicatat: Number(r.belum_dicatat ?? 0),
     // A3: over-realisasi tampil sisa minus apa adanya (konsisten dgn pct >100%), tidak disembunyikan jadi 0
     sisa: nilai_rencana - nilai_realisasi,
@@ -967,7 +980,7 @@ export async function deleteAset(id: number): Promise<boolean> {
 
 type BarisAnggaran = {
   id: number; canonical_id: string; status: BbaStatus; anggaran: Anggaran; usulan_keputusan: string | null; version: number;
-  barang_id: number | null; jenis_rencana: JenisRencana | null;
+  barang_id: number | null; jenis_rencana: JenisRencana | null; alasan: string | null; jumlah_sasaran: number; sasaran_tersedia: boolean;
 };
 
 /**
@@ -978,9 +991,13 @@ type BarisAnggaran = {
 export async function tandaiAnggaran(input: AnggaranInput, userId: number): Promise<{ ditandai: number; tetap: number; per: Record<Anggaran, number> }> {
   return withTransaction(async ({ tx }) => {
     const ids = input.item.map(x => x.id);
+    // Aset sasaran dihitung di bawah kunci baris rencana — Simpan item menulis bba_rencana_aset di bawah kunci yang sama.
     const rows = (await tx`
-      SELECT id, canonical_id, status, anggaran, usulan_keputusan, version, barang_id, jenis_rencana FROM buku_besar_aset WHERE id IN (${ids}) FOR UPDATE
-    ` as Array<Record<string, unknown>>).map(r => ({ ...r, id: Number(r.id), version: Number(r.version), barang_id: r.barang_id == null ? null : Number(r.barang_id) }) as BarisAnggaran);
+      SELECT b.id, b.canonical_id, b.status, b.anggaran, b.usulan_keputusan, b.version, b.barang_id, b.jenis_rencana, b.alasan,
+        (SELECT COUNT(*) FROM bba_rencana_aset ra WHERE ra.rencana_id = b.id) AS jumlah_sasaran, ${SQL_SASARAN_TERSEDIA} AS sasaran_tersedia
+      FROM buku_besar_aset b WHERE b.id IN (${ids}) FOR UPDATE OF b
+    ` as Array<Record<string, unknown>>).map(r => ({ ...r, id: Number(r.id), version: Number(r.version), barang_id: r.barang_id == null ? null : Number(r.barang_id),
+      jumlah_sasaran: Number(r.jumlah_sasaran ?? 0), sasaran_tersedia: Number(r.sasaran_tersedia ?? 0) === 1, alasan: (r.alasan as string | null) ?? null }) as BarisAnggaran);
     if (rows.length !== ids.length) throw new BbaNotFoundError();
     const per = new Map(rows.map(r => [r.id, r]));
     if (input.item.some(x => per.get(x.id)!.version !== x.expected_version)) throw new BbaVersionConflictError();
@@ -996,7 +1013,7 @@ export async function tandaiAnggaran(input: AnggaranInput, userId: number): Prom
       const a = alasanTakBisaUbahAnggaran(r.status, r.anggaran, tujuan.get(r.id)!);
       if (a) return [`${r.canonical_id}: ${a}`];
       if (!keDanai.includes(r.id)) return [];
-      const kurang = semuaKurang({ barang_id: r.barang_id, jenis_rencana: r.jenis_rencana, ref: { berharga: berharga.get(r.id) ?? 0 } });
+      const kurang = semuaKurang({ barang_id: r.barang_id, jenis_rencana: r.jenis_rencana, jumlah_sasaran: r.jumlah_sasaran, sasaran_tersedia: r.sasaran_tersedia, alasan: r.alasan, ref: { berharga: berharga.get(r.id) ?? 0 } });
       return kurang.length ? [`${r.canonical_id}: belum bisa didanai — ${kurang.map(k => KALIMAT_KURANG[k]).join(', ')}.`] : [];
     });
     if (alasan.length) throw new BbaAnggaranError(alasan);

@@ -50,6 +50,7 @@ async function susunBahan(tahun: number, rows: BbaRow[], penawaran?: ItemPenawar
     vol_realisasi: r.vol_realisasi, nilai_realisasi: r.nilai_realisasi, usulan_no: r.usulan_no, alasan: r.alasan,
     kategori: r.kategori, jenis_kategori: r.jenis_kategori, kode_rekening: r.kode_rekening, kelompok_kib: r.kelompok_kib,
     status: r.status, usulan_keputusan: r.usulan_keputusan, barang_id: r.barang_id, ref: r.ref, belum_dicatat: r.belum_dicatat,
+    jumlah_sasaran: r.jumlah_sasaran, sasaran_tersedia: r.sasaran_tersedia,
   }));
   const penerimaan = Object.values(per).flat().map(p => ({ id: p.id, rencana_id: p.rencana_id, tgl: p.tgl, vol: p.vol, harga_satuan: p.harga_satuan, nilai: p.nilai, merk_tipe: p.merk_tipe, penyedia: p.penyedia, catatan: p.catatan, pindahan: p.pindahan, ditempatkan: p.ditempatkan }));
   // Penawaran tidak ditulis ke buku tahunan lagi, tapi tetap dimuat: tinjauan berkas tahunan versi lama (masih berlembar

@@ -19,6 +19,7 @@ type Warna = { card: string; text: string; sub: string; border: string; rowOdd: 
 export const LABEL_KURANG: Record<Kurang, (r: BbaRow) => string> = {
   BARANG: () => 'Pilih barang',
   JENIS: () => 'Pilih jenis',
+  SASARAN: () => 'Pilih aset sasaran',
   REFERENSI: () => 'Isi referensi harga',
 };
 

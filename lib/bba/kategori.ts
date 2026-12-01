@@ -52,6 +52,29 @@ export interface RekeningBludItem {
   sumber: 'MASTER_AKUN' | 'KODE_BESAR';
 }
 
+/** Kategori yang tersimpan di Master Barang — isian awal kategori rencana (2026-12-01). */
+export type KatBarang = { kategori_id: number | null; jenis_kategori_id: number | null; kode_rekening: string | null };
+type IsianKat = { kat: { kategori_id: number | null; jenis_kategori_id: number | null }; kode_rekening: string };
+
+export const katBarangBerisi = (m: KatBarang | null | undefined): m is KatBarang => !!m && !!(m.kategori_id || m.jenis_kategori_id || m.kode_rekening?.trim());
+
+/** Isian kategori item persis = kategori barang di Master → ditandai "dari Master". Tanpa bendera: tidak ada yang lupa disetel ulang. */
+export function samaDenganKatBarang(x: IsianKat, m: KatBarang | null | undefined): boolean {
+  return katBarangBerisi(m) && x.kat.kategori_id === m.kategori_id && x.kat.jenis_kategori_id === m.jenis_kategori_id
+    && x.kode_rekening.trim() === (m.kode_rekening ?? '').trim();
+}
+
+/**
+ * Barang diganti: kategori diisi dari Master Barang yang baru bila isian kategori masih KOSONG atau masih persis kategori barang
+ * yang lama (isian otomatis sebelumnya). Pilihan tangan tidak pernah ditimpa. `null` = jangan ubah kategori.
+ */
+export function kategoriSaatGantiBarang(x: IsianKat, lama: KatBarang | null | undefined, baru: KatBarang | null | undefined): IsianKat | null {
+  if (!katBarangBerisi(baru)) return null;
+  const kosong = !x.kat.kategori_id && !x.kat.jenis_kategori_id && !x.kode_rekening.trim();
+  if (!kosong && !samaDenganKatBarang(x, lama)) return null;
+  return { kat: { kategori_id: baru.kategori_id, jenis_kategori_id: baru.jenis_kategori_id }, kode_rekening: baru.kode_rekening ?? '' };
+}
+
 /** Hasil cari rekening per tabel sumber. Lebih dari ini → `terpotong`, layar menyuruh menambah kata kunci (bukan memotong diam-diam). */
 export const BATAS_CARI_REKENING = 200;
 

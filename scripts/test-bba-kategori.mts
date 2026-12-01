@@ -92,6 +92,25 @@ ok('A16 cari rekening: tiap kata terpisah, spasi berlebih dibuang, ≤ 6 kata',
     panel.every(t => t.includes('potongDaftar(') && t.includes('GAYA_DAFTAR_BERGULIR') && t.includes('<TombolTampilLagi') && t.includes('cocokSemuaKata(')))
 }
 
+{
+  const { kategoriSaatGantiBarang, samaDenganKatBarang, katBarangBerisi } = await import('../lib/bba/kategori')
+  const ct = { kategori_id: 2, jenis_kategori_id: 11, kode_rekening: '5.2.02.07' }, kursi = { kategori_id: 1, jenis_kategori_id: 12, kode_rekening: '5.1.02.01' }
+  const kosong = { kat: { kategori_id: null, jenis_kategori_id: null }, kode_rekening: '' }
+  const dariCt = kategoriSaatGantiBarang(kosong, undefined, ct)!
+  ok('A22 pilih barang: kategori kosong diisi dari Master Barang dan ditandai "dari Master"',
+    dariCt.kat.kategori_id === 2 && dariCt.kat.jenis_kategori_id === 11 && dariCt.kode_rekening === '5.2.02.07' && samaDenganKatBarang(dariCt, ct))
+  const ganti = kategoriSaatGantiBarang(dariCt, ct, kursi)
+  const tangan = { kat: { kategori_id: 1, jenis_kategori_id: 99 }, kode_rekening: '5.1.02.03' }
+  ok('A23 ganti barang: isian otomatis ikut barang baru; pilihan TANGAN tidak pernah ditimpa; barang tanpa kategori tidak mengubah apa pun',
+    ganti?.kat.jenis_kategori_id === 12 && kategoriSaatGantiBarang(tangan, ct, kursi) === null
+    && kategoriSaatGantiBarang(kosong, undefined, { kategori_id: null, jenis_kategori_id: null, kode_rekening: ' ' }) === null
+    && !katBarangBerisi(undefined) && !samaDenganKatBarang(kosong, { kategori_id: null, jenis_kategori_id: null, kode_rekening: null }))
+  const kodeDiubah = { ...dariCt, kode_rekening: '5.2.02.99' }
+  const kodeSaja = { kat: { kategori_id: null, jenis_kategori_id: null }, kode_rekening: '5.1.02.99' }
+  ok('A24 kode rekening yang diketik tangan dihitung pilihan TANGAN: tidak bertanda "dari Master" dan tidak ditimpa saat ganti barang',
+    !samaDenganKatBarang(kodeDiubah, ct) && kategoriSaatGantiBarang(kodeDiubah, ct, kursi) === null && kategoriSaatGantiBarang(kodeSaja, undefined, ct) === null)
+}
+
 console.log('\nB. Bentuk kode (urutan kunci, satu aturan Modal)')
 {
   const d = tanpaKomentar(sumber('lib/data/buku-besar-aset.ts'))

@@ -31,11 +31,11 @@ import { JENIS_RENCANA, LABEL_JENIS, KAPAN_JENIS, LABEL_ANGGARAN, type JenisRenc
 import PilihBarang, { type PilihanBarang } from './PilihBarang';
 import PilihSasaran from './PilihSasaran';
 import PilihKategori from './PilihKategori';
-import { pilihanDariBaris, type MasterKategoriData, type PilihanKategori } from '@/lib/bba/kategori';
+import { pilihanDariBaris, katBarangBerisi, samaDenganKatBarang, kategoriSaatGantiBarang, type MasterKategoriData, type PilihanKategori, type KatBarang } from '@/lib/bba/kategori';
 import KartuBarang from './KartuBarang';
 import GarisTahap from './GarisTahap';
 import AmbilPenawaran from './AmbilPenawaran';
-import { tahapRencana } from '@/lib/bba/tahap';
+import { tahapRencana, butuhSasaran, sasaranBolehDiganti } from '@/lib/bba/tahap';
 
 export type TabItem = 'data' | 'ref' | 'bukti';
 export type Warna = { card: string; text: string; sub: string; border: string; input: string; canvas: string; rowOdd: string };
@@ -159,12 +159,21 @@ export default function ModalItem({ c, daftar: daftarAwal, awalId, tabAwal, sari
   const [menyimpan, setMenyimpan] = useState(false);
   const [daftarBarang, setDaftarBarang] = useState<BarangRingan[]>([]);
   const [infoSasaran, setInfoSasaran] = useState<SasaranRencana[]>([]);
+  /** Kategori tiap barang di Master — isian awal kategori rencana. */
+  const [katBarang, setKatBarang] = useState<Map<number, KatBarang>>(new Map());
   const nomorMuat = useRef(0);
 
   async function muatBarang() {
     const d = await fetchJson<unknown>('/api/buku-besar-aset/barang');
-    if (d.ok) setDaftarBarang((d as unknown as { data: BbaBarang[] }).data.map(b => ({ id: b.id, nama: b.nama })));
+    if (!d.ok) return;
+    const data = (d as unknown as { data: BbaBarang[] }).data;
+    setDaftarBarang(data.map(b => ({ id: b.id, nama: b.nama })));
+    setKatBarang(new Map(data.map(b => [b.id, { kategori_id: b.kategori_id, jenis_kategori_id: b.jenis_kategori_id, kode_rekening: b.kode_rekening }])));
   }
+  const katDari = (b: PilihanBarang | null) => (b && 'id' in b ? katBarang.get(b.id) : undefined);
+  const katBarangKini = (() => { const m = katDari(isian.barang); return katBarangBerisi(m) ? m : null; })();
+  const namaKategori = (id: number | null, tingkat: 'induk' | 'jenis') =>
+    id == null ? null : (tingkat === 'induk' ? kategori.induk.find(x => x.id === id)?.nama : kategori.jenis.find(x => x.id === id)?.nama) ?? null;
 
   const modeBaru = aktifId === null;
   const memuat = !modeBaru && muatan?.item.id !== aktifId && !galatMuat;
@@ -173,6 +182,17 @@ export default function ModalItem({ c, daftar: daftarAwal, awalId, tabAwal, sari
   // §10 butir 7 — server menolak perubahan referensi item yang sudah diproses (REFERENSI_BEKU).
   const refBeku = !!item && referensiBeku(item.status);
   const jenisBeku = !!item && sasaranBeku(item.status);
+  // Aset sasaran wajib sebelum didanai untuk jenis yang menunjuk aset lama (lib/bba/tahap.ts — aturan yang sama dgn server).
+  const wajibSasaran = butuhSasaran(isian.jenis_rencana || null);
+  // "Ada register yang bisa dipilih" dihitung server untuk barang & jenis TERSIMPAN; yang baru diganti di form dinilai saat disimpan.
+  const tanpaRegister = !!item && item.sasaran_tersedia === false
+    && JSON.stringify(isian.barang) === JSON.stringify(dasar.isian.barang) && isian.jenis_rencana === dasar.isian.jenis_rencana;
+  const teksSasaranKosong = !wajibSasaran ? undefined
+    : tanpaRegister
+      ? (sasaranBolehDiganti({ sasaran_tersedia: false, alasan: isian.alasan })
+        ? 'Barang ini belum punya register di Buku Aset — Alasan sudah diisi, jadi boleh didanai tanpa aset sasaran.'
+        : 'Barang ini belum punya register di Buku Aset — isi Alasan di atas sebagai gantinya (mis. "unit lama belum tercatat di KIB"). Wajib sebelum didanai.')
+      : `Wajib sebelum didanai — pilih register ${isian.jenis_rencana === 'REHAB' ? 'gedung yang direhab' : isian.jenis_rencana === 'PENGGANTIAN' ? 'yang diganti' : 'yang diperbaiki'}.`;
   // "Pakai nilai Drive" hanya mengisi form (L78); Simpan yang menulis, dengan pagar biasa.
   const bisaPakaiDrive = (s: SelBerkas) => s.l === 'rencana' && KOLOM_FORM.has(s.k)
     && !(isUsulan && (s.k === 'uraian' || s.k === 'vol' || s.k === 'harga')) && !(jenisBeku && s.k === 'jenis');
@@ -477,7 +497,11 @@ export default function ModalItem({ c, daftar: daftarAwal, awalId, tabAwal, sari
                     <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <span style={{ fontSize: 11, opacity: .8 }}>Barang <span style={{ opacity: .8 }}>— pilih jenis umum dari Master; rincian kebutuhan ditulis di atas</span></span>
                       <PilihBarang daftar={daftarBarang} nilai={isian.barang} saran={isian.barang ? null : saranBarang(isian.uraian, daftarBarang)}
-                        onUbah={barang => setIsian({ ...isian, barang })} c={c} inp={inp} />
+                        onUbah={barang => {
+                          // Kategori ikut Master Barang bila masih kosong / masih isian otomatis barang sebelumnya (tidak menimpa pilihan tangan).
+                          const kat = kategoriSaatGantiBarang(isian, katDari(isian.barang), katDari(barang));
+                          setIsian({ ...isian, barang, ...(kat ?? {}) });
+                        }} c={c} inp={inp} />
                     </div>
                     {jenisBeku && item && (
                       <div style={{ gridColumn: '1 / -1', fontSize: 12, color: c.sub, background: 'rgba(124,92,252,.10)', border: '1px solid rgba(124,92,252,.35)', borderRadius: 6, padding: '6px 10px', lineHeight: 1.5 }}>
@@ -495,9 +519,11 @@ export default function ModalItem({ c, daftar: daftarAwal, awalId, tabAwal, sari
                       <textarea value={isian.alasan} maxLength={1000} onChange={e => setIsian({ ...isian, alasan: e.target.value })} style={{ ...inp, minHeight: 48 }}
                         placeholder={isian.jenis_rencana === 'PENGGANTIAN' ? 'mis. ganti 2 unit rusak berat perolehan 2016' : isian.jenis_rencana === 'PENAMBAHAN' ? 'mis. tempat tidur ICU 6 → 8 pada 2027' : 'Kenapa rencana ini perlu'} />
                     </Field>
-                    <fieldset disabled={jenisBeku} style={{ ...FIELDSET_POLOS, gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4, ...(jenisBeku ? kunci : {}) }}>
-                      <span style={{ fontSize: 11, opacity: .8 }}>Aset sasaran <span style={{ opacity: .8 }}>— register di Buku Aset yang diganti, diperbaiki, atau direhab</span></span>
+                    <fieldset disabled={jenisBeku} style={{ ...FIELDSET_POLOS, gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4, ...(jenisBeku ? kunci : {}),
+                      ...(wajibSasaran && isian.sasaran.length === 0 && !jenisBeku ? { border: '1px solid rgba(186,117,23,.55)', background: 'rgba(186,117,23,.06)', borderRadius: 8, padding: '8px 10px' } : {}) }}>
+                      <span style={{ fontSize: 11, opacity: .8 }}>Aset sasaran{wajibSasaran ? ' *' : ''} <span style={{ opacity: .8 }}>— register di Buku Aset yang diganti, diperbaiki, atau direhab</span></span>
                       <PilihSasaran c={c} inp={inp} barangId={isian.barang && 'id' in isian.barang ? isian.barang.id : null}
+                        wajib={wajibSasaran && !tanpaRegister} teksKosong={teksSasaranKosong}
                         dipilih={isian.sasaran.map(id => infoSasaran.find(x => x.id === id)).filter((x): x is SasaranRencana => !!x)}
                         onUbah={xs => { setInfoSasaran(lama => [...lama.filter(x => !xs.some(y => y.id === x.id)), ...xs]); setIsian({ ...isian, sasaran: urutId(xs) }); }} />
                     </fieldset>
@@ -505,6 +531,13 @@ export default function ModalItem({ c, daftar: daftarAwal, awalId, tabAwal, sari
                       <PilihKategori c={c} master={kategori} inp={inp} teksLama={item?.jenis_kategori ?? item?.kategori_aset}
                         nilai={{ ...isian.kat, kode_rekening: isian.kode_rekening }}
                         onChange={n => setIsian({ ...isian, kat: { kategori_id: n.kategori_id, jenis_kategori_id: n.jenis_kategori_id }, kode_rekening: n.kode_rekening })} />
+                      {katBarangKini && (samaDenganKatBarang(isian, katBarangKini)
+                        ? <span style={{ fontSize: 10.5, fontWeight: 700, color: '#1D9E75', marginTop: 4 }}>✓ dari Master Barang — tetap bisa diubah (mis. perbaikan masuk Belanja Pemeliharaan)</span>
+                        : <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4, fontSize: 11.5, color: c.sub }}>
+                            Master Barang: {[namaKategori(katBarangKini.kategori_id, 'induk'), namaKategori(katBarangKini.jenis_kategori_id, 'jenis'), katBarangKini.kode_rekening].filter(Boolean).join(' › ')}
+                            <button type="button" onClick={() => setIsian({ ...isian, kat: { kategori_id: katBarangKini.kategori_id, jenis_kategori_id: katBarangKini.jenis_kategori_id }, kode_rekening: katBarangKini.kode_rekening ?? '' })}
+                              style={{ background: 'none', border: 'none', color: '#7C5CFC', cursor: 'pointer', fontSize: 11.5, padding: 0, textDecoration: 'underline' }}>Pakai kategori ini</button>
+                          </div>)}
                     </Field>
                     <Field label="Vol"><PrimaNumberField value={isian.vol} disabled={isUsulan} onChange={e => setIsian({ ...isian, vol: Number(e.target.value) })} /></Field>
                     <Field label="Satuan"><SatuanCombobox value={isian.satuan} onChange={v => setIsian({ ...isian, satuan: v })} style={inp} placeholder="Pilih / ketik satuan…" /></Field>

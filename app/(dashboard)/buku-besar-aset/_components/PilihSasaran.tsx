@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { X } from 'lucide-react';
+import PrimaButton from '@/components/ui/PrimaButton';
 import { fetchJson } from '@/lib/shared/api';
 import { LABEL_KONDISI } from '@/lib/bba/kib';
 import type { AsetOpname } from '@/lib/data/bba-aset';
@@ -22,9 +23,13 @@ export const keSasaran = (a: AsetOpname): SasaranRencana => ({
 type Props = {
   c: Warna; inp: React.CSSProperties; barangId: number | null;
   dipilih: SasaranRencana[]; onUbah: (xs: SasaranRencana[]) => void;
+  /** Jenis rencana menunjuk aset lama (lib/bba/tahap.ts `butuhSasaran`) — tombol menonjol, bukan tautan kecil yang terlewat. */
+  wajib?: boolean;
+  /** Kalimat saat belum ada pilihan — pemanggil yang tahu jenis rencana & apakah register tersedia. */
+  teksKosong?: string;
 };
 
-export default function PilihSasaran({ c, inp, barangId, dipilih, onUbah }: Props) {
+export default function PilihSasaran({ c, inp, barangId, dipilih, onUbah, wajib = false, teksKosong }: Props) {
   const [buka, setBuka] = useState(false);
   const [q, setQ] = useState('');
   const [calon, setCalon] = useState<SasaranRencana[] | null>(null);
@@ -56,7 +61,7 @@ export default function PilihSasaran({ c, inp, barangId, dipilih, onUbah }: Prop
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {dipilih.length === 0
-        ? <span style={{ fontSize: 12, color: c.sub }}>Belum ada — pilih register yang diganti / diperbaiki / direhab (boleh kosong untuk penambahan & pengadaan baru).</span>
+        ? <span style={{ fontSize: 12, color: wajib ? '#BA7517' : c.sub, fontWeight: wajib ? 600 : 400 }}>{teksKosong ?? 'Belum ada — pilih register yang diganti / diperbaiki / direhab (boleh kosong untuk penambahan & pengadaan baru).'}</span>
         : <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {dipilih.map(x => (
               <span key={x.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: `1px solid ${c.border}`, borderRadius: 20, padding: '2px 4px 2px 10px', fontSize: 11.5 }}>
@@ -69,10 +74,12 @@ export default function PilihSasaran({ c, inp, barangId, dipilih, onUbah }: Prop
             ))}
           </div>}
       <div>
-        <button type="button" onClick={() => setBuka(b => !b)}
-          style={{ background: 'none', border: 'none', color: '#7C5CFC', cursor: 'pointer', fontSize: 12, padding: 0, textDecoration: 'underline' }}>
-          {buka ? 'Tutup pilihan' : '+ Pilih aset sasaran'}
-        </button>
+        {wajib && dipilih.length === 0 && !buka
+          ? <PrimaButton variant="warning" size="sm" onClick={() => setBuka(true)}>Pilih aset sasaran</PrimaButton>
+          : <button type="button" onClick={() => setBuka(b => !b)}
+              style={{ background: 'none', border: 'none', color: '#7C5CFC', cursor: 'pointer', fontSize: 12, padding: 0, textDecoration: 'underline' }}>
+              {buka ? 'Tutup pilihan' : dipilih.length ? '+ Tambah aset sasaran' : '+ Pilih aset sasaran'}
+            </button>}
       </div>
       {buka && (
         <div style={{ border: `1px solid ${c.border}`, borderRadius: 8, padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>

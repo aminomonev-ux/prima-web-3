@@ -62,7 +62,7 @@ type ImportPreview = { tahun: number; disetujui: ImportGroup; ditolak: ImportGro
 type BukaModal = { daftar: BbaRow[] | null; id: number | null; tab: TabItem; saringan: 'BELUM' | 'SEMUA' };
 
 const DITOLAK_LABEL: Record<string, string> = { ADMIN: 'Ditolak Admin', KASUBAG: 'Ditolak Kasubag', KABAG: 'Ditolak Kabag' };
-const TAB_KURANG: Record<Kurang, TabItem> = { BARANG: 'data', JENIS: 'data', REFERENSI: 'ref' };
+const TAB_KURANG: Record<Kurang, TabItem> = { BARANG: 'data', JENIS: 'data', SASARAN: 'data', REFERENSI: 'ref' };
 
 /** Tab pembuka bila tidak dipilih lewat alamat: pekerjaan yang paling depan dulu. */
 function tabAwal(rows: BbaRow[]): TabRencana {
