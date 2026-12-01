@@ -29,6 +29,10 @@ ok('A2 deteksi KIB per awalan 5.2.01..06 (berangka nol maupun tidak)',
   deteksiKelompokKib('5.2.01.01', '') === 'TANAH' && deteksiKelompokKib('5.02.02.05', '') === 'PERALATAN DAN MESIN'
   && deteksiKelompokKib('5.2.3', '') === 'GEDUNG DAN BANGUNAN' && deteksiKelompokKib('5.2.04.1', '') === 'JALAN, IRIGASI, DAN JARINGAN'
   && deteksiKelompokKib('5.2.06', '') === 'KONSTRUKSI DALAM PENGERJAAN (KDP)' && deteksiKelompokKib('5.1.02.01', 'ATK') === null)
+ok('A2b deteksi KIB bentuk kode Master Akun "5.2.0.X.9.9…" (kelompok ditulis 0.X)',
+  deteksiKelompokKib('5.2.0.1.9.9.01.01.0001', '') === 'TANAH' && deteksiKelompokKib('5.2.0.2.9.9.05.01.0004.0001', 'Belanja Modal Alat Penyimpan') === 'PERALATAN DAN MESIN'
+  && deteksiKelompokKib('5.2.0.3.9.9.01.01', '') === 'GEDUNG DAN BANGUNAN' && deteksiKelompokKib('5.2.0.4.9.9.03.05.0009', '') === 'JALAN, IRIGASI, DAN JARINGAN'
+  && deteksiKelompokKib('5.2.0', '') === null && deteksiKelompokKib('5.1.0.2.9.9', '') === null)
 ok('A3 adalahModal: kategori tertulis menentukan sendiri', adalahModal({ kategori: 'Modal', kode_rekening: '5.1.02' }) && !adalahModal({ kategori: 'Barang dan Jasa', kategori_aset: 'TANAH' }))
 ok('A4 adalahModal data lama: 6 KIB + ALKES = Modal, teks lain bukan', adalahModal({ kategori_aset: 'gedung dan bangunan' }) && adalahModal({ kategori_aset: 'ALKES' }) && !adalahModal({ kategori_aset: 'ATK' }))
 ok('A5 adalahModal tanpa kategori: 5.1.x bukan Modal, 5.10/5.2/kosong Modal',

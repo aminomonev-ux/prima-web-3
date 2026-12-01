@@ -77,15 +77,27 @@ export function deteksiKelompokKib(kodeRekening?: string | null, uraian?: string
   if (/\balkes\b|alat\s+kesehatan|kedokteran|\bmedis\b|laboratorium\s+kesehatan|rumah\s+sakit/.test(teks)) {
     return 'ALKES & ALDOK';
   }
-  const kode = normKode(kodeRekening);
-  if (/^5\.0?2\.0?1(\.|$)/.test(kode)) return 'TANAH';
-  if (/^5\.0?2\.0?2(\.|$)/.test(kode)) return 'PERALATAN DAN MESIN';
-  if (/^5\.0?2\.0?3(\.|$)/.test(kode)) return 'GEDUNG DAN BANGUNAN';
-  if (/^5\.0?2\.0?4(\.|$)/.test(kode)) return 'JALAN, IRIGASI, DAN JARINGAN';
-  if (/^5\.0?2\.0?[56](\.|$)/.test(kode) || /konstruksi|\bkdp\b/.test(teks)) {
+  const g = kelompokKodeModal(kodeRekening);
+  if (g === 1) return 'TANAH';
+  if (g === 2) return 'PERALATAN DAN MESIN';
+  if (g === 3) return 'GEDUNG DAN BANGUNAN';
+  if (g === 4) return 'JALAN, IRIGASI, DAN JARINGAN';
+  if (g === 5 || g === 6 || /konstruksi|\bkdp\b/.test(teks)) {
     return 'KONSTRUKSI DALAM PENGERJAAN (KDP)';
   }
   return null;
+}
+
+/**
+ * Nomor kelompok belanja modal (1 Tanah · 2 Peralatan & Mesin · 3 Gedung · 4 Jalan/Irigasi/Jaringan · 5 Aset Tetap Lainnya ·
+ * 6 Aset Lainnya) dari kode rekening. Master Akun BLUD memakai DUA bentuk: `5.2.02.99.99.9999…` (kelompok dua digit) dan
+ * `5.2.0.2.9.9…` (kelompok ditulis "0.2") — regex awalan lama hanya mengenali yang pertama. null = bukan kode modal.
+ */
+export function kelompokKodeModal(kodeRekening?: string | null): number | null {
+  const s = normKode(kodeRekening).split('.');
+  if (s[0] !== '5' || !/^0?2$/.test(s[1] ?? '')) return null;
+  const g = s[2] === '0' && /^[1-9]$/.test(s[3] ?? '') ? s[3] : (s[2] ?? '');
+  return /^0?[1-6]$/.test(g) ? Number(g) : null;
 }
 
 /** Pemetaan awal Golongan KIB A–F saat barang diterima masuk ke Buku Aset (§6). */
