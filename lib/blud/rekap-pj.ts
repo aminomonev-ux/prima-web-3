@@ -175,6 +175,16 @@ export interface KonteksPjMentah {
   labelPk?: string[] | null
 }
 
+/** Versi pembanding "versi sebelumnya": versi TERAKHIR yang lebih lama dari yang dicetak — layar Cetak & salinan Drive. */
+export function versiSebelumnya(versi: readonly string[], dicetak: string): string | undefined {
+  return [...versi].filter(v => v < dicetak).sort().reverse()[0]
+}
+
+/** DPA acuan Rekap PJ Pergeseran = acuan baris pertama (semua baris satu versi pergeseran berbagi acuan). */
+export function acuanPergeseranPj(sumber: 'dpa' | 'pergeseran', rows: unknown): string | undefined {
+  return sumber === 'pergeseran' && Array.isArray(rows) ? (rows[0] as PergeseranBaris | undefined)?.dpa_versi_tanggal || undefined : undefined
+}
+
 export function siapkanKonteksPj(sumber: 'dpa' | 'pergeseran', raw: KonteksPjMentah | null | undefined): KonteksPj {
   const ubah = (rows: Array<DpaBaris | PergeseranBaris>): BarisRekon[] =>
     (sumber === 'pergeseran'

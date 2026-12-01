@@ -306,10 +306,7 @@ export default function RealisasiClient({ bolehDpa, bolehPergeseran, tahunAwal, 
     setMengunduh(jenis)
     try {
       const m = await import('@/lib/blud/export/realisasi-pj')
-      const arg = {
-        tahun, namaBulan, rows, hasil: rekapPj, diLuar,
-        sumber: `Pagu dari ${jenisSumberPagu(sumber)} ${formatTanggalId(sumber.versi)}`,
-      }
+      const arg = m.argEksporPj(tahun, bulan, rows, sumber, diLuar, rekapPj)
       await (jenis === 'excel' ? m.unduhRealisasiPjExcel(arg) : m.unduhRealisasiPjPdf(arg))
     } catch {
       toast.error('Berkas tidak bisa dibuat. Coba lagi sebentar lagi.')

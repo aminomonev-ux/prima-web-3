@@ -27,6 +27,8 @@ const st = (o: Partial<StatusLaporan> = {}): StatusLaporan => ({ kunci: 'blud:20
 const T0 = 10_000_000
 ok('A1 belum pernah tercatat → tunda & catat (jeda diam mulai)', JSON.stringify(putuskanLaporan(undefined, b(), T0, 2026)) === '{"aksi":"tunda","catat":true}')
 ok('A2 jejak & nama sama dengan kiriman terakhir → lewati', putuskanLaporan(st({ jejak: 'J2' }), b(), T0, 2026).aksi === 'lewati')
+ok('A2b "belum bisa disusun" (tanpa berkas, jejak dicatat) → lewati sampai datanya berubah', putuskanLaporan(st({ file_id: null, jejak: 'J2' }), b(), T0, 2026, true).aksi === 'lewati'
+  && putuskanLaporan(st({ file_id: null, jejak: 'J1' }), b(), T0, 2026, true).aksi === 'kirim')
 ok('A3 nama berubah (jejak sama) → tidak dilewati', putuskanLaporan(st({ jejak: 'J2', jejak_menunggu: 'J2', berubah_ms: 0 }), b({ nama: 'Baru.xlsx' }), T0, 2026).aksi === 'kirim')
 ok('A4 jejak baru terlihat → tunda & catat', JSON.stringify(putuskanLaporan(st(), b(), T0, 2026)) === '{"aksi":"tunda","catat":true}')
 ok('A5 jejak menunggu sama, belum diam 2 menit → tunda tanpa catat',
@@ -83,6 +85,20 @@ ok('C1 BLUD memakai penyusun tombol Unduh yang sama (L78)', /buatWorkbookDpa\(/.
   && /return \(await susunWorkbookSpj\(tahun, bulan\)\)\.xlsx\.writeBuffer\(\)/.test(sumber('lib/blud/export/spj-excel.ts')))
 ok('C2 IKI = getDokumen → buildIkiWorkbook, sama dengan unduh/zip', /buildIkiWorkbook\(doc, doc\.tahun\)/.test(sumber('lib/data/laporan-drive-iki.ts'))
   && /const wb = await buildIkiWorkbook\(doc, tahun\);\s*await downloadWorkbook/.test(sumber('lib/iki/export-excel.ts')))
+ok('C1b Rekap PJ & Realisasi per PJ: aturan & penyusun yang SAMA dengan layar Cetak / Realisasi / route pagu',
+  /buatWorkbookRekapPj\(\{ tahun, versi, sumber, rows, direktur: ttd, konteks \}\)/.test(pBlud) && /versiSebelumnya\(riwayat\.map\(h => h\.versi_tanggal\), versi\)/.test(pBlud) && /acuanPergeseranPj\(/.test(pBlud) && /getLabelPjDipakaiPk\(/.test(pBlud)
+  && /argEksporPj\(tahun, bln, data, pagu_sumber, di_luar_pagu\)/.test(pBlud) && /bacaPaguRealisasi\(tahun, bln\)/.test(pBlud)
+  && /versiSebelumnya\(history\.map\(h => h\.versi\), versiDicetak\)/.test(tanpaKomentar(sumber('app/(dashboard)/blud/cetak/cetak-client.tsx')))
+  && /acuanPergeseranPj\(menu, rows\)/.test(tanpaKomentar(sumber('app/(dashboard)/blud/cetak/cetak-client.tsx')))
+  && /const arg = m\.argEksporPj\(tahun, bulan, rows, sumber, diLuar, rekapPj\)/.test(tanpaKomentar(sumber('app/(dashboard)/blud/realisasi/realisasi-client.tsx')))
+  && /await bacaPaguRealisasi\(tahun, bulan\)/.test(tanpaKomentar(sumber('app/api/blud/realisasi/pagu/route.ts'))))
+const RP = await import('../lib/blud/rekap-pj')
+const LB = await import('../lib/data/laporan-drive-blud')
+ok('C1d Realisasi per PJ: tahun berjalan s.d. bulan ini, tahun lalu s.d. Desember, tahun depan tidak ada',
+  LB.bulanRealisasi(2026, 2026, 5) === 5 && LB.bulanRealisasi(2025, 2026, 5) === 12 && LB.bulanRealisasi(2027, 2026, 5) === null)
+ok('C1c versi sebelumnya = terakhir yang lebih lama; acuan Pergeseran dari baris pertama, DPA tanpa acuan',
+  RP.versiSebelumnya(['2026-03-31', '2026-01-31', '2026-05-31', '2026-02-28'], '2026-05-31') === '2026-03-31' && RP.versiSebelumnya(['2026-05-31'], '2026-05-31') === undefined
+  && RP.acuanPergeseranPj('pergeseran', [{ dpa_versi_tanggal: '2026-01-05' }]) === '2026-01-05' && RP.acuanPergeseranPj('dpa', [{ dpa_versi_tanggal: '2026-01-05' }]) === undefined)
 ok('C3 PK hanya FINAL + Word tersimpan', /status = 'FINAL' AND generated_file IS NOT NULL/.test(sumber('lib/data/laporan-drive-pk.ts')))
 const penyedia = tanpaKomentar(sumber('lib/data/laporan-drive.ts'))
 ok('C4 setiap modul tersedia punya penyedia terdaftar', [...MODUL_TERSEDIA].every(m => new RegExp(`\\b${m}: penyedia`).test(penyedia)))
@@ -114,6 +130,7 @@ if (c) {
   const ids: Record<string, number> = {}
   const bersih = async () => {
     await k.query('DELETE FROM dpa_blud WHERE tahun_anggaran = ?', [T])
+    await k.query('DELETE FROM blud_pejabat WHERE tahun_anggaran = ?', [T])
     await k.query("DELETE FROM iki_dokumen WHERE nama LIKE 'UJILD%'")
     await k.query("DELETE FROM pk_dokumen WHERE nama_pertama LIKE 'UJILD%'")
     await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'blud:2060:%' OR nama LIKE '%UJILD%'")
@@ -169,6 +186,7 @@ if (c) {
     await k.query(`INSERT INTO dpa_blud (tahun_anggaran, versi_tanggal, kode_rekening, uraian, vol, satuan, harga, jumlah, tipe_baris, row_id, anggaran_key, parent_id, urutan) VALUES
       (?, '2060-01-05', '5.2', 'BELANJA MODAL', NULL, NULL, NULL, 10000000, 'MASTER', 'UJILDr1', 'UJILDk1', NULL, 1),
       (?, '2060-01-05', '5.2.0.2.9.9.05.01.0004.0001', 'UJILD Lemari arsip', 2, 'Unit', 5000000, 10000000, 'CHILD', 'UJILDr2', 'UJILDk2', 'UJILDr1', 2)`, [T, T])
+    await k.query("UPDATE dpa_blud SET penanggung_jawab = 'Kabid Uji' WHERE tahun_anggaran = ? AND row_id = 'UJILDr1'", [T])
     const [i1] = await k.query("INSERT INTO iki_dokumen (tahun, varian, jenis, nama, nip, jabatan) VALUES ('2060', 'STANDAR', 'MURNI', 'UJILD Satu', '1990', 'Kepala Uji')") as [{ insertId: number }, unknown]
     const [r1] = await k.query("INSERT INTO iki_rhk (dokumen_id, no_urut, rhk_intervensi, rhk, indikator, target_tahunan) VALUES (?, 1, 'RHK atasan', 'RHK uji', 'Indikator uji', '100')", [i1.insertId]) as [{ insertId: number }, unknown]
     await k.query('INSERT INTO iki_rhk_triwulan (rhk_id, triwulan, target_tw) VALUES (?,1,25),(?,2,50),(?,3,75),(?,4,100)', [r1.insertId, r1.insertId, r1.insertId, r1.insertId])
@@ -196,7 +214,18 @@ if (c) {
       [rDpa?.file_id, rIki?.file_id, rPk?.file_id].map(x => jalan(String(x))).join(' | '))
     ok('D4 PK = Word FINAL tersimpan apa adanya', Buffer.compare(drive.get(String(rPk?.file_id))!.isi!, docx) === 0)
     ok('D5 IKI tanpa RHK: tidak diunggah, galat disebut, tidak dicoba lagi sampai berubah', !rIki2?.file_id && /belum bisa dicetak/.test(String(rIki2?.galat)) && rIki2?.jejak === rIki2?.jejak_menunggu
-      && h2.status === 'selesai' && h2.dikirim.length === 3)
+      && h2.status === 'selesai' && h2.dikirim.length === 5, h2.status === 'selesai' ? h2.dikirim.join(' | ') : h2.status)
+    const rRekap = await baris('blud:2060:rekap-pj-dpa'), rReal = await baris('blud:2060:realisasi-pj')
+    ok('D5b Rekap PJ DPA & Realisasi per PJ ikut ke BLUD/2060',
+      jalan(String(rRekap?.file_id)) === 'PRIMA/08 Laporan Modul/BLUD/2060/Rekap PJ DPA BLUD 2060.xlsx'
+      && jalan(String(rReal?.file_id)) === 'PRIMA/08 Laporan Modul/BLUD/2060/Realisasi per PJ BLUD 2060.xlsx' && rReal?.jejak !== rRekap?.jejak)
+    const daftarBlud = await LB.penyediaBlud.daftar(T)
+    const bDpa = daftarBlud.find(x => x.kunci === 'blud:2060:dpa'), bReal = daftarBlud.find(x => x.kunci === 'blud:2060:realisasi-pj')
+    ok('D5d bulan "s.d." ikut jejak Realisasi per PJ (awal bulan baru = berkas diperbarui walau data tetap)',
+      !!bReal?.param && bReal.jejak === `${bDpa?.jejak}:${bReal.param}`, `${bReal?.jejak} vs ${bDpa?.jejak}`)
+    const wbRekap = new ExcelJS.Workbook(); await wbRekap.xlsx.load(drive.get(String(rRekap?.file_id))!.isi! as unknown as ArrayBuffer)
+    const teksRekap = wbRekap.worksheets[0].getSheetValues().flat().map(v => String(v ?? '')).join(' ')
+    ok('D5c isi Rekap PJ = penyusun Unduh Cetak (kelompok Kabid Uji, Rp 10.000.000)', /Kabid Uji/.test(teksRekap) && /10000000/.test(teksRekap), teksRekap.slice(0, 200))
     const dpaDrive = await bacaDpa(drive.get(String(rDpa?.file_id))!.isi!)
     ok('D6 berkas DPA di Drive bisa diimpor balik (baris & total terbaca)', dpaDrive.baris.length === 2 && dpaDrive.total === 10_000_000, JSON.stringify(dpaDrive))
 
@@ -204,7 +233,8 @@ if (c) {
     const h3 = await kirim(true)
     ok('D7 tanpa perubahan: nol unggahan (jejak sama → tidak disusun)', h3.status === 'selesai' && h3.dikirim.length === 0 && buat + timpa === sebelum)
 
-    await k.query("UPDATE dpa_blud SET updated_at = updated_at + INTERVAL 1 SECOND WHERE tahun_anggaran = ? AND row_id = 'UJILDr2'", [T])
+    // Bendahara hanya tercetak di SPJ: jejak tahun BLUD bergeser, isi DPA/Rekap PJ/Realisasi tetap.
+    await k.query("INSERT INTO blud_pejabat (tahun_anggaran, jabatan, nama) VALUES (?, 'BENDAHARA', 'UJILD Bendahara')", [T])
     const h4 = await kirim(true)
     ok('D8 jejak bergeser tapi isi sama → tidak diunggah, jejak dicatat', h4.status === 'selesai' && h4.dikirim.length === 0 && buat + timpa === sebelum
       && (await baris('blud:2060:dpa'))?.jejak !== rDpa?.jejak)
@@ -216,7 +246,9 @@ if (c) {
     await k.query("UPDATE dpa_blud SET uraian = 'UJILD Lemari besi' WHERE tahun_anggaran = ? AND row_id = 'UJILDr2'", [T])
     const h5 = await kirim(true)
     const rDpa2 = await baris('blud:2060:dpa')
-    ok('D9 isi berubah → berkas SAMA ditimpa (tautan tetap), suntingan Drive dicatat', h5.status === 'selesai' && h5.dikirim.length === 1 && rDpa2?.file_id === rDpa?.file_id
+    // Rekap PJ hanya memuat baris ber-PJ (induk) — uraian anak berubah, isinya tidak → TIDAK diunggah (saringan isi).
+    ok('D9 isi berubah → berkas SAMA ditimpa (tautan tetap), suntingan Drive dicatat; Rekap PJ yang isinya tetap tidak diunggah',
+      h5.status === 'selesai' && h5.dikirim.join() === 'BLUD: DPA BLUD 2060.xlsx,BLUD: Realisasi per PJ BLUD 2060.xlsx' && rDpa2?.file_id === rDpa?.file_id
       && !!rDpa2?.luar_pada && rDpa2?.luar_oleh === 'Rekan Kantor' && h5.luar.length === 1, JSON.stringify(h5))
     const s1 = await LD.statusLaporanModul()
     const sBlud = s1.modul.find(m => m.modul === 'blud')!
@@ -226,10 +258,10 @@ if (c) {
     await detik()
     await k.query("UPDATE dpa_blud SET uraian = 'UJILD Lemari kayu' WHERE tahun_anggaran = ? AND row_id = 'UJILDr2'", [T])
     const h6 = await kirim(false), h7 = await kirim(false)
-    await k.query('UPDATE drive_laporan SET berubah_ms = berubah_ms - ? WHERE kunci = ?', [JEDA_DIAM_LAPORAN_MS, 'blud:2060:dpa'])
+    await k.query("UPDATE drive_laporan SET berubah_ms = berubah_ms - ? WHERE kunci LIKE 'blud:2060:%'", [JEDA_DIAM_LAPORAN_MS])
     const h8 = await kirim(false)
     ok('D11 cron: perubahan baru ditunda, menunggu diam 2 menit, lalu terkirim', h6.status === 'selesai' && h6.dikirim.length === 0 && h7.status === 'selesai' && h7.dikirim.length === 0
-      && h8.status === 'selesai' && h8.dikirim.length === 1)
+      && h8.status === 'selesai' && h8.dikirim.length === 2, h8.status === 'selesai' ? h8.dikirim.join(' | ') : '')
 
     // Tahun lalu sekali.
     await detik()

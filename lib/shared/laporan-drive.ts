@@ -19,7 +19,7 @@ export const MODUL_TERSEDIA: ReadonlySet<ModulLaporan> = new Set<ModulLaporan>([
 
 /** Isi berkas — ringkas di kartu Admin. */
 export const ISI_MODUL_LAPORAN: Record<ModulLaporan, string> = {
-  blud: 'DPA, DPA Perubahan, Pergeseran, SPJ per bulan',
+  blud: 'DPA, DPA Perubahan, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ per bulan',
   kinerja: 'Rekap, Detail per sumber dana, RKO',
   renaksi: 'Cetak gabungan, Data Entry',
   pk: 'Dokumen FINAL (Word)',
@@ -51,6 +51,8 @@ export interface BerkasLaporan {
   jejak: string;
   /** Tahun anggaran berkas — tahun lalu dikirim SEKALI (keputusan pemilik butir 2). `null` = tanpa tahun. */
   tahun: number | null;
+  /** Bahan tambahan untuk penyusunnya, ditentukan saat daftar disusun (mis. "s.d. bulan" Realisasi per PJ). */
+  param?: number;
 }
 
 /** Baris `drive_laporan` yang dibaca mesin. */
@@ -74,7 +76,7 @@ export type PutusanLaporan =
 /**
  * Kirim, tunda, atau lewati — tanpa menyusun berkasnya. Urutan:
  *   1. tahun lalu yang sudah pernah terkirim → lewati (dikirim sekali);
- *   2. jejak & nama sama dengan kiriman terakhir → lewati;
+ *   2. jejak & nama sama dengan kiriman terakhir (atau catatan "belum bisa disusun" terakhir) → lewati;
  *   3. berubah: tunggu isi DIAM `diamMs` sejak perubahan TERAKHIR terlihat (rentetan simpan = satu kiriman).
  *      `paksa` (tombol Kirim sekarang) melompati jeda, tidak melompati butir 1–2.
  * `catat` = jejak_menunggu/berubah_ms harus ditulis (perubahan baru terlihat).
@@ -82,7 +84,8 @@ export type PutusanLaporan =
 export function putuskanLaporan(r: StatusLaporan | undefined, b: BerkasLaporan, kini: number, tahunIni: number, paksa = false, diamMs = JEDA_DIAM_LAPORAN_MS): PutusanLaporan {
   const ada = !!r?.file_id && !r.dihapus_pada;
   if (ada && b.tahun !== null && b.tahun < tahunIni) return { aksi: 'lewati' };
-  if (ada && r!.jejak === b.jejak && r!.nama === b.nama) return { aksi: 'lewati' };
+  // Jejak hanya maju saat terkirim ATAU dicatat "belum bisa disusun" (`lewat`) — keduanya tidak perlu diulang sampai berubah.
+  if (r && !r.dihapus_pada && r.jejak === b.jejak && r.nama === b.nama) return { aksi: 'lewati' };
   if (paksa) return { aksi: 'kirim' };
   if (r?.jejak_menunggu !== b.jejak) return { aksi: 'tunda', catat: true };
   if (kini - (r.berubah_ms ?? kini) < diamMs) return { aksi: 'tunda', catat: false };

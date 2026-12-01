@@ -809,7 +809,7 @@ dicabut, cadangan BLUD berhenti. **Tanpa satu pesan galat pun.**
 | `/api/cron/blud-cadangan-json` | mencadangkan foto simpanan BLUD ke Drive | harian 17:00 |
 | `/api/cron/bba-drive` | salinan laporan Buku Besar Aset (Rencana s.d. Pengadaan per tahun + KIB) ke folder "07 Laporan Buku Besar Aset"; hanya yang berubah & sudah diam 2 menit — paling lambat ± 4 menit di belakang aplikasi | tiap 2 menit (sejak 2026-12-01; dulu 5 = ± 7 menit) |
 | `/api/cron/drive-arsip` | merapikan lampiran (surat penawaran, rencana, buku aset) ke satu folder per catatan di Drive terpusat; ≤ 200 langkah / 90 detik per putaran, tidak pernah menghapus berkas. Butuh `migration-drive-arsip-folder.sql` | tiap 6 menit |
-| `/api/cron/drive-laporan` | menyalin Excel/Word modul (BLUD, IKI, PK) ke "08 Laporan Modul" di Drive terpusat, hanya modul yang dinyalakan di Admin Panel → Drive & Backup; satu arah, hanya bila isinya berubah. Butuh `migration-drive-laporan.sql` | tiap 10 menit |
+| `/api/cron/drive-laporan` | menyalin Excel/Word modul (BLUD: DPA, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ; IKI; PK) ke "08 Laporan Modul" di Drive terpusat, hanya modul yang dinyalakan di Admin Panel → Drive & Backup; satu arah, hanya bila isinya berubah. Butuh `migration-drive-laporan.sql` | tiap 10 menit |
 
 Backup database **bukan** salah satunya — ia skrip Node tersendiri (§14).
 

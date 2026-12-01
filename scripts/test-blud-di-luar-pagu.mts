@@ -84,7 +84,10 @@ const hr = hitungRingkas([
 ], new Map([['A', 40], ['X', 15], ['Y', 3]]))
 ok('C2 angka Beranda = angka fungsi bersama (yatim 18, 2 rekening; terserap tanpa yatim)', hr.yatim === 18 && hr.yatimRekening === 2 && hr.terserap === 40, JSON.stringify(hr))
 
-const route = tanpaKomentar(baca('app/api/blud/realisasi/pagu/route.ts'))
+// Isi route pindah ke `bacaPaguRealisasi` (dipakai route DAN salinan Drive Realisasi per PJ) — route WAJIB memanggilnya.
+const route = tanpaKomentar(baca('lib/blud/pagu-realisasi.ts'))
+ok('C2b route pagu = bacaPaguRealisasi (satu penyusun untuk layar & Drive)',
+  /await bacaPaguRealisasi\(tahun, bulan\)/.test(tanpaKomentar(baca('app/api/blud/realisasi/pagu/route.ts'))))
 ok('C3 route: dengan bulan → s.d. bulan (bulan_ini + bulan_lalu), tanpa bulan → setahun — titik waktu kolom s.d.',
   /const nilaiAcuan = periode\s*\?\s*new Map\(\[\.\.\.periode\]\.map\(\(\[key, v\]\) => \[key, v\.bulan_ini \+ v\.bulan_lalu\]\)\)\s*:\s*terserap/.test(route))
 ok('C4 route: dihitung dengan hitungDiLuarPagu atas baris pagu yang sama dengan tabel',
@@ -92,7 +95,7 @@ ok('C4 route: dihitung dengan hitungDiLuarPagu atas baris pagu yang sama dengan 
 ok('C5 route: nama rekening lama hanya dicari untuk CONTOH (bukan semua kunci)',
   /const contoh = luar\.kunci\.slice\(0, BATAS_CONTOH_DI_LUAR_PAGU\)/.test(route) && /getRekeningLama\(tahun, contoh\.map\(k => k\.anggaran_key\)\)/.test(route))
 ok('C6 route: di_luar_pagu ikut jawaban, rekening = SEMUA kunci (bukan jumlah contoh)',
-  /rekening: luar\.kunci\.length/.test(route) && /pagu_sumber: sumber, di_luar_pagu \}/.test(route))
+  /rekening: luar\.kunci\.length/.test(route) && /return \{ data, pagu_sumber: sumber, di_luar_pagu \}/.test(route))
 
 const layar = tanpaKomentar(baca('app/(dashboard)/blud/realisasi/realisasi-client.tsx'))
 ok('C7 layar Realisasi menyimpan di_luar_pagu tiap muat (termasuk muat "angka" — transaksi baru)',

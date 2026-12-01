@@ -21,7 +21,7 @@ import { catatanVersi, type TutupPergeseran } from '@/lib/blud/tutup-pergeseran'
 import type { MutasiInput } from '@/lib/blud/mutasi'
 import { catatanBabak, keBabak } from '@/lib/blud/perubahan'
 import type { PenandaPerubahan } from '@/lib/blud/sumber-pagu'
-import type { KonteksPjMentah } from '@/lib/blud/rekap-pj'
+import { versiSebelumnya, acuanPergeseranPj, type KonteksPjMentah } from '@/lib/blud/rekap-pj'
 
 // ── Types lokal (sinkron dengan lib/blud/cetak-data.ts) ──
 type Menu = 'dpa' | 'pergeseran' | 'master-akun'
@@ -65,8 +65,8 @@ async function muatKonteksPj(
   history: readonly { versi: string }[], rows: unknown,
 ): Promise<KonteksPjMentah> {
   const base = menu === 'dpa' ? '/api/blud/dpa' : '/api/blud/pergeseran'
-  const sebelum = [...history].map(h => h.versi).filter(v => v < versiDicetak).sort().reverse()[0]
-  const acuan = menu === 'pergeseran' && Array.isArray(rows) ? (rows[0] as PergeseranBaris | undefined)?.dpa_versi_tanggal : undefined
+  const sebelum = versiSebelumnya(history.map(h => h.versi), versiDicetak)
+  const acuan = acuanPergeseranPj(menu, rows)
   const [lalu, tahunLalu, dpaAcuan, labelPk] = await Promise.all([
     sebelum ? ambilVersi(`${base}?tahun=${tahun}&tanggal=${sebelum}`) : Promise.resolve(null),
     ambilVersi(`${base}?tahun=${tahun - 1}`),

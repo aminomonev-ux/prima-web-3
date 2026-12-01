@@ -1,11 +1,22 @@
 // lib/data/laporan-drive-blud.ts — penyedia laporan modul BLUD ke Drive (CONCEPT-drive-laporan-modul §3).
 // Berkas = isi tombol Unduh Excel menu Cetak & Realisasi, lewat penyusun yang SAMA (L78):
 //   DPA versi terakhir (Ringkas, ber-penanda impor-balik) · DPA Perubahan Lengkap (bila versi terakhir Perubahan) ·
-//   Pergeseran versi terakhir · SPJ per bulan yang berisi (termasuk bulan berjalan — keputusan pemilik butir 3).
-// Rekap PJ & Realisasi per PJ belum: unduhannya memakai konteks/rekap yang disusun di layar (menyusul).
+//   Pergeseran versi terakhir · SPJ per bulan yang berisi (termasuk bulan berjalan — keputusan pemilik butir 3) ·
+//   Rekap PJ DPA & Pergeseran (konteks audit = `muatKonteksPj` layar Cetak, dibaca dari DB lewat aturan yang sama) ·
+//   Realisasi per PJ s.d. bulan berjalan (tahun lalu s.d. Desember) lewat `bacaPaguRealisasi` + `argEksporPj`.
 import { createHash } from 'node:crypto';
 import { sql, queryMany } from '@/lib/data/db';
-import { getDpaLatestDate, getDpaByDate, getDpaVersion, getPergeseranLatestDate, getPergeseranByDate, getPergeseranMutasi } from '@/lib/blud/data';
+import {
+  getDpaLatestDate, getDpaByDate, getDpaVersion, getDpaHistory, getPergeseranLatestDate, getPergeseranByDate, getPergeseranMutasi,
+  getPergeseranHistory,
+} from '@/lib/blud/data';
+import { getLabelPjDipakaiPk } from '@/lib/blud/penanggung-jawab-data';
+import { bacaPaguRealisasi } from '@/lib/blud/pagu-realisasi';
+import { versiSebelumnya, acuanPergeseranPj, type KonteksPjMentah } from '@/lib/blud/rekap-pj';
+import { buatWorkbookRekapPj } from '@/lib/blud/export/rekap-pj-dokumen';
+import { argEksporPj, buatWorkbookRealisasiPj } from '@/lib/blud/export/realisasi-pj';
+import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
+import type { DpaBaris, PergeseranBaris } from '@/types';
 import { getPerubahan } from '@/lib/blud/perubahan-data';
 import { keBabak } from '@/lib/blud/perubahan';
 import { getDirekturCetak } from '@/lib/blud/pejabat-data';
@@ -68,6 +79,37 @@ async function bahanDpa(tahun: number) {
   return { versi, rows, simpananKe, perubahanKe: keBabak(penanda, versi), direktur: ttd };
 }
 
+/** Realisasi per PJ: tahun berjalan s.d. bulan ini, tahun lalu s.d. Desember, tahun depan belum ada realisasinya. */
+export function bulanRealisasi(tahun: number, tahunIni: number, bulanIni = Number(tanggalHariIniWIB().slice(5, 7))): number | null {
+  return tahun < tahunIni ? 12 : tahun === tahunIni ? bulanIni : null;
+}
+
+/**
+ * Pembanding Audit Rekap PJ — cermin `muatKonteksPj` layar Cetak, dari DB: versi sebelum yang dicetak, versi terakhir
+ * tahun lalu, DPA acuan (Pergeseran), label PJ Form PK. Best-effort seperti di layar: yang gagal dilewati.
+ */
+async function konteksPj(sumber: 'dpa' | 'pergeseran', tahun: number, versi: string, rows: DpaBaris[] | PergeseranBaris[]): Promise<KonteksPjMentah> {
+  const aman = async <T,>(f: () => Promise<T>): Promise<T | null> => { try { return await f(); } catch { return null; } };
+  const ambil = async (t: number, v: string | null) => {
+    if (!v) return null;
+    const r = sumber === 'dpa' ? await getDpaByDate(t, v) : await getPergeseranByDate(t, v);
+    return r.length ? { versi: v, rows: r as Array<DpaBaris | PergeseranBaris> } : null;
+  };
+  const riwayat = sumber === 'dpa' ? await getDpaHistory(tahun) : await getPergeseranHistory(tahun);
+  const sebelum = versiSebelumnya(riwayat.map(h => h.versi_tanggal), versi);
+  const acuan = acuanPergeseranPj(sumber, rows);
+  const [lalu, tahunLalu, dpaAcuan, labelPk] = await Promise.all([
+    aman(() => ambil(tahun, sebelum ?? null)),
+    aman(async () => ambil(tahun - 1, sumber === 'dpa' ? await getDpaLatestDate(tahun - 1) : await getPergeseranLatestDate(tahun - 1))),
+    aman(async () => { if (!acuan) return null; const r = await getDpaByDate(tahun, acuan); return r.length ? { versi: acuan, rows: r } : null; }),
+    aman(() => getLabelPjDipakaiPk()),
+  ]);
+  return { sebelum: lalu, tahunLalu: tahunLalu ? { tahun: tahun - 1, rows: tahunLalu.rows } : null, dpaAcuan, labelPk };
+}
+
+/** Versi tanpa satu baris ber-PJ: penyusun Rekap PJ menolak — dicatat, tidak dicoba ulang sampai datanya berubah. */
+const TANPA_PJ = /Belum ada baris ber-Penanggung Jawab/;
+
 export const penyediaBlud: PenyediaLaporan = {
   async daftar(tahunIni) {
     const tahun = await ringkasTahun(tahunIni);
@@ -77,12 +119,20 @@ export const penyediaBlud: PenyediaLaporan = {
       const [versi, penanda] = await Promise.all([getDpaLatestDate(t.tahun), getPerubahan(t.tahun)]);
       if (versi && keBabak(penanda, versi)) lengkap.add(t.tahun);
     }));
+    const jejakTahun = new Map(tahun.map(t => [t.tahun, t.jejak]));
     const daftar: BerkasLaporan[] = [];
     for (const t of tahun) {
       const dasar = { modul: 'blud' as const, jenis: 'xlsx' as const, jejak: t.jejak, tahun: t.tahun, jalur: [segmenTahun('blud', t.tahun)] };
       if (t.dpa > 0) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:dpa`, nama: `DPA BLUD ${t.tahun}.xlsx` });
       if (lengkap.has(t.tahun)) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:dpa-perubahan`, nama: `DPA BLUD ${t.tahun} - Perubahan (Lengkap).xlsx` });
       if (t.geser > 0) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:pergeseran`, nama: `Pergeseran DPA BLUD ${t.tahun}.xlsx` });
+      // Catatan audit Rekap PJ membandingkan dengan versi terakhir TAHUN LALU → jejaknya ikut.
+      const jejakPj = `${t.jejak}:${jejakTahun.get(t.tahun - 1) ?? '-'}`;
+      if (t.dpa > 0) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:rekap-pj-dpa`, jejak: jejakPj, nama: `Rekap PJ DPA BLUD ${t.tahun}.xlsx` });
+      if (t.geser > 0) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:rekap-pj-pergeseran`, jejak: jejakPj, nama: `Rekap PJ Pergeseran BLUD ${t.tahun}.xlsx` });
+      // Bulan masuk jejak: awal bulan baru menggeser "s.d. bulan" walau tak ada data yang berubah.
+      const bln = bulanRealisasi(t.tahun, tahunIni);
+      if (bln && (t.dpa > 0 || t.geser > 0)) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:realisasi-pj`, jejak: `${t.jejak}:${bln}`, param: bln, nama: `Realisasi per PJ BLUD ${t.tahun}.xlsx` });
       for (const b of t.spj) {
         daftar.push({
           ...dasar, kunci: `blud:${t.tahun}:spj:${b}`,
@@ -116,6 +166,26 @@ export const penyediaBlud: PenyediaLaporan = {
       return { wb: await buatWorkbookPergeseran({ tahun, versi, rows, direktur: ttd, mutasi, acuanPerubahanKe: acuan ? keBabak(penanda, acuan) : null }) };
     }
     if (jenis === 'spj') return { wb: await susunWorkbookSpj(tahun, Number(bulan)) };
+    if (jenis === 'rekap-pj-dpa' || jenis === 'rekap-pj-pergeseran') {
+      const sumber = jenis === 'rekap-pj-dpa' ? 'dpa' as const : 'pergeseran' as const;
+      const versi = sumber === 'dpa' ? await getDpaLatestDate(tahun) : await getPergeseranLatestDate(tahun);
+      if (!versi) throw new Error(`${sumber === 'dpa' ? 'DPA' : 'Pergeseran'} ${tahun} belum punya versi.`);
+      const rows = sumber === 'dpa' ? await getDpaByDate(tahun, versi) : await getPergeseranByDate(tahun, versi);
+      const [konteks, ttd] = await Promise.all([konteksPj(sumber, tahun, versi, rows), direktur(tahun)]);
+      try {
+        return { wb: await buatWorkbookRekapPj({ tahun, versi, sumber, rows, direktur: ttd, konteks }) };
+      } catch (e) {
+        if (e instanceof Error && TANPA_PJ.test(e.message)) return { lewat: e.message };
+        throw e;
+      }
+    }
+    if (jenis === 'realisasi-pj') {
+      const bln = b.param;
+      if (!bln) return { lewat: 'tahun depan belum punya realisasi' };
+      const { data, pagu_sumber, di_luar_pagu } = await bacaPaguRealisasi(tahun, bln);
+      if (!data.length) return { lewat: 'belum ada pagu untuk tahun ini' };
+      return { wb: await buatWorkbookRealisasiPj(argEksporPj(tahun, bln, data, pagu_sumber, di_luar_pagu)) };
+    }
     throw new Error(`Berkas BLUD tidak dikenal: ${b.kunci}`);
   },
 };

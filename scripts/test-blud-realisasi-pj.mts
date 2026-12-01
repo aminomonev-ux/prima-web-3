@@ -148,7 +148,7 @@ console.log('\n── F. Layar Realisasi ─────────────
     && C.includes('if (milikPj && !milikPj.has(r.anggaran_key)) continue'))
   ok('F3 saringan yang PJ-nya hilang otomatis lepas', C.includes('const saringAktif = rekapTersaring ? saringPj : SEMUA_PJ'))
   ok('F4 unduhan dari rekap yang SAMA, pustaka dimuat saat ditekan',
-    C.includes("await import('@/lib/blud/export/realisasi-pj')") && C.includes('hasil: rekapPj'))
+    C.includes("await import('@/lib/blud/export/realisasi-pj')") && C.includes('m.argEksporPj(tahun, bulan, rows, sumber, diLuar, rekapPj)'))
   ok('F5 rincian PJ → register rekening yang sudah ada', C.includes('onBukaRekening={r => { setPjBuka(null); setFokus(r) }}'))
   const M = kode('components/blud/RealisasiPjModal.tsx')
   ok('F6 modal: transaksi dari register?pj, sampai bulan terpilih',
@@ -159,7 +159,7 @@ console.log('\n── F. Layar Realisasi ─────────────
   const X = readFileSync('lib/blud/export/realisasi-pj.ts', 'utf8')
   ok('F9 berkas ekspor tanpa impor pustaka berat di tingkat atas', !/^import .*from 'jspdf/m.test(X) && !/^import (?!type).*from 'exceljs'/m.test(X)
     && X.includes("import('jspdf')"))
-  ok('F10 unduhan membawa di_luar_pagu yang SAMA dgn spanduk layar', C.includes('hasil: rekapPj, diLuar,'))
+  ok('F10 unduhan membawa di_luar_pagu yang SAMA dgn spanduk layar', C.includes('m.argEksporPj(tahun, bulan, rows, sumber, diLuar, rekapPj)'))
 }
 
 // Berkasnya dibangun sungguhan (exceljs & jsPDF jalan di Node) — yang diperiksa isi berkas,

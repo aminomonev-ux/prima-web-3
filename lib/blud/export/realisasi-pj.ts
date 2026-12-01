@@ -15,6 +15,9 @@ import { kalimatDiLuarPagu, type DiLuarPagu } from '@/lib/blud/di-luar-pagu'
 import { kakiDokPdf, type KopDok } from '@/lib/shared/gaya-dokumen'
 import { tulisTabelExcel, gambarTabelPdf, type DokTabel, type BarisDok, type JenisKolom } from '@/lib/shared/tabel-dokumen'
 import { MODUL_BLUD } from '@/lib/blud/export/gaya-dokumen'
+import { rekapPerPj } from '@/lib/blud/realisasi-pj'
+import { jenisSumberPagu } from '@/lib/blud/perubahan'
+import { formatTanggalId } from '@/lib/blud/tanggal'
 
 export interface ArgEksporPj {
   tahun:     number
@@ -25,6 +28,22 @@ export interface ArgEksporPj {
   rows:      readonly BarisPj[]
   /** `di_luar_pagu` route pagu — titik waktunya sama dgn kolom s.d. di berkas. */
   diLuar?:   DiLuarPagu | null
+}
+
+const NAMA_BULAN_PJ = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+
+/**
+ * Argumen unduhan dari jawaban route pagu (`bacaPaguRealisasi`) — SATU rumusan untuk tombol Unduh layar Realisasi
+ * DAN salinan Drive (laporan modul), termasuk kalimat sumber pagu yang sama dengan pil di layar.
+ */
+export function argEksporPj(tahun: number, bulan: number, rows: readonly BarisPj[],
+  sumber: { sumber: string; versi: string | null; perubahan_ke?: number | null }, diLuar: DiLuarPagu | null,
+  /** Layar mengoper rekap yang SAMA dengan tabelnya; salinan Drive menghitungnya dari baris yang sama. */
+  hasil: HasilRekapPj = rekapPerPj(rows)): ArgEksporPj {
+  return {
+    tahun, namaBulan: NAMA_BULAN_PJ[bulan - 1], rows, hasil, diLuar,
+    sumber: `Pagu dari ${jenisSumberPagu(sumber)} ${formatTanggalId(sumber.versi)}`,
+  }
 }
 
 const NAMA_BERKAS = (a: ArgEksporPj, ext: string) => `Realisasi-per-PJ-${a.namaBulan}-${a.tahun}.${ext}`

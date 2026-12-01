@@ -1,6 +1,6 @@
 # Konsep: Laporan semua modul otomatis di Google Drive (Excel & Word)
 
-Status: **Tahap 0, 1 (sebagian), 2 SELESAI** (2026-12-01): mesin + BLUD (DPA, DPA Perubahan, Pergeseran, SPJ) + IKI + PK. Sisa (Rekap PJ & Realisasi per PJ BLUD, LKJIP, E-Anggaran, Renaksi, Usulan) dibahas lagi — §12.
+Status: **Tahap 0, 1, 2 SELESAI** (2026-12-01): mesin + BLUD lengkap (DPA, DPA Perubahan, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ) + IKI + PK. Sisa (LKJIP, E-Anggaran, Renaksi, Usulan) dibahas lagi — §12.
 Asal: permintaan pemilik — "semua modul berkasnya bisa ditaruh di GD seperti BBA, otomatis, Word atau Excel, PDF tidak usah, supaya data bisa diakses di mana saja karena webnya lokal".
 Kelanjutan pilihan **A. Drive saja** di `docs/konsep/sistem/CONCEPT-akses-luar-kantor.md` §2 ("BBA §5B, modul lain menyusul").
 
@@ -209,8 +209,13 @@ Tiap tahap:
 **Ditemukan saat diuji:** subfolder "08" sempat dibuat di dalam transaksi pengirim → saling-kunci dengan kunci celah `blud_locks` (pembuat subfolder memegang `drive_folder:otomatis` di transaksinya sendiri). Kini akar disiapkan SEBELUM kunci pengirim.
 
 **Belum / sengaja tidak:**
-- BLUD Rekap PJ & Realisasi per PJ: unduhannya memakai konteks/rekap yang disusun di layar (`muatKonteksPj`, `rekapPerPj` + data route pagu) — perlu pemuat server tanpa rumus kedua.
 - LKJIP, E-Anggaran, Rencana Aksi, Usulan (Tahap 3–5).
 - `keepRevisionForever` untuk berkas FINAL belum dipasang.
 - PK di Drive tanpa lampiran BLUD per PJ (lampiran itu dipilih versinya saat unduh).
 - Belum diuji di Drive sungguhan: folder bersusun di bawah folder induk buatan pemilik, deteksi suntingan luar (`lastModifyingUser.me`).
+
+**Susulan (hari yang sama) — BLUD Rekap PJ & Realisasi per PJ:**
+- Rekap PJ DPA & Pergeseran: konteks audit (versi sebelum, tahun lalu, DPA acuan, label PK) dibaca dari DB dengan aturan yang SAMA dengan layar Cetak — `versiSebelumnya`/`acuanPergeseranPj` (`lib/blud/rekap-pj.ts`) dipakai `muatKonteksPj` layar dan penyedia. Jejaknya ikut jejak tahun lalu. Versi tanpa satu baris ber-PJ dicatat "belum bisa disusun".
+- Realisasi per PJ: isi route `GET /api/blud/realisasi/pagu` pindah ke `bacaPaguRealisasi` (`lib/blud/pagu-realisasi.ts`) — route DAN Drive memanggilnya; argumen unduhan lewat `argEksporPj` (layar mengoper rekap tabelnya sendiri). Tahun berjalan s.d. bulan ini (bulan ikut jejak), tahun lalu s.d. Desember.
+- Ditemukan saat diuji: dokumen "belum bisa disusun" (IKI tanpa RHK) dicoba ulang tiap putaran — aturan "jejak sama = lewati" dulu mensyaratkan berkas sudah ada di Drive. Kini berlaku juga untuk catatan `lewat`.
+- Label PJ Form PK (`pk_unit_kerja`) TIDAK ikut jejak: mengubahnya saja tidak memperbarui catatan audit Rekap PJ di Drive sampai data BLUD tahun itu berubah.
