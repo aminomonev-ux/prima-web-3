@@ -1091,6 +1091,13 @@ Butuh migrasi `docs/migrations/migration-bba-drive-potret.sql` (dijalankan SEBEL
 Kolom "Berkas lama" bertanda **—** artinya belum ada berkas lama yang tercatat untuk tujuan
 itu (mis. modul belum pernah dipakai mengunggah) — bukan kesalahan.
 
+Kartu **Arsip lampiran per catatan** (sesudah `migration-drive-arsip-folder.sql` + tugas `drive-arsip`, §9.2):
+putaran terakhir harus tercatat tanpa galat. Galat 403/404 untuk berkas yang dibuat akun lain wajar
+(token ber-scope `drive.file`): berkas itu dilewati atau diberi pintasan, **tidak pernah dihapus**. Dengan
+ratusan berkas lama, perapian pertama butuh beberapa putaran (≤ 200 langkah / 90 detik tiap putaran).
+Bukti di Drive: buka satu rencana / surat penawaran / usulan → **Buka folder Drive** → isinya berkas catatan
+itu saja; akun tanpa akses folder induk yang membuka tautannya harus **ditolak** (folder induk Restricted).
+
 ---
 
 # BAGIAN E — BACKUP
@@ -1390,6 +1397,13 @@ supaya PDF Perjanjian Kinerja bisa dibuat; tidak perlu build ulang untuk itu.
 - `CREATE TABLE IF NOT EXISTS` **tidak** menambah kolom ke tabel yang sudah ada. Kolom
   susulan selalu datang sebagai berkas `ALTER` tersendiri; galat `1060 Duplicate column` atau
   `1061 Duplicate key` saat menjalankannya ulang artinya sudah ada — aman diabaikan.
+- **Berkas `*cek*.sql` di `docs\migrations\`** (mis. `paket-2026-11-27-cek.sql`,
+  `cek-migrasi-2026-12-01.sql`) hanya MEMBACA — jalankan SEBELUM migrasi (mana yang BELUM, urutannya,
+  tindakannya) dan SESUDAHNYA (semua harus SUDAH). Berbeda dari `check-schema`, berkas cek juga memeriksa
+  **isi data** migrasinya. Rilis 2026-12-01 (penawaran master + arsip Drive per catatan), urutannya:
+  paket 2026-11-27 → `migration-drive-arsip.sql` → `migration-drive-arsip-asal.sql` →
+  `migration-bba-penawaran-master.sql` (sesudah drive-arsip: isi awal lampiran membaca `drive_arsip`) →
+  `migration-drive-arsip-folder.sql`. Sesudahnya tambah tugas `drive-arsip` (§9.2).
 - Isian `.env.local` bukan SQL — jangan dijalankan di HeidiSQL (§6).
 - Migrasi perbaikan akses 2026-09-14 — keduanya aman diulang:
   `migration-hapus-sakelar-yatim.sql` (buang tiga sakelar tanpa modul) dan
@@ -1410,6 +1424,7 @@ supaya PDF Perjanjian Kinerja bisa dibuat; tidak perlu build ulang untuk itu.
 | "Coba lagi dalam N detik" padahal sandi benar | jatah 10 login/menit akun itu habis — tunggu |
 | Tautan di email salah alamat | `NEXT_PUBLIC_APP_URL` keliru |
 | Promosi peran menggantung | tugas cron belum terpasang (§9) |
+| `cron.log`: `GAGAL <tugas> - Unable to connect to the remote server`, `LastTaskResult` 1 | aplikasi sedang mati saat jadwal jatuh (build, `prima-jeda`, laptop baru menyala) — tidak berbahaya, putaran berikutnya mengejar sendiri. Tugas harian (cadangan BLUD) baru jalan lagi besok: susulkan dengan `cron.ps1 -Endpoint <tugas>` (§9.3) |
 | Satu modul 503 / "Sedang Dalam Perbaikan" | sakelarnya MAINTENANCE di Admin Panel |
 | Kueri mengeluh `GROUP BY` | `ONLY_FULL_GROUP_BY` dimatikan (§3) |
 | Aplikasi mati tiap pagi | `autostart.log` (§8.2) — biasanya MySQL belum hidup atau akun tugas salah |
