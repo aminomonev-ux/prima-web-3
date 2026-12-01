@@ -132,6 +132,17 @@ ok('E2 syaratSurat: berharga wajib ≥1 barang berharga; tanpa barang / tanpa ha
 ok('E3 cocokJenisSurat: isi Matriks pemilik dipetakan bila TUNGGAL, selebihnya apa adanya', cocokJenisSurat('Penawaran Harga & Presentasi produk') === 'Penawaran Harga & Presentasi'
   && cocokJenisSurat('Presentasi produk') === 'Permohonan Presentasi' && cocokJenisSurat('Penawaran Harga    ') === 'Penawaran Harga (SPH)' && cocokJenisSurat('Penawaran Produk') === 'Penawaran Produk'
   && cocokJenisSurat('penawaran harga (sph)') === 'Penawaran Harga (SPH)' && cocokJenisSurat('') === null && cocokJenisSurat('Demo alat') === 'Permohonan Demo & Brosur' && cocokJenisSurat('Presentasi & demo alat') === 'Permohonan Demo & Brosur')
+ok('E3b Penawaran Produk: ada di daftar, BUKAN berharga (harga boleh kosong/0), dikenali dari teks berkas; "Presentasi produk" tetap permohonan',
+  (JENIS_SURAT as readonly string[]).includes('Penawaran Produk') && !jenisBerharga('Penawaran Produk')
+  && syaratSurat('Penawaran Produk', [{ harga_satuan: null }]) === null && syaratSurat('Penawaran Produk', [{ harga_satuan: 0 }]) === null
+  && cocokJenisSurat('penawaran produk alat') === 'Penawaran Produk' && cocokJenisSurat('Presentasi produk') === 'Permohonan Presentasi')
+{
+  const r = sumber('app/api/buku-besar-aset/penawaran/route.ts'), f = sumber('app/(dashboard)/buku-besar-aset/penawaran/penawaran-client.tsx')
+  const iJenis = r.indexOf("code: 'JENIS_WAJIB'")
+  ok('E3c jenis surat wajib dari form: bawaan kosong, Simpan mati, route menolak (baru selalu, ubah bila dikirim) sebelum menyimpan',
+    f.includes("jenis: s?.jenis_surat ?? '',") && !f.includes(": JENIS_SURAT[0], nomor") && f.includes('!k.jenis.trim() ? PETUNJUK_JENIS_SURAT')
+    && r.includes("if ((!ubah || jenis !== undefined) && !jenis?.trim())") && iJenis > 0 && iJenis < r.indexOf('simpanPenawaran(p.data'))
+}
 ok('E4 nama rekanan dirapikan (baris baru, spasi, titik badan usaha) & dibandingkan tanpa beda ejaan', rapikanNamaRekanan('PT  Medal Darma Buana\n') === 'PT. Medal Darma Buana'
   && rapikanNamaRekanan('cv medika') === 'CV. medika' && kunciRekanan('PT. Medal Darma Buana') === kunciRekanan('pt medal  darma buana') && rapikanNamaRekanan('Toko Abadi') === 'Toko Abadi'
   && kunciRekanan('PT.Medal Darma-Buana') === kunciRekanan('PT Medal Darma Buana,') && kunciRekanan('PT A') !== kunciRekanan('PT B'))

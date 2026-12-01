@@ -15,6 +15,8 @@ import Link from 'next/link';
 import type { BbaBarang, PemakaiBarang } from '@/lib/data/buku-besar-aset';
 import { pilihanDariBaris, type MasterKategoriData } from '@/lib/bba/kategori';
 import PilihKategori, { type NilaiKategori } from '../_components/PilihKategori';
+import { PER_HALAMAN_DAFTAR, kataSaring, cocokSemuaKata, potongDaftar } from '@/lib/bba/daftar-tampil';
+import { GAYA_DAFTAR_BERGULIR, TombolTampilLagi } from '../_components/TampilLagi';
 
 type Warna = { card: string; text: string; sub: string; border: string; rowOdd: string; input: string };
 type Isian = { nama: string; satuan: string; kat: NilaiKategori };
@@ -37,6 +39,7 @@ export default function BarangPanel({ c, awal, kategori, bolehUbah }: Props) {
   const [ubah, setUbah] = useState<{ id: number; asal: NilaiKategori } & Isian | null>(null);
   const [gabung, setGabung] = useState<{ dari: BbaBarang; ke: number | null } | null>(null);
   const [cari, setCari] = useState('');
+  const [nTampil, setNTampil] = useState(PER_HALAMAN_DAFTAR);
   const [sibuk, setSibuk] = useState(false);
   /** Barang yang ditolak dihapus karena masih dipakai — pemakainya disebut, jalan keluarnya Gabungkan (§5.3). */
   const [dipakai, setDipakai] = useState<{ barang: BbaBarang; pesan: string; pemakai: PemakaiBarang[] } | null>(null);
@@ -100,8 +103,9 @@ export default function BarangPanel({ c, awal, kategori, bolehUbah }: Props) {
 
   const inp: React.CSSProperties = { border: `1px solid ${c.border}`, borderRadius: 6, padding: '7px 10px', fontSize: 13, color: c.text, background: c.input, minWidth: 0, boxSizing: 'border-box' };
   const td: React.CSSProperties = { padding: '8px 12px', fontSize: 13, color: c.text, borderBottom: `1px solid ${c.border}` };
-  const k = cari.trim().toLocaleLowerCase('id-ID');
-  const tampil = k ? rows.filter(r => r.nama.toLocaleLowerCase('id-ID').includes(k)) : rows;
+  const kata = kataSaring(cari);
+  const cocok = rows.filter(r => cocokSemuaKata([r.nama, ringkasKategori(r), r.satuan], kata));
+  const tampil = potongDaftar(cocok, nTampil, ubah?.id, rows);
 
   return (
     <div>
@@ -133,8 +137,13 @@ export default function BarangPanel({ c, awal, kategori, bolehUbah }: Props) {
         <PrimaButton variant="purple" onClick={() => void tambah()} disabled={sibuk}>+ Tambah</PrimaButton>
         <div style={{ gridColumn: '1 / -1' }}><PilihKategori c={c} master={kategori} inp={inp} nilai={baru.kat} onChange={kat => setBaru({ ...baru, kat })} /></div>
       </div>}
-      {rows.length > 8 && <input value={cari} onChange={e => setCari(e.target.value)} placeholder="Cari barang…" style={{ ...inp, width: '100%', marginBottom: 10 }} aria-label="Cari barang" />}
-      <div style={{ background: c.card, border: `1px solid ${c.border}`, borderRadius: 10, overflow: 'auto' }}>
+      {rows.length > 8 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+          <input value={cari} onChange={e => { setCari(e.target.value); setNTampil(PER_HALAMAN_DAFTAR); }} placeholder={`Cari ${rows.length} barang (nama, kategori, kode rekening, satuan)…`} style={{ ...inp, flex: '1 1 260px' }} aria-label="Cari barang" />
+          <span style={{ fontSize: 11.5, color: c.sub }}>{kata.length ? `${cocok.length} cocok · ` : ''}menampilkan {Math.min(cocok.length, nTampil)} dari {cocok.length}</span>
+        </div>
+      )}
+      <div style={{ background: c.card, border: `1px solid ${c.border}`, borderRadius: 10, ...GAYA_DAFTAR_BERGULIR }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <tbody>
             {tampil.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: c.sub, padding: 24 }} colSpan={4}>{rows.length === 0 ? 'Belum ada barang.' : 'Tidak ada yang cocok.'}</td></tr>}
@@ -171,6 +180,7 @@ export default function BarangPanel({ c, awal, kategori, bolehUbah }: Props) {
             ))}
           </tbody>
         </table>
+        <TombolTampilLagi sisa={cocok.length - nTampil} onTambah={() => setNTampil(n => n + PER_HALAMAN_DAFTAR)} />
       </div>
 
       {gabung && (

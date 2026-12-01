@@ -3,7 +3,7 @@ import { writeAuditLog } from '@/lib/security/auditlog';
 import { bbaRateLimit } from '@/lib/data/buku-besar-aset-schemas';
 import { PenawaranSimpanSchema, PenawaranHapusSchema, StatusPenawaranSchema } from '@/lib/data/bba-penawaran-schemas';
 import { listPenawaran, itemPenawaran, saranRekanan, simpanPenawaran, hapusPenawaran, ubahStatusPenawaran, BbaSyaratSuratError } from '@/lib/data/bba-penawaran';
-import { LABEL_TINDAK_LANJUT, barisTanpaBarang, PETUNJUK_BARANG_MASTER } from '@/lib/bba/penawaran';
+import { LABEL_TINDAK_LANJUT, barisTanpaBarang, PETUNJUK_BARANG_MASTER, PETUNJUK_JENIS_SURAT } from '@/lib/bba/penawaran';
 import { BbaVersionConflictError, BbaNotFoundError, BbaBerkasTidakDikenalError, BbaBarangTidakDikenalError, BbaKategoriTidakDikenalError } from '@/lib/data/buku-besar-aset';
 import { guard, tolakKecualiEdit, tolakKecualiLihat, type GuardedSession } from '../_guard';
 
@@ -36,6 +36,9 @@ async function simpan(req: NextRequest, s: GuardedSession, ubah: boolean) {
   const p = PenawaranSimpanSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ ok: false, message: 'Data tidak valid: ' + p.error.issues[0].message }, { status: 400 });
   if (ubah !== !!p.data.id) return NextResponse.json({ ok: false, message: ubah ? 'Id surat wajib saat mengubah.' : 'Surat baru tidak membawa id.' }, { status: 400 });
+  // Jenis wajib dari form: surat baru selalu, ubah hanya bila dikirim (tidak dikirim = jangan sentuh, L87).
+  const jenis = p.data.kepala.jenis_surat;
+  if ((!ubah || jenis !== undefined) && !jenis?.trim()) return NextResponse.json({ ok: false, code: 'JENIS_WAJIB', message: PETUNJUK_JENIS_SURAT }, { status: 400 });
   const tanpaBarang = barisTanpaBarang(p.data.item);
   if (tanpaBarang.length) return NextResponse.json({ ok: false, code: 'BARANG_WAJIB', baris: tanpaBarang,
     message: `Barang ke-${tanpaBarang.join(', ')} belum dipilih. ${PETUNJUK_BARANG_MASTER}` }, { status: 400 });

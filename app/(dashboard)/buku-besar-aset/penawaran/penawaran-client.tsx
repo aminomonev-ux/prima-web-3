@@ -15,7 +15,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import {
-  bandingkanPenawaran, masihBerlaku, barisTanpaBarang, PETUNJUK_BARANG_MASTER, gabungMerkTipe, syaratSurat, durasiDariTeks, tambahDurasi, teksDurasi, kunciRekanan, rapikanNamaRekanan,
+  bandingkanPenawaran, masihBerlaku, barisTanpaBarang, PETUNJUK_BARANG_MASTER, PETUNJUK_JENIS_SURAT, jenisBerharga, gabungMerkTipe, syaratSurat, durasiDariTeks, tambahDurasi, teksDurasi, kunciRekanan, rapikanNamaRekanan,
   JENIS_SURAT, STATUS_PAJAK, LABEL_PAJAK, STATUS_TINDAK_LANJUT, LABEL_TINDAK_LANJUT, kunciSatuan, barisTempelBarang,
   gabungPicKontak, jenisLampiran, MAKS_LAMPIRAN_PENAWARAN,
   type ItemPenawaran, type SaranRekanan, type StatusPajak, type StatusTindakLanjut, type Durasi,
@@ -385,7 +385,7 @@ function kepalaDari(s: SuratPenawaran | null, master: MasterKategoriData): Kepal
   const berlaku: ModeBerlaku = !s ? { mode: 'durasi', d: { n: 30, satuan: 'hari' } }
     : d && s.berlaku_sampai === tambahDurasi(tgl, d) ? { mode: 'durasi', d } : s.berlaku_sampai ? { mode: 'tanggal', tgl: s.berlaku_sampai } : { mode: 'tanpa' };
   return {
-    rekanan: s?.rekanan ?? '', pic: s?.pic_nama ?? '', kontak: s?.kontak ?? '', picOtomatis: false, jenis: s ? s.jenis_surat ?? '' : JENIS_SURAT[0], nomor: s?.nomor_surat ?? '', tgl, berlaku,
+    rekanan: s?.rekanan ?? '', pic: s?.pic_nama ?? '', kontak: s?.kontak ?? '', picOtomatis: false, jenis: s?.jenis_surat ?? '', nomor: s?.nomor_surat ?? '', tgl, berlaku,
     masaTeks: s?.masa_berlaku_teks ?? '', lampiran: lampiranDari(s), lampiranAsal: JSON.stringify(lampiranDari(s)), syarat: s?.catatan ?? '',
     status: s?.status_tindak_lanjut ?? '', kat, katAsal: s ? kat : null, teksKategori: s?.jenis_kategori ?? s?.kategori ?? null,
   };
@@ -491,7 +491,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
   const ubahItem = (kunci: number, x: Partial<IsianItem>) => setItem(xs => xs.map(v => (v.kunci === kunci ? { ...v, ...x } : v)));
   const terisi = item.filter(i => i.nama_barang.trim() || i.barang);
   const berlakuSampai = berlakuDari(k);
-  const sebab = !k.rekanan.trim() ? 'Nama rekanan wajib.' : !k.tgl ? 'Tanggal surat wajib.'
+  const sebab = !k.rekanan.trim() ? 'Nama rekanan wajib.' : !k.jenis.trim() ? PETUNJUK_JENIS_SURAT : !k.tgl ? 'Tanggal surat wajib.'
     : berlakuSampai && berlakuSampai < k.tgl ? 'Tanggal berlaku tidak boleh sebelum tanggal surat.'
     : terisi.some(i => i.tautan.trim() && !isSafeHttpUrl(i.tautan.trim())) ? 'Link e-Katalog harus alamat http/https yang utuh.'
     : syaratSurat(k.jenis, terisi.map(i => ({ harga_satuan: i.harga })));
@@ -568,10 +568,11 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
               <label style={label}>Kontak
                 <input value={k.kontak} maxLength={255} placeholder="telepon / email" onChange={e => setK({ ...k, kontak: e.target.value, picOtomatis: false })} style={{ ...inp, fontFamily: MONO }} />
               </label>
-              <div style={label}>Jenis surat
-                <CariPilih c={c} inp={inp} teks={k.jenis} ariaLabel="Jenis surat" judul="Jenis surat (Matriks)" onTeks={t => setK({ ...k, jenis: t })} opsi={opsiJenis}
+              <div style={label}>Jenis surat *
+                <CariPilih c={c} inp={!k.jenis.trim() ? { ...inp, borderColor: '#BA7517' } : inp} teks={k.jenis} ariaLabel="Jenis surat" placeholder="pilih jenis surat" judul="Jenis surat (Matriks)" onTeks={t => setK({ ...k, jenis: t })} opsi={opsiJenis}
                   onPilih={o => setK({ ...k, jenis: o.kunci })} manual={t => `Pakai “${t}”`} />
-                <span style={{ fontSize: 10.5 }}>{syaratSurat(k.jenis, [{ harga_satuan: 1 }]) === null && syaratSurat(k.jenis, []) !== null ? 'Surat penawaran harga: minimal satu barang berharga.' : 'Boleh tanpa barang / tanpa harga.'}</span>
+                <span style={{ fontSize: 10.5 }}>{!k.jenis.trim() ? 'Wajib dipilih — menentukan apakah harga wajib.'
+                  : jenisBerharga(k.jenis) ? 'Surat penawaran harga: minimal satu barang berharga.' : 'Boleh tanpa barang / harga boleh kosong.'}</span>
               </div>
               <label style={label}>No. surat rekanan<textarea rows={1} value={k.nomor} maxLength={120} placeholder="satu nomor per baris" onChange={e => setK({ ...k, nomor: e.target.value })} style={{ ...inp, fontFamily: MONO, resize: 'vertical' }} /></label>
               <label style={label}>Tanggal surat *<input type="date" value={k.tgl} onChange={e => setK({ ...k, tgl: e.target.value })} style={{ ...inp, fontFamily: MONO }} /></label>

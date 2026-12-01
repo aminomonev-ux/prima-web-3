@@ -78,6 +78,20 @@ ok('A16 cari rekening: tiap kata terpisah, spasi berlebih dibuang, ≤ 6 kata',
   ok('A17 layar cari rekening tidak memotong hasil diam-diam & menyebut bila terpotong', !/\.slice\(0,\s*\d+\)/.test(kp.slice(kp.indexOf('function CariRekening'))) && kp.includes('{terpotong && ('))
 }
 
+{
+  const { kataSaring, cocokSemuaKata, potongDaftar, PER_HALAMAN_DAFTAR } = await import('../lib/bba/daftar-tampil')
+  const xs = Array.from({ length: 230 }, (_, i) => ({ id: i + 1, nama: i === 150 ? 'Belanja Modal Alat Pendingin' : `Belanja Modal Tanah ${i}` }))
+  const cocok = (q: string) => xs.filter(x => cocokSemuaKata([x.nama], kataSaring(q)))
+  ok('A18 daftar Master: saring tiap kata (urutan bebas, huruf besar/kecil), tanpa kata = semua', cocok('pendingin ALAT').length === 1 && cocok('alat tanah').length === 0 && cocok('').length === 230 && cocok('tanah 1').length > 1 && cocokSemuaKata([null, 'X'], kataSaring('x')))
+  const p = potongDaftar(xs, PER_HALAMAN_DAFTAR, null, xs)
+  ok('A19 digambar per 100', PER_HALAMAN_DAFTAR === 100 && p.length === 100 && p[99].id === 100)
+  const u = potongDaftar(cocok('pendingin'), 100, 5, xs), u2 = potongDaftar(xs, 100, 50, xs)
+  ok('A20 baris yang sedang diubah tetap tergambar walau tersaring/terpotong (tombol Simpan-nya tidak hilang), tidak dobel', u.map(x => x.id).join() === '151,5' && u2.length === 100)
+  const panel = ['KategoriPanel', 'BarangPanel', 'LokasiPanel'].map(n => tanpaKomentar(sumber(`app/(dashboard)/buku-besar-aset/master/${n}.tsx`)))
+  ok('A21 ketiga daftar Master (Kategori, Barang, Ruangan) memakai aturan bersama: bergulir, bertahap, tombol Tampilkan lagi',
+    panel.every(t => t.includes('potongDaftar(') && t.includes('GAYA_DAFTAR_BERGULIR') && t.includes('<TombolTampilLagi') && t.includes('cocokSemuaKata(')))
+}
+
 console.log('\nB. Bentuk kode (urutan kunci, satu aturan Modal)')
 {
   const d = tanpaKomentar(sumber('lib/data/buku-besar-aset.ts'))
