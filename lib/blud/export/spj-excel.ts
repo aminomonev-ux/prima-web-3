@@ -109,6 +109,11 @@ function namaSheetGu(p: GuPeriode, bulan: number, tahun: number): string {
 }
 
 export async function buatWorkbookSpj(tahun: number, bulan: number): Promise<ExcelJS.Buffer> {
+  return (await susunWorkbookSpj(tahun, bulan)).xlsx.writeBuffer()
+}
+
+/** Workbook SPJ — dipakai unduhan (`buatWorkbookSpj`) DAN salinan Drive laporan modul (satu penyusun, L78). */
+export async function susunWorkbookSpj(tahun: number, bulan: number): Promise<ExcelJS.Workbook> {
   const ExcelJSLib = (await import('exceljs')).default
 
   const [buku, baris, serapan, neraca, pejabat, guPeriode, buktiSetor] = await Promise.all([
@@ -169,7 +174,7 @@ export async function buatWorkbookSpj(tahun: number, bulan: number): Promise<Exc
   sheetTutupKas(wb, ctx)
   sheetSetorBpd(wb, ctx)
 
-  return wb.xlsx.writeBuffer()
+  return wb
 }
 
 // ─── Perkakas tata letak ────────────────────────────────────────────────────

@@ -13,14 +13,15 @@ import { acquireBludLock } from '@/lib/data/locks';
 import { cariAtauBuatFolder } from '@/lib/services/drive';
 
 /** `salinan_lampiran` = salinan kedua lampiran semua modul, dibuat `scripts/backup-db.js` (konsep §20). */
-/** `bba_laporan` = salinan otomatis laporan BBA (CONCEPT-bba-revamp-alur §5B) — terpisah dari bukti/surat di `bba`. */
-export const DRIVE_TUJUAN = ['backup_db', 'lkjip', 'lkjip_arsip', 'blud_json', 'bba', 'usulan', 'salinan_lampiran', 'bba_laporan'] as const;
+/** `bba_laporan` = salinan otomatis laporan BBA (CONCEPT-bba-revamp-alur §5B) — terpisah dari bukti/surat di `bba`.
+ *  `laporan_modul` = salinan otomatis Excel/Word modul lain, satu arah (docs/konsep/sistem/CONCEPT-drive-laporan-modul.md). */
+export const DRIVE_TUJUAN = ['backup_db', 'lkjip', 'lkjip_arsip', 'blud_json', 'bba', 'usulan', 'salinan_lampiran', 'bba_laporan', 'laporan_modul'] as const;
 export type DriveTujuan = (typeof DRIVE_TUJUAN)[number];
 
 /** Subfolder di mode induk. `lkjip` & `lkjip_arsip` berbagi satu folder LKJIP. */
 export const FOLDER_TUJUAN = {
   backup_db: 'backup_db', lkjip: 'lkjip', lkjip_arsip: 'lkjip', blud_json: 'blud_json', bba: 'bba', usulan: 'usulan',
-  salinan_lampiran: 'salinan', bba_laporan: 'bba_laporan',
+  salinan_lampiran: 'salinan', bba_laporan: 'bba_laporan', laporan_modul: 'laporan_modul',
 } as const satisfies Record<DriveTujuan, string>;
 export type KunciFolder = (typeof FOLDER_TUJUAN)[DriveTujuan];
 
@@ -36,6 +37,7 @@ export const NAMA_SUBFOLDER: Record<KunciFolder, string> = {
   usulan:    '05 Lampiran Usulan',
   salinan:   '06 Salinan Lampiran',
   bba_laporan: '07 Laporan Buku Besar Aset',
+  laporan_modul: '08 Laporan Modul',
 };
 
 /** `app_config` — ID subfolder yang sudah dibuat, terikat pada induknya. */
@@ -60,6 +62,7 @@ const ENV_TUJUAN: Record<DriveTujuan, { khusus: string | null; cadanganUmum: boo
   salinan_lampiran: { khusus: 'GOOGLE_DRIVE_FOLDER_ID_SALINAN', cadanganUmum: false },
   // Hanya lewat folder induk: laporan yang ditimpa di tempat tidak boleh tercampur ke folder umum unggahan.
   bba_laporan: { khusus: null, cadanganUmum: false },
+  laporan_modul: { khusus: null, cadanganUmum: false },
 };
 
 export function folderIndukDariEnv(env: Env = process.env): string {

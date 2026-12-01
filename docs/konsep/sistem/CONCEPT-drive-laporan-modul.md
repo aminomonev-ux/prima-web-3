@@ -1,6 +1,6 @@
 # Konsep: Laporan semua modul otomatis di Google Drive (Excel & Word)
 
-Status: **DIPUTUSKAN** (2026-12-01, §9). Dikerjakan bertahap: yang mudah dulu (Tahap 0 mesin + BLUD + IKI + PK), sisanya dibahas lagi.
+Status: **Tahap 0, 1 (sebagian), 2 SELESAI** (2026-12-01): mesin + BLUD (DPA, DPA Perubahan, Pergeseran, SPJ) + IKI + PK. Sisa (Rekap PJ & Realisasi per PJ BLUD, LKJIP, E-Anggaran, Renaksi, Usulan) dibahas lagi — §12.
 Asal: permintaan pemilik — "semua modul berkasnya bisa ditaruh di GD seperti BBA, otomatis, Word atau Excel, PDF tidak usah, supaya data bisa diakses di mana saja karena webnya lokal".
 Kelanjutan pilihan **A. Drive saja** di `docs/konsep/sistem/CONCEPT-akses-luar-kantor.md` §2 ("BBA §5B, modul lain menyusul").
 
@@ -197,3 +197,20 @@ Tiap tahap:
 - **Membawa suntingan Drive balik** untuk modul selain BBA. Satu-satunya jalan balik tetap Impor yang sudah ada (DPA, Renaksi, IKI, RKO).
 - **Mengisi data dari luar kantor.** Itu pilihan B/C di `CONCEPT-akses-luar-kantor.md`; Drive hanya untuk MELIHAT.
 - Dashboard dan Admin Panel.
+
+## 12. Catatan pelaksanaan (2026-12-01)
+
+**Selesai** (Tahap 0 + yang mudah):
+- Mesin `lib/data/laporan-drive.ts` + aturan murni `lib/shared/laporan-drive.ts`; tabel `drive_laporan` (`migration-drive-laporan.sql`); cron `/api/cron/drive-laporan`; kartu Admin "Laporan modul di Drive" (sakelar per modul, Kirim sekarang, tautan folder tiap modul untuk dibagikan).
+- Folder bersusun memakai `buatPenjaminJalur` yang DIKELUARKAN dari perapi arsip — satu aturan untuk keduanya.
+- BLUD: DPA (Ringkas, ber-penanda impor-balik), DPA Perubahan Lengkap (bila versi terakhir Perubahan), Pergeseran, SPJ tiap bulan yang berisi. IKI: tiap dokumen DRAFT & FINAL, folder Murni/Perubahan; dokumen yang belum bisa dicetak dicatat, tidak dicoba ulang sampai berubah. PK: Word FINAL tersimpan apa adanya.
+- Jejak BLUD per tahun ikut `SUM(version)` transaksi & bukti setor: `updated_at` berbutir detik, suntingan dalam detik yang sama dengan pembacaan sebelumnya tidak akan terlihat dari `updated_at` saja.
+
+**Ditemukan saat diuji:** subfolder "08" sempat dibuat di dalam transaksi pengirim → saling-kunci dengan kunci celah `blud_locks` (pembuat subfolder memegang `drive_folder:otomatis` di transaksinya sendiri). Kini akar disiapkan SEBELUM kunci pengirim.
+
+**Belum / sengaja tidak:**
+- BLUD Rekap PJ & Realisasi per PJ: unduhannya memakai konteks/rekap yang disusun di layar (`muatKonteksPj`, `rekapPerPj` + data route pagu) — perlu pemuat server tanpa rumus kedua.
+- LKJIP, E-Anggaran, Rencana Aksi, Usulan (Tahap 3–5).
+- `keepRevisionForever` untuk berkas FINAL belum dipasang.
+- PK di Drive tanpa lampiran BLUD per PJ (lampiran itu dipilih versinya saat unduh).
+- Belum diuji di Drive sungguhan: folder bersusun di bawah folder induk buatan pemilik, deteksi suntingan luar (`lastModifyingUser.me`).

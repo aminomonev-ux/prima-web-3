@@ -1,6 +1,7 @@
 // /api/admin/drive — panel "Drive & Backup" (SUPER_ADMIN saja).
 // GET = status (hanya membaca DB, tidak memanggil Google). POST aksi=uji = tombol UJI;
 // aksi=atur_induk = isi/kosongkan folder induk. Konsep: docs/konsep/sistem/CONCEPT-drive-terpusat.md §8, §10, §18.
+// aksi=laporan_atur / laporan_kirim = laporan modul di Drive (docs/konsep/sistem/CONCEPT-drive-laporan-modul.md §7).
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getSession } from '@/lib/security/auth';
@@ -9,12 +10,16 @@ import { writeAuditLog } from '@/lib/security/auditlog';
 import { aturFolderInduk, folderInduk, POLA_ID_DRIVE } from '@/lib/services/drive-tujuan';
 import { bacaStatusDrive, ujiDrive } from '@/lib/services/drive-uji';
 import { statusArsip } from '@/lib/data/arsip-folder';
+import { aturModul, kirimLaporanModul, statusLaporanModul } from '@/lib/data/laporan-drive';
+import { MODUL_LAPORAN, MODUL_TERSEDIA, LABEL_MODUL_LAPORAN, ringkasKirimLaporan } from '@/lib/shared/laporan-drive';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs'; // googleapis
 
 const BodySchema = z.discriminatedUnion('aksi', [
   z.object({ aksi: z.literal('uji') }),
+  z.object({ aksi: z.literal('laporan_atur'), modul: z.enum(MODUL_LAPORAN), nyala: z.boolean() }),
+  z.object({ aksi: z.literal('laporan_kirim') }),
   z.object({
     aksi: z.literal('atur_induk'),
     // Kosong = hapus isian panel (kembali ke GOOGLE_DRIVE_FOLDER_ID_ROOT di .env.local).
@@ -32,7 +37,8 @@ export async function GET() {
   if (!session) return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 403 });
   // Arsip lampiran per catatan (CONCEPT-bba-penawaran-master §5): dari DB saja. Gagal (migrasi belum jalan) = null, panel tetap tampil.
   const arsipFolder = await statusArsip().catch(() => null);
-  return NextResponse.json({ ok: true, ...(await bacaStatusDrive()), arsipFolder });
+  const laporanModul = await statusLaporanModul().catch(() => null);
+  return NextResponse.json({ ok: true, ...(await bacaStatusDrive()), arsipFolder, laporanModul });
 }
 
 export async function POST(req: NextRequest) {
@@ -61,6 +67,29 @@ export async function POST(req: NextRequest) {
         + (hasil.galatAkun ? ` · akun: ${hasil.galatAkun.slice(0, 80)}` : ''),
     });
     return NextResponse.json({ ok: true, hasil });
+  }
+
+  if (b.aksi === 'laporan_atur') {
+    if (b.nyala && !MODUL_TERSEDIA.has(b.modul)) {
+      return NextResponse.json({ ok: false, message: `${LABEL_MODUL_LAPORAN[b.modul]} belum bisa disalin ke Drive — penyedianya menyusul.` }, { status: 400 });
+    }
+    await aturModul(b.modul, b.nyala);
+    await writeAuditLog({
+      req, eventType: 'DRIVE_LAPORAN_ATUR', userId: session.userId, username: session.username,
+      detail: `Laporan modul di Drive: ${LABEL_MODUL_LAPORAN[b.modul]} ${b.nyala ? 'DINYALAKAN' : 'dimatikan'}`,
+    });
+    return NextResponse.json({ ok: true, laporanModul: await statusLaporanModul() });
+  }
+
+  if (b.aksi === 'laporan_kirim') {
+    // Satu putaran = sampai 60 tulisan Drive / 90 detik; satu per menit cukup.
+    const rl = await checkRateLimit(`drive-laporan:${session.userId}`, 1, 60);
+    if (!rl.allowed) return NextResponse.json({ ok: false, message: `Tunggu ${rl.resetIn} detik sebelum mengirim lagi.` }, { status: 429 });
+    const h = await kirimLaporanModul(true);
+    if (h.status === 'selesai') {
+      await writeAuditLog({ req, eventType: 'DRIVE_LAPORAN_KIRIM', userId: session.userId, username: session.username, detail: ringkasKirimLaporan(h, 'tombol') });
+    }
+    return NextResponse.json({ ok: true, hasil: h, laporanModul: await statusLaporanModul() });
   }
 
   const rl = await checkRateLimit(`drive-induk:${session.userId}`, 10, 600);

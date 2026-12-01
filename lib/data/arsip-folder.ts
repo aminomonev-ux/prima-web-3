@@ -12,7 +12,8 @@ import { acquireBludLock } from '@/lib/data/locks';
 import { klaimArsipBba } from '@/lib/data/arsip-folder-bba';
 import { klaimArsipUsulan, klaimArsipLkjip } from '@/lib/data/arsip-folder-usulan-lkjip';
 import { pemilikDanPintasan, keadaanArsip, folderKlaim, BATAS_LANGKAH_ARSIP, BATAS_WAKTU_ARSIP_MS, type Klaim, type Segmen } from '@/lib/shared/arsip-folder';
-import { buatFolderDrive, ubahNamaDrive, pindahkanDrive, buatPintasanDrive, aksesFolderDrive, kodeGalatDrive } from '@/lib/services/drive';
+import { pindahkanDrive, buatPintasanDrive, aksesFolderDrive, kodeGalatDrive } from '@/lib/services/drive';
+import { buatPenjaminJalur } from '@/lib/data/drive-folder-jalur';
 import { folderInduk, folderUntuk, type DriveTujuan } from '@/lib/services/drive-tujuan';
 import { ringkasGalat } from '@/lib/services/drive-catatan';
 
@@ -28,7 +29,6 @@ export async function semuaKlaim(): Promise<Klaim[]> {
 }
 
 type BarisArsip = { file_id: string; folder_id: string | null; folder_kunci: string | null; rapikan_galat: string | null };
-type BarisFolder = { kunci: string; folder_id: string; nama: string; induk_id: string };
 
 const KUNCI_SIBUK = 3572;
 /** Satu perapi pada satu waktu, TANPA menunggu (pola kunci pengirim laporan BBA): perapi kedua langsung "sibuk". */
@@ -69,48 +69,16 @@ export async function rapikanArsip(batas = BATAS_LANGKAH_ARSIP, batasWaktuMs = B
     await bulkInsert('drive_arsip', ['tujuan', 'file_id', 'nama', 'sumber'],
       tanpaBaris.map(id => { const k = peta.get(id)!.pemilik; return [k.tujuan, id, k.nama.slice(0, 255), 'aplikasi']; }), undefined, { abaikanKembar: true });
     for (const id of tanpaBaris) arsip.set(id, { file_id: id, folder_id: null, folder_kunci: null, rapikan_galat: null });
-    const folder = new Map((await queryMany<BarisFolder>(sql`SELECT kunci, folder_id, nama, induk_id FROM drive_folder_catatan`)).map(f => [f.kunci, f]));
     const pintasanAda = new Set((await queryMany<{ file_id: string; folder_kunci: string }>(sql`SELECT file_id, folder_kunci FROM drive_pintasan`)).map(p => `${p.file_id}|${p.folder_kunci}`));
     const akar = new Map<DriveTujuan, string>();
-    const sudah = new Set<string>();
     const h = { langkah: 0, dipindah: 0, pintasan: 0, folder: 0, galat: [] as string[] };
     const habis = () => h.langkah >= batas || Date.now() - mulai > batasWaktuMs;
+    const penjamin = await buatPenjaminJalur({ habis, langkah: j => { h.langkah++; if (j === 'folder') h.folder++; } });
 
     /** Folder catatan untuk jalur — dibuat/diganti nama/dipindah seperlunya. `null` = batas langkah tercapai. */
     const pastikan = async (tujuan: DriveTujuan, jalur: Segmen[]): Promise<string | null> => {
       if (!akar.has(tujuan)) akar.set(tujuan, await folderUntuk(tujuan));
-      let induk = akar.get(tujuan)!;
-      for (const s of jalur) {
-        let f = folder.get(s.kunci);
-        if (f && sudah.has(s.kunci)) { induk = f.folder_id; continue; }
-        if (f && (f.nama !== s.nama || f.induk_id !== induk)) {
-          // Folder catatan dihapus orang di Drive → catatannya dilepas lalu dibuat ulang (bukan semua berkasnya jadi galat).
-          try {
-            if (habis()) return null;
-            if (f.nama !== s.nama) { await ubahNamaDrive(f.folder_id, s.nama); h.langkah++; await sql`UPDATE drive_folder_catatan SET nama = ${s.nama} WHERE kunci = ${s.kunci}`; f.nama = s.nama; }
-            // Induk berubah (mis. rekanan surat diganti): folder catatan pindah; folder rekanan lama yang kosong dibiarkan.
-            if (f.induk_id !== induk) {
-              if (habis()) return null;
-              await pindahkanDrive(f.folder_id, induk); h.langkah++;
-              await sql`UPDATE drive_folder_catatan SET induk_id = ${induk} WHERE kunci = ${s.kunci}`;
-              f.induk_id = induk;
-            }
-          } catch (e) {
-            if (kodeGalatDrive(e) !== 404) throw e;
-            await sql`DELETE FROM drive_folder_catatan WHERE kunci = ${s.kunci}`;
-            folder.delete(s.kunci); f = undefined;
-          }
-        }
-        if (!f) {
-          if (habis()) return null;
-          const id = await buatFolderDrive(induk, s.nama); h.langkah++; h.folder++;
-          await sql`INSERT INTO drive_folder_catatan (kunci, folder_id, nama, induk_id) VALUES (${s.kunci}, ${id}, ${s.nama}, ${induk})`;
-          folder.set(s.kunci, { kunci: s.kunci, folder_id: id, nama: s.nama, induk_id: induk });
-        }
-        sudah.add(s.kunci);
-        induk = folder.get(s.kunci)!.folder_id;
-      }
-      return induk;
+      return penjamin(akar.get(tujuan)!, jalur);
     };
 
     const catatGalat = async (fileId: string, teks: string) => {

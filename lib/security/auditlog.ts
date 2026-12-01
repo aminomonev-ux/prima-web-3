@@ -96,6 +96,8 @@ export type AuditEventType =
   | 'DRIVE_UJI'               // /api/admin/drive aksi=uji — tulis/baca/hapus probe per tujuan + baca berkas lama
   | 'DRIVE_FOLDER_UBAH'       // /api/admin/drive aksi=atur_induk — folder induk Drive diisi/dikosongkan
   | 'DRIVE_ARSIP_RAPIKAN'     // cron /api/cron/drive-arsip — lampiran dipindah ke folder per catatan (tidak pernah menghapus)
+  | 'DRIVE_LAPORAN_KIRIM'     // cron /api/cron/drive-laporan & tombol Kirim sekarang — laporan modul disalin ke Drive
+  | 'DRIVE_LAPORAN_ATUR'      // Admin Panel — sakelar laporan modul di Drive dinyalakan/dimatikan
   | 'BRUTE_FORCE'
   // ─── E-Anggaran ─────────────────────────────────────────────────────────────
   | 'KINERJA_SAVE_MASTER'

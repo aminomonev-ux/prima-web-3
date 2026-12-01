@@ -809,6 +809,7 @@ dicabut, cadangan BLUD berhenti. **Tanpa satu pesan galat pun.**
 | `/api/cron/blud-cadangan-json` | mencadangkan foto simpanan BLUD ke Drive | harian 17:00 |
 | `/api/cron/bba-drive` | salinan laporan Buku Besar Aset (Rencana s.d. Pengadaan per tahun + KIB) ke folder "07 Laporan Buku Besar Aset"; hanya yang berubah & sudah diam 2 menit — paling lambat ± 4 menit di belakang aplikasi | tiap 2 menit (sejak 2026-12-01; dulu 5 = ± 7 menit) |
 | `/api/cron/drive-arsip` | merapikan lampiran (surat penawaran, rencana, buku aset) ke satu folder per catatan di Drive terpusat; ≤ 200 langkah / 90 detik per putaran, tidak pernah menghapus berkas. Butuh `migration-drive-arsip-folder.sql` | tiap 6 menit |
+| `/api/cron/drive-laporan` | menyalin Excel/Word modul (BLUD, IKI, PK) ke "08 Laporan Modul" di Drive terpusat, hanya modul yang dinyalakan di Admin Panel → Drive & Backup; satu arah, hanya bila isinya berubah. Butuh `migration-drive-laporan.sql` | tiap 10 menit |
 
 Backup database **bukan** salah satunya — ia skrip Node tersendiri (§14).
 
@@ -883,6 +884,8 @@ Pasang-CronPrima 'PRIMA - laporan BBA ke Drive' 'bba-drive' `
   (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650))
 Pasang-CronPrima 'PRIMA - rapikan arsip Drive' 'drive-arsip' `
   (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 6) -RepetitionDuration (New-TimeSpan -Days 3650))
+Pasang-CronPrima 'PRIMA - laporan modul ke Drive' 'drive-laporan' `
+  (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 10) -RepetitionDuration (New-TimeSpan -Days 3650))
 ```
 
 Semua tugas ini tahan terlewat dan aman jalan dua kali (bertanya "mana yang sudah lewat",
@@ -1097,6 +1100,12 @@ putaran terakhir harus tercatat tanpa galat. Galat 403/404 untuk berkas yang dib
 ratusan berkas lama, perapian pertama butuh beberapa putaran (≤ 200 langkah / 90 detik tiap putaran).
 Bukti di Drive: buka satu rencana / surat penawaran / usulan → **Buka folder Drive** → isinya berkas catatan
 itu saja; akun tanpa akses folder induk yang membuka tautannya harus **ditolak** (folder induk Restricted).
+
+Kartu **Laporan modul di Drive** (sesudah `migration-drive-laporan.sql` + tugas `drive-laporan`, §9.2): semua modul
+bawaan **MATI**. Nyalakan per modul (BLUD, IKI, PK; yang lain "menyusul"), tekan **Kirim sekarang**, lalu buka
+**08 Laporan Modul** di Drive: tiap modul punya foldernya sendiri. Bagikan **per folder modul** hanya ke orang yang
+berhak — sebagai *Viewer* bila tidak boleh menyunting (berkas di Drive tidak tunduk pada hak akses PRIMA). Suntingan di
+Drive tertimpa kiriman berikutnya dan disebut di kartu ini.
 
 ---
 
@@ -1406,6 +1415,7 @@ supaya PDF Perjanjian Kinerja bisa dibuat; tidak perlu build ulang untuk itu.
   `migration-drive-arsip-folder.sql` → `migration-bba-izin-penawaran.sql` (data saja, aman diulang: Penawaran jadi bagian
   izin BBA sendiri; hak Ubah Rencana/Pengadaan dari Admin Panel disalin jadi Ubah Penawaran — tanpa ini petugas Pengadaan
   per orang kehilangan hak mengubah Penawaran). Sesudahnya tambah tugas `drive-arsip` (§9.2).
+  Laporan modul di Drive (sesudahnya, kapan saja): `migration-drive-laporan.sql` (tabel baru, aman diulang) → tugas `drive-laporan` (§9.2).
 - Isian `.env.local` bukan SQL — jangan dijalankan di HeidiSQL (§6).
 - Migrasi perbaikan akses 2026-09-14 — keduanya aman diulang:
   `migration-hapus-sakelar-yatim.sql` (buang tiga sakelar tanpa modul) dan

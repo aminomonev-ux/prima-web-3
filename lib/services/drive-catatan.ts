@@ -80,11 +80,12 @@ export async function unggahKeTujuan(tujuan: DriveTujuan, o: { buffer: Buffer; n
  * Berkas lama yang ada di tempat sampah, atau tidak lagi di folder tujuan (folder induk diganti di Admin Panel), juga
  * dibuatkan berkas baru — kalau tidak, laporan terus diperbarui di tempat yang tidak dibuka siapa pun.
  */
-export async function timpaDiTujuan(tujuan: DriveTujuan, o: { buffer: Buffer; name: string; mimeType: string; fileId?: string | null; subfolder?: string }): Promise<{ fileId: string; baru: boolean } & JejakIsiDrive> {
+/** `folderId` = folder sasaran yang sudah disiapkan pemanggil (folder bersusun laporan modul); tanpa itu = akar tujuan / `subfolder`. */
+export async function timpaDiTujuan(tujuan: DriveTujuan, o: { buffer: Buffer; name: string; mimeType: string; fileId?: string | null; subfolder?: string; folderId?: string }): Promise<{ fileId: string; baru: boolean } & JejakIsiDrive> {
   try {
     const akar = await folderUntuk(tujuan);
     if (!akar) throw new FolderBelumDiaturError(tujuan);
-    const folderId = o.subfolder ? (await cariAtauBuatFolder(akar, o.subfolder)).id : akar;
+    const folderId = o.folderId ?? (o.subfolder ? (await cariAtauBuatFolder(akar, o.subfolder)).id : akar);
     if (o.fileId) {
       try {
         const h = await perbaruiBerkasDrive({ fileId: o.fileId, buffer: o.buffer, mimeType: o.mimeType });

@@ -11,6 +11,7 @@ export const LABEL_TUJUAN: Record<DriveTujuan, string> = {
   usulan:      'Lampiran usulan',
   salinan_lampiran: 'Salinan kedua lampiran (Drive)',
   bba_laporan: 'Buku Besar Aset: laporan Excel otomatis',
+  laporan_modul: 'Laporan modul (BLUD, IKI, PK, …) otomatis',
 };
 
 export type KodeUji = 'quota' | 'permission' | 'notfound' | 'token' | 'jaringan' | 'lain' | 'kosong' | 'lama_tak_terbaca';

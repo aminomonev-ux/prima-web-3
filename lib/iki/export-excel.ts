@@ -35,7 +35,8 @@ export async function buildIkiExcelBytes(doc: IkiGridDokumen, tahun: string): Pr
     : buf;
 }
 
-async function buildIkiWorkbook(doc: IkiGridDokumen, tahun: string) {
+/** Dipakai unduhan, zip, DAN salinan Drive laporan modul (satu penyusun, L78). */
+export async function buildIkiWorkbook(doc: IkiGridDokumen, tahun: string) {
   const alasan = alasanTakBisaCetak(doc);
   if (alasan) throw new Error(alasan);
   const custom = doc.varian === 'CUSTOM' ? susunKisiCetak(bacaTabelCustom(doc.tabel_custom)) : null;

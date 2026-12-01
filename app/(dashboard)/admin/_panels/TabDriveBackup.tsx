@@ -11,6 +11,10 @@ import { fetchJson } from '@/lib/shared/api';
 import { LABEL_TUJUAN, SARAN_KODE, bacaIdFolder, ukuranBerkas, type KodeUji } from '@/lib/services/drive-status';
 import type { HasilUji, RingkasSalinan, StatusDrive } from '@/lib/services/drive-uji';
 import type { StatusArsip } from '@/lib/data/arsip-folder';
+import type { HasilKirimLaporan, StatusModulLaporan } from '@/lib/data/laporan-drive';
+import { ISI_MODUL_LAPORAN, ringkasKirimLaporan, type ModulLaporan } from '@/lib/shared/laporan-drive';
+
+type StatusLaporanModul = { diatur: boolean; modul: StatusModulLaporan[] };
 
 const potongId = (id: string) => (id.length > 14 ? `${id.slice(0, 6)}…${id.slice(-5)}` : id);
 const tautanFolder = (id: string) => `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
@@ -70,6 +74,85 @@ function ArsipFolder({ a }: { a: StatusArsip | null }) {
   );
 }
 
+/** Laporan modul di Drive (CONCEPT-drive-laporan-modul §7): sakelar per modul + tautan folder untuk dibagikan per modul. */
+function LaporanModul({ l, onUbah }: { l: StatusLaporanModul | null; onUbah: (l: StatusLaporanModul) => void }) {
+  const [sibuk, setSibuk] = useState<ModulLaporan | 'kirim' | null>(null);
+  if (!l) return <div style={{ fontSize: 12, color: 'var(--ap-dim)' }}>Belum bisa dibaca — jalankan <code>docs/migrations/migration-drive-laporan.sql</code> dulu.</div>;
+
+  async function atur(modul: ModulLaporan, nyala: boolean) {
+    setSibuk(modul);
+    try {
+      const r = await fetchJson<{ laporanModul: StatusLaporanModul }>('/api/admin/drive', { method: 'POST', body: JSON.stringify({ aksi: 'laporan_atur', modul, nyala }) });
+      if (!r.ok) { toast.error(r.message); return; }
+      onUbah((r as unknown as { laporanModul: StatusLaporanModul }).laporanModul);
+    } finally { setSibuk(null); }
+  }
+  async function kirim() {
+    setSibuk('kirim');
+    try {
+      const r = await fetchJson<{ hasil: HasilKirimLaporan; laporanModul: StatusLaporanModul }>('/api/admin/drive', { method: 'POST', body: JSON.stringify({ aksi: 'laporan_kirim' }) });
+      if (!r.ok) { toast.error(r.message); return; }
+      const j = r as unknown as { hasil: HasilKirimLaporan; laporanModul: StatusLaporanModul };
+      onUbah(j.laporanModul);
+      const h = j.hasil;
+      if (h.status === 'selesai') toast.success(ringkasKirimLaporan(h, 'tombol'));
+      else toast.warning(h.status === 'sibuk' ? 'Pengiriman lain sedang berjalan — coba lagi sebentar.'
+        : h.status === 'mati' ? 'Belum ada modul yang dinyalakan.' : 'Folder induk Drive belum diatur.');
+    } finally { setSibuk(null); }
+  }
+
+  return (
+    <div style={{ fontSize: 12, lineHeight: 1.6 }}>
+      {!l.diatur && <Banner warna="kuning">Folder induk Drive belum diatur — laporan modul hanya dikirim ke subfolder <b>08 Laporan Modul</b> di bawah folder induk.</Banner>}
+      <div className="ap-table-wrap">
+        <table className="ap-table">
+          <thead><tr><th>Modul</th><th>Isi</th><th>Status</th><th>Folder</th><th></th></tr></thead>
+          <tbody>
+            {l.modul.map((m) => (
+              <tr key={m.modul}>
+                <td><b>{m.label}</b></td>
+                <td style={{ color: 'var(--ap-dim)' }}>{ISI_MODUL_LAPORAN[m.modul]}</td>
+                <td>
+                  {!m.tersedia ? <span className="ap-badge badge-gray">MENYUSUL</span>
+                    : m.nyala ? <span className="ap-badge badge-green">NYALA</span> : <span className="ap-badge badge-gray">MATI</span>}
+                  {m.tersedia && (m.berkas || m.menunggu || m.galat) ? (
+                    <div style={{ color: 'var(--ap-dim)' }}>
+                      {m.berkas} berkas{m.menunggu ? ` · ${m.menunggu} menunggu` : ''}{m.terakhir ? ` · terakhir ${m.terakhir}` : ''}
+                    </div>
+                  ) : null}
+                  {m.galat ? <div style={{ color: '#E24B4A' }}>{m.galat} gagal{m.contohGalat.length ? ` — ${m.contohGalat.join(' · ')}` : ''}</div> : null}
+                  {m.luar.length ? <div style={{ color: 'var(--ap-warn-fg)' }}>Disunting di Drive lalu tertimpa: {m.luar.join(' · ')}</div> : null}
+                </td>
+                <td>{m.folder_id ? <a href={tautanFolder(m.folder_id)} target="_blank" rel="noreferrer">Buka folder {m.label}</a> : <span style={{ color: 'var(--ap-dim)' }}>belum dibuat</span>}</td>
+                <td>
+                  {m.tersedia && (
+                    <PrimaButton variant={m.nyala ? 'ghost' : 'success'} size="sm" disabled={sibuk !== null} onClick={() => void atur(m.modul, !m.nyala)}>
+                      {m.nyala ? 'Matikan' : 'Nyalakan'}
+                    </PrimaButton>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ marginTop: 10 }}>
+        <PrimaButton variant="primary" size="sm" iconLeft={<PlayCircle size={12} />} disabled={sibuk !== null || !l.modul.some((m) => m.nyala)} onClick={() => void kirim()}>
+          {sibuk === 'kirim' ? 'Mengirim…' : 'Kirim sekarang'}
+        </PrimaButton>
+      </div>
+      <div style={{ color: 'var(--ap-dim)', marginTop: 8 }}>
+        Salinan satu arah: Excel/Word modul disalin cron <code>/api/cron/drive-laporan</code> tiap 10 menit ke <b>08 Laporan Modul/&lt;Modul&gt;/&lt;Tahun&gt;</b>,
+        hanya bila isinya berubah dan sudah diam 2 menit. Tahun lalu dikirim sekali. Catatan yang dihapus di PRIMA → berkasnya dipindah ke <b>_Dihapus</b>, tidak dihapus.
+      </div>
+      <div style={{ color: 'var(--ap-warn-fg)', marginTop: 6 }}>
+        Berkas di Drive tidak tunduk pada hak akses PRIMA. Bagikan tiap folder modul hanya ke orang yang berhak — sebagai <b>Viewer</b> bila tidak boleh menyunting.
+        Suntingan di Drive tertimpa kiriman berikutnya.
+      </div>
+    </div>
+  );
+}
+
 function SalinanLampiran({ r }: { r: RingkasSalinan | null }) {
   const teks = { fontSize: 12.5, color: 'var(--ap-fg2)', lineHeight: 1.7 } as const;
   if (!r) {
@@ -116,7 +199,7 @@ function SalinanLampiran({ r }: { r: RingkasSalinan | null }) {
 }
 
 export function TabDriveBackup() {
-  const [s, setS] = useState<(StatusDrive & { arsipFolder?: StatusArsip | null }) | null>(null);
+  const [s, setS] = useState<(StatusDrive & { arsipFolder?: StatusArsip | null; laporanModul?: StatusLaporanModul | null }) | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
   const [isian, setIsian] = useState('');
   const [sibuk, setSibuk] = useState<'uji' | 'induk' | null>(null);
@@ -265,6 +348,11 @@ export function TabDriveBackup() {
       <div className="ap-card" style={{ marginBottom: 16 }}>
         <div className="ap-card-title">Arsip lampiran per catatan</div>
         <ArsipFolder a={s.arsipFolder ?? null} />
+      </div>
+
+      <div className="ap-card" style={{ marginBottom: 16 }}>
+        <div className="ap-card-title">Laporan modul di Drive</div>
+        <LaporanModul l={s.laporanModul ?? null} onUbah={(laporanModul) => setS((lama) => (lama ? { ...lama, laporanModul } : lama))} />
       </div>
 
       <div className="ap-card" style={{ marginBottom: 16 }}>
