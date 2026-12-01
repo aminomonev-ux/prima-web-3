@@ -1,6 +1,6 @@
 # Konsep FINAL: Penawaran Rekanan sebagai master + Drive aman dua arah + arsip lampiran per folder
 
-> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A–H selesai (lihat §8); yang tersisa hanya pembuktian di kantor (§7 butir terakhir). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
+> Status: **DISETUJUI pemilik 2026-11-30, dieksekusi bertahap** — Tahap A–H selesai (lihat §8); yang tersisa hanya pembuktian di kantor (daftar centang §8.1). Lanjutan `CONCEPT-bba-penawaran-matriks.md`,
 > `CONCEPT-bba-drive-balik.md`, `CONCEPT-bba-drive-dua-arah.md`, `docs/konsep/sistem/CONCEPT-drive-terpusat.md`.
 > Contoh bentuk dari pemilik: `Matriks_Inventarisasi_Penawaran_RSJD dr AMINO.xlsx` (4 lembar: Matriks Inventarisasi,
 > Ringkasan & Dashboard, Petunjuk Pengisian; berkas tidak di-commit).
@@ -89,7 +89,7 @@ U3 (terapkan otomatis tanpa ditinjau) tetap **tidak** dipakai.
 ### 5.1 Cara kerja
 - Unggah tetap seperti sekarang (catatan sering belum tersimpan saat berkas diunggah). Jalur Simpan tidak pernah
   menyentuh Drive.
-- Cron **rapikan arsip** tiap 10 menit (kunci `drive_arsip:rapikan`, NOWAIT): membaca tautan berkas di DB lewat
+- Cron **rapikan arsip** tiap 6 menit (kunci `drive_arsip:rapikan`, NOWAIT): membaca tautan berkas di DB lewat
   **penyedia per modul** (memulangkan berkas → jalur folder + peran pemilik/pintasan), membuat folder yang belum ada,
   memindahkan berkas (addParents/removeParents), membuat pintasan untuk pemakai kedua. ≤ 200 langkah per putaran;
   berkas lama ikut bertahap.
@@ -155,7 +155,7 @@ rekanan, begitu surat kedua datang isinya harus dipindah dan susunannya tidak se
 - `pisahPicKontak` = cermin SQL pada semua contoh berkas pemilik.
 - Rapikan arsip: idempoten (putaran kedua nol langkah), ganti nama rekanan memindah subfolder, pintasan untuk pemakai
   kedua, batas langkah per putaran, berkas yang hilang di Drive (404) dicatat tanpa menghentikan putaran.
-- Sekali di kantor (dua orang sungguhan): U1 terlihat di Sheets? U4 dihormati Sheets?
+- Sekali di kantor (dua orang sungguhan): U1 terlihat di Sheets? U4 dihormati Sheets? — langkahnya di §8.1.
 
 ## 8. Catatan pelaksanaan
 
@@ -236,7 +236,7 @@ menyesuaikan kutipan.
 `drive_folder_catatan` (kunci catatan → folder), `drive_pintasan`, dan `drive_arsip.folder_kunci/rapikan_galat/rapikan_pada`
 (`folder_id` sudah ada sejak manifest). Aturan murni `lib/shared/arsip-folder.ts` (nama aman, nama kembar " (2)" urut id, pemilik =
 klaim pertama, sisanya pintasan), penyedia `lib/data/arsip-folder-bba.ts` (urut prioritas: lampiran surat penawaran → bukti &
-referensi rencana → foto riwayat aset), mesin `lib/data/arsip-folder.ts` + cron `/api/cron/drive-arsip` tiap 10 menit (kunci NOWAIT,
+referensi rencana → foto riwayat aset), mesin `lib/data/arsip-folder.ts` + cron `/api/cron/drive-arsip` tiap 6 menit (kunci NOWAIT,
 hanya mode folder induk, ≤ 200 tulisan **dan ≤ 90 detik** per putaran — `cron.ps1` kantor memutus sesudah 120 detik; batas waktu
 ini tambahan dari konsep). Nama rekanan folder = ejaan surat TERTUA (stabil), bukan ejaan yang dirapikan ulang tiap putaran.
 Berkas lama tanpa baris manifest dicatat dulu (`bulkInsert` ber-`abaikanKembar` — opsi baru, pemakai lama tak tersentuh).
@@ -259,4 +259,30 @@ tidak diklaim (dibiarkan di tempatnya). Tombol **Buka folder Drive** di kepala D
 sakelar Usulan, aturan akses Google yang sama); komponen tautannya kini bersama (`components/drive/BukaFolderDrive.tsx`). LKJIP
 sengaja belum diberi tombol — editornya tidak punya tempat yang wajar, dan pemakainya bekerja dari Unduh Word/PDF. Nol migrasi
 tambahan. Regresi: `test-arsip-folder` (31; A7–A8, B16–B18), 4 uji mutasi tertangkap.
+
+**Pemasangan server kantor (2026-12-01).** Migrasi lewat `docs/migrations/cek-migrasi-2026-12-01.sql` (hanya membaca: per
+objek, per migrasi + tindakan, isi PIC/lampiran migrasi penawaran-master) — server kantor kurang `migration-bba-penawaran-master.sql`
+dan `migration-drive-arsip-folder.sql`. Tugas `drive-arsip` dipasang **tiap 6 menit**, bukan 10: tidak selalu berangkat di detik
+yang sama dengan `bba-drive` (5 menit), aman karena kunci NOWAIT terpisah + `IgnoreNew`; `cron.ps1 -Endpoint drive-arsip` = OK.
+
+### 8.1 Uji di kantor (Drive & Google Sheets sungguhan, dua orang) — centang hasilnya di sini
+
+Semua uji otomatis memakai Drive tiruan. Pakai tahun kotak pasir (mis. 2099) dengan beberapa rencana dummy; berkas "BBA 2099 — …"
+di Drive dihapus manual sesudahnya. **A** menyunting di Drive, **B** di PRIMA.
+
+- [ ] **U1 berkas gabungan.** A mengubah sel X dan Y di Sheets → ≤ 5 menit B melihat spanduk "Tinjau perubahan Drive" (jangan
+  ditinjau dulu) → B mengubah Y (benturan) dan Z (sel yang tidak disentuh A) → ≤ 5 menit A membuka ulang: Z = nilai PRIMA tanpa
+  warna, X **krem** + catatan "Diubah di Drive …", Y **merah** + catatan "BENTURAN — …". Dicatat per tempat buka: Google Sheets ·
+  pratinjau Drive · Excel desktop. Lalu B meninjau & menerapkan → berkas kembali bersih. (Baris baru / sel di luar isian →
+  berkas sengaja dibekukan, bukan galat.)
+- [ ] **U4 kunci lembar di Sheets.** Mengetik di kolom hitungan / JUMLAH / kepala → ditolak? Hapus baris → ditolak? Sisip baris
+  dan ketik di sel isian → boleh? Kalau Sheets mengabaikan kunci: sel terkunci yang diubah diabaikan saat dibawa balik dan
+  disebut di tinjauan — catat, lalu putuskan apakah lembar PETUNJUK perlu diubah.
+- [ ] **U5 penanda lewat Sheets.** B mengunduh Excel dari Cetak → A mengunggahnya ke Sheets sebagai berkas biasa, mengubah satu
+  harga, File → Download → .xlsx → B **Unggah Excel yang disunting**. Pilihan tercentang otomatis = penanda bertahan; "potret
+  paling mirip" tanpa centang = Sheets membuangnya (unggahan tetap jalan, pilih manual).
+- [ ] **Arsip per catatan (Tahap G–H).** Kartu Admin "Arsip lampiran per catatan" tanpa galat; **Buka folder Drive** di rencana,
+  surat penawaran, dan Detail Usulan (Usulan belum pernah dicoba di peramban) → isinya berkas catatan itu saja; akun tanpa
+  akses folder induk ditolak; ganti nama rekanan → folder ikut berganti nama di putaran berikutnya; galat 403/404 hanya untuk
+  berkas buatan akun lain.
 

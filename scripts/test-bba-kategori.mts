@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import mysql from 'mysql2/promise'
 import {
   deteksiKelompokKib, adalahModal, normalisasiKategoriItem, pilihanDariBaris, kelompokKibPilihan, gabungRekeningBlud, POLA_KODE_OPERASI,
-  cocokSaringKategori, golonganDariKelompokKib,
+  cocokSaringKategori, golonganDariKelompokKib, kataCariRekening, BATAS_CARI_REKENING,
   type MasterKategoriData,
 } from '../lib/bba/kategori'
 import { tahapRencana } from '../lib/bba/tahap'
@@ -70,6 +70,13 @@ ok('A13 saringan Modal untuk unduhan = adalahModal (item lama tanpa kategori iku
 ok('A14 saringan jenis: nama jenis, data lama lewat kategori_aset', cocokSaringKategori({ jenis_kategori: 'ATK' }, { jenis_kategori: 'atk' }) && cocokSaringKategori({ kategori_aset: 'TANAH' }, { jenis_kategori: 'Tanah' }) && !cocokSaringKategori({ jenis_kategori: 'X' }, { jenis_kategori: 'ATK' }))
 ok('A15 golongan awal Tempatkan dari kelompok KIB', golonganDariKelompokKib('TANAH') === 'A' && golonganDariKelompokKib('ALKES & ALDOK') === 'B' && golonganDariKelompokKib('GEDUNG DAN BANGUNAN') === 'C'
   && golonganDariKelompokKib('JALAN, IRIGASI, DAN JARINGAN') === 'D' && golonganDariKelompokKib('ASET TETAP LAINNYA') === 'E' && golonganDariKelompokKib('KONSTRUKSI DALAM PENGERJAAN (KDP)') === 'F' && golonganDariKelompokKib(null) === null)
+
+ok('A16 cari rekening: tiap kata terpisah, spasi berlebih dibuang, ≤ 6 kata',
+  JSON.stringify(kataCariRekening('  modal   alat ')) === '["modal","alat"]' && kataCariRekening('a b c d e f g h').length === 6 && kataCariRekening('  ').length === 0)
+{
+  const kp = tanpaKomentar(sumber('app/(dashboard)/buku-besar-aset/master/KategoriPanel.tsx'))
+  ok('A17 layar cari rekening tidak memotong hasil diam-diam & menyebut bila terpotong', !/\.slice\(0,\s*\d+\)/.test(kp.slice(kp.indexOf('function CariRekening'))) && kp.includes('{terpotong && ('))
+}
 
 console.log('\nB. Bentuk kode (urutan kunci, satu aturan Modal)')
 {
@@ -227,11 +234,23 @@ if (c) {
     await W.simpanPenawaran({ id: sr.id, expected_version: s1.version, kepala: { rekanan: 'UJIKAT PT', tgl_surat: '2026-01-02', catatan: 'ubah' }, item: [{ id: s1.item[0].id, nama_barang: 'Kertas', harga_satuan: 51_000 }] }, userId)
     const s2 = (await W.listPenawaran('UJIKAT PT'))[0]
     ok('C24 surat: diubah tanpa kategori → kategori & kode rekening tetap (L87)', s2.jenis_kategori_id === jAtk.id && s2.kode_rekening === '5.1.02.01.01.0024' && s2.catatan === 'ubah')
+
+    // master_akun bukan tabel bertahun: baris uji berkode persis "UJIRK.n" dan dibuang persis itu (L92).
+    const nAkun = BATAS_CARI_REKENING + 5
+    const isiAkun = Array.from({ length: nAkun }, (_, i) => [`UJIRK.${String(i).padStart(3, '0')}`, i === 7 ? 'UJIRK Belanja Modal Peralatan Kantor' : `UJIRK Belanja Modal Tanah ${i}`, 0])
+    await k.query('INSERT INTO master_akun (kode, uraian, urutan) VALUES ?', [isiAkun])
+    const semua = await B.cariRekeningBlud('ujirk belanja modal')
+    ok('C26 hasil > batas: terpotong dilaporkan, data tepat sebatas', semua.terpotong && semua.data.filter(r => r.kode.startsWith('UJIRK.')).length === BATAS_CARI_REKENING)
+    const dua = await B.cariRekeningBlud('ujirk modal alat')
+    ok('C27 dua kata tak bersambung tetap ketemu ("modal alat" → "Modal Peralatan")', !dua.terpotong && dua.data.length === 1 && dua.data[0].kode === 'UJIRK.007')
+    const kode = await B.cariRekeningBlud('UJIRK.20')
+    ok('C28 cari lewat awal kode', !kode.terpotong && kode.data.map(r => r.kode).join() === 'UJIRK.200,UJIRK.201,UJIRK.202,UJIRK.203,UJIRK.204')
   } finally {
+    await k.query("DELETE FROM master_akun WHERE kode LIKE 'UJIRK.%'")
     await bersih()
     const [sisa] = await k.query(`SELECT (SELECT COUNT(*) FROM buku_besar_aset WHERE tahun_anggaran = 2063) AS r,
       (SELECT COUNT(*) FROM bba_kategori_aset WHERE nama LIKE 'UJIKAT%') AS j, (SELECT COUNT(*) FROM bba_kategori_induk WHERE nama LIKE 'UJIKAT%') AS i,
-      (SELECT COUNT(*) FROM bba_kelompok_kib WHERE nama LIKE 'UJIKAT%') AS kb, (SELECT COUNT(*) FROM bba_penawaran WHERE rekanan LIKE 'UJIKAT%') AS w`) as [Array<Record<string, number>>, unknown]
+      (SELECT COUNT(*) FROM bba_kelompok_kib WHERE nama LIKE 'UJIKAT%') AS kb, (SELECT COUNT(*) FROM bba_penawaran WHERE rekanan LIKE 'UJIKAT%') AS w, (SELECT COUNT(*) FROM master_akun WHERE kode LIKE 'UJIRK.%') AS ma`) as [Array<Record<string, number>>, unknown]
     ok('C25 kotak pasir bersih', Object.values(sisa[0]).every(v => Number(v) === 0), JSON.stringify(sisa[0]))
     await k.end()
   }

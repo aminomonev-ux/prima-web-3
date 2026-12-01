@@ -52,6 +52,14 @@ export interface RekeningBludItem {
   sumber: 'MASTER_AKUN' | 'KODE_BESAR';
 }
 
+/** Hasil cari rekening per tabel sumber. Lebih dari ini → `terpotong`, layar menyuruh menambah kata kunci (bukan memotong diam-diam). */
+export const BATAS_CARI_REKENING = 200;
+
+/** Kata kunci cari rekening: tiap kata dicocokkan sendiri (kode ATAU uraian), jadi "modal alat" menemukan "Belanja Modal Peralatan". */
+export function kataCariRekening(q: string): string[] {
+  return q.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+}
+
 export interface InfoKategoriItem {
   kategori_id?: number | null;
   jenis_kategori_id?: number | null;
