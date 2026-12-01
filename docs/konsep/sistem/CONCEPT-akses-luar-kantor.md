@@ -27,7 +27,7 @@ Pertahanan yang tetap jalan apa pun pilihannya:
 
 | | **A. Drive saja** | **B. Tailscale** | **C. Cloudflare Tunnel + Access** | ~~D. Port forwarding~~ |
 |---|---|---|---|---|
-| Apa | laporan Excel otomatis di Google Drive (BBA §5B, modul lain menyusul) | jaringan pribadi antara laptop kantor dan perangkat yang diizinkan | alamat web publik dengan gerbang login email/OTP Cloudflare di depan PRIMA | buka port router ke laptop |
+| Apa | laporan Excel otomatis di Google Drive (BBA §5B; modul lain: `CONCEPT-drive-laporan-modul.md`) | jaringan pribadi antara laptop kantor dan perangkat yang diizinkan | alamat web publik dengan gerbang login email/OTP Cloudflare di depan PRIMA | buka port router ke laptop |
 | Bisa mengisi data? | tidak, lihat saja | ya, aplikasi penuh | ya, aplikasi penuh | — |
 | Terbuka ke internet? | tidak | **tidak**: tak ada port dibuka, hanya perangkat terdaftar | ya, tetapi di balik gerbang Access | **ya, telanjang** |
 | Yang perlu dipasang | nol (sudah ada Drive terpusat) | aplikasi Tailscale di laptop server + tiap HP/laptop pemakai | `cloudflared` di laptop server + domain di Cloudflare | — |

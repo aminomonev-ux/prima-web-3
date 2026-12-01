@@ -1,0 +1,198 @@
+# Konsep: Laporan semua modul otomatis di Google Drive (Excel & Word)
+
+Status: **DRAF DISKUSI** (2026-12-01). Belum ada kode. Keputusan pemilik yang dibutuhkan ada di §9.
+Asal: permintaan pemilik — "semua modul berkasnya bisa ditaruh di GD seperti BBA, otomatis, Word atau Excel, PDF tidak usah, supaya data bisa diakses di mana saja karena webnya lokal".
+Kelanjutan pilihan **A. Drive saja** di `docs/konsep/sistem/CONCEPT-akses-luar-kantor.md` §2 ("BBA §5B, modul lain menyusul").
+
+---
+
+## 1. Masalahnya
+
+PRIMA hidup di laptop kantor (intranet, mati tiap malam). Di luar kantor tidak ada yang bisa melihat angka DPA, rekap E-Anggaran, dokumen PK, dan lainnya, kecuali seseorang mengunduh lalu mengirimnya manual.
+
+BBA sudah menyelesaikan ini untuk dirinya sendiri: cron `bba-drive` menulis "BBA {tahun} — Rencana s.d. Pengadaan", "Penawaran Rekanan", dan KIB ke folder **07 Laporan Buku Besar Aset**. Berkasnya:
+- selalu terbaru;
+- ditimpa di tempat, jadi tautannya tetap;
+- hanya dikirim bila isinya berubah.
+
+Konsep ini membawa cara yang sama ke modul lain. Yang dipakai: hanya **Excel & Word, tanpa PDF**. Arahnya **satu arah**: PRIMA → Drive.
+
+## 2. Yang sudah ada dan dipakai ulang (bukan dibangun baru)
+
+| Bagian | Sudah ada di | Dipakai untuk |
+|---|---|---|
+| Kirim hanya bila isi berubah + menunggu isi diam 2 menit | `putuskanKirim`, `JEDA_DIAM_MS` (`lib/bba/drive-kirim.ts`) | semua berkas |
+| Timpa berkas di tempat; id hilang/terhapus → buat baru | `timpaDiTujuan` (`lib/services/drive-catatan.ts`) | semua berkas |
+| Folder induk + subfolder otomatis, satu pintu folder | `folderUntuk`, `NAMA_SUBFOLDER` (`lib/services/drive-tujuan.ts`) | tujuan baru §4 |
+| Folder bersusun diingat lewat kunci, bukan nama | `drive_folder_catatan` (Tahap G arsip) | jalur modul/tahun |
+| Lembar Excel dikunci (hanya sel tertentu terbuka) | `kunciLembarLaporan` (`lib/bba/drive-balik.ts`) | semua Excel modul (dikunci penuh) |
+| Kunci pengirim NOWAIT, batas langkah/waktu per putaran | `kunciPengirim`, `BATAS_LANGKAH_ARSIP` | mesin umum |
+| Cron ber-`CRON_SECRET`, tidak memeriksa sakelar pemeliharaan | `app/api/cron/bba-drive` | cron baru |
+
+**Penyusun berkasnya pun sebagian besar sudah ada dan terpisah dari tombol unduh.** Aturan proyek: unduhan yang diunggah ke Drive WAJIB isi yang sama persis dengan tombol Unduh — satu penyusun, dua pemakai (L78).
+
+## 3. Daftar berkas per modul
+
+Kolom "Penyusun" menyebut apa yang sudah ada. "Siap di server" = bisa dijalankan cron tanpa peramban.
+
+| Modul | Berkas di Drive | Format | Penyusun yang ada | Siap di server? | Pekerjaan |
+|---|---|---|---|---|---|
+| **BBA** | Rencana s.d. Pengadaan / tahun · Penawaran · KIB | Excel | sudah jalan | ✅ | tidak ada (tetap di 07, lihat §9 butir 6) |
+| **BLUD** | DPA versi berlaku / tahun | Excel | `buatWorkbookDpa` (`lib/blud/export/dpa-dokumen.ts`) | ✅ | pemuat data server (sudah ada: `getDpaByDate` + `sumberPaguTahun`) |
+| | DPA Perubahan (Lengkap) bila tahun itu ber-Perubahan | Excel | `buatWorkbookDpaPerubahan` | ✅ | idem |
+| | Pergeseran versi berlaku / tahun | Excel | `buatWorkbookPergeseran` | ✅ | idem |
+| | Rekap Penanggung Jawab | Excel | `buatWorkbookRekapPj` | ✅ | idem |
+| | Realisasi per PJ (s.d. bulan berjalan) | Excel | `buatWorkbookRealisasiPj` | ✅ | idem |
+| | SPJ / Buku Kas per bulan | Excel | `buatWorkbookSpj` | ✅ | hanya bulan yang sudah Tutup Kas (§9 butir 2) |
+| **E-Anggaran** | Rekap s.d. bulan berjalan / tahun | Excel | `rekapAoa`/`hitungRekap` + `muatBahanRekap` | ⚠️ | `muatBahanRekap` menerima `ambil` (fetch). Server perlu `ambil` yang memanggil data layer langsung, tanpa rumus kedua |
+| | Detail per sumber dana (12 bulan = 12 lembar) | Excel | `kopDetail` + penyusun Detail | ⚠️ | idem; satu berkas per sumber, bukan per bulan |
+| | RKO/SSK per sumber, versi berlaku | Excel | `dokSsk` | ⚠️ | idem |
+| **Rencana Aksi** | Cetak gabungan / tahun | Excel | `buatWorkbookGabungan` | ❌ | penyusun ada di berkas `'use client'` (`rencana-aksi/_lib/exports.ts`) → `dok*`/`buatWorkbook*` dipindah ke `lib/renaksi/` |
+| | Data Entry per level | Excel | `buatWorkbookList` | ❌ | idem |
+| **PK** | Dokumen FINAL | Word | `pk_dokumen.generated_file` (tersimpan saat Finalisasi) | ✅ | cukup unggah blob tersimpan; dikirim sekali, karena FINAL tidak berubah |
+| **IKI** | Per dokumen | Excel | `buildIkiExcelBytes` (`lib/iki/export-excel.ts`) | ✅ | pemuat `IkiGridDokumen` dari server |
+| **LKJIP** | Per dokumen, isi terkini | Word | `generateLkjipDocx` (`lib/lkjip/docgen.ts`) | ✅ | berat (gambar dari Drive): jeda diam lebih panjang (§5) |
+| | Arsip per versi | Word (+PDF lama) | sudah ke Drive (`lkjip_arsip`) | ✅ | tetap; tidak disentuh |
+| **Usulan** | Rekap usulan / tahun | Excel | `buatWorkbookUsulan` (`usulan-kebutuhan/_exports.ts`) | ⚠️ | pemuat data server; lampiran sudah di 05 |
+| Dashboard, Admin | — | — | — | — | **tidak ikut**: Dashboard hanya ringkasan layar, Admin berisi data akun |
+
+**PDF tidak dikirim** (keputusan pemilik). Akibatnya PK/LKJIP di Drive hanya Word, dan PDF tetap lewat tombol di PRIMA.
+
+## 4. Susunan folder di Drive
+
+Satu tujuan baru `laporan_modul` → subfolder **08 Laporan Modul**, bersusun per modul lalu tahun:
+
+```
+PRIMA (folder induk)
+├─ 07 Laporan Buku Besar Aset        ← tetap (BBA, dua arah)
+└─ 08 Laporan Modul
+   ├─ BLUD/2026/   DPA 2026 — versi berlaku.xlsx · Pergeseran 2026 — versi berlaku.xlsx · Rekap PJ 2026.xlsx · Realisasi per PJ 2026.xlsx · SPJ/…
+   ├─ E-Anggaran/2026/   Rekap 2026.xlsx · Detail BLUD 2026.xlsx · RKO GAJI 2026.xlsx · …
+   ├─ Rencana Aksi/2026/   Cetak Renaksi 2026.xlsx · Data Entry …
+   ├─ PK/2026/   <Unit> — <Jenis> FINAL.docx
+   ├─ IKI/2026/   Murni/ · Perubahan/
+   ├─ LKJIP/2026/   <judul>.docx
+   └─ Usulan/2026/   Rekap Usulan 2026.xlsx
+```
+
+- **Nama berkas tetap.** Versi/tanggal ditulis di kop berkas, bukan di nama, supaya tautan yang dibagikan tidak putus.
+- Riwayat isi lama ada di **riwayat revisi Drive**. Satu pengecualian: berkas yang mewakili dokumen sah (PK FINAL, IKI FINAL) diberi `keepRevisionForever`.
+- **Catatan yang dihapus di PRIMA** (IKI/LKJIP/PK dihapus) → berkasnya **dipindah** ke `…/_Dihapus/`, tidak dihapus. Ini prinsip yang sama dengan arsip lampiran: PRIMA tidak pernah menghapus berkas Drive.
+
+## 5. Mesin umum (Tahap 0)
+
+**Penyedia per modul.** Pola `PENYEDIA_ARSIP`. Tiap modul mendaftarkan satu penyedia:
+
+```ts
+type BerkasLaporan = {
+  kunci: string            // 'blud:dpa:2026', 'iki:dok:123' — identitas, bukan nama
+  modul: string; jalur: string[]; nama: string; mime: 'xlsx' | 'docx'
+  jejak: string            // MURAH: version/updated_at/COUNT dari DB — untuk melewati tanpa menyusun
+  tulis(): Promise<{ buffer: Buffer; sidik: string }>  // sidik = hash DATA (bukan buffer: exceljs menulis cap waktu)
+  diamMs?: number          // bawaan 2 menit; LKJIP Word 10 menit
+}
+```
+
+**Alur satu putaran** (`/api/cron/drive-laporan`, tiap 10 menit):
+1. Kunci pengirim NOWAIT. Kalau sedang jalan, putaran ini dilewati.
+2. Kumpulkan berkas dari penyedia yang **dinyalakan** (§7).
+3. Untuk tiap berkas:
+   - `jejak` sama dengan kiriman terakhir → lewati tanpa menyusun apa pun;
+   - kalau beda → `tulis()` → `putuskanKirim` (sidik + jeda diam) → `timpaDiTujuan` dengan jalur bersusun.
+4. Batas per putaran: 60 berkas / 90 detik, dan **maks. 3 Word LKJIP**. Sisanya putaran berikutnya.
+
+Dua lapis (jejak dulu, baru sidik) itu wajib. Tanpa itu, cron tiap 10 menit menyusun ulang ±150 berkas, termasuk Word LKJIP yang menarik gambar dari Drive.
+
+**Status per berkas di tabel**, bukan satu JSON `app_config` seperti BBA. BBA cukup dengan JSON karena berkasnya cuma beberapa; di sini ratusan (IKI/PK per dokumen).
+
+```sql
+CREATE TABLE drive_laporan (
+  kunci        VARCHAR(160) PRIMARY KEY,
+  modul        VARCHAR(32)  NOT NULL,
+  file_id      VARCHAR(128) NULL,
+  jejak        VARCHAR(64)  NULL,
+  sidik        VARCHAR(64)  NULL,
+  md5          VARCHAR(32)  NULL,
+  berubah_pada DATETIME NULL,   -- jeda diam
+  terkirim_pada DATETIME NULL,
+  galat        VARCHAR(500) NULL,
+  tertimpa_luar DATETIME NULL   -- §6
+);
+```
+
+Butuh migrasi `migration-drive-laporan.sql` dan entri di `schema-mysql.sql`.
+
+**Sengaja tidak:** jalur Simpan modul mana pun TIDAK menyentuh Drive. Sama seperti BBA: satu panggilan Google yang lambat tidak boleh menahan kunci simpan (L84).
+
+## 6. Satu arah: suntingan di Drive
+
+BBA dua arah karena perencanaan memang dikerjakan rekan di Drive. Modul lain **satu arah**: berkas Drive = salinan baca.
+
+- Tiap Excel diberi lembar **"Tentang berkas ini"**: salinan otomatis PRIMA, jam kiriman, sumber data, dan kalimat "perubahan di sini akan tertimpa, ubah di PRIMA". Semua lembar dikunci (`kunciLembarLaporan`, tanpa sel terbuka).
+- **Kalau tetap disunting** (md5 Drive ≠ kiriman terakhir): kiriman berikutnya tetap menimpa, tapi `tertimpa_luar` dicatat. Kartu Admin menyebut "berkas X disunting di Drive oleh Y, tertimpa; versi suntingan ada di riwayat revisi Drive". Tidak ditahan seperti BBA, sebab tidak ada jalan untuk membawanya balik.
+- **Pengecualian yang sudah ada:** Excel DPA BLUD membawa penanda unduhan (impor-balik, Tahap 5 DPA Perubahan). Jadi berkas Drive bisa diunduh, disunting, lalu dimasukkan lewat **Impor** di PRIMA. Itu jalan dua arah yang sudah dijaga pagarnya.
+- **Opsi kuat (perlu dicoba dulu):** `contentRestrictions.readOnly` Drive pada berkas buatan aplikasi. Berkas jadi tidak bisa disunting siapa pun sampai kuncinya dilepas pemilik; pengirim melepas → menimpa → memasang lagi. Belum diuji apakah scope `drive.file` mengizinkannya (§10).
+
+## 7. Pengaturan & layar
+
+**Admin Panel → Drive & Backup**, kartu baru "Laporan modul di Drive" (SUPER_ADMIN):
+- sakelar per modul, **bawaan MATI**;
+- jumlah berkas, terakhir terkirim, galat, berkas yang tertimpa dari luar;
+- tombol **Kirim sekarang**, satu logika dengan cron (L78).
+
+Di layar modul ada tautan kecil **"Buka di Drive"** di samping tombol Unduh, bila berkasnya sudah terkirim. Tautan ini memakai pagar yang sama dengan tombol Unduh: yang tak boleh mengunduh tidak diberi tautan.
+
+Satu kalimat jujur di kartu Admin: **"Berkas di Drive tidak tunduk pada hak akses PRIMA."** Siapa pun yang punya akses folder bisa membuka semua isinya.
+
+## 8. Keamanan & privasi
+
+Ini bagian yang paling berubah dibanding PRIMA.
+
+| Risiko | Di PRIMA | Di Drive | Penanganan |
+|---|---|---|---|
+| Izin per modul/menu | dijaga `app_access` + izin menu | hilang — akses folder = akses semua | folder induk WAJIB Restricted; bagikan **per subfolder modul** ke akun Google tertentu (bukan "siapa pun yang punya tautan") |
+| Usulan per sub-bidang | unduhan lampiran dibatasi sub-bidang | rekap berisi semua sub-bidang | Usulan hanya rekap; lampiran tetap lewat 05 (sudah ada) |
+| Data pribadi (nama + NIP) | Master Pejabat hanya SA/Admin | PK/IKI memuat nama & NIP pejabat (dokumen resmi) | diterima (memang isi dokumen); Master Pejabat & Pejabat SPJ sendiri TIDAK dikirim |
+| Akun & audit | Admin Panel | — | tidak pernah dikirim |
+| Kebocoran tautan | — | tautan berbagi publik | panel Uji Drive sudah memeriksa akses folder induk; tambahkan peringatan bila subfolder 08 "Anyone with link" |
+
+Pilihan "bagikan per subfolder" bisa dilakukan pemilik manual di Drive. Membuatnya dari PRIMA (`permissions.create`) bisa menyusul.
+
+## 9. Keputusan yang dibutuhkan dari pemilik
+
+1. **DRAFT ikut atau hanya FINAL?** Usulan: IKI dan LKJIP ikut DRAFT (isi terkini, berubah-ubah), PK hanya FINAL (blob Word hanya ada sesudah Finalisasi).
+2. **Tahun mana?** Usulan: tahun berjalan dan tahun depan terus diperbarui; tahun lalu dikirim sekali lalu dibiarkan (jejak tak berubah = tak dikirim lagi).
+3. **SPJ/Buku Kas BLUD**: kirim tiap bulan yang sudah Tutup Kas saja, atau ikut juga bulan berjalan?
+4. **Kunci berkas di Drive** (§6): cukup dikunci lembar + peringatan, atau coba `readOnly` penuh?
+5. **Siapa yang diberi akses folder 08**, dan apakah per subfolder modul?
+6. **BBA**: tetap di 07 (dua arah, mesinnya sendiri), atau dipindah ke 08/BBA supaya satu tempat? Usulan: **tetap di 07**. Memindah berkas BBA memutus tautan yang sudah dibagikan, dan mesin dua arahnya berbeda.
+7. **Frekuensi**: 10 menit cukup? Jeda diam 2 menit tetap berlaku, jadi orang yang menyimpan berkali-kali tidak memicu banyak kiriman.
+
+## 10. Tahapan
+
+| Tahap | Isi | Butuh migrasi | Catatan |
+|---|---|---|---|
+| **0** | Mesin umum: tujuan `laporan_modul`, `drive_laporan`, cron `drive-laporan`, kartu Admin, jalur folder bersusun, pindah ke `_Dihapus` | ✅ `migration-drive-laporan.sql` | `putuskanKirim` dari BBA dipakai apa adanya; BBA tidak disentuh |
+| **1** | BLUD: DPA, Pergeseran, DPA Perubahan, Rekap PJ, Realisasi per PJ, SPJ bulan tertutup | — | penyusun sudah server-siap; paling cepat memberi hasil |
+| **2** | IKI per dokumen + PK FINAL | — | PK = unggah blob; IKI pemuat grid server |
+| **3** | LKJIP Word terkini | — | jeda 10 menit, maks. 3 per putaran |
+| **4** | E-Anggaran: Rekap, Detail per sumber, RKO | — | `ambil` server untuk `muatBahanRekap` (satu rumus dengan layar) |
+| **5** | Rencana Aksi + Usulan | — | pindahkan penyusun Renaksi keluar dari `'use client'` (L69: tombol Unduh ikut memakai lib baru di commit yang sama) |
+
+Tiap tahap:
+- uji regresi: isi berkas Drive = isi tombol Unduh, dibandingkan sel per sel dari penyusun yang sama;
+- uji "jejak sama → tidak menyusun", "isi sama → tidak mengirim", "dihapus → pindah ke `_Dihapus`";
+- uji Drive tiruan seperti `test-arsip-folder`.
+
+**Harus diuji di Drive sungguhan sebelum dinyatakan selesai:**
+- jalur folder bersusun di bawah folder induk buatan pemilik (scope `drive.file`);
+- `keepRevisionForever`;
+- `contentRestrictions.readOnly`;
+- lama `generateLkjipDocx` untuk dokumen bergambar di laptop kantor.
+
+## 11. Yang sengaja di luar konsep ini
+
+- **PDF** (keputusan pemilik).
+- **Membawa suntingan Drive balik** untuk modul selain BBA. Satu-satunya jalan balik tetap Impor yang sudah ada (DPA, Renaksi, IKI, RKO).
+- **Mengisi data dari luar kantor.** Itu pilihan B/C di `CONCEPT-akses-luar-kantor.md`; Drive hanya untuk MELIHAT.
+- Dashboard dan Admin Panel.
