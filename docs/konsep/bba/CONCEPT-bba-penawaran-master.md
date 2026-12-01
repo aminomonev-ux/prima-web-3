@@ -264,6 +264,21 @@ tambahan. Regresi: `test-arsip-folder` (31; A7–A8, B16–B18), 4 uji mutasi te
 objek, per migrasi + tindakan, isi PIC/lampiran migrasi penawaran-master) — server kantor kurang `migration-bba-penawaran-master.sql`
 dan `migration-drive-arsip-folder.sql`. Tugas `drive-arsip` dipasang **tiap 6 menit**, bukan 10: tidak selalu berangkat di detik
 yang sama dengan `bba-drive` (5 menit), aman karena kunci NOWAIT terpisah + `IgnoreNew`; `cron.ps1 -Endpoint drive-arsip` = OK.
+Sesudahnya (hari yang sama) `bba-drive` dipercepat ke **tiap 2 menit** (Drive paling lambat ± 4 menit, dulu ± 7) — `drive-arsip` 6 menit
+kini selalu berangkat bersama `bba-drive`; tetap aman (kunci terpisah, berkas yang disentuh berbeda), alasan "tidak bersamaan" gugur.
+
+**Susulan 2026-12-01 — izin, jenis surat, tampilan.**
+- **Penawaran = bagian izin BBA sendiri** (`penawaran` di `lib/bba/peran.ts`, diatur di Admin Panel; bawaan SUPER_ADMIN/ADMIN/PROGRAM
+  ubah, lainnya lihat). Dulu ikut EDIT Rencana ATAU Pengadaan. `migration-bba-izin-penawaran.sql` (data saja) menyalin izin Ubah
+  Rencana/Pengadaan dari Admin Panel jadi Ubah Penawaran. Lembar Penawaran di tinjauan Drive & Unggah Excel = izin Penawaran.
+- **Jenis surat wajib dipilih** di form surat dan di kepala Impor "satu surat" (bawaan kosong; route 400 `JENIS_WAJIB`,
+  `PETUNJUK_JENIS_SURAT`). Sebabnya: jenis kosong di `jenisBerharga` = data lama yang dulu selalu berharga — bawaan "SPH" membuat
+  surat tanpa harga ditolak, dan bawaan kosong tanpa kewajiban membuat surat baru diam-diam terkena syarat harga. Berkas Matriks
+  berkolom Jenis Surat & Drive balik tetap boleh tanpa jenis.
+- **Jenis baru "Penawaran Produk"** = seperti SPH tapi harga boleh kosong/0 (tidak di `JENIS_BERHARGA`); `cocokJenisSurat` mengenali
+  "produk" sesudah presentasi/demo/profil.
+- Rincian barang (spesifikasi, link e-Katalog, garansi) selalu tampil — dulu di balik tombol panah, link e-Katalog terlewat diisi.
+  Saringan daftar Penawaran punya tombol Terapkan & Atur ulang.
 
 ### 8.1 Uji di kantor (Drive & Google Sheets sungguhan, dua orang) — centang hasilnya di sini
 

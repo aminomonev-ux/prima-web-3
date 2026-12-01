@@ -361,7 +361,11 @@ export type MetaPrima = Record<LembarBalik, Record<string, MetaCatatan>>;
 export type JenisSel = 'usul' | 'benturan' | 'tanpa-asal';
 export type SelUsul = { kunci: string; judul: string; jenis: JenisSel; asal: NilaiBaku | undefined; drive: NilaiBaku; prima: NilaiBaku };
 export type UsulUbah = { lembar: LembarBalik; id: number; label: string; versi: number | null; sel: SelUsul[] };
-export type UsulBaru = { lembar: LembarBalik; baris: number; label: string; nilai: Record<string, NilaiBaku>; tolak: string | null; kembar: string | null };
+export type UsulBaru = {
+  lembar: LembarBalik; baris: number; label: string; nilai: Record<string, NilaiBaku>; tolak: string | null; kembar: string | null;
+  /** Baris ini salinan baris berkas lain (kolom Jangkar ikut tersalin) — nomor baris yang tetap jadi catatan aslinya. */
+  salinanDari: number | null;
+};
 export type JenisCatatan = 'dihapus-drive' | 'dihapus-prima' | 'jangkar-asing' | 'hitung' | 'menu-lain' | 'penerimaan-tetap' | 'galat' | 'terkunci-usulan';
 export type CatatanTinjau = { lembar: LembarBalik; jenis: JenisCatatan; teks: string };
 
@@ -404,6 +408,26 @@ function kunciKembar(l: LembarBalik, n: Record<string, NilaiBaku>): string[] {
 }
 
 /**
+ * Baris berjangkar sama di satu lembar = baris yang disalin di Sheets (kolom Jangkar tersembunyi ikut tersalin). Hanya SATU yang
+ * tetap jadi catatan itu: yang isinya paling banyak sama dengan `acuan` (asal, tanpa asal PRIMA), seri = yang paling atas.
+ * Sisanya baris BARU — kalau dibaca sebagai catatan yang sama, isi salinan menimpa catatan aslinya (uji server 2026-12-01).
+ * Hasil: salinan → nomor baris catatan aslinya.
+ */
+export function pisahSalinan(l: LembarBalik, baris: readonly BarisBerkas[], acuan: (id: string) => Record<string, NilaiBaku> | undefined): Map<BarisBerkas, number> {
+  const per = new Map<number, BarisBerkas[]>();
+  for (const b of baris) if (b.id !== null && !b.jangkarAsing) per.set(b.id, [...(per.get(b.id) ?? []), b]);
+  const salinan = new Map<BarisBerkas, number>();
+  for (const [id, xs] of per) {
+    if (xs.length < 2) continue;
+    const a = acuan(String(id));
+    const skor = (b: BarisBerkas) => a ? Object.entries(b.nilai).filter(([k, v]) => samaNilai(SPEK[l][k].nilai, v, a[k])).length : 0;
+    const tetap = xs.reduce((m, b) => (skor(b) > skor(m) ? b : m));
+    for (const b of xs) if (b !== tetap) salinan.set(b, tetap.baris);
+  }
+  return salinan;
+}
+
+/**
  * Gabung tiga arah (§6A) — asal (potret kiriman yang dibuka pengubah), berkas Drive, dan PRIMA sekarang.
  * `asal` null = tidak ada potret (mis. kiriman sebelum fitur ini): beda Drive vs PRIMA tampil "tanpa-asal", tidak dicentang.
  */
@@ -416,16 +440,23 @@ export function gabungTigaArah(berkas: BacaanBerkas, asal: Potret | null, prima:
     const terlihat = new Set<string>();
     const kembarDipakai = new Map<string, string>();
     for (const [id, nilai] of Object.entries(prima[l])) for (const k of kunciKembar(l, nilai)) kembarDipakai.set(k, meta[l][id]?.label ?? id);
+    const salinan = pisahSalinan(l, lembar.baris, id => asal?.[l][id] ?? prima[l][id]);
     for (const b of lembar.baris) {
       for (const [k, g] of Object.entries(b.galat)) catat(l, 'galat', `Baris ${b.baris}, ${JUDUL[l][k]}: ${g} — sel ini tidak dibaca.`);
       if (b.jangkarAsing) { catat(l, 'jangkar-asing', `Baris ${b.baris}: penanda "${b.jangkarAsing}" bukan milik lembar ini (disalin dari lembar lain?) — dilewati.`); continue; }
-      if (b.id === null) {
-        if (l === 'pengadaan') { catat(l, 'menu-lain', `Baris ${b.baris}: baris baru di lembar Pengadaan diabaikan — rencana baru ditambahkan di lembar Rencana.`); continue; }
+      const salinanDari = salinan.get(b) ?? null;
+      if (b.id === null || salinanDari !== null) {
+        if (l === 'pengadaan') {
+          catat(l, 'menu-lain', salinanDari !== null
+            ? `Baris ${b.baris}: salinan baris ${salinanDari} di lembar Pengadaan diabaikan — rencana baru ditambahkan di lembar Rencana.`
+            : `Baris ${b.baris}: baris baru di lembar Pengadaan diabaikan — rencana baru ditambahkan di lembar Rencana.`);
+          continue;
+        }
         const nilai = Object.fromEntries(Object.entries(b.nilai).filter(([k]) => bolehBaru(SPEK[l][k].peran) || SPEK[l][k].peran === 'acuan'));
         const kurang = UNTUK_BARU[l].filter(k => nilai[k] === null || nilai[k] === undefined || (SPEK[l][k].nilai === 'angka' && k !== 'harga' && Number(nilai[k]) <= 0));
         const kembarDengan = kunciKembar(l, nilai).map(k => kembarDipakai.get(k)).find(Boolean) ?? null;
         hasil.baru.push({ lembar: l, baris: b.baris, label: labelBaru(l, nilai), nilai,
-          tolak: kurang.length ? `${kurang.map(k => JUDUL[l][k]).join(', ')} belum diisi` : null, kembar: kembarDengan });
+          tolak: kurang.length ? `${kurang.map(k => JUDUL[l][k]).join(', ')} belum diisi` : null, kembar: kembarDengan, salinanDari });
         for (const k of kunciKembar(l, nilai)) if (!kembarDipakai.has(k)) kembarDipakai.set(k, `baris ${b.baris} berkas ini`);
         continue;
       }

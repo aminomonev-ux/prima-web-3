@@ -24,8 +24,7 @@ export default async function PenawaranBbaPage() {
     sql`SELECT app_access, theme_preference FROM users WHERE id = ${Number(userId)} LIMIT 1`,
   );
   if (!isAsetRole(role, row?.app_access ?? null)) redirect('/menu');
-  // Penawaran dilihat semua pemegang BBA — bagian Rencana tidak pernah tertutup, jadi petanya diambil lewat situ.
-  const { peta } = await izinLayarBba('rencana');
+  const { peta } = await izinLayarBba('penawaran');
   const [beku, surat, rekanan, barang, kategori] = await Promise.all([bekuLayarModul('buku_besar_aset'), listPenawaran(), saranRekanan(), listBarang(), listKategoriLengkap()]);
   return (
     <KunciTulisProvider beku={beku}>

@@ -27,7 +27,7 @@ const coba = async <T,>(f: () => Promise<T>): Promise<T | Error> => { try { retu
 
 const LENGKAP = kelengkapanRef(3, 3, 0)
 const r = (o: Partial<BahanTahap> = {}): BahanTahap => ({
-  status: 'DIRENCANAKAN', anggaran: 'BELUM', usulan_keputusan: null, barang_id: 1, jenis_rencana: 'PENAMBAHAN', ref: LENGKAP, belum_dicatat: 0, ...o,
+  status: 'DIRENCANAKAN', anggaran: 'BELUM', usulan_keputusan: null, barang_id: 1, jenis_rencana: 'PENAMBAHAN', ref: LENGKAP, belum_dicatat: 0, jumlah_sasaran: 0, sasaran_tersedia: false, alasan: null, ...o,
 })
 
 console.log('A. tahapRencana — semua kombinasi status × anggaran × kelengkapan × penerimaan × register')
@@ -42,7 +42,11 @@ console.log('A. tahapRencana — semua kombinasi status × anggaran × kelengkap
     if (b.anggaran === 'DIDANAI') return 'DIDANAI'
     if (b.anggaran === 'TIDAK_DIDANAI') return 'TIDAK_DIDANAI'
     // Keputusan pemilik 2026-11-27: barang & jenis wajib; referensi cukup satu yang ADA HARGANYA, bertautan/berkas atau tidak.
-    const lengkap = b.barang_id !== null && b.jenis_rencana !== null && b.ref.berharga >= 1
+    // Keputusan pemilik 2026-12-01: Penggantian/Pemeliharaan/Rehab wajib aset sasaran sebelum didanai — kecuali belum ada register
+    // yang bisa dipilih di Buku Aset DAN alasan diisi.
+    const menunjukAsetLama = b.jenis_rencana === 'PENGGANTIAN' || b.jenis_rencana === 'PEMELIHARAAN' || b.jenis_rencana === 'REHAB'
+    const sasaranCukup = !menunjukAsetLama || b.jumlah_sasaran > 0 || (!b.sasaran_tersedia && !!b.alasan?.trim())
+    const lengkap = b.barang_id !== null && b.jenis_rencana !== null && sasaranCukup && b.ref.berharga >= 1
     return lengkap ? 'SIAP_DIPUTUSKAN' : 'PERLU_DILENGKAPI'
   }
   const refs = [kelengkapanRef(3, 3, 0), kelengkapanRef(2, 3, 0), kelengkapanRef(0, 0, 0), kelengkapanRef(0, 0, 2), kelengkapanRef(4, 4, 0),
@@ -51,8 +55,9 @@ console.log('A. tahapRencana — semua kombinasi status × anggaran × kelengkap
   const beda: string[] = []
   const muncul = new Set<Tahap>()
   for (const status of BBA_STATUSES) for (const anggaran of ANGGARAN) for (const usulan_keputusan of [null, 'DISETUJUI', 'DITOLAK'])
-    for (const barang_id of [null, 7]) for (const jenis_rencana of [null, ...JENIS_RENCANA]) for (const ref of refs) for (const belum_dicatat of [0, 1, 3]) {
-      const b: BahanTahap = { status, anggaran, usulan_keputusan, barang_id, jenis_rencana, ref, belum_dicatat }
+    for (const barang_id of [null, 7]) for (const jenis_rencana of [null, ...JENIS_RENCANA]) for (const ref of refs) for (const belum_dicatat of [0, 1, 3])
+    for (const jumlah_sasaran of [0, 1]) for (const sasaran_tersedia of [false, true]) for (const alasan of [null, '  ', 'unit lama belum di KIB']) {
+      const b: BahanTahap = { status, anggaran, usulan_keputusan, barang_id, jenis_rencana, ref, belum_dicatat, jumlah_sasaran, sasaran_tersedia, alasan }
       const t = tahapRencana(b); n++; muncul.add(t)
       if (t !== harap(b)) beda.push(JSON.stringify(b) + ' → ' + t)
     }
@@ -70,12 +75,21 @@ console.log('A. tahapRencana — semua kombinasi status × anggaran × kelengkap
 }
 
 console.log('\nB. Yang kurang, garis tahap, tab, pita')
-ok('B1 yang pertama kurang: barang → jenis → referensi', kurangPertama(r({ barang_id: null, jenis_rencana: null, ref: kelengkapanRef(0, 0, 0) })) === 'BARANG'
+ok('B1 yang pertama kurang: barang → jenis → aset sasaran → referensi', kurangPertama(r({ barang_id: null, jenis_rencana: null, ref: kelengkapanRef(0, 0, 0) })) === 'BARANG'
+  && kurangPertama(r({ jenis_rencana: 'PENGGANTIAN', sasaran_tersedia: true, ref: kelengkapanRef(0, 0, 0) })) === 'SASARAN'
   && kurangPertama(r({ jenis_rencana: null, ref: kelengkapanRef(0, 0, 0) })) === 'JENIS' && kurangPertama(r({ ref: kelengkapanRef(0, 2, 0, 0) })) === 'REFERENSI'
   && kurangPertama(r({ ref: kelengkapanRef(1, 1, 0) })) === null && kurangPertama(r()) === null)
 ok('B1b server & layar memakai satu daftar kekurangan: semuanya disebut, urutan barang → jenis → referensi',
-  semuaKurang({ barang_id: null, jenis_rencana: null, ref: { berharga: 0 } }).join() === 'BARANG,JENIS,REFERENSI'
-  && tanpaKomentar(sumber('lib/data/buku-besar-aset.ts')).includes('semuaKurang({ barang_id: r.barang_id, jenis_rencana: r.jenis_rencana, ref: { berharga: berharga.get(r.id) ?? 0 } })'))
+  semuaKurang({ barang_id: null, jenis_rencana: null, jumlah_sasaran: 0, sasaran_tersedia: true, alasan: null, ref: { berharga: 0 } }).join() === 'BARANG,JENIS,REFERENSI'
+  && semuaKurang({ barang_id: 1, jenis_rencana: 'REHAB', jumlah_sasaran: 0, sasaran_tersedia: true, alasan: null, ref: { berharga: 0 } }).join() === 'SASARAN,REFERENSI'
+  && tanpaKomentar(sumber('lib/data/buku-besar-aset.ts')).includes('semuaKurang({ barang_id: r.barang_id, jenis_rencana: r.jenis_rencana, jumlah_sasaran: r.jumlah_sasaran, sasaran_tersedia: r.sasaran_tersedia, alasan: r.alasan, ref: { berharga: berharga.get(r.id) ?? 0 } })'))
+ok('B1c aset sasaran (keputusan 2026-12-01): wajib untuk Penggantian/Pemeliharaan/Rehab saja; jalan keluar = belum ada register + alasan',
+  (['PENGGANTIAN', 'PEMELIHARAAN', 'REHAB'] as const).every(j => kurangPertama(r({ jenis_rencana: j, sasaran_tersedia: true })) === 'SASARAN' && kurangPertama(r({ jenis_rencana: j, jumlah_sasaran: 1, sasaran_tersedia: true })) === null)
+  && (['PENAMBAHAN', 'PENGADAAN_BARU'] as const).every(j => kurangPertama(r({ jenis_rencana: j, sasaran_tersedia: true })) === null)
+  && kurangPertama(r({ jenis_rencana: 'PENGGANTIAN', sasaran_tersedia: false, alasan: 'unit lama belum tercatat di KIB' })) === null
+  && kurangPertama(r({ jenis_rencana: 'PENGGANTIAN', sasaran_tersedia: false, alasan: '   ' })) === 'SASARAN'
+  && kurangPertama(r({ jenis_rencana: 'PENGGANTIAN', sasaran_tersedia: true, alasan: 'ada alasan tapi register ada' })) === 'SASARAN'
+  && tahapRencana(r({ jenis_rencana: 'PENGGANTIAN', sasaran_tersedia: true, anggaran: 'DIDANAI' })) === 'DIDANAI')
 ok('B2 garis tahap naik monoton di urutan utama; cabang merah/abu', (['PERLU_DILENGKAPI', 'SIAP_DIPUTUSKAN', 'DIDANAI', 'DIPESAN', 'DITERIMA_PENUH', 'TERCATAT'] as Tahap[])
   .map(t => langkahTahap(t).langkah).every((x, i, a) => i === 0 || x > a[i - 1])
   && langkahTahap('TIDAK_DIDANAI').cabang === 'MERAH' && langkahTahap('BATAL_DIBELI').cabang === 'MERAH' && langkahTahap('USULAN_DITOLAK').cabang === 'ABU' && langkahTahap('DIPESAN').cabang === null)

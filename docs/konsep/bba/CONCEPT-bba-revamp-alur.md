@@ -105,6 +105,8 @@ Menu ⋯ berisi: Ubah, Bukti dukung, Riwayat dan batalkan (§5.1), dan Hapus (at
 - **Tiap baris** berisi uraian + keterangan (jumlah, yang diganti/dimiliki, ref n/3), nilai, garis tahap, dan **sakelar tiga posisi Danai / Tidak / Nanti**. "Nanti" berarti `BELUM` dan menjadi bawaan.
 - Baris yang **belum lengkap** tetap tampil, tetapi redup dan tanpa sakelar. Gantinya tombol "Lengkapi …", jadi rencana tanpa referensi tidak bisa terdanai tanpa disadari. Rencana *Didanai* tidak tampil di tab ini.
 - **Syarat "boleh didanai"** (keputusan pemilik 2026-11-27): barang dipilih, jenis diisi, dan minimal **1 referensi yang ada harganya**, walau belum bertautan/berkas (dokumennya sering masih di berkas kertas). Tiga referensi sah tetap dianjurkan: lencana "Ref n/3" tetap kuning, harga tanpa bukti disebut sebagai "+k". Syarat yang sama diperiksa **server** (`tandaiAnggaran` → `semuaKurang` di `lib/bba/tahap.ts`, L82), hanya untuk perpindahan KE Didanai; "Tidak didanai" dan "Nanti" tetap boleh untuk rencana belum lengkap.
+- **Aset sasaran** (keputusan pemilik 2026-12-01): jenis Penggantian, Pemeliharaan, dan Rehab wajib memilih aset sasaran sebelum **Didanai** (bukan sebelum Simpan — rencana boleh disusun dulu). Penambahan & pengadaan baru tidak. Jalan keluar: kalau di Buku Aset memang tidak ada register yang bisa dipilih (barang belum punya register aktif; rehab: belum ada gedung KIB C aktif), **Alasan** yang terisi menggantikan aset sasaran. Begitu register tersedia, aset sasaran wajib lagi — alasan tidak lagi cukup. "Bisa dipilih" dihitung SQL `SQL_SASARAN_TERSEDIA`, dipakai daftar (kolom `sasaran_tersedia`) dan `tandaiAnggaran` di bawah kunci baris rencana. Di modal item kotak aset sasaran berbingkai kuning + tanda `*` selama wajib dan kosong; lembar keputusan menampilkan "Pilih aset sasaran" (atau "Isi alasan (belum ada register)") yang membuka tab Data item. Barang/jenis yang baru diubah di form (belum tersimpan) dinilai lewat `GET aset?tersedia=1&jenis=&barang=` → `sasaranTersedia`, aturan SQL yang sama; barang baru (belum di Master) pasti tanpa register.
+- **Kategori dari Master Barang** (2026-12-01): memilih barang di form rencana mengisi kategori, jenis kategori, dan kode rekening dari Master Barang — hanya bila isian kategori kosong atau masih sama persis dengan kategori barang sebelumnya (tanda "dari Master Barang"). Pilihan tangan (termasuk kode rekening yang diketik sendiri) tidak pernah ditimpa; untuk item lama yang kategorinya beda tampil "Master Barang: …" + tombol **Pakai kategori ini**. Aturannya `kategoriSaatGantiBarang` di `lib/bba/kategori.ts`.
 - Pilihan yang berbeda dari yang tersimpan diberi **titik oranye**.
 - **Bilah lengket di bawah** muncul begitu ada perubahan: "n keputusan belum disimpan · a didanai (Rp …), b tidak", dengan tombol **Batal** (ghost) dan **Simpan keputusan (n)** (primary).
 - Pindah tab, ganti tahun, atau keluar halaman saat ada pilihan belum tersimpan → ditanya dulu. Caranya: pengingat belum-tersimpan yang sudah ada (`useIngatkanBelumTersimpan`), dan layarnya didaftarkan di `test-keluar-belum-tersimpan.mts`.
@@ -312,7 +314,7 @@ Bisa, tetapi **tidak di dalam tombol Simpan itu sendiri.** Alasannya:
 Yang diusulkan:
 1. Tiap simpan BBA yang berhasil (rencana, keputusan, proses, penerimaan, penawaran, impor/Tempatkan di Buku Aset) menandai **"perlu dikirim"**: `app_config` `bba_drive_kotor` = waktu simpan terakhir per tahun / per berkas. Ditulis SESUDAH commit, gagal = diam, satu `UPDATE`.
 2. **Cron tiap 5 menit** (`/api/cron/bba-drive`, `verifyCronSecret`, pola cadangan BLUD, lewat crontab/MySQL EVENT kantor) mengirim berkas yang ditandai **dan sudah 2 menit tidak disentuh**. Rentetan simpan dalam rapat anggaran jadi satu unggahan, bukan dua puluh. Tanda dilepas hanya bila unggahan berhasil. Gagal → dicoba lagi 5 menit kemudian, dan `drive_health` + audit mencatatnya.
-3. Hasilnya, Drive **paling lambat ± 7 menit** di belakang aplikasi.
+3. Hasilnya, Drive **paling lambat ± 7 menit** di belakang aplikasi. *(2026-12-01: cron dipercepat ke tiap 2 menit → paling lambat ± 4 menit; jeda diam 2 menit tetap. Angka di layar dihitung dari `JADWAL_CRON_DRIVE_MENIT` + `JEDA_DIAM_MS`.)*
 4. Tombol **Kirim ke Drive sekarang** (Admin/SA) + baris **"Terakhir terkirim: 26 Nov 14:52 · berhasil"** di halaman Cetak BBA. Tanda hidup yang terlihat adalah pelajaran dari cadangan DB yang dulu berhenti 2 bulan tanpa ada yang sadar.
 5. Laptop server mati tiap malam, jadi selama mati tidak ada yang dikirim. Saat menyala lagi, cron pertama mengejar.
 
@@ -332,7 +334,7 @@ Dipindah ke konsep tersendiri: `docs/konsep/sistem/CONCEPT-akses-luar-kantor.md`
 | `GET /pagu-blud` | baru, baca | §4.2 |
 | `POST /hapus-berantai` | baru, tulis | §5.2 + sakelar + `bbaRateLimit` + Zod; ikut gate G (killswitch) & uji C3 `test-bba-peran` |
 
-| `GET/POST/PATCH/DELETE /penawaran` | baru (§5A) | izin EDIT Rencana atau Pengadaan, Zod, sakelar, audit `BBA_PENAWARAN_*` |
+| `GET/POST/PATCH/DELETE /penawaran` | baru (§5A) | izin EDIT bagian Penawaran (sejak 2026-12-01; dulu Rencana atau Pengadaan), Zod, sakelar, audit `BBA_PENAWARAN_*` |
 | `POST /penawaran/impor?step=pratinjau\|simpan` | baru (§5A) | sama |
 | `GET /unduh?tahun=` | baru (§5B), workbook Rencana s.d. Pengadaan | izin LIHAT, audit `BBA_UNDUH` |
 | `POST /api/cron/bba-drive` + `POST /drive-kirim` | baru (§5B), cron + tombol Admin | `verifyCronSecret` / `bolehBatalkanFinal` |
@@ -387,7 +389,7 @@ Semua uji memakai MySQL kotak pasir (tahun 2066–2070) dan tampilan diperiksa d
 - **§5.1 "hanya langkah teratas yang hidup"** tidak dipaksa lewat posisi. Tiap tombol memakai aturan lamanya, dan aturan itu sudah
   menolak bila langkah di atasnya belum dibatalkan — hasilnya sama, tanpa aturan kedua.
 - **Pita alur kotak 4** menghitung unit belum dicatat untuk tahun yang dibuka, sedangkan antrean di Buku Aset memuat semua tahun.
-- **Penawaran** di bilah tab bukan bagian izin tersendiri: lihat = semua pemegang BBA, ubah = EDIT Rencana atau Pengadaan.
+- **Penawaran** di bilah tab ~~bukan bagian izin tersendiri~~ — sejak 2026-12-01 bagian izin sendiri (`penawaran` di `lib/bba/peran.ts`, diatur di Admin Panel; bawaan SA/ADMIN/PROGRAM ubah, lainnya lihat). `migration-bba-izin-penawaran.sql` menyalin Ubah Rencana/Pengadaan yang pernah diberikan lewat Admin Panel jadi Ubah Penawaran. Ditutup (TIDAK) = halaman, daftar, unduhan, folder Drive surat tertutup; "Ambil dari penawaran" di form rencana tetap jalan (bagian kerja Rencana).
 - **Jejak penawaran yang suratnya sudah dihapus** dilepas saat referensi disimpan (bukan ditolak): referensinya salinan dan tetap sah.
 
 **Ikut dibereskan:** uji B5 `test-drive-terpusat.mts` basi sejak unggahan arsip LKJIP pindah ke `lib/lkjip/arsip-versi.ts`.

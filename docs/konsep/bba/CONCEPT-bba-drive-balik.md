@@ -78,6 +78,15 @@ item `bba_penawaran_item.id`). Pola yang sama sudah dipakai dan terbukti di DPA 
 Excel). Baris **tanpa** jangkar = baris baru. Jangkar yang menunjuk data tahun/berkas lain atau yang sudah tidak ada = ditolak
 dengan alasannya. Baris **dihapus** di berkas = hanya disebut, tidak pernah menghapus apa pun di PRIMA.
 
+**Baris yang disalin di Sheets** (2026-12-01, diuji di server kantor): menyalin satu baris utuh ikut menyalin jangkarnya, jadi dua
+baris membawa id yang sama. Dulu keduanya dibaca sebagai catatan yang SAMA: isi salinan tampil sebagai perubahan catatan aslinya
+("PT. Kusuma → UJI CLAUDE HAPUS"), `baru = 0`, sehingga cron boleh menulis berkas gabungan — dan gabungan menulis satu baris per
+catatan, jadi salinannya **hilang dari Drive** sementara nilainya tampil di baris asli. Kini `pisahSalinan` (dipanggil
+`gabungTigaArah`, jadi tinjauan, sel menunggu, dan gabungan ikut): hanya satu baris tetap jadi catatan itu — yang isinya paling
+banyak sama dengan asal (tanpa asal: PRIMA), seri = yang paling atas — sisanya **baris baru** bertanda "Salinan baris n". Akibatnya
+berkas berisi salinan selalu dibekukan, tidak ditulis gabungan. Salinan persis tanpa diubah = baris baru "mungkin kembar" (tidak
+dicentang); salinan di lembar Pengadaan diabaikan dengan catatan. Uji: `test-bba-drive-balik.mts` C12–C12f.
+
 ## 6. Yang bisa dibawa balik per lembar (keputusan pemilik: sesuai menu BBA, termasuk baris baru)
 
 Aturan dasarnya: **pagar yang berlaku = pagar jalur simpan menu itu di PRIMA**, tidak lebih longgar dan tidak dibuat-buat lebih
@@ -152,6 +161,11 @@ bisa dilepas lagi** dan jumlahnya dibatasi Drive — mengunci tiap kiriman cepat
    sebagai `luar` (revisi A, bukan kepala berkas) dan menahan kiriman berikutnya; tinjauan membaca revisi A dari riwayat, jadi
    tidak ada yang hilang walau berkas di Drive sempat menampilkan versi PRIMA. Spanduk menyebut "suntingan A tertimpa kiriman
    otomatis pukul …, isinya masih bisa ditinjau".
+   **Uji server 2026-12-01**: suntingan Sheets yang jatuh tepat saat "Kirim ke Drive sekarang" tertimpa dan TIDAK terdeteksi,
+   walau tercatat di Histori versi Sheets. Dugaan (belum dibuktikan dari `revisions.list` server): Drive memangkas/menggabung revisi
+   .xlsx yang disunting Sheets, jadi id patokan hilang atau tetap ada dengan isi berganti, dan pencarian berbasis id menyerah.
+   `revisiTertimpa` kini mencari patokan lewat id → md5 milik kami → waktu kiriman sebelumnya (`sejak`), dan revisi patokan sendiri
+   ikut diperiksa (md5-nya bukan milik kami = isinya berganti). Uji D8–D10. Perlu diulang di server sesudah dipasang.
 
 Dua urutan lain cukup dengan pagar yang sudah ada: B menyimpan **selama** modal tinjauan terbuka → catatan itu 409 saat Terapkan,
 pratinjau dimuat ulang dan penggabungan dihitung lagi; **dua peninjau** bersamaan → kunci per berkas (`blud_locks bba_drive_balik`),

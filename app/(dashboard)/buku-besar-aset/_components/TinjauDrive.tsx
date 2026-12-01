@@ -367,6 +367,7 @@ function BarisBaru({ c, b, judul, dipilih, boleh, onPilih }: { c: WarnaBba; b: U
         <input type="checkbox" disabled={!boleh || !!b.tolak} checked={dipilih} onChange={e => onPilih(e.target.checked)} style={{ marginTop: 3 }} />
         <span>
           <b>Baris baru {b.baris}:</b> {b.label}{ket ? <span style={{ color: c.sub }}> · {ket}</span> : null}
+          {b.salinanDari !== null && <div style={{ color: c.sub, fontSize: 12 }}>Salinan baris {b.salinanDari} — dibaca sebagai catatan baru, baris {b.salinanDari} tetap seperti adanya.</div>}
           {b.tolak && <div style={{ color: MERAH, fontSize: 12 }}>Tidak bisa ditambahkan: {b.tolak}.</div>}
           {b.kembar && !b.tolak && <div style={{ color: KUNING, fontSize: 12 }}>Mungkin kembar dengan {b.kembar} — tidak dicentang. Centang kalau memang catatan berbeda.</div>}
         </span>

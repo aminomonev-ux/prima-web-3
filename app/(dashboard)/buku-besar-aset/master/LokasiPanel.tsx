@@ -13,6 +13,8 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
 import type { BbaLokasi } from '@/lib/data/buku-besar-aset';
 import type { GedungPilihan } from '@/lib/data/bba-aset';
+import { PER_HALAMAN_DAFTAR, kataSaring, cocokSemuaKata, potongDaftar } from '@/lib/bba/daftar-tampil';
+import { GAYA_DAFTAR_BERGULIR, TombolTampilLagi } from '../_components/TampilLagi';
 
 type Warna = { card: string; text: string; sub: string; border: string; rowOdd: string; input: string };
 type Isian = { id: number; nama: string; gedung_aset_id: number | null; luas: string; pj_nama: string; pj_nip: string };
@@ -28,6 +30,8 @@ export default function LokasiPanel({ c, awal, bolehUbah }: { c: Warna; awal: Bb
   const [nama, setNama] = useState('');
   const [ubah, setUbah] = useState<Isian | null>(null);
   const [sibuk, setSibuk] = useState(false);
+  const [cari, setCari] = useState('');
+  const [nTampil, setNTampil] = useState(PER_HALAMAN_DAFTAR);
 
   async function muat() {
     const d = await fetchJson<unknown>('/api/buku-besar-aset/lokasi');
@@ -73,6 +77,9 @@ export default function LokasiPanel({ c, awal, bolehUbah }: { c: Warna; awal: Bb
   const inp: React.CSSProperties = { border: `1px solid ${c.border}`, borderRadius: 6, padding: '7px 10px', fontSize: 13, color: c.text, background: c.input, minWidth: 0, boxSizing: 'border-box' };
   const td: React.CSSProperties = { padding: '8px 12px', fontSize: 13, color: c.text, borderBottom: `1px solid ${c.border}` };
   const lbl: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11.5, color: c.sub, minWidth: 0 };
+  const kata = kataSaring(cari);
+  const cocok = rows.filter(l => cocokSemuaKata([l.nama, l.gedung_nama, l.pj_nama], kata));
+  const tampil = potongDaftar(cocok, nTampil, ubah?.id, rows);
 
   return (
     <div>
@@ -84,11 +91,18 @@ export default function LokasiPanel({ c, awal, bolehUbah }: { c: Warna; awal: Bb
         <input value={nama} onChange={e => setNama(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void tambah(); }} placeholder="Nama ruangan baru…" maxLength={160} style={{ ...inp, flex: 1 }} aria-label="Nama ruangan" />
         <PrimaButton variant="purple" onClick={() => void tambah()} disabled={sibuk}>+ Tambah</PrimaButton>
       </div>}
-      <div style={{ background: c.card, border: `1px solid ${c.border}`, borderRadius: 10, overflow: 'auto' }}>
+      {rows.length > 8 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+          <input value={cari} onChange={e => { setCari(e.target.value); setNTampil(PER_HALAMAN_DAFTAR); }} placeholder={`Cari ${rows.length} ruangan (nama, gedung, penanggung jawab)…`} style={{ ...inp, flex: '1 1 260px' }} aria-label="Cari ruangan" />
+          <span style={{ fontSize: 11.5, color: c.sub }}>{kata.length ? `${cocok.length} cocok · ` : ''}menampilkan {Math.min(cocok.length, nTampil)} dari {cocok.length}</span>
+        </div>
+      )}
+      <div style={{ background: c.card, border: `1px solid ${c.border}`, borderRadius: 10, ...GAYA_DAFTAR_BERGULIR }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <tbody>
             {rows.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: c.sub, padding: 24 }} colSpan={2}>Belum ada ruangan.</td></tr>}
-            {rows.map((l, i) => ubah?.id === l.id ? (
+            {rows.length > 0 && tampil.length === 0 && <tr><td style={{ ...td, textAlign: 'center', color: c.sub, padding: 24 }} colSpan={2}>Tidak ada ruangan yang cocok.</td></tr>}
+            {tampil.map((l, i) => ubah?.id === l.id ? (
               <tr key={l.id} style={{ background: 'rgba(239,159,39,.08)' }}>
                 <td style={td} colSpan={2}>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
@@ -138,6 +152,7 @@ export default function LokasiPanel({ c, awal, bolehUbah }: { c: Warna; awal: Bb
             ))}
           </tbody>
         </table>
+        <TombolTampilLagi sisa={cocok.length - nTampil} onTambah={() => setNTampil(n => n + PER_HALAMAN_DAFTAR)} />
       </div>
     </div>
   );

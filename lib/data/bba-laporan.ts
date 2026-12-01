@@ -50,6 +50,7 @@ async function susunBahan(tahun: number, rows: BbaRow[], penawaran?: ItemPenawar
     vol_realisasi: r.vol_realisasi, nilai_realisasi: r.nilai_realisasi, usulan_no: r.usulan_no, alasan: r.alasan,
     kategori: r.kategori, jenis_kategori: r.jenis_kategori, kode_rekening: r.kode_rekening, kelompok_kib: r.kelompok_kib,
     status: r.status, usulan_keputusan: r.usulan_keputusan, barang_id: r.barang_id, ref: r.ref, belum_dicatat: r.belum_dicatat,
+    jumlah_sasaran: r.jumlah_sasaran, sasaran_tersedia: r.sasaran_tersedia,
   }));
   const penerimaan = Object.values(per).flat().map(p => ({ id: p.id, rencana_id: p.rencana_id, tgl: p.tgl, vol: p.vol, harga_satuan: p.harga_satuan, nilai: p.nilai, merk_tipe: p.merk_tipe, penyedia: p.penyedia, catatan: p.catatan, pindahan: p.pindahan, ditempatkan: p.ditempatkan }));
   // Penawaran tidak ditulis ke buku tahunan lagi, tapi tetap dimuat: tinjauan berkas tahunan versi lama (masih berlembar
@@ -207,7 +208,7 @@ export async function kunciBerkasAktif(): Promise<Set<string>> {
 }
 
 /**
- * Cron tiap 5 menit DAN tombol "Kirim ke Drive sekarang" (`paksa` = tanpa menunggu 2 menit diam). Satu pengirim pada satu
+ * Cron tiap 2 menit (`JADWAL_CRON_DRIVE_MENIT`) DAN tombol "Kirim ke Drive sekarang" (`paksa` = tanpa menunggu 2 menit diam). Satu pengirim pada satu
  * waktu (kunci `blud_locks bba_drive:kirim`, tanpa menunggu) — dua pengirim berbarengan akan sama-sama membuat berkas
  * baru. Yang dikunci hanya baris kunci itu, bukan data BBA: Simpan tidak pernah menunggu Drive. Tinjauan perubahan Drive
  * memegang kunci yang SAMA (status berkas satu JSON; dua penulis = tahanan yang baru dilepas bisa dipasang balik).
@@ -286,7 +287,8 @@ export async function kirimLaporanKeDrive(paksa: boolean): Promise<HasilKirim> {
         // SUDAH termuat di berkas barusan, jadi titik awalnya ikut — yang di sela sesudahnya saja yang tertimpa.
         if (h.md5 && dijagaDariLuar(w.kunci) && !h.baru && (status.revisi_terkirim || status.revisi_ditinjau || luar)) {
           const kami = new Set([status.md5_terkirim, status.md5_ditinjau, luar?.md5, h.md5].filter((x): x is string => !!x));
-          const tertimpa = revisiTertimpa(await daftarRevisiDrive(h.fileId), [status.revisi_terkirim, status.revisi_ditinjau, luar?.revisi], h.revisi, kami);
+          const sejak = s1?.terkirim_pada ? `${s1.terkirim_pada.replace(' ', 'T')}+07:00` : null;
+          const tertimpa = revisiTertimpa(await daftarRevisiDrive(h.fileId), [status.revisi_terkirim, status.revisi_ditinjau, luar?.revisi], h.revisi, kami, sejak);
           if (tertimpa) { baru = { ...baru, luar: tertimpa }; if (!luar) ditahan.push(isi.nama); }
         }
         st.berkas[w.kunci] = baru;

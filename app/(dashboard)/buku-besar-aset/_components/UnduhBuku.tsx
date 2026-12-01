@@ -7,6 +7,7 @@ import { FileSpreadsheet, CloudUpload } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { fetchJson } from '@/lib/shared/api';
 import type { LembarBuku } from '@/lib/bba/laporan-excel';
+import { PALING_LAMBAT_DRIVE_MENIT } from '@/lib/bba/drive-kirim';
 import type { WarnaBba } from './BbaShell';
 
 export type SaringKategori = { kategori?: string; jenis_kategori?: string };
@@ -63,7 +64,7 @@ export function StatusDriveBba({ c, bolehKirim }: { c: WarnaBba; bolehKirim: boo
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 12px', borderRadius: 10, border: `1px solid ${s.terakhir && !s.terakhir.ok ? '#E24B4A' : c.border}`, background: c.card, fontSize: 12.5, marginBottom: 12 }}>
       <CloudUpload size={16} color={c.sub} />
       <span style={{ flex: 1, minWidth: 220 }}>
-        <b>Salinan otomatis ke Google Drive</b> — folder &ldquo;07 Laporan Buku Besar Aset&rdquo;, paling lambat ± 7 menit sesudah perubahan.{' '}
+        <b>Salinan otomatis ke Google Drive</b> — folder &ldquo;07 Laporan Buku Besar Aset&rdquo;, paling lambat ± {PALING_LAMBAT_DRIVE_MENIT} menit sesudah perubahan.{' '}
         {!s.diatur ? <span style={{ color: '#BA7517' }}>Folder induk Drive belum diatur (Admin Panel → Drive &amp; Backup).</span>
           : s.terakhir ? <span style={{ color: s.terakhir.ok ? c.sub : '#E24B4A' }}>Terakhir terkirim: {s.terakhir.pada.slice(0, 16)} · {s.terakhir.ok ? 'berhasil' : s.terakhir.pesan}</span>
           : <span style={{ color: c.sub }}>Belum pernah terkirim.</span>}

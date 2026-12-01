@@ -17,12 +17,20 @@ export const LABEL_TINDAK_LANJUT: Record<StatusTindakLanjut, string> = {
 
 /** Pilihan jenis surat lembar Matriks (validasi data kolom D). Ketik sendiri tetap boleh. */
 export const JENIS_SURAT = [
-  'Penawaran Harga (SPH)', 'Penawaran Harga & Presentasi', 'Permohonan Presentasi', 'Permohonan Demo & Brosur', 'Company Profile & Penawaran Jasa', 'Lainnya',
+  'Penawaran Harga (SPH)', 'Penawaran Harga & Presentasi', 'Penawaran Produk', 'Permohonan Presentasi', 'Permohonan Demo & Brosur', 'Company Profile & Penawaran Jasa', 'Lainnya',
 ] as const;
+/** "Penawaran Produk" (2026-12-01) = seperti SPH tapi harga boleh kosong/0 — sengaja TIDAK di sini. */
 const JENIS_BERHARGA = new Set<string>(['Penawaran Harga (SPH)', 'Penawaran Harga & Presentasi']);
 
 /** Surat berharga wajib punya item berharga. Kosong = surat lama (sebelum kolom ini ada) — dulu semuanya wajib berharga. */
 export const jenisBerharga = (jenis: string | null | undefined) => !jenis?.trim() || JENIS_BERHARGA.has(jenis.trim());
+
+/**
+ * Form surat (layar + route POST/PATCH) WAJIB memilih jenis: bawaannya kosong, dan kosong di `jenisBerharga` berarti data
+ * lama yang dulu selalu berharga — tanpa kewajiban ini surat baru tanpa jenis diam-diam terkena syarat harga. Impor Matriks
+ * & Drive balik tetap boleh tanpa jenis (berkas lama).
+ */
+export const PETUNJUK_JENIS_SURAT = 'Pilih jenis surat dulu — menentukan apakah harga wajib (Penawaran Harga) atau boleh kosong (Penawaran Produk, permohonan, dll.).';
 
 /** §3.1 — satu aturan untuk tombol Simpan dan Zod. `null` = boleh. */
 export function syaratSurat(jenis: string | null | undefined, item: ReadonlyArray<{ harga_satuan?: number | null }>): string | null {
@@ -91,6 +99,8 @@ export function cocokJenisSurat(teks: string | null | undefined): string | null 
   if (demo) return 'Permohonan Demo & Brosur';
   if (presentasi) return 'Permohonan Presentasi';
   if (profil) return 'Company Profile & Penawaran Jasa';
+  // Sesudah presentasi/demo/profil: "Presentasi produk" tetap Permohonan Presentasi.
+  if (/produk/.test(n)) return 'Penawaran Produk';
   return t.slice(0, 80);
 }
 

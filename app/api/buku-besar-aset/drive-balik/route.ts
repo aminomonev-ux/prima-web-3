@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
       bolehLembar: Object.fromEntries(LEMBAR_BALIK.map(l => [l, IZIN_LEMBAR[l].some(m => izin[m] === 'EDIT')])) });
   }
   return NextResponse.json({ ok: true, menunggu: await menungguTinjauan(),
-    bolehTinjau: izin.rencana === 'EDIT' || izin.pengadaan === 'EDIT',
+    bolehTinjau: izin.rencana === 'EDIT' || izin.pengadaan === 'EDIT' || izin.penawaran === 'EDIT',
     // Berkas KIB: unduh versi Drive = LIHAT Buku Aset, timpa = EDIT Buku Aset (route drive-kib).
     bolehLihatKib: izin.aset !== 'TIDAK', bolehTimpaKib: izin.aset === 'EDIT' });
 }
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
-  const ditolak = await tolakKecualiEdit(g.session, 'rencana', 'pengadaan'); if (ditolak) return ditolak;
+  const ditolak = await tolakKecualiEdit(g.session, 'rencana', 'pengadaan', 'penawaran'); if (ditolak) return ditolak;
   const step = new URL(req.url).searchParams.get('step');
   if (step !== 'pratinjau' && step !== 'terapkan' && step !== 'abaikan' && step !== 'tetap') return NextResponse.json({ ok: false, message: 'Langkah tidak dikenali. Muat ulang halaman.' }, { status: 400 });
   const limited = await bbaRateLimit(g.session.userId, `drive-balik-${step}`, step === 'pratinjau' || step === 'tetap' ? 30 : 10); if (limited) return limited;

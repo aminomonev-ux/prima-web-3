@@ -12,6 +12,14 @@ export const tahunRencanaBawaan = (tahunIni: number) => tahunIni + 1;
 /** Kirim hanya bila isi sudah DIAM selama ini — rentetan simpan menunggu yang terakhir. */
 export const JEDA_DIAM_MS = 2 * 60_000;
 
+/**
+ * Jadwal cron `/api/cron/bba-drive` di Task Scheduler kantor (panduan §9.2). Kode tidak bisa membaca jadwal itu — angka ini
+ * WAJIB sama dengan yang terpasang; dipakai menghitung janji di layar. 2026-12-01: 5 → 2 menit (paling lambat ±7 → ±4 menit).
+ */
+export const JADWAL_CRON_DRIVE_MENIT = 2;
+/** Terburuk: cron lewat tepat sebelum isi diam 2 menit, kiriman baru di putaran berikutnya. */
+export const PALING_LAMBAT_DRIVE_MENIT = JADWAL_CRON_DRIVE_MENIT + JEDA_DIAM_MS / 60_000;
+
 /** Suntingan di luar PRIMA yang menunggu ditinjau (CONCEPT-bba-drive-balik §3, §6A). Selama ada, berkas TIDAK ditimpa. */
 export interface PerubahanLuar {
   /** Revisi Drive yang ditinjau — bisa bukan kepala berkas (`tertimpa`). */
@@ -87,12 +95,21 @@ export function periksaLuar(s: StatusBerkasDrive, meta: { md5: string | null; re
 export function revisiTertimpa(
   revisi: ReadonlyArray<{ id: string; md5: string | null; diubahPada: string | null; oleh: string | null }>,
   awal: ReadonlyArray<string | null | undefined>, barusan: string | null, md5Kami: ReadonlySet<string>,
+  /** Waktu kiriman sebelumnya (ISO) — patokan terakhir bila revisi patokan tidak bisa ditemukan sama sekali. */
+  sejak?: string | null,
 ): PerubahanLuar | null {
   if (!barusan) return null;
-  const a = Math.max(-1, ...awal.map(x => (x ? revisi.findIndex(r => r.id === x) : -1)));
   const b = revisi.findIndex(r => r.id === barusan);
-  if (a < 0 || b < 0 || b <= a + 1) return null;
-  const sela = revisi.slice(a + 1, b).filter(r => r.md5 && !md5Kami.has(r.md5));
+  if (b < 0) return null;
+  // Drive memangkas/menggabung revisi .xlsx yang disunting Sheets (uji server 2026-12-01: suntingan yang tertimpa tidak
+  // terdeteksi): id patokan bisa hilang, atau tetap ada dengan isi yang berganti. Jadi patokan dicari lewat id, lalu lewat
+  // md5 milik kami, lalu lewat waktu — dan patokan itu sendiri ikut diperiksa (md5 kami = isinya belum berganti).
+  let a = Math.max(-1, ...awal.map(x => (x ? revisi.findIndex(r => r.id === x) : -1)));
+  if (a < 0) a = revisi.slice(0, b).map(r => !!r.md5 && md5Kami.has(r.md5)).lastIndexOf(true);
+  const t0 = sejak ? Date.parse(sejak) : NaN;
+  const calon = a >= 0 ? revisi.slice(a, b)
+    : Number.isFinite(t0) ? revisi.slice(0, b).filter(r => !!r.diubahPada && Date.parse(r.diubahPada) > t0) : [];
+  const sela = calon.filter(r => r.md5 && !md5Kami.has(r.md5));
   const r = sela[sela.length - 1];
   return r ? { revisi: r.id, md5: r.md5, oleh: r.oleh, pada: r.diubahPada, tertimpa: true } : null;
 }

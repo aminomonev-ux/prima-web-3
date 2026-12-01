@@ -1,5 +1,5 @@
 #!/usr/bin/env npx tsx
-// scripts/test-bba-peran.mts — Tahap A Buku Aset: izin lima bagian + pengaman riwayat.
+// scripts/test-bba-peran.mts — Tahap A Buku Aset: izin enam bagian (Penawaran sendiri sejak 2026-12-01) + pengaman riwayat.
 // Konsep: docs/konsep/bba/CONCEPT-bba-buku-aset.md §3.1, §10 butir 7, §16, §17 Tahap A.
 // Jalankan: npx tsx --env-file=.env.local scripts/test-bba-peran.mts
 // Bagian D & E memakai MySQL sungguhan, kotak pasir tahun 2084, bersih otomatis.
@@ -24,15 +24,17 @@ const peta = (role: string, penimpa: Partial<Record<MenuBba, 'EDIT' | 'LIHAT' | 
 
 console.log('A. Tabel izin lib/bba/peran.ts (§3.1)')
 ok('A1 SUPER_ADMIN & ADMIN: semua bagian ubah, Cetak lihat (tanpa jalur tulis)',
-  peta('SUPER_ADMIN') === 'aset=EDIT rencana=EDIT pengadaan=EDIT master=EDIT cetak=LIHAT' && peta('ADMIN') === peta('SUPER_ADMIN'), peta('ADMIN'))
+  peta('SUPER_ADMIN') === 'aset=EDIT rencana=EDIT pengadaan=EDIT penawaran=EDIT master=EDIT cetak=LIHAT' && peta('ADMIN') === peta('SUPER_ADMIN'), peta('ADMIN'))
 ok('A2 RUMAH TANGGA (Umum Aset): Buku Aset & Master ubah, sisanya lihat',
-  peta('RUMAH TANGGA') === 'aset=EDIT rencana=LIHAT pengadaan=LIHAT master=EDIT cetak=LIHAT', peta('RUMAH TANGGA'))
-ok('A3 PROGRAM (Perencanaan): Rencana ubah, sisanya lihat',
-  peta('PROGRAM') === 'aset=LIHAT rencana=EDIT pengadaan=LIHAT master=LIHAT cetak=LIHAT', peta('PROGRAM'))
+  peta('RUMAH TANGGA') === 'aset=EDIT rencana=LIHAT pengadaan=LIHAT penawaran=LIHAT master=EDIT cetak=LIHAT', peta('RUMAH TANGGA'))
+ok('A3 PROGRAM (Perencanaan): Rencana & Penawaran ubah (Penawaran = hak lamanya lewat Rencana), sisanya lihat',
+  peta('PROGRAM') === 'aset=LIHAT rencana=EDIT pengadaan=LIHAT penawaran=EDIT master=LIHAT cetak=LIHAT', peta('PROGRAM'))
 ok('A4 peran ber-grant di luar tabel (mis. KEUANGAN): semua lihat — grant = boleh masuk, bukan boleh ubah',
   MENU_BBA.every(m => izinMenu('KEUANGAN', m) === 'LIHAT'))
 ok('A5 Pengadaan per orang: KEUANGAN + perkecualian Pengadaan=EDIT → hanya Pengadaan yang bisa diubah',
-  peta('KEUANGAN', { pengadaan: 'EDIT' }) === 'aset=LIHAT rencana=LIHAT pengadaan=EDIT master=LIHAT cetak=LIHAT')
+  peta('KEUANGAN', { pengadaan: 'EDIT' }) === 'aset=LIHAT rencana=LIHAT pengadaan=EDIT penawaran=LIHAT master=LIHAT cetak=LIHAT')
+ok('A9 Penawaran berdiri sendiri: EDIT Pengadaan/Rencana tidak lagi membuka ubah Penawaran; Penawaran bisa ditutup',
+  izinMenu('KEUANGAN', 'penawaran', null) === 'LIHAT' && izinMenu('KEUANGAN', 'penawaran', 'EDIT') === 'EDIT' && izinMenu('PROGRAM', 'penawaran', 'TIDAK') === 'TIDAK')
 ok('A6 Cetak tidak bisa dijadikan EDIT lewat Admin Panel', izinMenu('SUPER_ADMIN', 'cetak', 'EDIT') === 'LIHAT' && !bolehEdit('ADMIN', 'cetak', 'EDIT'))
 ok('A7 Rencana (halaman depan) tidak bisa ditutup — TIDAK jadi LIHAT; bagian lain bisa ditutup',
   izinMenu('PROGRAM', 'rencana', 'TIDAK') === 'LIHAT' && izinMenu('PROGRAM', 'aset', 'TIDAK') === 'TIDAK')
@@ -40,8 +42,8 @@ ok('A8 perkecualian menang atas bawaan peran (RT dicabut ubah Master)', izinMenu
 
 console.log('\nB. Registry & pintu modul')
 const app = MENU_APPS.find(a => a.key === 'buku_besar_aset')
-ok('B1 BBA terdaftar di matriks Admin Panel dengan lima bagian berawalan key app_access',
-  !!app && app.menus.length === 5 && app.menus.every(m => m.key.startsWith('buku_besar_aset.')) && app.menus.find(m => m.key === keyMenuBba('cetak'))?.bacaSaja === true)
+ok('B1 BBA terdaftar di matriks Admin Panel dengan enam bagian (termasuk Penawaran) berawalan key app_access',
+  !!app && app.menus.length === 6 && app.menus.some(m => m.key === keyMenuBba('penawaran') && m.label === 'Penawaran') && app.menus.every(m => m.key.startsWith('buku_besar_aset.')) && app.menus.find(m => m.key === keyMenuBba('cetak'))?.bacaSaja === true)
 ok('B2 izinMenuRegistry = izinMenu modulnya (Admin Panel & pagar tidak berbeda pendapat)',
   ['SUPER_ADMIN', 'RUMAH TANGGA', 'PROGRAM', 'KEUANGAN'].every(r => MENU_BBA.every(m => izinMenuRegistry('buku_besar_aset', keyMenuBba(m), r, null) === izinMenu(r, m))))
 ok('B3 RUMAH TANGGA & PROGRAM masuk tanpa grant; peran lain tetap butuh grant',
@@ -65,7 +67,7 @@ const HARAP: Record<string, string> = {
   'anggaran/route.ts': "'rencana'", 'salin-tahun-lalu/route.ts': "'rencana'",
   'aset/antrean/route.ts': "'aset'", 'aset/register/route.ts': "'aset'", 'aset/hapus/route.ts': "'aset'",
   'aset/batal-tempatkan/route.ts': "'aset'", 'aset/batal-hapus/route.ts': "'aset'", 'aset/gabung/route.ts': "'aset'",
-  'hapus-berantai/route.ts': "'rencana'", 'penawaran/route.ts': "'rencana', 'pengadaan'", 'penawaran/impor/route.ts': "'rencana', 'pengadaan'", 'drive-kirim/route.ts': "'rencana'", 'drive-balik/route.ts': "'rencana', 'pengadaan'", 'unggah-laporan/route.ts': "'rencana', 'pengadaan'", 'drive-kib/route.ts': "'aset'",
+  'hapus-berantai/route.ts': "'rencana'", 'penawaran/route.ts': "'penawaran'", 'penawaran/impor/route.ts': "'penawaran'", 'drive-kirim/route.ts': "'rencana'", 'drive-balik/route.ts': "'rencana', 'pengadaan', 'penawaran'", 'unggah-laporan/route.ts': "'rencana', 'pengadaan', 'penawaran'", 'drive-kib/route.ts': "'aset'",
 }
 const akarApi = path.join(process.cwd(), 'app/api/buku-besar-aset')
 const semuaRoute: string[] = []
@@ -102,6 +104,14 @@ ok('C7 halaman: izin dihitung dua lapis dari server; bagian tertutup dilempar ke
   izinLayar.includes('petaIzinBba(Number(uid), role)') && izinLayar.includes("if (peta[menu] === 'TIDAK') redirect('/buku-besar-aset');")
   && sumber('app/(dashboard)/buku-besar-aset/page.tsx').includes("izinLayarBba('rencana')")
   && sumber('app/(dashboard)/buku-besar-aset/master/page.tsx').includes("izinLayarBba('master')"))
+{
+  const rp = sumber('app/api/buku-besar-aset/penawaran/route.ts'), un = sumber('app/api/buku-besar-aset/unduh/route.ts'), fd = sumber('app/api/buku-besar-aset/folder-drive/route.ts')
+  const iBarang = rp.indexOf('itemPenawaran(barang)'), iLihat = rp.indexOf("tolakKecualiLihat(g.session, 'penawaran')")
+  ok('C8 Penawaran ditutup = halaman, daftar, unduhan, folder Drive ikut tertutup; "Ambil dari penawaran" di Rencana tetap jalan',
+    sumber('app/(dashboard)/buku-besar-aset/penawaran/page.tsx').includes("izinLayarBba('penawaran')") && iBarang > 0 && iLihat > iBarang && iLihat < rp.indexOf('listPenawaran(q)')
+    && un.includes("tolakKecualiLihat(g.session, penawaran ? 'penawaran' : 'rencana')") && fd.includes("surat: 'penawaran'") && fd.includes('tolakKecualiLihat(g.session, BAGIAN[p.data.jenis])')
+    && sumber('lib/data/bba-drive-balik.ts').includes("penawaran: ['penawaran'] }"))
+}
 
 console.log('\nD. MySQL sungguhan — pengaman riwayat (kotak pasir 2084)')
 const TAHUN = 2084
@@ -190,7 +200,18 @@ if (c) {
     await k.query("INSERT INTO menu_role_access (app_key, role, menu_key, izin, updated_by) VALUES ('buku_besar_aset', ?, 'buku_besar_aset.pengadaan', 'EDIT', ?)", [ROLE_UJI, userId])
     MA.bersihkanCacheIzin()
     const pRole = await petaIzinBba(userId, ROLE_UJI)
-    ok('E1 aturan peran dari Admin Panel dibaca (peran uji: Pengadaan=EDIT, sisanya bawaan LIHAT)', pRole.pengadaan === 'EDIT' && pRole.rencana === 'LIHAT' && pRole.aset === 'LIHAT')
+    ok('E1 aturan peran dari Admin Panel dibaca (peran uji: Pengadaan=EDIT, sisanya bawaan LIHAT)', pRole.pengadaan === 'EDIT' && pRole.rencana === 'LIHAT' && pRole.aset === 'LIHAT' && pRole.penawaran === 'LIHAT')
+    // Migrasi sungguhan, dibatasi ke peran uji supaya izin asli di DB ini tidak tersentuh.
+    const mig = sumber('docs/migrations/migration-bba-izin-penawaran.sql').split('-- ── cek')[0]
+    // Komentar dibuang DULU — komentar kepala memuat ';' yang kalau dipecah lebih dulu memotong pernyataan pertama.
+    const pernyataan = mig.replace(/^\s*--.*$/gm, '').split(';').map(x => x.trim()).filter(x => x.startsWith('INSERT'))
+    const diPeran = pernyataan.find(x => x.includes('INTO menu_role_access'))
+    ok('E2 migrasi berisi dua INSERT IGNORE (orang & peran) yang hanya menyalin EDIT', pernyataan.length === 2 && pernyataan.every(x => x.startsWith('INSERT IGNORE') && x.includes("izin = 'EDIT'")))
+    const jalan = diPeran ? await coba(async () => { await k.query(`${diPeran} AND role = ?`, [ROLE_UJI]); await k.query(`${diPeran} AND role = ?`, [ROLE_UJI]) }) : new Error('tanpa INSERT peran')
+    ok('E2b migrasi peran jalan di MySQL (dua kali)', !(jalan instanceof Error), String(jalan))
+    MA.bersihkanCacheIzin()
+    const pSesudah = await petaIzinBba(userId, ROLE_UJI)
+    ok('E3 sesudah migrasi: pemegang Pengadaan=EDIT dari Admin Panel tetap bisa mengubah Penawaran (aman dijalankan dua kali)', pSesudah.penawaran === 'EDIT' && pSesudah.rencana === 'LIHAT')
   } finally {
     await bersih()
     const [sisa] = await k.query('SELECT (SELECT COUNT(*) FROM buku_besar_aset WHERE tahun_anggaran = ?) AS a, (SELECT COUNT(*) FROM usulan_items WHERE no_usulan = ?) AS u, (SELECT COUNT(*) FROM menu_role_access WHERE role = ?) AS m',

@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { GOLONGAN, KONDISI } from '@/lib/bba/kib';
 import { PANJANG_NAMA_BARANG } from '@/lib/bba/barang';
+import { JENIS_RENCANA } from '@/lib/bba/rencana';
 import { TanggalSchema, FileIdSchema } from './buku-besar-aset-schemas';
 
 const Golongan = z.enum(GOLONGAN);
@@ -32,6 +33,12 @@ export const AsetIdsSchema = z.object({
 export const AsetOpnameSchema = z.union([z.object({ ruang: IdPositif }), z.object({ gedung: IdPositif })]);
 
 /** Calon aset sasaran rencana (modal item, Tahap D). */
+/** `?tersedia=1` — apakah ada register yang bisa dipilih untuk jenis + barang di form (belum tersimpan). */
+export const AsetSasaranTersediaSchema = z.object({
+  jenis: z.enum(JENIS_RENCANA),
+  barang: IdPositif.nullable(),
+});
+
 export const AsetSasaranCariSchema = z.object({
   barang: IdPositif.optional(),
   q: z.string().trim().max(100).optional(),

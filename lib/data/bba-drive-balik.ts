@@ -37,7 +37,7 @@ export class TinjauanDriveError extends Error {
 }
 
 /** Bagian izin pemegang tiap lembar (§7): Penawaran cukup salah satu. */
-export const IZIN_LEMBAR: Record<LembarBalik, MenuBba[]> = { rencana: ['rencana'], pengadaan: ['pengadaan'], penerimaan: ['pengadaan'], penawaran: ['rencana', 'pengadaan'] };
+export const IZIN_LEMBAR: Record<LembarBalik, MenuBba[]> = { rencana: ['rencana'], pengadaan: ['pengadaan'], penerimaan: ['pengadaan'], penawaran: ['penawaran'] };
 
 const MAKS_LEMBAR = 20, MAKS_BARIS = 5000, MAKS_KOLOM = 40;
 
@@ -501,7 +501,7 @@ async function terapkanPilihan(p: PilihanTerapkan, { pratinjau, rows, surat, mas
 
   // 5. Penawaran: per surat, dari isi PRIMA SEKARANG + perubahan yang disetujui + item baru (§6A aturan 2).
   if (p.ubah.some(x => x.lembar === 'penawaran') || p.baru.some(x => x.lembar === 'penawaran')) {
-    if (!boleh('penawaran')) hasil.ditolak.push('Penawaran: izin Anda di bagian Rencana dan Pengadaan hanya melihat');
+    if (!boleh('penawaran')) hasil.ditolak.push('Penawaran: izin Anda di bagian Penawaran hanya melihat');
     else await terapkanPenawaran(p, t, surat, barang, userId, hasil);
   }
   return hasil;

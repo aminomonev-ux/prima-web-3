@@ -183,6 +183,57 @@ if (c) {
     const cabut = await coba(async () => B.tandaiAnggaran({ anggaran: 'TIDAK_DIDANAI', item: [{ id: r2.id, expected_version: await versi(r2.id) }] }, userId))
     ok('E6 rencana yang sudah diproses tidak bisa dicabut pendanaannya', cabut instanceof B.BbaAnggaranError && (await B.getAsetById(r2.id))?.anggaran === 'DIDANAI')
 
+    // Keputusan pemilik 2026-12-01: Penggantian/Pemeliharaan/Rehab wajib aset sasaran sebelum didanai (server, bukan hanya layar).
+    const ref1 = [{ sumber: 'LAINNYA' as const, nama_penyedia: 'PT UJIR', harga: 1_000_000 }]
+    const r5 = await B.createAset({ tahun_anggaran: 2082, uraian: 'UJIR Ganti tanpa sasaran', barang_id: brg.id, jenis_rencana: 'PENGGANTIAN', sumber_anggaran: 'BLUD', vol: 1, harga: 1_000_000, referensi: ref1 }, userId)
+    const row5 = await B.getAsetById(r5.id)
+    const tanpaSasaran = await coba(async () => B.tandaiAnggaran({ anggaran: 'DIDANAI', item: [{ id: r5.id, expected_version: await versi(r5.id) }] }, userId))
+    ok('E6b Penggantian tanpa aset sasaran (barang punya register) ditolak server, menyebut aset sasaran, tidak menulis',
+      row5?.sasaran_tersedia === true && row5.jumlah_sasaran === 0 && tanpaSasaran instanceof B.BbaAnggaranError && tanpaSasaran.message.includes('aset sasaran')
+      && (await B.getAsetById(r5.id))?.anggaran === 'BELUM', String(tanpaSasaran))
+    await B.updateAset({ id: r5.id, expected_version: await versi(r5.id), alasan: 'unit lama rusak' }, userId)
+    const alasanSaja = await coba(async () => B.tandaiAnggaran({ anggaran: 'DIDANAI', item: [{ id: r5.id, expected_version: await versi(r5.id) }] }, userId))
+    ok('E6b2 barang punya register: alasan TIDAK menggantikan aset sasaran (server membaca register yang tersedia)',
+      alasanSaja instanceof B.BbaAnggaranError && alasanSaja.message.includes('aset sasaran') && (await B.getAsetById(r5.id))?.anggaran === 'BELUM', String(alasanSaja))
+    await B.updateAset({ id: r5.id, expected_version: await versi(r5.id), aset_sasaran: [a3] }, userId)
+    const denganSasaran = await coba(async () => B.tandaiAnggaran({ anggaran: 'DIDANAI', item: [{ id: r5.id, expected_version: await versi(r5.id) }] }, userId))
+    ok('E6c sesudah aset sasaran dipilih → boleh didanai', !(denganSasaran instanceof Error) && (await B.getAsetById(r5.id))?.anggaran === 'DIDANAI', String(denganSasaran))
+    const brgKosong = await B.createBarang({ nama: 'UJIR Mesin Tanpa Register' }, userId)
+    const r6 = await B.createAset({ tahun_anggaran: 2082, uraian: 'UJIR Perbaiki mesin lama', barang_id: brgKosong.id, jenis_rencana: 'PEMELIHARAAN', sumber_anggaran: 'BLUD', vol: 1, harga: 1_000_000, referensi: ref1 }, userId)
+    const tanpaAlasan = await coba(async () => B.tandaiAnggaran({ anggaran: 'DIDANAI', item: [{ id: r6.id, expected_version: await versi(r6.id) }] }, userId))
+    await B.updateAset({ id: r6.id, expected_version: await versi(r6.id), alasan: 'unit lama belum tercatat di KIB' }, userId)
+    const denganAlasan = await coba(async () => B.tandaiAnggaran({ anggaran: 'DIDANAI', item: [{ id: r6.id, expected_version: await versi(r6.id) }] }, userId))
+    ok('E6d barang tanpa register di Buku Aset: alasan menggantikan aset sasaran (tanpa alasan tetap ditolak)',
+      (await B.getAsetById(r6.id))?.sasaran_tersedia === false && tanpaAlasan instanceof B.BbaAnggaranError && !(denganAlasan instanceof Error)
+      && (await B.getAsetById(r6.id))?.anggaran === 'DIDANAI', `${String(tanpaAlasan)} | ${String(denganAlasan)}`)
+    ok('E6e form belum tersimpan memakai aturan yang sama (sasaranTersedia = kolom sasaran_tersedia daftar)',
+      await B.sasaranTersedia('PENGGANTIAN', brg.id) === true && await B.sasaranTersedia('PEMELIHARAAN', brgKosong.id) === false
+      && await B.sasaranTersedia('PENGGANTIAN', null) === false)
+
+    // Rehab: sasarannya gedung KIB C aktif mana pun — barang rencana tidak menentukan.
+    const kodeC = 'UJIR.03.2010-1.3.3.01.01.01.001'
+    const [gC] = await k.query(`INSERT INTO bba_aset (golongan, kode_barang, register, kunci_impor, kode_objek, tahun_perolehan, nama_resmi, nama, kib, harga, kondisi, kondisi_sumber)
+      VALUES ('C', ?, '000001', ?, '1.3.3.01.01.01.001', 2010, 'GEDUNG UJIR', 'UJIR Gedung', '{}', 900000000, 'RR', 'CEK')`, [kodeC, `${kodeC}|1`]) as [{ insertId: number }, unknown]
+    const r7 = await B.createAset({ tahun_anggaran: 2082, uraian: 'UJIR Rehab gedung', barang_id: brgKosong.id, jenis_rencana: 'REHAB', sumber_anggaran: 'BLUD', vol: 1, harga: 1_000_000, referensi: ref1, alasan: 'atap bocor' }, userId)
+    const rehabAlasanSaja = await coba(async () => B.tandaiAnggaran({ anggaran: 'DIDANAI', item: [{ id: r7.id, expected_version: await versi(r7.id) }] }, userId))
+    ok('E6f rehab: ada gedung KIB C aktif → tersedia walau barangnya tanpa register; alasan saja tetap ditolak',
+      (await B.getAsetById(r7.id))?.sasaran_tersedia === true && await B.sasaranTersedia('REHAB', brgKosong.id) === true
+      && rehabAlasanSaja instanceof B.BbaAnggaranError && (await B.getAsetById(r7.id))?.anggaran === 'BELUM', String(rehabAlasanSaja))
+    await B.updateAset({ id: r7.id, expected_version: await versi(r7.id), aset_sasaran: [gC.insertId] }, userId)
+    const rehabSasaran = await coba(async () => B.tandaiAnggaran({ anggaran: 'DIDANAI', item: [{ id: r7.id, expected_version: await versi(r7.id) }] }, userId))
+    ok('E6g rehab dengan gedung sasaran → boleh didanai', !(rehabSasaran instanceof Error) && (await B.getAsetById(r7.id))?.anggaran === 'DIDANAI', String(rehabSasaran))
+    // Kebalikannya (tanpa gedung KIB C aktif): semua gedung "dihapus" di dalam transaksi yang DIBATALKAN — data lain tidak berubah.
+    const { withTransaction } = await import('../lib/data/db')
+    let tanpaGedung: boolean | null = null
+    await withTransaction(async ({ tx }) => {
+      await tx`UPDATE bba_aset SET status = 'DIHAPUS' WHERE golongan = 'C' AND status = 'AKTIF'`
+      tanpaGedung = await B.sasaranTersedia('REHAB', null, tx)
+      throw new Error('batalkan')
+    }).catch(e => { if ((e as Error).message !== 'batalkan') throw e })
+    const [[masihAktif]] = await k.query("SELECT status FROM bba_aset WHERE id = ?", [gC.insertId]) as [Array<{ status: string }>, unknown]
+    ok('E6h rehab tanpa gedung KIB C aktif → tidak tersedia (Alasan yang menggantikan); transaksi uji dibatalkan',
+      tanpaGedung === false && masihAktif.status === 'AKTIF', String(tanpaGedung))
+
     const saran = await B.saranTahunLaluList(2083)
     ok('E7 saran 2083 = rencana 2082 yang tidak didanai saja', saran.some(r => r.id === r1.id) && !saran.some(r => r.id === r2.id))
     const s1 = await B.salinTahunLalu({ tahun: 2083, ids: [r1.id] }, userId)

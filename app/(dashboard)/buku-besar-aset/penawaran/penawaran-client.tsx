@@ -5,7 +5,7 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { BukaFolderDrive } from '../_components/BukaFolderDrive';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronUp, ExternalLink, FileSpreadsheet, Image as ImageIcon, Paperclip, Pencil, RefreshCw, Upload, Download } from 'lucide-react';
+import { ExternalLink, FileSpreadsheet, Image as ImageIcon, Paperclip, Pencil, RefreshCw, Upload, Download } from 'lucide-react';
 import DeleteButton from '@/components/ui/DeleteButton';
 import DeleteIcon from '@/components/ui/DeleteIcon';
 import PrimaButton from '@/components/ui/PrimaButton';
@@ -15,7 +15,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import {
-  bandingkanPenawaran, masihBerlaku, barisTanpaBarang, PETUNJUK_BARANG_MASTER, gabungMerkTipe, syaratSurat, durasiDariTeks, tambahDurasi, teksDurasi, kunciRekanan, rapikanNamaRekanan,
+  bandingkanPenawaran, masihBerlaku, barisTanpaBarang, PETUNJUK_BARANG_MASTER, PETUNJUK_JENIS_SURAT, jenisBerharga, gabungMerkTipe, syaratSurat, durasiDariTeks, tambahDurasi, teksDurasi, kunciRekanan, rapikanNamaRekanan,
   JENIS_SURAT, STATUS_PAJAK, LABEL_PAJAK, STATUS_TINDAK_LANJUT, LABEL_TINDAK_LANJUT, kunciSatuan, barisTempelBarang,
   gabungPicKontak, jenisLampiran, MAKS_LAMPIRAN_PENAWARAN,
   type ItemPenawaran, type SaranRekanan, type StatusPajak, type StatusTindakLanjut, type Durasi,
@@ -71,6 +71,8 @@ export default function PenawaranClient({ username, role, themePreference, beku,
   const [barang, setBarang] = useState(barangAwal);
   const [tampilan, setTampilan] = useState<'MATRIKS' | 'BANDING'>('MATRIKS');
   const [q, setQ] = useState('');
+  /** Kata kunci yang SUDAH diterapkan ke daftar — beda dari `q` = ketikan belum diterapkan (tombol Terapkan menyala). */
+  const [qDimuat, setQDimuat] = useState('');
   const [saring, setSaring] = useState<SaringBerlaku>('SEMUA');
   const [fKat, setFKat] = useState('');
   const [fJenis, setFJenis] = useState('');
@@ -81,13 +83,14 @@ export default function PenawaranClient({ username, role, themePreference, beku,
   const hariIni = tanggalHariIniWIB();
   const { data: drive, muat: muatDrive } = useDriveMenunggu();
 
-  async function muat() {
+  // `kata` dioper eksplisit oleh Atur ulang — state `q` belum berganti pada klik yang sama.
+  async function muat(kata = q) {
     const n = ++nomor.current;
-    const d = await fetchJson<unknown>(`/api/buku-besar-aset/penawaran?q=${encodeURIComponent(q.trim())}`);
+    const d = await fetchJson<unknown>(`/api/buku-besar-aset/penawaran?q=${encodeURIComponent(kata.trim())}`);
     if (n !== nomor.current) return;
     if (!d.ok) { toast.error(d.message || 'Gagal memuat'); return; }
     const x = d as unknown as { surat: SuratPenawaran[]; rekanan: SaranRekanan[] };
-    setSurat(x.surat); setRekanan(x.rekanan);
+    setSurat(x.surat); setRekanan(x.rekanan); setQDimuat(kata.trim());
     const b = await fetchJson<unknown>('/api/buku-besar-aset/barang');
     void muatDrive();
     if (b.ok) setBarang(((b as unknown as { data: BarangPilih[] }).data ?? []).map(x => ({ id: x.id, nama: x.nama, satuan: x.satuan ?? null, kategori: x.kategori ?? null, jenis_kategori: x.jenis_kategori ?? null, kode_rekening: x.kode_rekening ?? null })));
@@ -176,17 +179,22 @@ export default function PenawaranClient({ username, role, themePreference, beku,
             </div>
             <span style={{ flex: 1 }} />
             {tampilan === 'MATRIKS' && <>
-              <input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void muat(); }} placeholder="Cari rekanan, PIC, nomor, barang, merk… (Enter)" aria-label="Cari penawaran" style={{ ...inp, minWidth: 240 }} />
+              <input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void muat(); }} placeholder="Cari rekanan, PIC, nomor, barang, merk…" aria-label="Cari penawaran" style={{ ...inp, minWidth: 240 }} />
               <select value={fKat} onChange={e => setFKat(e.target.value)} style={inp} aria-label="Kategori"><option value="">Semua kategori</option>{kategori.induk.map(i => <option key={i.id} value={i.nama}>{i.nama}</option>)}</select>
               <select value={fJenis} onChange={e => setFJenis(e.target.value)} style={inp} aria-label="Jenis surat"><option value="">Semua jenis surat</option>{jenisAda.map(j => <option key={j} value={j}>{j}</option>)}</select>
               <select value={saring} onChange={e => setSaring(e.target.value as SaringBerlaku)} style={inp} aria-label="Masa berlaku">
                 <option value="SEMUA">Semua masa berlaku</option><option value="BERLAKU">Masih berlaku</option><option value="KEDALUWARSA">Kedaluwarsa</option>
               </select>
+              <PrimaButton size="sm" variant={q.trim() !== qDimuat ? 'primary' : 'ghost'} onClick={() => void muat()}
+                data-tooltip={q.trim() !== qDimuat ? 'Kata kunci belum diterapkan — tekan untuk mencari' : 'Muat ulang daftar dengan kata kunci ini'}>Terapkan</PrimaButton>
+              {(qDimuat || q || fKat || fJenis || fStatus || saring !== 'SEMUA') && (
+                <PrimaButton size="sm" variant="ghost" onClick={() => { setQ(''); setFKat(''); setFJenis(''); setFStatus(''); setSaring('SEMUA'); void muat(''); }}>Atur ulang</PrimaButton>
+              )}
             </>}
           </div>
 
           {tampilan === 'MATRIKS'
-            ? <Matriks c={c} surat={tampilSurat} kosongTotal={surat.length === 0} hariIni={hariIni} bolehUbah={bolehUbah} butirMenu={butirMenu} drive={drive}
+            ? <Matriks c={c} surat={tampilSurat} kosongTotal={surat.length === 0 && !qDimuat} hariIni={hariIni} bolehUbah={bolehUbah} butirMenu={butirMenu} drive={drive}
                 onMenu={(s, k) => { if (k === 'ubah') setBuka({ surat: s }); else if (k === 'hapus') void hapus(s); else if (k.startsWith('status:')) void ubahStatus(s, (k.slice(7) || null) as StatusTindakLanjut | null); }} />
             : <Bandingkan c={c} banding={banding} onBukaSurat={id => { const s = surat.find(x => x.id === id); if (s) { setTampilan('MATRIKS'); setSaring('SEMUA'); setFStatus(''); setFJenis(''); setFKat(''); setBuka({ surat: s }); } }} />}
 
@@ -347,14 +355,14 @@ const KEPALA_SURAT = new Set(['rekanan', 'pic', 'kontak', 'jenis_surat', 'nomor'
 
 type IsianItem = {
   kunci: number; id: number | null; barang: PilihanBarang; nama_barang: string; merk: string; tipe: string; spesifikasi: string; satuan: string;
-  harga: number | null; pajak: StatusPajak | ''; tautan: string; garansi: string; buka: boolean;
+  harga: number | null; pajak: StatusPajak | ''; tautan: string; garansi: string;
 };
 let nomorItem = 0;
-const itemKosong = (pajak: StatusPajak | '' = ''): IsianItem => ({ kunci: ++nomorItem, id: null, barang: null, nama_barang: '', merk: '', tipe: '', spesifikasi: '', satuan: '', harga: null, pajak, tautan: '', garansi: '', buka: false });
+const itemKosong = (pajak: StatusPajak | '' = ''): IsianItem => ({ kunci: ++nomorItem, id: null, barang: null, nama_barang: '', merk: '', tipe: '', spesifikasi: '', satuan: '', harga: null, pajak, tautan: '', garansi: '' });
 const isianDariItem = (i: ItemPenawaran): IsianItem => ({
   kunci: ++nomorItem, id: i.id, barang: i.barang_id ? { id: i.barang_id, nama: i.barang_nama ?? i.nama_barang } : null, nama_barang: i.nama_barang,
   merk: i.merk ?? '', tipe: i.merk_tipe ?? '', spesifikasi: i.spesifikasi ?? '', satuan: i.satuan ?? '', harga: i.harga_satuan, pajak: i.status_pajak ?? '',
-  tautan: i.tautan ?? '', garansi: i.garansi ?? '', buka: false,
+  tautan: i.tautan ?? '', garansi: i.garansi ?? '',
 });
 
 type ModeBerlaku = { mode: 'durasi'; d: Durasi } | { mode: 'tanggal'; tgl: string } | { mode: 'tanpa' };
@@ -377,7 +385,7 @@ function kepalaDari(s: SuratPenawaran | null, master: MasterKategoriData): Kepal
   const berlaku: ModeBerlaku = !s ? { mode: 'durasi', d: { n: 30, satuan: 'hari' } }
     : d && s.berlaku_sampai === tambahDurasi(tgl, d) ? { mode: 'durasi', d } : s.berlaku_sampai ? { mode: 'tanggal', tgl: s.berlaku_sampai } : { mode: 'tanpa' };
   return {
-    rekanan: s?.rekanan ?? '', pic: s?.pic_nama ?? '', kontak: s?.kontak ?? '', picOtomatis: false, jenis: s ? s.jenis_surat ?? '' : JENIS_SURAT[0], nomor: s?.nomor_surat ?? '', tgl, berlaku,
+    rekanan: s?.rekanan ?? '', pic: s?.pic_nama ?? '', kontak: s?.kontak ?? '', picOtomatis: false, jenis: s?.jenis_surat ?? '', nomor: s?.nomor_surat ?? '', tgl, berlaku,
     masaTeks: s?.masa_berlaku_teks ?? '', lampiran: lampiranDari(s), lampiranAsal: JSON.stringify(lampiranDari(s)), syarat: s?.catatan ?? '',
     status: s?.status_tindak_lanjut ?? '', kat, katAsal: s ? kat : null, teksKategori: s?.jenis_kategori ?? s?.kategori ?? null,
   };
@@ -483,7 +491,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
   const ubahItem = (kunci: number, x: Partial<IsianItem>) => setItem(xs => xs.map(v => (v.kunci === kunci ? { ...v, ...x } : v)));
   const terisi = item.filter(i => i.nama_barang.trim() || i.barang);
   const berlakuSampai = berlakuDari(k);
-  const sebab = !k.rekanan.trim() ? 'Nama rekanan wajib.' : !k.tgl ? 'Tanggal surat wajib.'
+  const sebab = !k.rekanan.trim() ? 'Nama rekanan wajib.' : !k.jenis.trim() ? PETUNJUK_JENIS_SURAT : !k.tgl ? 'Tanggal surat wajib.'
     : berlakuSampai && berlakuSampai < k.tgl ? 'Tanggal berlaku tidak boleh sebelum tanggal surat.'
     : terisi.some(i => i.tautan.trim() && !isSafeHttpUrl(i.tautan.trim())) ? 'Link e-Katalog harus alamat http/https yang utuh.'
     : syaratSurat(k.jenis, terisi.map(i => ({ harga_satuan: i.harga })));
@@ -560,10 +568,11 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
               <label style={label}>Kontak
                 <input value={k.kontak} maxLength={255} placeholder="telepon / email" onChange={e => setK({ ...k, kontak: e.target.value, picOtomatis: false })} style={{ ...inp, fontFamily: MONO }} />
               </label>
-              <div style={label}>Jenis surat
-                <CariPilih c={c} inp={inp} teks={k.jenis} ariaLabel="Jenis surat" judul="Jenis surat (Matriks)" onTeks={t => setK({ ...k, jenis: t })} opsi={opsiJenis}
+              <div style={label}>Jenis surat *
+                <CariPilih c={c} inp={!k.jenis.trim() ? { ...inp, borderColor: '#BA7517' } : inp} teks={k.jenis} ariaLabel="Jenis surat" placeholder="pilih jenis surat" judul="Jenis surat (Matriks)" onTeks={t => setK({ ...k, jenis: t })} opsi={opsiJenis}
                   onPilih={o => setK({ ...k, jenis: o.kunci })} manual={t => `Pakai “${t}”`} />
-                <span style={{ fontSize: 10.5 }}>{syaratSurat(k.jenis, [{ harga_satuan: 1 }]) === null && syaratSurat(k.jenis, []) !== null ? 'Surat penawaran harga: minimal satu barang berharga.' : 'Boleh tanpa barang / tanpa harga.'}</span>
+                <span style={{ fontSize: 10.5 }}>{!k.jenis.trim() ? 'Wajib dipilih — menentukan apakah harga wajib.'
+                  : jenisBerharga(k.jenis) ? 'Surat penawaran harga: minimal satu barang berharga.' : 'Boleh tanpa barang / harga boleh kosong.'}</span>
               </div>
               <label style={label}>No. surat rekanan<textarea rows={1} value={k.nomor} maxLength={120} placeholder="satu nomor per baris" onChange={e => setK({ ...k, nomor: e.target.value })} style={{ ...inp, fontFamily: MONO, resize: 'vertical' }} /></label>
               <label style={label}>Tanggal surat *<input type="date" value={k.tgl} onChange={e => setK({ ...k, tgl: e.target.value })} style={{ ...inp, fontFamily: MONO }} /></label>
@@ -594,7 +603,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
                   {item.map((it, n) => {
                     const brg = it.barang && 'id' in it.barang ? barangPer.get(it.barang.id) : undefined;
                     const lain = brg ? (lainPerBarang.get(brg.id) ?? []).sort((a, b) => (a.tgl_surat < b.tgl_surat ? 1 : -1)) : [];
-                    const td: React.CSSProperties = { padding: '5px', verticalAlign: 'top', borderBottom: it.buka ? 'none' : `1px solid ${c.border}` };
+                    const td: React.CSSProperties = { padding: '5px', verticalAlign: 'top', borderBottom: 'none' };
                     return (
                       <Fragment key={it.kunci}>
                         <tr>
@@ -632,13 +641,12 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
                               <option value="">—</option>{STATUS_PAJAK.map(p => <option key={p} value={p}>{LABEL_PAJAK[p]}</option>)}
                             </select>
                           </td>
-                          <td style={{ ...td, width: 58, whiteSpace: 'nowrap', paddingTop: 9 }}>
-                            <button type="button" aria-label={it.buka ? 'Tutup rincian' : 'Buka rincian: spesifikasi, link, garansi'} aria-expanded={it.buka} onClick={() => ubahItem(it.kunci, { buka: !it.buka })} style={{ background: 'none', border: 'none', color: c.sub, cursor: 'pointer' }}>{it.buka ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</button>
+                          <td style={{ ...td, width: 44, whiteSpace: 'nowrap', paddingTop: 9 }}>
                             <DeleteButton aria-label="Buang barang" data-tooltip="Buang barang ini dari surat" onClick={() => setItem(xs => xs.filter(v => v.kunci !== it.kunci))} />
                           </td>
                         </tr>
-                        {it.buka && (
-                          <tr><td style={{ borderBottom: `1px solid ${c.border}` }} /><td colSpan={7} style={{ padding: '4px 5px 10px', borderBottom: `1px solid ${c.border}` }}>
+                        {/* Rincian selalu tampil (dulu di balik tombol panah — spesifikasi, link, garansi terlewat diisi). */}
+                        <tr><td style={{ borderBottom: `1px solid ${c.border}` }} /><td colSpan={7} style={{ padding: '4px 5px 10px', borderBottom: `1px solid ${c.border}` }}>
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, padding: 10, borderRadius: 8, background: 'rgba(124,92,252,.07)' }}>
                               <label style={label}>Spesifikasi<textarea rows={2} value={it.spesifikasi} maxLength={500} onChange={e => ubahItem(it.kunci, { spesifikasi: e.target.value })} style={{ ...inp, resize: 'vertical' }} /></label>
                               <label style={label}>Link e-Katalog / referensi
@@ -651,7 +659,6 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
                               </div>
                             </div>
                           </td></tr>
-                        )}
                       </Fragment>
                     );
                   })}
@@ -742,7 +749,7 @@ type PratinjauImpor =
 function ModalImporPenawaran({ c, rekanan, onTutup, onTersimpan }: { c: WarnaBba; rekanan: SaranRekanan[]; onTutup: () => void; onTersimpan: () => void }) {
   const [berkas, setBerkas] = useState<File | null>(null);
   const [pr, setPr] = useState<PratinjauImpor | null>(null);
-  const [kp, setKp] = useState({ rekanan: '', nomor: '', tgl: tanggalHariIniWIB(), jenis: JENIS_SURAT[0] as string });
+  const [kp, setKp] = useState({ rekanan: '', nomor: '', tgl: tanggalHariIniWIB(), jenis: '' });
   const [sibuk, setSibuk] = useState(false);
   const inp: React.CSSProperties = { border: `1px solid ${c.border}`, borderRadius: 6, padding: '6px 9px', fontSize: 12.5, color: c.text, background: c.input, width: '100%', boxSizing: 'border-box' };
   async function kirim(step: 'pratinjau' | 'simpan') {
@@ -761,7 +768,7 @@ function ModalImporPenawaran({ c, rekanan, onTutup, onTersimpan }: { c: WarnaBba
   }
   const siap = pr?.mode === 'matriks' ? pr.surat.filter(s => !s.sudahAda && !s.masalah) : [];
   const sebab = !pr ? 'Baca berkasnya dulu.' : pr.mode === 'matriks' ? (siap.length ? null : 'Tidak ada surat baru yang bisa dicatat.')
-    : !kp.rekanan.trim() ? 'Nama rekanan wajib.' : !kp.tgl ? 'Tanggal surat wajib.' : null;
+    : !kp.rekanan.trim() ? 'Nama rekanan wajib.' : !kp.jenis.trim() ? PETUNJUK_JENIS_SURAT : !kp.tgl ? 'Tanggal surat wajib.' : null;
   const th: React.CSSProperties = { fontSize: 10.5, color: c.sub, textAlign: 'left', padding: '5px 8px', borderBottom: `1px solid ${c.border}`, whiteSpace: 'nowrap' };
   const td: React.CSSProperties = { fontSize: 12, padding: '6px 8px', borderBottom: `1px solid ${c.border}`, verticalAlign: 'top' };
   return (
@@ -802,7 +809,7 @@ function ModalImporPenawaran({ c, rekanan, onTutup, onTersimpan }: { c: WarnaBba
           <div style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Rekanan *<CariPilih c={c} inp={inp} teks={kp.rekanan} onTeks={t => setKp({ ...kp, rekanan: t })} opsi={rekanan.map(r => ({ kunci: r.nama, label: r.nama, sub: gabungPicKontak(r.pic_nama, r.kontak) || null }))} onPilih={o => setKp({ ...kp, rekanan: o.kunci })} manual={t => `Rekanan baru: “${rapikanNamaRekanan(t)}”`} /></div>
           <label style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>No. surat<input value={kp.nomor} onChange={e => setKp({ ...kp, nomor: e.target.value })} style={inp} /></label>
           <label style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Tanggal surat *<input type="date" value={kp.tgl} onChange={e => setKp({ ...kp, tgl: e.target.value })} style={inp} /></label>
-          <div style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Jenis surat<CariPilih c={c} inp={inp} teks={kp.jenis} onTeks={t => setKp({ ...kp, jenis: t })} opsi={JENIS_SURAT.map(j => ({ kunci: j, label: j }))} onPilih={o => setKp({ ...kp, jenis: o.kunci })} manual={t => `Pakai “${t}”`} /></div>
+          <div style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Jenis surat *<CariPilih c={c} inp={!kp.jenis.trim() ? { ...inp, borderColor: '#BA7517' } : inp} teks={kp.jenis} placeholder="pilih jenis surat" onTeks={t => setKp({ ...kp, jenis: t })} opsi={JENIS_SURAT.map(j => ({ kunci: j, label: j }))} onPilih={o => setKp({ ...kp, jenis: o.kunci })} manual={t => `Pakai “${t}”`} /></div>
         </div>
         <div style={{ fontSize: 12.5, marginBottom: 6 }}><b>{pr.item.length} barang terbaca</b> · {pr.item.filter(i => i.barang_id).length} cocok dengan Master Barang.</div>
         <div style={{ border: `1px solid ${c.border}`, borderRadius: 8, maxHeight: 240, overflow: 'auto' }}>

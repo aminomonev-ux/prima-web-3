@@ -26,25 +26,42 @@ export type BahanTahap = {
   ref: KelengkapanRef;
   /** Unit diterima yang belum jadi register (rehab: gedung sasaran yang kondisinya belum diperbarui). */
   belum_dicatat: number;
+  /** Register Buku Aset yang dipilih sebagai sasaran (bba_rencana_aset). */
+  jumlah_sasaran: number;
+  /** Ada register yang BISA dipilih: barang itu punya register aktif (rehab: ada gedung KIB C aktif) — `SQL_SASARAN_TERSEDIA`. */
+  sasaran_tersedia: boolean;
+  alasan: string | null;
 };
 
+/** Jenis yang menunjuk aset LAMA — wajib aset sasaran sebelum didanai (2026-12-01). Penambahan & pengadaan baru tidak. */
+export const JENIS_BUTUH_SASARAN: ReadonlySet<JenisRencana> = new Set<JenisRencana>(['PENGGANTIAN', 'PEMELIHARAAN', 'REHAB']);
+export const butuhSasaran = (jenis: JenisRencana | null | undefined) => !!jenis && JENIS_BUTUH_SASARAN.has(jenis);
 /**
- * Syarat sebelum rencana boleh ditandai Didanai: barang & jenis WAJIB, referensi cukup satu yang berharga
- * (`MIN_REFERENSI_DIDANAI`). Dipakai layar (tab, lembar keputusan) DAN server (`tandaiAnggaran`) — satu aturan (L82).
+ * Jalan keluar keputusan pemilik: aset lamanya belum tercatat sama sekali di Buku Aset (KIB belum diimpor/ditautkan) →
+ * Alasan yang terisi menggantikan aset sasaran. Begitu ada register yang bisa dipilih, aset sasaran wajib lagi.
  */
-export type Kurang = 'BARANG' | 'JENIS' | 'REFERENSI';
-export type BahanKurang = Pick<BahanTahap, 'barang_id' | 'jenis_rencana'> & { ref: Pick<KelengkapanRef, 'berharga'> };
+export const sasaranBolehDiganti = (r: Pick<BahanTahap, 'sasaran_tersedia' | 'alasan'>) => !r.sasaran_tersedia && !!r.alasan?.trim();
+
+/**
+ * Syarat sebelum rencana boleh ditandai Didanai: barang & jenis WAJIB; aset sasaran untuk Penggantian/Pemeliharaan/Rehab
+ * (atau Alasan bila belum ada register yang bisa dipilih); referensi cukup satu yang berharga (`MIN_REFERENSI_DIDANAI`).
+ * Dipakai layar (tab, lembar keputusan) DAN server (`tandaiAnggaran`) — satu aturan (L82). Bukan syarat Simpan (draf boleh).
+ */
+export type Kurang = 'BARANG' | 'JENIS' | 'SASARAN' | 'REFERENSI';
+export type BahanKurang = Pick<BahanTahap, 'barang_id' | 'jenis_rencana' | 'jumlah_sasaran' | 'sasaran_tersedia' | 'alasan'> & { ref: Pick<KelengkapanRef, 'berharga'> };
 export function semuaKurang(r: BahanKurang): Kurang[] {
   const k: Kurang[] = [];
   if (r.barang_id === null) k.push('BARANG');
   if (r.jenis_rencana === null) k.push('JENIS');
+  if (butuhSasaran(r.jenis_rencana) && r.jumlah_sasaran === 0 && !sasaranBolehDiganti(r)) k.push('SASARAN');
   if (r.ref.berharga < MIN_REFERENSI_DIDANAI) k.push('REFERENSI');
   return k;
 }
 /** Yang pertama kurang, atau `null` = boleh diputuskan. Urutan = urutan tombol "Lengkapi". */
 export const kurangPertama = (r: BahanKurang): Kurang | null => semuaKurang(r)[0] ?? null;
 export const KALIMAT_KURANG: Record<Kurang, string> = {
-  BARANG: 'barang belum dipilih', JENIS: 'jenis rencana belum diisi', REFERENSI: 'belum ada referensi harga',
+  BARANG: 'barang belum dipilih', JENIS: 'jenis rencana belum diisi',
+  SASARAN: 'aset sasaran (register yang diganti/diperbaiki/direhab) belum dipilih', REFERENSI: 'belum ada referensi harga',
 };
 
 export function tahapRencana(r: BahanTahap): Tahap {

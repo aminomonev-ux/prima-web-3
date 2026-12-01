@@ -19,6 +19,8 @@ type Warna = { card: string; text: string; sub: string; border: string; rowOdd: 
 export const LABEL_KURANG: Record<Kurang, (r: BbaRow) => string> = {
   BARANG: () => 'Pilih barang',
   JENIS: () => 'Pilih jenis',
+  // Tanpa register yang bisa dipilih, Alasan menggantikan aset sasaran (`sasaranBolehDiganti`) — tombolnya menyebut jalan itu.
+  SASARAN: r => r.sasaran_tersedia ? 'Pilih aset sasaran' : 'Isi alasan (belum ada register)',
   REFERENSI: () => 'Isi referensi harga',
 };
 

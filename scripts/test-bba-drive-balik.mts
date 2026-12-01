@@ -82,9 +82,9 @@ const ref = kelengkapanRef(3, 3, 0)
 const bahan: BahanBukuRencana = {
   tahun: 2065, hariIni: '2065-06-01',
   rencana: [
-    { id: 1, canonical_id: 'BBA-1', uraian: 'Laptop', barang_nama: 'Laptop', sumber_anggaran: 'BLUD', vol: 2, satuan: 'unit', harga: 10.5, nilai_rencana: 21, anggaran: 'DIDANAI', anggaran_nilai: 21, jenis_rencana: 'PENAMBAHAN', tgl_proses: '2065-02-01', vol_realisasi: 2, nilai_realisasi: 19, usulan_no: null, alasan: null, status: 'REALISASI_PENUH', usulan_keputusan: null, barang_id: 1, ref, belum_dicatat: 1 },
-    { id: 2, canonical_id: 'BBA-2', uraian: 'Kursi', barang_nama: null, sumber_anggaran: 'APBD', vol: 1, satuan: null, harga: 5, nilai_rencana: 5, anggaran: 'BELUM', anggaran_nilai: null, jenis_rencana: null, tgl_proses: null, vol_realisasi: 0, nilai_realisasi: 0, usulan_no: null, alasan: 'rusak', status: 'DIRENCANAKAN', usulan_keputusan: null, barang_id: null, ref: kelengkapanRef(0, 0, 0), belum_dicatat: 0 },
-    { id: 3, canonical_id: 'BBA-3', uraian: 'Ditolak', barang_nama: null, sumber_anggaran: 'BLUD', vol: 1, satuan: null, harga: 99, nilai_rencana: 99, anggaran: 'BELUM', anggaran_nilai: null, jenis_rencana: null, tgl_proses: null, vol_realisasi: 0, nilai_realisasi: 0, usulan_no: 'U-1', alasan: null, status: 'DIRENCANAKAN', usulan_keputusan: 'DITOLAK', barang_id: null, ref, belum_dicatat: 0 },
+    { id: 1, canonical_id: 'BBA-1', uraian: 'Laptop', barang_nama: 'Laptop', sumber_anggaran: 'BLUD', vol: 2, satuan: 'unit', harga: 10.5, nilai_rencana: 21, anggaran: 'DIDANAI', anggaran_nilai: 21, jenis_rencana: 'PENAMBAHAN', tgl_proses: '2065-02-01', vol_realisasi: 2, nilai_realisasi: 19, usulan_no: null, alasan: null, status: 'REALISASI_PENUH', usulan_keputusan: null, barang_id: 1, ref, belum_dicatat: 1, jumlah_sasaran: 0, sasaran_tersedia: false },
+    { id: 2, canonical_id: 'BBA-2', uraian: 'Kursi', barang_nama: null, sumber_anggaran: 'APBD', vol: 1, satuan: null, harga: 5, nilai_rencana: 5, anggaran: 'BELUM', anggaran_nilai: null, jenis_rencana: null, tgl_proses: null, vol_realisasi: 0, nilai_realisasi: 0, usulan_no: null, alasan: 'rusak', status: 'DIRENCANAKAN', usulan_keputusan: null, barang_id: null, ref: kelengkapanRef(0, 0, 0), belum_dicatat: 0, jumlah_sasaran: 0, sasaran_tersedia: false },
+    { id: 3, canonical_id: 'BBA-3', uraian: 'Ditolak', barang_nama: null, sumber_anggaran: 'BLUD', vol: 1, satuan: null, harga: 99, nilai_rencana: 99, anggaran: 'BELUM', anggaran_nilai: null, jenis_rencana: null, tgl_proses: null, vol_realisasi: 0, nilai_realisasi: 0, usulan_no: 'U-1', alasan: null, status: 'DIRENCANAKAN', usulan_keputusan: 'DITOLAK', barang_id: null, ref, belum_dicatat: 0, jumlah_sasaran: 0, sasaran_tersedia: false },
   ],
   penerimaan: [{ id: 7, rencana_id: 1, tgl: '2065-03-01', vol: 2, harga_satuan: 9.5, nilai: 19, merk_tipe: 'Merk A', penyedia: 'PT Satu', catatan: null, pindahan: false, ditempatkan: 1 }],
   penawaran: [{ id: 9, penawaran_id: 4, rekanan: 'PT X', nomor_surat: '1', tgl_surat: '2065-01-01', berlaku_sampai: '2065-05-01', file_id: null, barang_id: 1, barang_nama: 'Laptop', nama_barang: 'Laptop', merk: null, merk_tipe: null, spesifikasi: 'i5', satuan: 'unit', harga_satuan: 11, status_pajak: null, tautan: null, garansi: null }],
@@ -197,6 +197,36 @@ const berkasDari = (p: Potret, ubah?: (b: BacaanBerkas) => void): BacaanBerkas =
   ok('C11 barang belum ada di Master → ditawarkan, dengan "maksudnya …?" bila mirip; nama beda huruf tidak dianggap baru',
     bt.length === 1 && bt[0].mirip === 'Laptop' && barangBelumAda(gabungTigaArah(berkasDari(asal, b => { b.rencana.baris[1].nilai.barang = 'laptop' }), asal, asal, meta), ['Laptop']).length === 0
     && barangMirip('Meja', ['Laptop', 'Kursi Roda']) === null)
+
+  // Baris disalin di Sheets → kolom Jangkar ikut tersalin (uji server 2026-12-01: salinan menimpa catatan aslinya, lalu
+  // berkas gabungan menghapus salinannya dari Drive).
+  const { selisihDrive } = await import('../lib/bba/drive-menunggu')
+  const { bolehGabungan } = await import('../lib/bba/drive-gabungan')
+  const salinBaris = (b: BacaanBerkas, l: LembarBalik, id: number, ubah: Record<string, unknown>, di: 'bawah' | 'atas', nomor: number) => {
+    const asli = b[l].baris.find(r => r.id === id)!
+    const kopi = { ...asli, baris: nomor, nilai: { ...asli.nilai, ...ubah } as typeof asli.nilai }
+    if (di === 'bawah') b[l].baris.push(kopi); else b[l].baris.unshift(kopi)
+  }
+  const ts = gabungTigaArah(berkasDari(asal, b => salinBaris(b, 'rencana', 1, { uraian: 'Laptop kopian' }, 'bawah', 60)), asal, asal, meta)
+  ok('C12 baris disalin lalu diubah → catatan ASLI tidak berubah; salinannya baris baru bertanda "salinan baris 8"',
+    !ts.ubah.some(u => u.id === 1) && ts.baru.length === 1 && ts.baru[0].baris === 60 && ts.baru[0].salinanDari === 8 && ts.baru[0].nilai.uraian === 'Laptop kopian',
+    JSON.stringify([ts.ubah, ts.baru]))
+  const tAtas = gabungTigaArah(berkasDari(asal, b => salinBaris(b, 'rencana', 1, { uraian: 'Laptop kopian' }, 'atas', 7)), asal, asal, meta)
+  ok('C12b salinan ditempel DI ATAS aslinya → tetap yang isinya sama dengan asal yang jadi catatan itu',
+    !tAtas.ubah.some(u => u.id === 1) && tAtas.baru[0]?.baris === 7 && tAtas.baru[0]?.salinanDari === 8, JSON.stringify(tAtas.baru))
+  const tUbahDua = gabungTigaArah(berkasDari(asal, b => { b.rencana.baris[0].nilai.harga = 99; salinBaris(b, 'rencana', 1, { uraian: 'Laptop kopian' }, 'bawah', 60) }), asal, asal, meta)
+  ok('C12c aslinya ikut disunting → suntingan aslinya tetap jadi usulan, salinannya tetap baris baru',
+    tUbahDua.ubah.find(u => u.id === 1)?.sel.some(s => s.kunci === 'harga' && s.drive === 99) === true && tUbahDua.baru.length === 1 && tUbahDua.baru[0].baris === 60, JSON.stringify([tUbahDua.ubah, tUbahDua.baru]))
+  const tPersis = gabungTigaArah(berkasDari(asal, b => salinBaris(b, 'rencana', 1, {}, 'bawah', 60)), asal, asal, meta)
+  ok('C12d salinan persis tanpa diubah → baris baru "mungkin kembar" (tidak dicentang), catatan asli tidak berubah',
+    !tPersis.ubah.length && tPersis.baru.length === 1 && !!tPersis.baru[0].kembar, JSON.stringify(tPersis.baru))
+  const ds = berkasDari(asal, b => salinBaris(b, 'rencana', 1, { uraian: 'Laptop kopian' }, 'bawah', 60))
+  const rs = selisihDrive(ds, asal, asal, meta)
+  ok('C12e berkas berisi salinan → dihitung baris baru, jadi berkas DIBEKUKAN (bukan gabungan yang menghapus salinannya)',
+    rs.baru === 1 && rs.sel.length === 0 && !bolehGabungan({ ...rs, revisi: 'r1', peringatan: 0, tetap: {} }, 'r1', 'rencana'), JSON.stringify(rs))
+  const tp = gabungTigaArah(berkasDari(asal, b => salinBaris(b, 'pengadaan', 1, { vol: 9 }, 'bawah', 60)), asal, asal, meta)
+  ok('C12f salinan di lembar Pengadaan → diabaikan dengan catatan "salinan baris …", catatan aslinya tidak berubah',
+    !tp.ubah.some(u => u.lembar === 'pengadaan') && tp.catatan.some(c => c.jenis === 'menu-lain' && c.teks.includes('salinan baris')), JSON.stringify([tp.ubah, tp.catatan]))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -243,7 +273,19 @@ console.log('\nD. Deteksi & tahanan')
   ok('D5 sesudah ditinjau: isi yang ditinjau tidak dianggap baru lagi, dan kiriman berikutnya PASTI jalan', periksaLuar(lepas, meta('M2', 'r2')) === null && putuskanKirim(lepas, 'S1', 1, false).kirim && lepas.revisi_ditinjau === 'r2')
   const rev = [{ id: 'r1', md5: 'M1' }, { id: 'rA', md5: 'MA' }, { id: 'r2', md5: 'M5' }].map(x => ({ ...x, diubahPada: null, oleh: 'A' }))
   ok('D6 suntingan di sela dua kiriman PRIMA → "tertimpa", dibaca dari riwayat', revisiTertimpa(rev, ['r1'], 'r2', new Set(['M1', 'M5']))?.revisi === 'rA' && revisiTertimpa(rev, ['r1'], 'r2', new Set(['M1', 'M5']))?.tertimpa === true)
-  ok('D7 revisi yang sudah ditinjau bukan "tertimpa"; revisi kiriman PRIMA sendiri juga bukan', revisiTertimpa(rev, ['r1', 'rA'], 'r2', new Set(['M1', 'M5'])) === null && revisiTertimpa(rev, ['r1'], 'r2', new Set(['M1', 'MA', 'M5'])) === null)
+  // Pemanggil selalu menyertakan md5 kiriman & md5 yang ditinjau di `md5Kami` (lib/data/bba-laporan.ts).
+  ok('D7 revisi yang sudah ditinjau bukan "tertimpa"; revisi kiriman PRIMA sendiri juga bukan', revisiTertimpa(rev, ['r1', 'rA'], 'r2', new Set(['M1', 'MA', 'M5'])) === null && revisiTertimpa(rev, ['r1'], 'r2', new Set(['M1', 'MA', 'M5'])) === null)
+  // Uji server 2026-12-01: suntingan Sheets yang tertimpa kiriman PRIMA tidak terdeteksi. Drive memangkas/menggabung revisi .xlsx.
+  const digabung = [{ id: 'r1', md5: 'M1' }, { id: 'rA', md5: 'MB' }, { id: 'r2', md5: 'M5' }].map(x => ({ ...x, diubahPada: null, oleh: 'A' }))
+  ok('D8 revisi yang ditinjau berganti isi di tempat (id sama, md5 baru) → "tertimpa"', revisiTertimpa(digabung, ['r1', 'rA'], 'r2', new Set(['M1', 'MA', 'M5']))?.revisi === 'rA')
+  const dipangkas = [{ id: 'r0', md5: 'M0', t: '2065-01-01T00:00:00Z' }, { id: 'rK', md5: 'MK', t: '2065-01-01T01:00:00Z' }, { id: 'rB', md5: 'MB', t: '2065-01-01T01:05:00Z' }, { id: 'r2', md5: 'M5', t: '2065-01-01T01:06:00Z' }]
+    .map(x => ({ id: x.id, md5: x.md5, diubahPada: x.t, oleh: 'A' }))
+  ok('D9 id patokan sudah dipangkas Drive → patokan dicari lewat md5 kiriman kami; suntingan sesudahnya "tertimpa"', revisiTertimpa(dipangkas, ['rHilang'], 'r2', new Set(['MK', 'M5']))?.revisi === 'rB'
+    && revisiTertimpa(dipangkas, ['rHilang'], 'r2', new Set(['MB', 'M5'])) === null)
+  ok('D10 id & md5 patokan sama-sama hilang → revisi sesudah kiriman sebelumnya (waktu); tanpa waktu tidak menebak',
+    revisiTertimpa(dipangkas, ['rHilang'], 'r2', new Set(['MX', 'M5']), '2065-01-01T01:02:00Z')?.revisi === 'rB'
+    && revisiTertimpa(dipangkas, ['rHilang'], 'r2', new Set(['MX', 'M5']), '2065-01-01T01:05:30Z') === null
+    && revisiTertimpa(dipangkas, ['rHilang'], 'r2', new Set(['MX', 'M5'])) === null)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -331,7 +373,7 @@ if (c) {
   const Tj = await import('../lib/services/drive-tujuan')
   const [u] = await k.query('SELECT id FROM users ORDER BY id LIMIT 1') as [Array<{ id: number }>, unknown]
   const uid = Number(u[0].id)
-  const izin = { aset: 'EDIT', rencana: 'EDIT', pengadaan: 'EDIT', master: 'EDIT', cetak: 'LIHAT' } as const
+  const izin = { aset: 'EDIT', rencana: 'EDIT', pengadaan: 'EDIT', penawaran: 'EDIT', master: 'EDIT', cetak: 'LIHAT' } as const
   const status = async () => (await L.bacaStatusDrive()).berkas[KUNCI]
   const versi = async (id: number) => (await B.getAsetById(id))!.version
   try {

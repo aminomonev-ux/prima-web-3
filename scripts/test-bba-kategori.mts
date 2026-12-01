@@ -78,6 +78,39 @@ ok('A16 cari rekening: tiap kata terpisah, spasi berlebih dibuang, ≤ 6 kata',
   ok('A17 layar cari rekening tidak memotong hasil diam-diam & menyebut bila terpotong', !/\.slice\(0,\s*\d+\)/.test(kp.slice(kp.indexOf('function CariRekening'))) && kp.includes('{terpotong && ('))
 }
 
+{
+  const { kataSaring, cocokSemuaKata, potongDaftar, PER_HALAMAN_DAFTAR } = await import('../lib/bba/daftar-tampil')
+  const xs = Array.from({ length: 230 }, (_, i) => ({ id: i + 1, nama: i === 150 ? 'Belanja Modal Alat Pendingin' : `Belanja Modal Tanah ${i}` }))
+  const cocok = (q: string) => xs.filter(x => cocokSemuaKata([x.nama], kataSaring(q)))
+  ok('A18 daftar Master: saring tiap kata (urutan bebas, huruf besar/kecil), tanpa kata = semua', cocok('pendingin ALAT').length === 1 && cocok('alat tanah').length === 0 && cocok('').length === 230 && cocok('tanah 1').length > 1 && cocokSemuaKata([null, 'X'], kataSaring('x')))
+  const p = potongDaftar(xs, PER_HALAMAN_DAFTAR, null, xs)
+  ok('A19 digambar per 100', PER_HALAMAN_DAFTAR === 100 && p.length === 100 && p[99].id === 100)
+  const u = potongDaftar(cocok('pendingin'), 100, 5, xs), u2 = potongDaftar(xs, 100, 50, xs)
+  ok('A20 baris yang sedang diubah tetap tergambar walau tersaring/terpotong (tombol Simpan-nya tidak hilang), tidak dobel', u.map(x => x.id).join() === '151,5' && u2.length === 100)
+  const panel = ['KategoriPanel', 'BarangPanel', 'LokasiPanel'].map(n => tanpaKomentar(sumber(`app/(dashboard)/buku-besar-aset/master/${n}.tsx`)))
+  ok('A21 ketiga daftar Master (Kategori, Barang, Ruangan) memakai aturan bersama: bergulir, bertahap, tombol Tampilkan lagi',
+    panel.every(t => t.includes('potongDaftar(') && t.includes('GAYA_DAFTAR_BERGULIR') && t.includes('<TombolTampilLagi') && t.includes('cocokSemuaKata(')))
+}
+
+{
+  const { kategoriSaatGantiBarang, samaDenganKatBarang, katBarangBerisi } = await import('../lib/bba/kategori')
+  const ct = { kategori_id: 2, jenis_kategori_id: 11, kode_rekening: '5.2.02.07' }, kursi = { kategori_id: 1, jenis_kategori_id: 12, kode_rekening: '5.1.02.01' }
+  const kosong = { kat: { kategori_id: null, jenis_kategori_id: null }, kode_rekening: '' }
+  const dariCt = kategoriSaatGantiBarang(kosong, undefined, ct)!
+  ok('A22 pilih barang: kategori kosong diisi dari Master Barang dan ditandai "dari Master"',
+    dariCt.kat.kategori_id === 2 && dariCt.kat.jenis_kategori_id === 11 && dariCt.kode_rekening === '5.2.02.07' && samaDenganKatBarang(dariCt, ct))
+  const ganti = kategoriSaatGantiBarang(dariCt, ct, kursi)
+  const tangan = { kat: { kategori_id: 1, jenis_kategori_id: 99 }, kode_rekening: '5.1.02.03' }
+  ok('A23 ganti barang: isian otomatis ikut barang baru; pilihan TANGAN tidak pernah ditimpa; barang tanpa kategori tidak mengubah apa pun',
+    ganti?.kat.jenis_kategori_id === 12 && kategoriSaatGantiBarang(tangan, ct, kursi) === null
+    && kategoriSaatGantiBarang(kosong, undefined, { kategori_id: null, jenis_kategori_id: null, kode_rekening: ' ' }) === null
+    && !katBarangBerisi(undefined) && !samaDenganKatBarang(kosong, { kategori_id: null, jenis_kategori_id: null, kode_rekening: null }))
+  const kodeDiubah = { ...dariCt, kode_rekening: '5.2.02.99' }
+  const kodeSaja = { kat: { kategori_id: null, jenis_kategori_id: null }, kode_rekening: '5.1.02.99' }
+  ok('A24 kode rekening yang diketik tangan dihitung pilihan TANGAN: tidak bertanda "dari Master" dan tidak ditimpa saat ganti barang',
+    !samaDenganKatBarang(kodeDiubah, ct) && kategoriSaatGantiBarang(kodeDiubah, ct, kursi) === null && kategoriSaatGantiBarang(kodeSaja, undefined, ct) === null)
+}
+
 console.log('\nB. Bentuk kode (urutan kunci, satu aturan Modal)')
 {
   const d = tanpaKomentar(sumber('lib/data/buku-besar-aset.ts'))

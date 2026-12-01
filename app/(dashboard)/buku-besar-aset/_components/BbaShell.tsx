@@ -10,7 +10,7 @@ import SpandukBeku from '@/components/ui/SpandukBeku';
 import SpandukLihat from '@/components/ui/SpandukLihat';
 import type { InfoBeku } from '@/lib/security/beku';
 import { LABEL_MENU_BBA } from '@/lib/bba/peran';
-import BbaNav, { navDockBba, bolehUbahPenawaran, type PetaIzinLayar, type HalamanBba } from './BbaNav';
+import BbaNav, { navDockBba, type PetaIzinLayar, type HalamanBba } from './BbaNav';
 import type { PindahPita } from './PitaAlur';
 
 export function warnaBba(isLight: boolean) {
@@ -57,9 +57,7 @@ export default function BbaShell({ username, role, themePreference, beku, izin, 
       <div style={{ padding: '24px 28px 100px' }}>
         <BbaNav aktif={aktif} peta={izin} c={c} tahun={tahunPita} segarkan={segarkanPita} pindah={pindahPita} />
         <SpandukBeku {...beku}/>
-        {aktif === 'penawaran'
-          ? !bolehUbahPenawaran(izin) && <SpandukLihat label="Penawaran" />
-          : izin[aktif] === 'LIHAT' && aktif !== 'cetak' && <SpandukLihat label={LABEL_MENU_BBA[aktif]} />}
+        {izin[aktif] === 'LIHAT' && aktif !== 'cetak' && <SpandukLihat label={LABEL_MENU_BBA[aktif]} />}
         {children(c)}
       </div>
       <FloatingDock isLight={isLight} limelight nav={navDockBba(izin, aktif, href => router.push(href))} actions={aksiDock} />

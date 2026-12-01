@@ -8,7 +8,7 @@ import { guard, tolakKecualiLihat } from '../_guard';
 
 // "BBA {tahun} — Rencana s.d. Pengadaan.xlsx" (docs/konsep/bba/CONCEPT-bba-revamp-alur.md §5B.1) dan, dengan `berkas=penawaran`,
 // "BBA — Penawaran Rekanan.xlsx" (CONCEPT-bba-penawaran-master §2) — penyusun yang SAMA dengan salinan Drive. `lembar` = lembar
-// yang aktif saat dibuka (menu tempat tombolnya ditekan). Izin = LIHAT Rencana (halaman Penawaran juga dijaga bagian itu).
+// yang aktif saat dibuka (menu tempat tombolnya ditekan). Izin = LIHAT bagian berkasnya: Rencana, atau Penawaran.
 export const runtime = 'nodejs';
 const Q = z.object({
   tahun:          z.coerce.number().int().min(2020).max(2100),
@@ -22,8 +22,9 @@ export async function GET(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
   const sp = new URL(req.url).searchParams;
-  const ditolak = await tolakKecualiLihat(g.session, 'rencana'); if (ditolak) return ditolak;
-  if (sp.get('berkas') === 'penawaran') {
+  const penawaran = sp.get('berkas') === 'penawaran';
+  const ditolak = await tolakKecualiLihat(g.session, penawaran ? 'penawaran' : 'rencana'); if (ditolak) return ditolak;
+  if (penawaran) {
     const limited = await bbaRateLimit(g.session.userId, 'unduh', 30); if (limited) return limited;
     const { buffer, nama } = await bukuPenawaranBuffer();
     await writeAuditLog({ req, eventType: 'BBA_UNDUH', userId: g.session.userId, username: g.session.username, detail: `BBA unduh ${nama}` });
