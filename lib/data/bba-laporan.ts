@@ -207,7 +207,7 @@ export async function kunciBerkasAktif(): Promise<Set<string>> {
 }
 
 /**
- * Cron tiap 5 menit DAN tombol "Kirim ke Drive sekarang" (`paksa` = tanpa menunggu 2 menit diam). Satu pengirim pada satu
+ * Cron tiap 2 menit (`JADWAL_CRON_DRIVE_MENIT`) DAN tombol "Kirim ke Drive sekarang" (`paksa` = tanpa menunggu 2 menit diam). Satu pengirim pada satu
  * waktu (kunci `blud_locks bba_drive:kirim`, tanpa menunggu) — dua pengirim berbarengan akan sama-sama membuat berkas
  * baru. Yang dikunci hanya baris kunci itu, bukan data BBA: Simpan tidak pernah menunggu Drive. Tinjauan perubahan Drive
  * memegang kunci yang SAMA (status berkas satu JSON; dua penulis = tahanan yang baru dilepas bisa dipasang balik).

@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import ExcelJS from 'exceljs'
 import mysql from 'mysql2/promise'
-import { putuskanKirim, catatHasilKirim, JEDA_DIAM_MS } from '../lib/bba/drive-kirim'
+import { putuskanKirim, catatHasilKirim, JEDA_DIAM_MS, JADWAL_CRON_DRIVE_MENIT, PALING_LAMBAT_DRIVE_MENIT } from '../lib/bba/drive-kirim'
 import { tulisBukuRencana, tulisBukuPenawaran, sidikBahan, sidikPenawaran, LEMBAR_BUKU, LEMBAR_PENAWARAN, KOLOM_LAPORAN, jenisBerkas, type BahanBukuRencana, type BahanPenawaran } from '../lib/bba/laporan-excel'
 import { kelengkapanRef } from '../lib/bba/referensi'
 import { kunciLembarLaporan } from '../lib/bba/drive-balik'
@@ -275,6 +275,16 @@ if (c) {
     ok('D8 kotak pasir bersih, app_config dikembalikan', Number(x[0].n) === 0)
     await k.end()
   }
+}
+
+{
+  // Janji "paling lambat" di layar = jadwal cron + jeda diam, dari konstanta — dulu angka mati "± 7 menit".
+  const unduh = sumber('app/(dashboard)/buku-besar-aset/_components/UnduhBuku.tsx'), panduan = sumber('docs/panduan/PANDUAN-instalasi-prima.md')
+  const baris = panduan.split('\n'), iPasang = baris.findIndex(b => b.includes("'PRIMA - laporan BBA ke Drive' 'bba-drive'"))
+  ok('E1 jadwal Drive: 2 menit + diam 2 menit = paling lambat 4; layar memakai konstantanya; panduan memasang jadwal yang sama',
+    JADWAL_CRON_DRIVE_MENIT === 2 && PALING_LAMBAT_DRIVE_MENIT === JADWAL_CRON_DRIVE_MENIT + JEDA_DIAM_MS / 60_000 && PALING_LAMBAT_DRIVE_MENIT === 4
+    && unduh.includes('± {PALING_LAMBAT_DRIVE_MENIT} menit') && !/±\s*\d+\s*menit/.test(unduh)
+    && iPasang > 0 && baris[iPasang + 1].includes(`New-TimeSpan -Minutes ${JADWAL_CRON_DRIVE_MENIT})`))
 }
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`)

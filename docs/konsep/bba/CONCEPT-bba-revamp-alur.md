@@ -312,7 +312,7 @@ Bisa, tetapi **tidak di dalam tombol Simpan itu sendiri.** Alasannya:
 Yang diusulkan:
 1. Tiap simpan BBA yang berhasil (rencana, keputusan, proses, penerimaan, penawaran, impor/Tempatkan di Buku Aset) menandai **"perlu dikirim"**: `app_config` `bba_drive_kotor` = waktu simpan terakhir per tahun / per berkas. Ditulis SESUDAH commit, gagal = diam, satu `UPDATE`.
 2. **Cron tiap 5 menit** (`/api/cron/bba-drive`, `verifyCronSecret`, pola cadangan BLUD, lewat crontab/MySQL EVENT kantor) mengirim berkas yang ditandai **dan sudah 2 menit tidak disentuh**. Rentetan simpan dalam rapat anggaran jadi satu unggahan, bukan dua puluh. Tanda dilepas hanya bila unggahan berhasil. Gagal → dicoba lagi 5 menit kemudian, dan `drive_health` + audit mencatatnya.
-3. Hasilnya, Drive **paling lambat ± 7 menit** di belakang aplikasi.
+3. Hasilnya, Drive **paling lambat ± 7 menit** di belakang aplikasi. *(2026-12-01: cron dipercepat ke tiap 2 menit → paling lambat ± 4 menit; jeda diam 2 menit tetap. Angka di layar dihitung dari `JADWAL_CRON_DRIVE_MENIT` + `JEDA_DIAM_MS`.)*
 4. Tombol **Kirim ke Drive sekarang** (Admin/SA) + baris **"Terakhir terkirim: 26 Nov 14:52 · berhasil"** di halaman Cetak BBA. Tanda hidup yang terlihat adalah pelajaran dari cadangan DB yang dulu berhenti 2 bulan tanpa ada yang sadar.
 5. Laptop server mati tiap malam, jadi selama mati tidak ada yang dikirim. Saat menyala lagi, cron pertama mengejar.
 

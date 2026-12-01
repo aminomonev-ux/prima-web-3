@@ -12,6 +12,14 @@ export const tahunRencanaBawaan = (tahunIni: number) => tahunIni + 1;
 /** Kirim hanya bila isi sudah DIAM selama ini — rentetan simpan menunggu yang terakhir. */
 export const JEDA_DIAM_MS = 2 * 60_000;
 
+/**
+ * Jadwal cron `/api/cron/bba-drive` di Task Scheduler kantor (panduan §9.2). Kode tidak bisa membaca jadwal itu — angka ini
+ * WAJIB sama dengan yang terpasang; dipakai menghitung janji di layar. 2026-12-01: 5 → 2 menit (paling lambat ±7 → ±4 menit).
+ */
+export const JADWAL_CRON_DRIVE_MENIT = 2;
+/** Terburuk: cron lewat tepat sebelum isi diam 2 menit, kiriman baru di putaran berikutnya. */
+export const PALING_LAMBAT_DRIVE_MENIT = JADWAL_CRON_DRIVE_MENIT + JEDA_DIAM_MS / 60_000;
+
 /** Suntingan di luar PRIMA yang menunggu ditinjau (CONCEPT-bba-drive-balik §3, §6A). Selama ada, berkas TIDAK ditimpa. */
 export interface PerubahanLuar {
   /** Revisi Drive yang ditinjau — bisa bukan kepala berkas (`tertimpa`). */

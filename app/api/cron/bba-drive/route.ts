@@ -1,5 +1,5 @@
 // POST /api/cron/bba-drive — salinan otomatis laporan Buku Besar Aset ke Google Drive (docs/konsep/bba/CONCEPT-bba-revamp-alur.md §5B.3).
-// Jadwal: tiap 5 menit (crontab / MySQL EVENT kantor — BUKAN vercel.json). Auth: `Authorization: Bearer ${CRON_SECRET}`.
+// Jadwal: tiap 2 menit = `JADWAL_CRON_DRIVE_MENIT` di lib/bba/drive-kirim.ts (crontab / MySQL EVENT kantor — BUKAN vercel.json). Auth: `Authorization: Bearer ${CRON_SECRET}`.
 // Berkas dikirim hanya bila isinya berubah DAN sudah diam 2 menit, jadi memanggilnya lebih sering tidak berakibat apa-apa;
 // laptop server yang mati semalam cukup dikejar oleh panggilan pertama sesudah menyala.
 // SENGAJA tidak memeriksa sakelar maintenance: sakelar menutup pintu PEMAKAI; menyalin laporan tetap diinginkan

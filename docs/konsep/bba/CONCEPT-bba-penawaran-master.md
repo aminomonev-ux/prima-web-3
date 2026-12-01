@@ -264,6 +264,8 @@ tambahan. Regresi: `test-arsip-folder` (31; A7–A8, B16–B18), 4 uji mutasi te
 objek, per migrasi + tindakan, isi PIC/lampiran migrasi penawaran-master) — server kantor kurang `migration-bba-penawaran-master.sql`
 dan `migration-drive-arsip-folder.sql`. Tugas `drive-arsip` dipasang **tiap 6 menit**, bukan 10: tidak selalu berangkat di detik
 yang sama dengan `bba-drive` (5 menit), aman karena kunci NOWAIT terpisah + `IgnoreNew`; `cron.ps1 -Endpoint drive-arsip` = OK.
+Sesudahnya (hari yang sama) `bba-drive` dipercepat ke **tiap 2 menit** (Drive paling lambat ± 4 menit, dulu ± 7) — `drive-arsip` 6 menit
+kini selalu berangkat bersama `bba-drive`; tetap aman (kunci terpisah, berkas yang disentuh berbeda), alasan "tidak bersamaan" gugur.
 
 **Susulan 2026-12-01 — izin, jenis surat, tampilan.**
 - **Penawaran = bagian izin BBA sendiri** (`penawaran` di `lib/bba/peran.ts`, diatur di Admin Panel; bawaan SUPER_ADMIN/ADMIN/PROGRAM
