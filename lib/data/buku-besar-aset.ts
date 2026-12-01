@@ -9,7 +9,7 @@ import { fmtTanggal, batasCek, ringkasDimiliki, ringkasDimilikiPerBarang, type D
 import { KUNCI_PENGATURAN, bacaPengaturan, type PengaturanBba } from '@/lib/bba/pengaturan';
 import type { Golongan, Kondisi } from '@/lib/bba/kib';
 import {
-  KATEGORI_LAMA_KIB, POLA_KODE_OPERASI, adalahModal, cocokSaringKategori, deteksiKelompokKib, gabungRekeningBlud, normalisasiKategoriItem,
+  KATEGORI_LAMA_KIB, POLA_KODE_OPERASI, adalahModal, cocokSaringKategori, deteksiKelompokKib, gabungRekeningBlud, kataCariRekening, BATAS_CARI_REKENING, normalisasiKategoriItem,
   type InfoKategoriItem, type JenisKategoriItem,
   type MasterKategoriData, type RekeningBludItem,
 } from '@/lib/bba/kategori';
@@ -1532,22 +1532,24 @@ export async function deleteJenisKategori(id: number): Promise<boolean> {
   });
 }
 
-/** Pencarian gabungan Master Akun + Kode Besar BLUD tanpa duplikasi kode rekening. */
-export async function cariRekeningBlud(q: string): Promise<RekeningBludItem[]> {
-  const bersih = q.trim();
-  const term = bersih ? `%${escapeLike(bersih)}%` : null;
+/**
+ * Pencarian gabungan Master Akun + Kode Besar BLUD tanpa duplikasi kode rekening. Tiap kata wajib cocok (kode ATAU uraian).
+ * Diambil BATAS + 1 per tabel supaya `terpotong` jujur — dulu 250 per tabel lalu dipotong 50 di layar tanpa kabar, jadi
+ * "belanja modal" berhenti di kode ke-50 dan sisanya tak bisa dijangkau.
+ */
+export async function cariRekeningBlud(q: string): Promise<{ data: RekeningBludItem[]; terpotong: boolean }> {
+  const syarat = kataCariRekening(q).reduce((w, kata) => {
+    const term = `%${escapeLike(kata)}%`;
+    return sql`${w} AND (kode LIKE ${term} OR uraian LIKE ${term})`;
+  }, sql`1=1`);
   const [akunRows, kbRows] = await Promise.all([
-    queryMany<{ kode: string; uraian: string }>(term
-      ? sql`SELECT kode, uraian FROM master_akun WHERE kode LIKE ${term} OR uraian LIKE ${term} ORDER BY urutan ASC, kode ASC LIMIT ${sqlInt(250)}`
-      : sql`SELECT kode, uraian FROM master_akun ORDER BY urutan ASC, kode ASC LIMIT ${sqlInt(250)}`),
-    queryMany<{ kode: string; uraian: string }>(term
-      ? sql`SELECT kode, uraian FROM kode_besar WHERE kode LIKE ${term} OR uraian LIKE ${term} ORDER BY urutan ASC, kode ASC LIMIT ${sqlInt(250)}`
-      : sql`SELECT kode, uraian FROM kode_besar ORDER BY urutan ASC, kode ASC LIMIT ${sqlInt(250)}`),
+    queryMany<{ kode: string; uraian: string }>(sql`SELECT kode, uraian FROM master_akun WHERE ${syarat} ORDER BY kode ASC LIMIT ${sqlInt(BATAS_CARI_REKENING + 1)}`),
+    queryMany<{ kode: string; uraian: string }>(sql`SELECT kode, uraian FROM kode_besar WHERE ${syarat} ORDER BY kode ASC LIMIT ${sqlInt(BATAS_CARI_REKENING + 1)}`),
   ]);
-  return gabungRekeningBlud(
-    akunRows.map(r => ({ kode: String(r.kode ?? ''), uraian: String(r.uraian ?? '') })),
-    kbRows.map(r => ({ kode: String(r.kode ?? ''), uraian: String(r.uraian ?? '') })),
-  );
+  const terpotong = akunRows.length > BATAS_CARI_REKENING || kbRows.length > BATAS_CARI_REKENING;
+  const baris = (rs: { kode: string; uraian: string }[]) =>
+    rs.slice(0, BATAS_CARI_REKENING).map(r => ({ kode: String(r.kode ?? ''), uraian: String(r.uraian ?? '') }));
+  return { data: gabungRekeningBlud(baris(akunRows), baris(kbRows)), terpotong };
 }
 
 // ─── Master Barang (CONCEPT-bba-perencanaan §5) ─────────────────────────────

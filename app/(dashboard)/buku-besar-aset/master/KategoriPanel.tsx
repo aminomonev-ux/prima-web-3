@@ -12,7 +12,7 @@ import EditButton from '@/components/ui/EditButton';
 import Tip from '@/components/ui/Tip';
 import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
-import { deteksiKelompokKib, type JenisKategoriItem, type MasterKategoriData, type RekeningBludItem } from '@/lib/bba/kategori';
+import { BATAS_CARI_REKENING, deteksiKelompokKib, type JenisKategoriItem, type MasterKategoriData, type RekeningBludItem } from '@/lib/bba/kategori';
 
 type Warna = { card: string; text: string; sub: string; border: string; rowOdd: string; input: string };
 type Props = { c: Warna; data: MasterKategoriData; onData: (d: MasterKategoriData) => void; bolehUbah: boolean };
@@ -210,6 +210,7 @@ export default function KategoriPanel({ c, data, onData, bolehUbah }: Props) {
 function CariRekening({ c, inp, onPilih }: { c: Warna; inp: React.CSSProperties; onPilih: (r: RekeningBludItem) => void }) {
   const [q, setQ] = useState('');
   const [hasil, setHasil] = useState<RekeningBludItem[]>([]);
+  const [terpotong, setTerpotong] = useState(false);
   const [terbuka, setTerbuka] = useState(false);
   const giliran = useRef(0);
 
@@ -221,7 +222,9 @@ function CariRekening({ c, inp, onPilih }: { c: Warna; inp: React.CSSProperties;
       const d = await fetchJson<unknown>(`/api/buku-besar-aset/kategori?rekening=${encodeURIComponent(kata)}`);
       // Jawaban terlambat (ketikan sudah berganti) dibuang.
       if (ke !== giliran.current) return;
-      setHasil(d.ok ? (d as unknown as { data: RekeningBludItem[] }).data.slice(0, 50) : []);
+      const isi = d.ok ? (d as unknown as { data: RekeningBludItem[]; terpotong?: boolean }) : null;
+      setHasil(isi?.data ?? []);
+      setTerpotong(!!isi?.terpotong);
       setTerbuka(true);
     }, 300);
     return () => clearTimeout(t);
@@ -244,6 +247,11 @@ function CariRekening({ c, inp, onPilih }: { c: Warna; inp: React.CSSProperties;
               <span style={{ fontSize: 10, color: c.sub, marginLeft: 6 }}>{r.sumber === 'MASTER_AKUN' ? 'Master Akun' : 'Kode Besar'}</span>
             </button>
           ))}
+          {terpotong && (
+            <div style={{ padding: '8px 10px', fontSize: 12, color: c.sub, position: 'sticky', bottom: 0, background: c.card, borderTop: `1px solid ${c.border}` }}>
+              Hasil terlalu banyak — ditampilkan {BATAS_CARI_REKENING} pertama per sumber. Tambah kata kunci, mis. &quot;modal alat&quot; atau awal kode &quot;5.2.0.2&quot;.
+            </div>
+          )}
         </div>
       )}
     </div>

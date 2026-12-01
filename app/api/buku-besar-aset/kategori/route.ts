@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
     const limited = await bbaRateLimit(g.session.userId, 'rekening', 120); if (limited) return limited;
     const p = RekeningBludQuerySchema.safeParse({ q: sp.get('rekening') ?? '' });
     if (!p.success) return NextResponse.json({ ok: false, message: 'Kata kunci tidak valid' }, { status: 400 });
-    return NextResponse.json({ ok: true, data: await cariRekeningBlud(p.data.q) });
+    return NextResponse.json({ ok: true, ...(await cariRekeningBlud(p.data.q)) });
   }
   return NextResponse.json({ ok: true, ...(await listKategoriLengkap()) });
 }

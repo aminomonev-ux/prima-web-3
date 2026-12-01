@@ -77,6 +77,7 @@ Anti-pattern terbaru (2026-06-15): **L66** `sqlInt()` utk `LIMIT`/`OFFSET` (mysq
 ## 🚨 WAJIB — Aturan Edit
 
 - Surgical: edit HANYA bagian bermasalah, jangan sentuh yang benar dan ketika memperbaiki/menambah, fungsi lain yang berhubungan juga disesuaikan
+- **Jalur terkait WAJIB ikut disesuaikan di commit yang SAMA** (L69 — perbaikan belum selesai sampai SEMUA jalurnya kena): setiap mengubah atau menambah fungsi, kolom, aturan, bentuk balasan API, atau batas, cari dulu SEMUA pemakainya (`ctx_search` nama fungsi/route/kolom) lalu sesuaikan langsung, jangan ditunda jadi "tahap berikutnya": pemanggil di server **dan** layar, route API + skema Zod, unduhan Excel/PDF, impor, salinan Drive, RIMA provider, registry Admin Panel (`MENU_APPS`/izin), skema `docs/schema-mysql.sql` + migrasi, uji regresi, dan dokumen (konsep, panduan, CLAUDE.md). Yang sengaja TIDAK disesuaikan disebut alasannya di laporan — bukan didiamkan
 - Selalu cek `docs/schema-mysql.sql` sebelum menyebut kolom/tabel
 - Setiap kolom/tabel baru: **WAJIB** tambahkan ke `docs/schema-mysql.sql` + buat `docs/migrations/migration-*.sql` (MySQL syntax, tanpa `IF NOT EXISTS` pada `ADD COLUMN`)
 - Client fetch: pisah `fetch()` dan `.json()`, bungkus try/catch
