@@ -1,6 +1,6 @@
 # Konsep: Laporan semua modul otomatis di Google Drive (Excel & Word)
 
-Status: **DRAF DISKUSI** (2026-12-01). Belum ada kode. Keputusan pemilik yang dibutuhkan ada di §9.
+Status: **DIPUTUSKAN** (2026-12-01, §9). Dikerjakan bertahap: yang mudah dulu (Tahap 0 mesin + BLUD + IKI + PK), sisanya dibahas lagi.
 Asal: permintaan pemilik — "semua modul berkasnya bisa ditaruh di GD seperti BBA, otomatis, Word atau Excel, PDF tidak usah, supaya data bisa diakses di mana saja karena webnya lokal".
 Kelanjutan pilihan **A. Drive saja** di `docs/konsep/sistem/CONCEPT-akses-luar-kantor.md` §2 ("BBA §5B, modul lain menyusul").
 
@@ -25,7 +25,6 @@ Konsep ini membawa cara yang sama ke modul lain. Yang dipakai: hanya **Excel & W
 | Timpa berkas di tempat; id hilang/terhapus → buat baru | `timpaDiTujuan` (`lib/services/drive-catatan.ts`) | semua berkas |
 | Folder induk + subfolder otomatis, satu pintu folder | `folderUntuk`, `NAMA_SUBFOLDER` (`lib/services/drive-tujuan.ts`) | tujuan baru §4 |
 | Folder bersusun diingat lewat kunci, bukan nama | `drive_folder_catatan` (Tahap G arsip) | jalur modul/tahun |
-| Lembar Excel dikunci (hanya sel tertentu terbuka) | `kunciLembarLaporan` (`lib/bba/drive-balik.ts`) | semua Excel modul (dikunci penuh) |
 | Kunci pengirim NOWAIT, batas langkah/waktu per putaran | `kunciPengirim`, `BATAS_LANGKAH_ARSIP` | mesin umum |
 | Cron ber-`CRON_SECRET`, tidak memeriksa sakelar pemeliharaan | `app/api/cron/bba-drive` | cron baru |
 
@@ -128,10 +127,10 @@ Butuh migrasi `migration-drive-laporan.sql` dan entri di `schema-mysql.sql`.
 
 BBA dua arah karena perencanaan memang dikerjakan rekan di Drive. Modul lain **satu arah**: berkas Drive = salinan baca.
 
-- Tiap Excel diberi lembar **"Tentang berkas ini"**: salinan otomatis PRIMA, jam kiriman, sumber data, dan kalimat "perubahan di sini akan tertimpa, ubah di PRIMA". Semua lembar dikunci (`kunciLembarLaporan`, tanpa sel terbuka).
-- **Kalau tetap disunting** (md5 Drive ≠ kiriman terakhir): kiriman berikutnya tetap menimpa, tapi `tertimpa_luar` dicatat. Kartu Admin menyebut "berkas X disunting di Drive oleh Y, tertimpa; versi suntingan ada di riwayat revisi Drive". Tidak ditahan seperti BBA, sebab tidak ada jalan untuk membawanya balik.
+- **Siapa boleh menyunting = pengaturan berbagi folder di Google Drive** (keputusan pemilik §9 butir 4). Dibagikan sebagai *Viewer* = tidak bisa menyunting. PRIMA TIDAK mengunci lembar dan TIDAK memasang `contentRestrictions`: kunci kedua di dalam berkas hanya membingungkan orang yang memang diberi hak *Editor*, dan mengunci-lepas tiap kiriman menambah tiga panggilan Google per berkas.
+- Tiap Excel diberi lembar **"Tentang berkas ini"**: salinan otomatis PRIMA, jam kiriman, sumber data, dan kalimat "perubahan di sini akan tertimpa kiriman berikutnya, ubah di PRIMA".
+- **Kalau tetap disunting** (md5 Drive ≠ kiriman terakhir): kiriman berikutnya tetap menimpa, tapi waktu & penyuntingnya dicatat dan kartu Admin menyebutnya; versi suntingan ada di riwayat revisi Drive. Tidak ditahan seperti BBA, sebab tidak ada jalan untuk membawanya balik.
 - **Pengecualian yang sudah ada:** Excel DPA BLUD membawa penanda unduhan (impor-balik, Tahap 5 DPA Perubahan). Jadi berkas Drive bisa diunduh, disunting, lalu dimasukkan lewat **Impor** di PRIMA. Itu jalan dua arah yang sudah dijaga pagarnya.
-- **Opsi kuat (perlu dicoba dulu):** `contentRestrictions.readOnly` Drive pada berkas buatan aplikasi. Berkas jadi tidak bisa disunting siapa pun sampai kuncinya dilepas pemilik; pengirim melepas → menimpa → memasang lagi. Belum diuji apakah scope `drive.file` mengizinkannya (§10).
 
 ## 7. Pengaturan & layar
 
@@ -158,15 +157,17 @@ Ini bagian yang paling berubah dibanding PRIMA.
 
 Pilihan "bagikan per subfolder" bisa dilakukan pemilik manual di Drive. Membuatnya dari PRIMA (`permissions.create`) bisa menyusul.
 
-## 9. Keputusan yang dibutuhkan dari pemilik
+## 9. Keputusan pemilik (2026-12-01)
 
-1. **DRAFT ikut atau hanya FINAL?** Usulan: IKI dan LKJIP ikut DRAFT (isi terkini, berubah-ubah), PK hanya FINAL (blob Word hanya ada sesudah Finalisasi).
-2. **Tahun mana?** Usulan: tahun berjalan dan tahun depan terus diperbarui; tahun lalu dikirim sekali lalu dibiarkan (jejak tak berubah = tak dikirim lagi).
-3. **SPJ/Buku Kas BLUD**: kirim tiap bulan yang sudah Tutup Kas saja, atau ikut juga bulan berjalan?
-4. **Kunci berkas di Drive** (§6): cukup dikunci lembar + peringatan, atau coba `readOnly` penuh?
-5. **Siapa yang diberi akses folder 08**, dan apakah per subfolder modul?
-6. **BBA**: tetap di 07 (dua arah, mesinnya sendiri), atau dipindah ke 08/BBA supaya satu tempat? Usulan: **tetap di 07**. Memindah berkas BBA memutus tautan yang sudah dibagikan, dan mesin dua arahnya berbeda.
-7. **Frekuensi**: 10 menit cukup? Jeda diam 2 menit tetap berlaku, jadi orang yang menyimpan berkali-kali tidak memicu banyak kiriman.
+| # | Pertanyaan | Keputusan |
+|---|---|---|
+| 1 | DRAFT ikut? | IKI & LKJIP ikut DRAFT; PK hanya FINAL |
+| 2 | Tahun mana? | tahun berjalan & tahun depan terus diperbarui; tahun lalu dikirim sekali (sesudah terkirim tidak dikirim lagi) |
+| 3 | SPJ/Buku Kas BLUD | semua bulan, **termasuk bulan berjalan** |
+| 4 | Kunci berkas | **ikut pengaturan berbagi folder di Google Drive** (Viewer/Editor), PRIMA tidak mengunci (§6) |
+| 5 | Akses folder | dibagikan **per subfolder modul**, rapi. PRIMA menampilkan tautan tiap subfolder modul di kartu Admin supaya pemilik membagikannya dari Drive |
+| 6 | BBA | tetap di 07, mesinnya sendiri |
+| 7 | Frekuensi | 10 menit, jeda diam 2 menit (LKJIP 10 menit) |
 
 ## 10. Tahapan
 
