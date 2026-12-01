@@ -472,6 +472,17 @@ export async function listBukti(asetId: number): Promise<BbaBukti[]> {
   }));
 }
 
+/**
+ * `SQL_SASARAN_TERSEDIA` untuk barang & jenis yang BELUM tersimpan (form rencana) — aturan yang sama, dinilai pada baris
+ * semu beralias `b`, supaya kalimat "isi Alasan sebagai gantinya" tidak menunggu Simpan.
+ */
+export async function sasaranTersedia(jenis: JenisRencana, barangId: number | null, q: Penanya = sql): Promise<boolean> {
+  const [r] = await q`
+    SELECT ${SQL_SASARAN_TERSEDIA} AS t FROM (SELECT ${jenis} AS jenis_rencana, ${barangId} AS barang_id) b
+  ` as Array<{ t: number | string | null }>;
+  return Number(r?.t ?? 0) === 1;
+}
+
 export async function listSasaran(rencanaId: number): Promise<SasaranRencana[]> {
   const rows = await queryMany<Record<string, unknown>>(sql`
     SELECT a.id, a.golongan, a.nama, a.nama_resmi, a.register, a.tahun_perolehan, a.kondisi, a.status, l.nama AS lokasi

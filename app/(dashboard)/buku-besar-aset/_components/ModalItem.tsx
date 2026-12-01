@@ -184,14 +184,33 @@ export default function ModalItem({ c, daftar: daftarAwal, awalId, tabAwal, sari
   const jenisBeku = !!item && sasaranBeku(item.status);
   // Aset sasaran wajib sebelum didanai untuk jenis yang menunjuk aset lama (lib/bba/tahap.ts — aturan yang sama dgn server).
   const wajibSasaran = butuhSasaran(isian.jenis_rencana || null);
-  // "Ada register yang bisa dipilih" dihitung server untuk barang & jenis TERSIMPAN; yang baru diganti di form dinilai saat disimpan.
-  const tanpaRegister = !!item && item.sasaran_tersedia === false
-    && JSON.stringify(isian.barang) === JSON.stringify(dasar.isian.barang) && isian.jenis_rencana === dasar.isian.jenis_rencana;
+  // "Ada register yang bisa dipilih" = SQL_SASARAN_TERSEDIA. Barang & jenis TERSIMPAN dibaca dari baris daftar; yang diubah di
+  // form (atau rencana baru) ditanyakan ke server dengan aturan yang sama — barang baru (belum ada di Master) pasti tanpa register.
+  const formSamaTersimpan = !!item && JSON.stringify(isian.barang) === JSON.stringify(dasar.isian.barang)
+    && isian.jenis_rencana === dasar.isian.jenis_rencana;
+  const kunciSasaran = wajibSasaran ? `${isian.jenis_rencana}|${isian.barang ? ('id' in isian.barang ? isian.barang.id : 'baru') : ''}` : '';
+  const barangBaruTanpaRegister = kunciSasaran.endsWith('|baru') && isian.jenis_rencana !== 'REHAB';
+  const [tersediaForm, setTersediaForm] = useState<{ kunci: string; tersedia: boolean } | null>(null);
+  useEffect(() => {
+    if (!kunciSasaran || formSamaTersimpan || barangBaruTanpaRegister) return;
+    const [jenis, b] = kunciSasaran.split('|');
+    let batal = false;
+    const t = setTimeout(async () => {
+      const p = new URLSearchParams({ tersedia: '1', jenis });
+      if (b && b !== 'baru') p.set('barang', b);
+      const d = await fetchJson<unknown>(`/api/buku-besar-aset/aset?${p}`);
+      if (!batal && d.ok) setTersediaForm({ kunci: kunciSasaran, tersedia: !!(d as unknown as { tersedia: boolean }).tersedia });
+    }, 250);
+    return () => { batal = true; clearTimeout(t); };
+  }, [kunciSasaran, formSamaTersimpan, barangBaruTanpaRegister]);
+  const tanpaRegister = formSamaTersimpan ? item!.sasaran_tersedia === false
+    : barangBaruTanpaRegister || (tersediaForm?.kunci === kunciSasaran && !!kunciSasaran && !tersediaForm.tersedia);
+  const sebabTanpaRegister = isian.jenis_rencana === 'REHAB' ? 'Belum ada gedung (KIB C) aktif di Buku Aset' : 'Barang ini belum punya register di Buku Aset';
   const teksSasaranKosong = !wajibSasaran ? undefined
     : tanpaRegister
       ? (sasaranBolehDiganti({ sasaran_tersedia: false, alasan: isian.alasan })
-        ? 'Barang ini belum punya register di Buku Aset — Alasan sudah diisi, jadi boleh didanai tanpa aset sasaran.'
-        : 'Barang ini belum punya register di Buku Aset — isi Alasan di atas sebagai gantinya (mis. "unit lama belum tercatat di KIB"). Wajib sebelum didanai.')
+        ? `${sebabTanpaRegister} — Alasan sudah diisi, jadi boleh didanai tanpa aset sasaran.`
+        : `${sebabTanpaRegister} — isi Alasan di atas sebagai gantinya (mis. "unit lama belum tercatat di KIB"). Wajib sebelum didanai.`)
       : `Wajib sebelum didanai — pilih register ${isian.jenis_rencana === 'REHAB' ? 'gedung yang direhab' : isian.jenis_rencana === 'PENGGANTIAN' ? 'yang diganti' : 'yang diperbaiki'}.`;
   // "Pakai nilai Drive" hanya mengisi form (L78); Simpan yang menulis, dengan pagar biasa.
   const bisaPakaiDrive = (s: SelBerkas) => s.l === 'rencana' && KOLOM_FORM.has(s.k)

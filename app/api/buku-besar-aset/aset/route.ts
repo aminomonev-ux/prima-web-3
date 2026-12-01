@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { bbaRateLimit } from '@/lib/data/buku-besar-aset-schemas';
-import { AsetDaftarSchema, AsetIdSchema, AsetIdsSchema, AsetOpnameSchema, AsetSasaranCariSchema, UbahAsetSchema } from '@/lib/data/bba-aset-schemas';
+import { AsetDaftarSchema, AsetIdSchema, AsetIdsSchema, AsetOpnameSchema, AsetSasaranCariSchema, AsetSasaranTersediaSchema, UbahAsetSchema } from '@/lib/data/bba-aset-schemas';
 import {
   daftarAset, detailAset, asetMenurutId, asetOpname, asetUntukSasaran, batasCekSekarang, ubahAset, AsetVersiError, AsetTidakAdaError,
 } from '@/lib/data/bba-aset';
-import { BbaBarangTidakDikenalError, BbaKategoriTidakDikenalError } from '@/lib/data/buku-besar-aset';
+import { BbaBarangTidakDikenalError, BbaKategoriTidakDikenalError, sasaranTersedia } from '@/lib/data/buku-besar-aset';
 import { guard, tolakKecualiEdit, tolakKecualiLihat } from '../_guard';
 
 // Buku Aset (docs/konsep/bba/CONCEPT-bba-buku-aset.md §14): GET daftar berkelompok · ?id= kartu aset ·
-// ?ids= register sebuah kelompok · ?ruang= / ?gedung= register untuk opname (beserta angka kuncinya).
+// ?ids= register sebuah kelompok · ?ruang= / ?gedung= register untuk opname (beserta angka kuncinya) ·
+// ?tersedia=1&jenis=&barang= ada register yang bisa jadi aset sasaran (form rencana belum tersimpan).
 // PATCH = tambahan PRIMA di kartu aset (nama sehari-hari, barang).
 export async function GET(req: NextRequest) {
   const g = await guard();
@@ -27,6 +28,11 @@ export async function GET(req: NextRequest) {
     const p = AsetIdsSchema.safeParse({ ids: sp.get('ids') });
     if (!p.success) return NextResponse.json({ ok: false, message: 'Daftar register tidak valid' }, { status: 400 });
     return NextResponse.json({ ok: true, rows: await asetMenurutId(p.data.ids) });
+  }
+  if (sp.has('tersedia')) {
+    const p = AsetSasaranTersediaSchema.safeParse({ jenis: sp.get('jenis'), barang: sp.get('barang') || null });
+    if (!p.success) return NextResponse.json({ ok: false, message: 'Jenis/barang tidak valid' }, { status: 400 });
+    return NextResponse.json({ ok: true, tersedia: await sasaranTersedia(p.data.jenis, p.data.barang) });
   }
   if (sp.has('sasaran')) {
     const p = AsetSasaranCariSchema.safeParse({ barang: sp.get('barang') || undefined, q: sp.get('q') || undefined });
