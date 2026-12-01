@@ -89,7 +89,7 @@ U3 (terapkan otomatis tanpa ditinjau) tetap **tidak** dipakai.
 ### 5.1 Cara kerja
 - Unggah tetap seperti sekarang (catatan sering belum tersimpan saat berkas diunggah). Jalur Simpan tidak pernah
   menyentuh Drive.
-- Cron **rapikan arsip** tiap 10 menit (kunci `drive_arsip:rapikan`, NOWAIT): membaca tautan berkas di DB lewat
+- Cron **rapikan arsip** tiap 6 menit (kunci `drive_arsip:rapikan`, NOWAIT): membaca tautan berkas di DB lewat
   **penyedia per modul** (memulangkan berkas → jalur folder + peran pemilik/pintasan), membuat folder yang belum ada,
   memindahkan berkas (addParents/removeParents), membuat pintasan untuk pemakai kedua. ≤ 200 langkah per putaran;
   berkas lama ikut bertahap.
@@ -236,7 +236,7 @@ menyesuaikan kutipan.
 `drive_folder_catatan` (kunci catatan → folder), `drive_pintasan`, dan `drive_arsip.folder_kunci/rapikan_galat/rapikan_pada`
 (`folder_id` sudah ada sejak manifest). Aturan murni `lib/shared/arsip-folder.ts` (nama aman, nama kembar " (2)" urut id, pemilik =
 klaim pertama, sisanya pintasan), penyedia `lib/data/arsip-folder-bba.ts` (urut prioritas: lampiran surat penawaran → bukti &
-referensi rencana → foto riwayat aset), mesin `lib/data/arsip-folder.ts` + cron `/api/cron/drive-arsip` tiap 10 menit (kunci NOWAIT,
+referensi rencana → foto riwayat aset), mesin `lib/data/arsip-folder.ts` + cron `/api/cron/drive-arsip` tiap 6 menit (kunci NOWAIT,
 hanya mode folder induk, ≤ 200 tulisan **dan ≤ 90 detik** per putaran — `cron.ps1` kantor memutus sesudah 120 detik; batas waktu
 ini tambahan dari konsep). Nama rekanan folder = ejaan surat TERTUA (stabil), bukan ejaan yang dirapikan ulang tiap putaran.
 Berkas lama tanpa baris manifest dicatat dulu (`bulkInsert` ber-`abaikanKembar` — opsi baru, pemakai lama tak tersentuh).

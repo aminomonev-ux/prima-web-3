@@ -54,14 +54,14 @@ function HasilUjiTabel({ hasil }: { hasil: HasilUji }) {
 }
 
 /** Ringkasan yang ditulis `scripts/backup-db.js` tiap jalan (konsep §20). */
-/** Cron "rapikan arsip" tiap 10 menit — lampiran pindah ke satu folder per catatan (BBA, Usulan, LKJIP) di Drive terpusat. */
+/** Cron "rapikan arsip" tiap 6 menit — lampiran pindah ke satu folder per catatan (BBA, Usulan, LKJIP) di Drive terpusat. */
 function ArsipFolder({ a }: { a: StatusArsip | null }) {
   if (!a) return <div style={{ fontSize: 12, color: 'var(--ap-dim)' }}>Belum bisa dibaca — jalankan <code>docs/migrations/migration-drive-arsip-folder.sql</code> dulu.</div>;
   return (
     <div style={{ fontSize: 12, lineHeight: 1.6 }}>
       <div><b>{a.rapi}</b> rapi · <b>{a.menunggu}</b> menunggu{a.galat ? <> · <b style={{ color: '#E24B4A' }}>{a.galat} gagal</b></> : null}</div>
       <div style={{ color: 'var(--ap-dim)' }}>
-        Lampiran BBA (surat penawaran, rencana, buku aset), Usulan, dan LKJIP (gambar, arsip versi). Dirapikan cron <code>/api/cron/drive-arsip</code> tiap 10 menit
+        Lampiran BBA (surat penawaran, rencana, buku aset), Usulan, dan LKJIP (gambar, arsip versi). Dirapikan cron <code>/api/cron/drive-arsip</code> tiap 6 menit
         (≤ 200 langkah / 90 detik per putaran, berkas lama ikut bertahap), hanya di mode folder induk.
         Tidak pernah menghapus berkas; berkas yang dipakai dua catatan mendapat pintasan di catatan kedua.
       </div>

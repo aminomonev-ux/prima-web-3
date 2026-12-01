@@ -1,5 +1,5 @@
 // POST /api/cron/drive-arsip — rapikan arsip lampiran: satu folder per catatan di Drive terpusat
-// (docs/konsep/bba/CONCEPT-bba-penawaran-master.md §5). Jadwal: tiap 10 menit (crontab / Task Scheduler kantor — BUKAN vercel.json).
+// (docs/konsep/bba/CONCEPT-bba-penawaran-master.md §5). Jadwal: tiap 6 menit (crontab / Task Scheduler kantor — BUKAN vercel.json).
 // Auth: `Authorization: Bearer ${CRON_SECRET}`. Satu perapi pada satu waktu (kunci NOWAIT); ≤ 200 tulisan Drive per putaran,
 // berkas lama ikut bertahap. SENGAJA tidak memeriksa sakelar maintenance: sakelar menutup pintu PEMAKAI (alasan sama dengan bba-drive).
 import { NextRequest, NextResponse } from 'next/server'

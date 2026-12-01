@@ -1,7 +1,7 @@
 // lib/data/arsip-folder.ts — cron "rapikan arsip": lampiran tiap catatan dipindah ke folder catatannya di Drive terpusat
 // (docs/konsep/bba/CONCEPT-bba-penawaran-master.md §5.1). Aturan murni: lib/shared/arsip-folder.ts.
 //
-// - Jalur Simpan tidak pernah menyentuh Drive; perapian menyusul tiap 10 menit, ≤ BATAS_LANGKAH_ARSIP tulisan per putaran.
+// - Jalur Simpan tidak pernah menyentuh Drive; perapian menyusul tiap 6 menit, ≤ BATAS_LANGKAH_ARSIP tulisan per putaran.
 // - Folder diingat lewat KUNCI catatan (`drive_folder_catatan`): nama berubah = diganti nama, induk berubah = dipindah.
 // - Berkas yang sudah di tempatnya (`drive_arsip.folder_kunci`) tidak ditanyakan ulang ke Google → putaran kedua nol langkah.
 // - Tidak pernah menghapus berkas. Berkas hilang/ditolak Drive dicatat di `drive_arsip.rapikan_galat` dan dilewati.
