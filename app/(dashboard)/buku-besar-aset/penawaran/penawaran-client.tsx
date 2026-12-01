@@ -71,6 +71,8 @@ export default function PenawaranClient({ username, role, themePreference, beku,
   const [barang, setBarang] = useState(barangAwal);
   const [tampilan, setTampilan] = useState<'MATRIKS' | 'BANDING'>('MATRIKS');
   const [q, setQ] = useState('');
+  /** Kata kunci yang SUDAH diterapkan ke daftar — beda dari `q` = ketikan belum diterapkan (tombol Terapkan menyala). */
+  const [qDimuat, setQDimuat] = useState('');
   const [saring, setSaring] = useState<SaringBerlaku>('SEMUA');
   const [fKat, setFKat] = useState('');
   const [fJenis, setFJenis] = useState('');
@@ -81,13 +83,14 @@ export default function PenawaranClient({ username, role, themePreference, beku,
   const hariIni = tanggalHariIniWIB();
   const { data: drive, muat: muatDrive } = useDriveMenunggu();
 
-  async function muat() {
+  // `kata` dioper eksplisit oleh Atur ulang — state `q` belum berganti pada klik yang sama.
+  async function muat(kata = q) {
     const n = ++nomor.current;
-    const d = await fetchJson<unknown>(`/api/buku-besar-aset/penawaran?q=${encodeURIComponent(q.trim())}`);
+    const d = await fetchJson<unknown>(`/api/buku-besar-aset/penawaran?q=${encodeURIComponent(kata.trim())}`);
     if (n !== nomor.current) return;
     if (!d.ok) { toast.error(d.message || 'Gagal memuat'); return; }
     const x = d as unknown as { surat: SuratPenawaran[]; rekanan: SaranRekanan[] };
-    setSurat(x.surat); setRekanan(x.rekanan);
+    setSurat(x.surat); setRekanan(x.rekanan); setQDimuat(kata.trim());
     const b = await fetchJson<unknown>('/api/buku-besar-aset/barang');
     void muatDrive();
     if (b.ok) setBarang(((b as unknown as { data: BarangPilih[] }).data ?? []).map(x => ({ id: x.id, nama: x.nama, satuan: x.satuan ?? null, kategori: x.kategori ?? null, jenis_kategori: x.jenis_kategori ?? null, kode_rekening: x.kode_rekening ?? null })));
@@ -176,17 +179,22 @@ export default function PenawaranClient({ username, role, themePreference, beku,
             </div>
             <span style={{ flex: 1 }} />
             {tampilan === 'MATRIKS' && <>
-              <input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void muat(); }} placeholder="Cari rekanan, PIC, nomor, barang, merk… (Enter)" aria-label="Cari penawaran" style={{ ...inp, minWidth: 240 }} />
+              <input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void muat(); }} placeholder="Cari rekanan, PIC, nomor, barang, merk…" aria-label="Cari penawaran" style={{ ...inp, minWidth: 240 }} />
               <select value={fKat} onChange={e => setFKat(e.target.value)} style={inp} aria-label="Kategori"><option value="">Semua kategori</option>{kategori.induk.map(i => <option key={i.id} value={i.nama}>{i.nama}</option>)}</select>
               <select value={fJenis} onChange={e => setFJenis(e.target.value)} style={inp} aria-label="Jenis surat"><option value="">Semua jenis surat</option>{jenisAda.map(j => <option key={j} value={j}>{j}</option>)}</select>
               <select value={saring} onChange={e => setSaring(e.target.value as SaringBerlaku)} style={inp} aria-label="Masa berlaku">
                 <option value="SEMUA">Semua masa berlaku</option><option value="BERLAKU">Masih berlaku</option><option value="KEDALUWARSA">Kedaluwarsa</option>
               </select>
+              <PrimaButton size="sm" variant={q.trim() !== qDimuat ? 'primary' : 'ghost'} onClick={() => void muat()}
+                data-tooltip={q.trim() !== qDimuat ? 'Kata kunci belum diterapkan — tekan untuk mencari' : 'Muat ulang daftar dengan kata kunci ini'}>Terapkan</PrimaButton>
+              {(qDimuat || q || fKat || fJenis || fStatus || saring !== 'SEMUA') && (
+                <PrimaButton size="sm" variant="ghost" onClick={() => { setQ(''); setFKat(''); setFJenis(''); setFStatus(''); setSaring('SEMUA'); void muat(''); }}>Atur ulang</PrimaButton>
+              )}
             </>}
           </div>
 
           {tampilan === 'MATRIKS'
-            ? <Matriks c={c} surat={tampilSurat} kosongTotal={surat.length === 0} hariIni={hariIni} bolehUbah={bolehUbah} butirMenu={butirMenu} drive={drive}
+            ? <Matriks c={c} surat={tampilSurat} kosongTotal={surat.length === 0 && !qDimuat} hariIni={hariIni} bolehUbah={bolehUbah} butirMenu={butirMenu} drive={drive}
                 onMenu={(s, k) => { if (k === 'ubah') setBuka({ surat: s }); else if (k === 'hapus') void hapus(s); else if (k.startsWith('status:')) void ubahStatus(s, (k.slice(7) || null) as StatusTindakLanjut | null); }} />
             : <Bandingkan c={c} banding={banding} onBukaSurat={id => { const s = surat.find(x => x.id === id); if (s) { setTampilan('MATRIKS'); setSaring('SEMUA'); setFStatus(''); setFJenis(''); setFKat(''); setBuka({ surat: s }); } }} />}
 

@@ -98,7 +98,8 @@ ok('C1 skema: surat berharga minimal satu item, harga > 0, berlaku tidak sebelum
   && PenawaranSimpanSchema.safeParse({ kepala: { rekanan: 'A', tgl_surat: '2026-01-02' }, item: [{ nama_barang: 'x', harga_satuan: 1 }] }).success)
 {
   const r = sumber('app/api/buku-besar-aset/penawaran/route.ts')
-  ok('C2 route: tulis = EDIT Rencana ATAU Pengadaan, sesudah guard; audit terdaftar retensi', (r.match(/tolakKecualiEdit\(g\.session, 'rencana', 'pengadaan'\)/g) ?? []).length === 3
+  ok('C2 route: tulis = EDIT bagian Penawaran (sejak 2026-12-01), sesudah guard; audit terdaftar retensi', (r.match(/tolakKecualiEdit\(g\.session, 'penawaran'\)/g) ?? []).length === 3
+    && !r.includes("tolakKecualiEdit(g.session, 'rencana', 'pengadaan')")
     && sumber('lib/security/retensi-audit.ts').includes('BBA_PENAWARAN_SIMPAN: P, BBA_PENAWARAN_HAPUS: P, BBA_PENAWARAN_IMPOR: P'))
   const imp = sumber('app/api/buku-besar-aset/penawaran/impor/route.ts')
   ok('C3 impor: magic-number xlsx, pratinjau tidak menulis, simpan membaca ULANG berkas yang sama', imp.includes('endusMime(buf)') && imp.indexOf("if (step === 'pratinjau') return") < imp.indexOf('simpanPenawaran('))

@@ -70,7 +70,7 @@ console.log('\nC. Statis')
     PetaKoreksiSchema.safeParse({}).success && PetaKoreksiSchema.safeParse({ rencana: { harga: 9 } }).success && PetaKoreksiSchema.safeParse(null).success
     && !PetaKoreksiSchema.safeParse({ kib: {} }).success && !PetaKoreksiSchema.safeParse({ rencana: { harga: 99 } }).success
     && ['app/api/buku-besar-aset/drive-balik/route.ts', 'app/api/buku-besar-aset/unggah-laporan/route.ts'].every(f => /const Peta = PetaKoreksiSchema;/.test(sumber(f))))
-  ok('C4 route: guard → izin EDIT Rencana/Pengadaan → magic-number xlsx → batas 9,5 MB', route.indexOf('await guard()') < route.indexOf("tolakKecualiEdit(g.session, 'rencana', 'pengadaan')")
+  ok('C4 route: guard → izin EDIT Rencana/Pengadaan/Penawaran → magic-number xlsx → batas 9,5 MB', route.indexOf('await guard()') < route.indexOf("tolakKecualiEdit(g.session, 'rencana', 'pengadaan', 'penawaran')")
     && /endusMime\(buf\)/.test(route) && /9\.5 \* 1024 \* 1024/.test(route))
 }
 
@@ -96,7 +96,7 @@ if (c) {
   const W = await import('../lib/data/bba-penawaran')
   const [u] = await k.query('SELECT id FROM users ORDER BY id LIMIT 1') as [Array<{ id: number }>, unknown]
   const uid = Number(u[0].id)
-  const IZIN = { aset: 'EDIT', rencana: 'EDIT', pengadaan: 'EDIT', master: 'EDIT', cetak: 'LIHAT' } as Parameters<typeof D.terapkanUnggahan>[4]
+  const IZIN = { aset: 'EDIT', rencana: 'EDIT', pengadaan: 'EDIT', penawaran: 'EDIT', master: 'EDIT', cetak: 'LIHAT' } as Parameters<typeof D.terapkanUnggahan>[4]
   const versi = async (id: number) => (await B.getAsetById(id))!.version
   const kolom = (ws: ExcelJS.Worksheet, judul: string) => { for (let cc = 1; cc <= 40; cc++) if (String(ws.getCell(7, cc).value ?? '') === judul) return cc; return -1 }
   const sunting = async (buf: Buffer, lembar: string, f: (ws: ExcelJS.Worksheet) => void) => {

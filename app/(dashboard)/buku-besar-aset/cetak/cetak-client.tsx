@@ -83,12 +83,14 @@ export default function CetakClient({ username, role, themePreference, beku, izi
               <input value={tahunRencana} onChange={e => setTahunRencana(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" aria-label="Tahun buku rencana" style={{ ...inp, width: 70, fontFamily: MONO }} />
               {pilihKategori}
               {tahunRencanaSah ? <TombolUnduhBuku tahun={Number(tahunRencana)} lembar="Ringkasan" saring={saring} /> : <span style={{ fontSize: 11.5, color: c.sub }}>isi tahun</span>}
-              {bolehUbahPenawaran(izin) && <TombolUnggahLaporan c={c} kunci={`rencana:${tahunRencanaSah ? tahunRencana : '0000'}`} disabled={!tahunRencanaSah} />}
+              {(izin.rencana === 'EDIT' || izin.pengadaan === 'EDIT') && <TombolUnggahLaporan c={c} kunci={`rencana:${tahunRencanaSah ? tahunRencana : '0000'}`} disabled={!tahunRencanaSah} />}
             </Kartu>
-            <Kartu c={c} judul="BBA — Penawaran Rekanan" ket="Matriks Inventarisasi · Ringkasan & Dashboard · Petunjuk — semua surat, tidak terikat tahun, sama dengan salinan di Drive">
-              <TombolUnduhPenawaran />
-              {bolehUbahPenawaran(izin) && <TombolUnggahLaporan c={c} kunci="penawaran" />}
-            </Kartu>
+            {izin.penawaran !== 'TIDAK' && (
+              <Kartu c={c} judul="BBA — Penawaran Rekanan" ket="Matriks Inventarisasi · Ringkasan & Dashboard · Petunjuk — semua surat, tidak terikat tahun, sama dengan salinan di Drive">
+                <TombolUnduhPenawaran />
+                {bolehUbahPenawaran(izin) && <TombolUnggahLaporan c={c} kunci="penawaran" />}
+              </Kartu>
+            )}
           </div>
 
           {judulBagian('KARTU INVENTARIS BARANG')}

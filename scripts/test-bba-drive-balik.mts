@@ -331,7 +331,7 @@ if (c) {
   const Tj = await import('../lib/services/drive-tujuan')
   const [u] = await k.query('SELECT id FROM users ORDER BY id LIMIT 1') as [Array<{ id: number }>, unknown]
   const uid = Number(u[0].id)
-  const izin = { aset: 'EDIT', rencana: 'EDIT', pengadaan: 'EDIT', master: 'EDIT', cetak: 'LIHAT' } as const
+  const izin = { aset: 'EDIT', rencana: 'EDIT', pengadaan: 'EDIT', penawaran: 'EDIT', master: 'EDIT', cetak: 'LIHAT' } as const
   const status = async () => (await L.bacaStatusDrive()).berkas[KUNCI]
   const versi = async (id: number) => (await B.getAsetById(id))!.version
   try {

@@ -4,7 +4,9 @@
 // MODUL DAUN — tidak mengimpor apa pun (pola `lib/pk/peran.ts`). Layar memakainya untuk
 // menyembunyikan tombol, route untuk pagar sungguhannya; keduanya membaca tabel yang sama.
 
-export const MENU_BBA = ['aset', 'rencana', 'pengadaan', 'master', 'cetak'] as const
+// `penawaran` jadi bagian sendiri 2026-12-01 (dulu ikut Rencana ATAU Pengadaan) supaya bisa diatur di Admin Panel;
+// izin lama disalin `migration-bba-izin-penawaran.sql`.
+export const MENU_BBA = ['aset', 'rencana', 'pengadaan', 'penawaran', 'master', 'cetak'] as const
 export type MenuBba = typeof MENU_BBA[number]
 
 /** EDIT = boleh mengubah · LIHAT = boleh membuka & MENGUNDUH · TIDAK = ditolak. */
@@ -14,6 +16,7 @@ export const LABEL_MENU_BBA: Record<MenuBba, string> = {
   aset:      'Buku Aset',
   rencana:   'Rencana',
   pengadaan: 'Pengadaan',
+  penawaran: 'Penawaran',
   master:    'Master',
   cetak:     'Cetak & Excel',
 }
@@ -32,7 +35,8 @@ const TABEL: Record<string, AturanPeran> = {
   SUPER_ADMIN:    { bawaan: 'EDIT' },
   ADMIN:          { bawaan: 'EDIT' },
   'RUMAH TANGGA': { bawaan: 'LIHAT', khusus: { aset: 'EDIT', master: 'EDIT' } },
-  PROGRAM:        { bawaan: 'LIHAT', khusus: { rencana: 'EDIT' } },
+  // Penawaran: PROGRAM tetap EDIT seperti sebelum bagian itu berdiri sendiri (dulu ikut EDIT Rencana).
+  PROGRAM:        { bawaan: 'LIHAT', khusus: { rencana: 'EDIT', penawaran: 'EDIT' } },
 }
 
 /**

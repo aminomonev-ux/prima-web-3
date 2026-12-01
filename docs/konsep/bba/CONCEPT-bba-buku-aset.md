@@ -51,7 +51,7 @@ Di luar tiga peran itu: unit/ruangan tetap mengusulkan kebutuhan lewat modul **U
 
 **Tidak ada role baru dan tidak ada akun khusus.** Tiap orang memakai akun PRIMA-nya sendiri; yang diatur adalah **izin per bagian BBA**. Admin Panel sudah punya matriks izin per menu (dipakai BLUD dan Perjanjian Kinerja) dengan dua lapis: **per role** (berlaku untuk semua akun ber-role itu) dan **per orang** (menimpa untuk satu akun saja). BBA tinggal didaftarkan ke sana.
 
-BBA dibagi lima bagian, masing-masing **Ubah / Lihat / Tidak**:
+BBA dibagi lima bagian, masing-masing **Ubah / Lihat / Tidak** (sejak 2026-12-01 **enam**: Penawaran Rekanan jadi bagian sendiri — bawaan Ubah untuk SUPER_ADMIN/ADMIN/PROGRAM, Lihat untuk lainnya; Pengadaan per orang yang juga mencatat penawaran perlu dicentang Penawaran-nya; lihat `CONCEPT-bba-revamp-alur.md` §5A):
 
 | Bagian BBA | Umum Aset (role `RUMAH TANGGA`) | Perencanaan (role `PROGRAM`) | Pengadaan (diberikan per orang) | SUPER_ADMIN / ADMIN | Akun lain yang diberi akses BBA |
 |---|---|---|---|---|---|

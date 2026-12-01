@@ -332,7 +332,7 @@ Dipindah ke konsep tersendiri: `docs/konsep/sistem/CONCEPT-akses-luar-kantor.md`
 | `GET /pagu-blud` | baru, baca | §4.2 |
 | `POST /hapus-berantai` | baru, tulis | §5.2 + sakelar + `bbaRateLimit` + Zod; ikut gate G (killswitch) & uji C3 `test-bba-peran` |
 
-| `GET/POST/PATCH/DELETE /penawaran` | baru (§5A) | izin EDIT Rencana atau Pengadaan, Zod, sakelar, audit `BBA_PENAWARAN_*` |
+| `GET/POST/PATCH/DELETE /penawaran` | baru (§5A) | izin EDIT bagian Penawaran (sejak 2026-12-01; dulu Rencana atau Pengadaan), Zod, sakelar, audit `BBA_PENAWARAN_*` |
 | `POST /penawaran/impor?step=pratinjau\|simpan` | baru (§5A) | sama |
 | `GET /unduh?tahun=` | baru (§5B), workbook Rencana s.d. Pengadaan | izin LIHAT, audit `BBA_UNDUH` |
 | `POST /api/cron/bba-drive` + `POST /drive-kirim` | baru (§5B), cron + tombol Admin | `verifyCronSecret` / `bolehBatalkanFinal` |
@@ -387,7 +387,7 @@ Semua uji memakai MySQL kotak pasir (tahun 2066–2070) dan tampilan diperiksa d
 - **§5.1 "hanya langkah teratas yang hidup"** tidak dipaksa lewat posisi. Tiap tombol memakai aturan lamanya, dan aturan itu sudah
   menolak bila langkah di atasnya belum dibatalkan — hasilnya sama, tanpa aturan kedua.
 - **Pita alur kotak 4** menghitung unit belum dicatat untuk tahun yang dibuka, sedangkan antrean di Buku Aset memuat semua tahun.
-- **Penawaran** di bilah tab bukan bagian izin tersendiri: lihat = semua pemegang BBA, ubah = EDIT Rencana atau Pengadaan.
+- **Penawaran** di bilah tab ~~bukan bagian izin tersendiri~~ — sejak 2026-12-01 bagian izin sendiri (`penawaran` di `lib/bba/peran.ts`, diatur di Admin Panel; bawaan SA/ADMIN/PROGRAM ubah, lainnya lihat). `migration-bba-izin-penawaran.sql` menyalin Ubah Rencana/Pengadaan yang pernah diberikan lewat Admin Panel jadi Ubah Penawaran. Ditutup (TIDAK) = halaman, daftar, unduhan, folder Drive surat tertutup; "Ambil dari penawaran" di form rencana tetap jalan (bagian kerja Rencana).
 - **Jejak penawaran yang suratnya sudah dihapus** dilepas saat referensi disimpan (bukan ditolak): referensinya salinan dan tetap sah.
 
 **Ikut dibereskan:** uji B5 `test-drive-terpusat.mts` basi sejak unggahan arsip LKJIP pindah ke `lib/lkjip/arsip-versi.ts`.

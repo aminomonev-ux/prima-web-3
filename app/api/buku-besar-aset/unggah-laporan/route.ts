@@ -41,7 +41,7 @@ const json = (v: FormDataEntryValue | null): unknown => { try { return typeof v 
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
-  const ditolak = await tolakKecualiEdit(g.session, 'rencana', 'pengadaan'); if (ditolak) return ditolak;
+  const ditolak = await tolakKecualiEdit(g.session, 'rencana', 'pengadaan', 'penawaran'); if (ditolak) return ditolak;
   const step = new URL(req.url).searchParams.get('step');
   if (step !== 'pratinjau' && step !== 'terapkan') return tolak('Langkah tidak dikenali. Muat ulang halaman.');
   const limited = await bbaRateLimit(g.session.userId, `unggah-laporan-${step}`, step === 'pratinjau' ? 20 : 10); if (limited) return limited;

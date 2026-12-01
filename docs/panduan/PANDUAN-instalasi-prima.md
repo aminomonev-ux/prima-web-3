@@ -1403,7 +1403,9 @@ supaya PDF Perjanjian Kinerja bisa dibuat; tidak perlu build ulang untuk itu.
   **isi data** migrasinya. Rilis 2026-12-01 (penawaran master + arsip Drive per catatan), urutannya:
   paket 2026-11-27 → `migration-drive-arsip.sql` → `migration-drive-arsip-asal.sql` →
   `migration-bba-penawaran-master.sql` (sesudah drive-arsip: isi awal lampiran membaca `drive_arsip`) →
-  `migration-drive-arsip-folder.sql`. Sesudahnya tambah tugas `drive-arsip` (§9.2).
+  `migration-drive-arsip-folder.sql` → `migration-bba-izin-penawaran.sql` (data saja, aman diulang: Penawaran jadi bagian
+  izin BBA sendiri; hak Ubah Rencana/Pengadaan dari Admin Panel disalin jadi Ubah Penawaran — tanpa ini petugas Pengadaan
+  per orang kehilangan hak mengubah Penawaran). Sesudahnya tambah tugas `drive-arsip` (§9.2).
 - Isian `.env.local` bukan SQL — jangan dijalankan di HeidiSQL (§6).
 - Migrasi perbaikan akses 2026-09-14 — keduanya aman diulang:
   `migration-hapus-sakelar-yatim.sql` (buang tiga sakelar tanpa modul) dan

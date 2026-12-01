@@ -77,7 +77,7 @@ type SuratSiap = Omit<SuratMatriks, 'item'> & { sudahAda: boolean; kategori_id: 
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
-  const ditolak = await tolakKecualiEdit(g.session, 'rencana', 'pengadaan'); if (ditolak) return ditolak;
+  const ditolak = await tolakKecualiEdit(g.session, 'penawaran'); if (ditolak) return ditolak;
   const step = new URL(req.url).searchParams.get('step');
   if (step !== 'pratinjau' && step !== 'simpan') return tolak('Langkah impor tidak dikenali. Muat ulang halaman, lalu ulangi.');
   const limited = await bbaRateLimit(g.session.userId, `penawaran-impor-${step}`, step === 'simpan' ? 10 : 30); if (limited) return limited;

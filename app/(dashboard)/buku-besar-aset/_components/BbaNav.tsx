@@ -16,40 +16,35 @@ export const HALAMAN_BBA: Partial<Record<MenuBba, string>> = {
   aset:    '/buku-besar-aset/aset',
   rencana: '/buku-besar-aset',
   pengadaan: '/buku-besar-aset/pengadaan',
+  penawaran: '/buku-besar-aset/penawaran',
   master:  '/buku-besar-aset/master',
   cetak:   '/buku-besar-aset/cetak',
 };
 
 const IKON: Record<MenuBba, ReactNode> = {
   aset: <BookOpen size={17} />, rencana: <ClipboardList size={17} />, pengadaan: <ShoppingCart size={17} />,
-  master: <Layers size={17} />, cetak: <Printer size={17} />,
+  penawaran: <Tags size={17} />, master: <Layers size={17} />, cetak: <Printer size={17} />,
 };
 
 export function bagianTerbuka(peta: PetaIzinLayar): MenuBba[] {
   return MENU_BBA.filter(m => HALAMAN_BBA[m] && peta[m] !== 'TIDAK');
 }
 
-/**
- * Penawaran Rekanan (CONCEPT-bba-revamp-alur §5A) bukan bagian izin tersendiri: dilihat semua pemegang BBA, diubah
- * pemegang EDIT Rencana ATAU Pengadaan.
- */
-export const HALAMAN_PENAWARAN = '/buku-besar-aset/penawaran';
-export type HalamanBba = MenuBba | 'penawaran';
-export const bolehUbahPenawaran = (peta: PetaIzinLayar) => peta.rencana === 'EDIT' || peta.pengadaan === 'EDIT';
+/** Penawaran Rekanan (CONCEPT-bba-revamp-alur §5A) — bagian izin sendiri sejak 2026-12-01, diatur di Admin Panel. */
+export type HalamanBba = MenuBba;
+export const bolehUbahPenawaran = (peta: PetaIzinLayar) => peta.penawaran === 'EDIT';
 /** Urutan bilah tab = urutan kerja (rencana → pengadaan → buku aset), lalu alat pendukung. Bukan urutan izin `MENU_BBA`. */
 const URUTAN_NAV: readonly HalamanBba[] = ['rencana', 'pengadaan', 'aset', 'penawaran', 'master', 'cetak'];
 function urutanNav(peta: PetaIzinLayar): HalamanBba[] {
-  const terbuka = new Set<HalamanBba>([...bagianTerbuka(peta), 'penawaran']);
+  const terbuka = new Set<HalamanBba>(bagianTerbuka(peta));
   return URUTAN_NAV.filter(h => terbuka.has(h));
 }
-const hrefHalaman = (h: HalamanBba) => (h === 'penawaran' ? HALAMAN_PENAWARAN : HALAMAN_BBA[h]!);
-const labelHalaman = (h: HalamanBba) => (h === 'penawaran' ? 'Penawaran' : LABEL_MENU_BBA[h]);
 
 /** Isi `nav` FloatingDock: bagian yang terbuka. Kembali ke Menu ada di lencana profil (CONCEPT-bba-revamp-alur §3.5). */
 export function navDockBba(peta: PetaIzinLayar, aktif: HalamanBba, pergi: (href: string) => void) {
   return urutanNav(peta).map(m => ({
-    icon: m === 'penawaran' ? <Tags size={17} /> : IKON[m], label: labelHalaman(m), current: m === aktif,
-    onClick: () => { if (m !== aktif) pergi(hrefHalaman(m)); },
+    icon: IKON[m], label: LABEL_MENU_BBA[m], current: m === aktif,
+    onClick: () => { if (m !== aktif) pergi(HALAMAN_BBA[m]!); },
   }));
 }
 
@@ -70,14 +65,14 @@ export default function BbaNav({ aktif, peta, c, tahun, segarkan, pindah }: Prop
       {urutanNav(peta).map(m => {
         const kini = m === aktif;
         // Cetak memang tanpa jalur tulis bagi siapa pun — ikon "hanya melihat" di situ menyesatkan.
-        const hanyaLihat = m === 'penawaran' ? !bolehUbahPenawaran(peta) : peta[m] === 'LIHAT' && !MENU_BACA_SAJA_BBA.includes(m);
+        const hanyaLihat = peta[m] === 'LIHAT' && !MENU_BACA_SAJA_BBA.includes(m);
         return (
-          <Link key={m} href={hrefHalaman(m)} aria-current={kini ? 'page' : undefined}
+          <Link key={m} href={HALAMAN_BBA[m]!} aria-current={kini ? 'page' : undefined}
             data-tooltip={hanyaLihat ? 'Izin Anda di bagian ini: hanya melihat' : undefined}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 2px 10px', marginBottom: -1, fontSize: 13, fontWeight: kini ? 700 : 500,
               textDecoration: 'none', whiteSpace: 'nowrap', color: kini ? '#EF9F27' : c.sub, borderBottom: `2px solid ${kini ? '#EF9F27' : 'transparent'}` }}>
             {IKON_TAB[m]}
-            {labelHalaman(m)}
+            {LABEL_MENU_BBA[m]}
             {hanyaLihat && <Eye size={12} style={{ opacity: .7 }} />}
           </Link>
         );
