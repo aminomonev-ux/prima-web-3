@@ -142,6 +142,11 @@ ok('E3b Penawaran Produk: ada di daftar, BUKAN berharga (harga boleh kosong/0), 
   ok('E3c jenis surat wajib dari form: bawaan kosong, Simpan mati, route menolak (baru selalu, ubah bila dikirim) sebelum menyimpan',
     f.includes("jenis: s?.jenis_surat ?? '',") && !f.includes(": JENIS_SURAT[0], nomor") && f.includes('!k.jenis.trim() ? PETUNJUK_JENIS_SURAT')
     && r.includes("if ((!ubah || jenis !== undefined) && !jenis?.trim())") && iJenis > 0 && iJenis < r.indexOf('simpanPenawaran(p.data'))
+  const imp = sumber('app/api/buku-besar-aset/penawaran/impor/route.ts')
+  const iImpJenis = imp.indexOf("if (!kp.data.jenis_surat?.trim()) return NextResponse.json({ ok: false, code: 'JENIS_WAJIB'")
+  ok('E3d Impor "satu surat" (kepala diketik di modal) = form: jenis kosong bawaan, wajib, ditolak route sebelum menyimpan; berkas Matriks tidak',
+    f.includes("tgl: tanggalHariIniWIB(), jenis: '' })") && f.includes('!kp.jenis.trim() ? PETUNJUK_JENIS_SURAT')
+    && iImpJenis > imp.indexOf('// ── Templat lama') && iImpJenis < imp.indexOf('simpanPenawaran(z.data') && imp.indexOf('JENIS_WAJIB') > imp.indexOf('// ── Templat lama'))
 }
 ok('E4 nama rekanan dirapikan (baris baru, spasi, titik badan usaha) & dibandingkan tanpa beda ejaan', rapikanNamaRekanan('PT  Medal Darma Buana\n') === 'PT. Medal Darma Buana'
   && rapikanNamaRekanan('cv medika') === 'CV. medika' && kunciRekanan('PT. Medal Darma Buana') === kunciRekanan('pt medal  darma buana') && rapikanNamaRekanan('Toko Abadi') === 'Toko Abadi'

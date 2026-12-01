@@ -749,7 +749,7 @@ type PratinjauImpor =
 function ModalImporPenawaran({ c, rekanan, onTutup, onTersimpan }: { c: WarnaBba; rekanan: SaranRekanan[]; onTutup: () => void; onTersimpan: () => void }) {
   const [berkas, setBerkas] = useState<File | null>(null);
   const [pr, setPr] = useState<PratinjauImpor | null>(null);
-  const [kp, setKp] = useState({ rekanan: '', nomor: '', tgl: tanggalHariIniWIB(), jenis: JENIS_SURAT[0] as string });
+  const [kp, setKp] = useState({ rekanan: '', nomor: '', tgl: tanggalHariIniWIB(), jenis: '' });
   const [sibuk, setSibuk] = useState(false);
   const inp: React.CSSProperties = { border: `1px solid ${c.border}`, borderRadius: 6, padding: '6px 9px', fontSize: 12.5, color: c.text, background: c.input, width: '100%', boxSizing: 'border-box' };
   async function kirim(step: 'pratinjau' | 'simpan') {
@@ -768,7 +768,7 @@ function ModalImporPenawaran({ c, rekanan, onTutup, onTersimpan }: { c: WarnaBba
   }
   const siap = pr?.mode === 'matriks' ? pr.surat.filter(s => !s.sudahAda && !s.masalah) : [];
   const sebab = !pr ? 'Baca berkasnya dulu.' : pr.mode === 'matriks' ? (siap.length ? null : 'Tidak ada surat baru yang bisa dicatat.')
-    : !kp.rekanan.trim() ? 'Nama rekanan wajib.' : !kp.tgl ? 'Tanggal surat wajib.' : null;
+    : !kp.rekanan.trim() ? 'Nama rekanan wajib.' : !kp.jenis.trim() ? PETUNJUK_JENIS_SURAT : !kp.tgl ? 'Tanggal surat wajib.' : null;
   const th: React.CSSProperties = { fontSize: 10.5, color: c.sub, textAlign: 'left', padding: '5px 8px', borderBottom: `1px solid ${c.border}`, whiteSpace: 'nowrap' };
   const td: React.CSSProperties = { fontSize: 12, padding: '6px 8px', borderBottom: `1px solid ${c.border}`, verticalAlign: 'top' };
   return (
@@ -809,7 +809,7 @@ function ModalImporPenawaran({ c, rekanan, onTutup, onTersimpan }: { c: WarnaBba
           <div style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Rekanan *<CariPilih c={c} inp={inp} teks={kp.rekanan} onTeks={t => setKp({ ...kp, rekanan: t })} opsi={rekanan.map(r => ({ kunci: r.nama, label: r.nama, sub: gabungPicKontak(r.pic_nama, r.kontak) || null }))} onPilih={o => setKp({ ...kp, rekanan: o.kunci })} manual={t => `Rekanan baru: “${rapikanNamaRekanan(t)}”`} /></div>
           <label style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>No. surat<input value={kp.nomor} onChange={e => setKp({ ...kp, nomor: e.target.value })} style={inp} /></label>
           <label style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Tanggal surat *<input type="date" value={kp.tgl} onChange={e => setKp({ ...kp, tgl: e.target.value })} style={inp} /></label>
-          <div style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Jenis surat<CariPilih c={c} inp={inp} teks={kp.jenis} onTeks={t => setKp({ ...kp, jenis: t })} opsi={JENIS_SURAT.map(j => ({ kunci: j, label: j }))} onPilih={o => setKp({ ...kp, jenis: o.kunci })} manual={t => `Pakai “${t}”`} /></div>
+          <div style={{ fontSize: 11, color: c.sub, display: 'grid', gap: 4 }}>Jenis surat *<CariPilih c={c} inp={!kp.jenis.trim() ? { ...inp, borderColor: '#BA7517' } : inp} teks={kp.jenis} placeholder="pilih jenis surat" onTeks={t => setKp({ ...kp, jenis: t })} opsi={JENIS_SURAT.map(j => ({ kunci: j, label: j }))} onPilih={o => setKp({ ...kp, jenis: o.kunci })} manual={t => `Pakai “${t}”`} /></div>
         </div>
         <div style={{ fontSize: 12.5, marginBottom: 6 }}><b>{pr.item.length} barang terbaca</b> · {pr.item.filter(i => i.barang_id).length} cocok dengan Master Barang.</div>
         <div style={{ border: `1px solid ${c.border}`, borderRadius: 8, maxHeight: 240, overflow: 'auto' }}>

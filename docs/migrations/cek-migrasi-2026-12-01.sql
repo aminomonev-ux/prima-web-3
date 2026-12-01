@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════════════════════════════════
--- CEK migrasi untuk kode s.d. bac0b7d (BBA penawaran master + arsip Drive per catatan) — HANYA MEMBACA.
+-- CEK migrasi rilis 2026-12-01 (BBA penawaran master + arsip Drive per catatan + izin Penawaran) — HANYA MEMBACA.
 -- Aman dijalankan kapan saja, sebelum DAN sesudah migrasinya. Jalankan di database PRIMA (HeidiSQL: pilih prima_db dulu;
 -- atau: mysql -u prima -p prima_db < cek-migrasi-2026-12-01.sql).
 --
@@ -9,6 +9,9 @@
 --   3. migration-drive-arsip-asal.sql
 --   4. migration-bba-penawaran-master.sql   (SESUDAH 2: isi awal lampiran mengambil nama berkas dari drive_arsip)
 --   5. migration-drive-arsip-folder.sql
+--   6. migration-bba-izin-penawaran.sql     (DATA saja, aman diulang — Penawaran jadi bagian izin BBA sendiri)
+--      Diperiksa dari ISINYA: tiap pemegang izin Ubah Rencana/Pengadaan dari Admin Panel sudah punya baris Penawaran.
+--      Server yang belum pernah memberi izin per orang/peran sama sekali langsung SUDAH — memang tidak ada yang disalin.
 --
 -- Hasil 1 = per objek: SUDAH / BELUM.
 -- Hasil 2 = ringkasan per migrasi + tindakan.
@@ -61,6 +64,10 @@ FROM (
          EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'drive_arsip' AND COLUMN_NAME = 'rapikan_galat')
   UNION ALL SELECT 5, 'migration-drive-arsip-folder.sql', 'kolom drive_arsip.rapikan_pada',
          EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'drive_arsip' AND COLUMN_NAME = 'rapikan_pada')
+
+  -- 6. migration-bba-izin-penawaran.sql (isi data)
+  UNION ALL SELECT 6, 'migration-bba-izin-penawaran.sql', 'izin Penawaran per ORANG (Pusat Akses) tersalin', NOT EXISTS (SELECT 1 FROM menu_user_access a WHERE a.app_key = 'buku_besar_aset' AND a.menu_key IN ('buku_besar_aset.rencana', 'buku_besar_aset.pengadaan') AND a.izin = 'EDIT' AND NOT EXISTS (SELECT 1 FROM menu_user_access b WHERE b.user_id = a.user_id AND b.app_key = 'buku_besar_aset' AND b.menu_key = 'buku_besar_aset.penawaran'))
+  UNION ALL SELECT 6, 'migration-bba-izin-penawaran.sql', 'izin Penawaran per PERAN (matriks Peran) tersalin', NOT EXISTS (SELECT 1 FROM menu_role_access a WHERE a.app_key = 'buku_besar_aset' AND a.menu_key IN ('buku_besar_aset.rencana', 'buku_besar_aset.pengadaan') AND a.izin = 'EDIT' AND NOT EXISTS (SELECT 1 FROM menu_role_access b WHERE b.role = a.role AND b.app_key = 'buku_besar_aset' AND b.menu_key = 'buku_besar_aset.penawaran'))
 ) x
 ORDER BY x.urut, x.objek;
 
@@ -74,6 +81,7 @@ SELECT r.urut, r.migrasi, CONCAT(r.sudah, '/', r.total) AS objek_ada,
          WHEN r.urut = 1 THEN 'BELUM/SEBAGIAN — jalankan paket-2026-11-27-cek.sql dulu, ikuti petunjuknya'
          WHEN r.sudah = 0 THEN 'BELUM — jalankan'
          WHEN r.urut IN (3, 5) THEN 'SEBAGIAN — jalankan; galat 1060/1061 "Duplicate …" boleh diabaikan'
+         WHEN r.urut = 6 THEN 'BELUM/SEBAGIAN — jalankan (data saja, aman diulang)'
          ELSE 'SEBAGIAN — JANGAN dijalankan utuh (ADD COLUMN gagal di tengah), kirim hasil cek ini dulu'
        END AS tindakan
 FROM (
@@ -95,6 +103,8 @@ FROM (
   SELECT 5, 'migration-drive-arsip-folder.sql', 5,
          (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('drive_folder_catatan', 'drive_pintasan'))
        + (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'drive_arsip' AND COLUMN_NAME IN ('folder_kunci', 'rapikan_galat', 'rapikan_pada'))
+  UNION ALL
+  SELECT 6, 'migration-bba-izin-penawaran.sql', 2, (NOT EXISTS (SELECT 1 FROM menu_user_access a WHERE a.app_key = 'buku_besar_aset' AND a.menu_key IN ('buku_besar_aset.rencana', 'buku_besar_aset.pengadaan') AND a.izin = 'EDIT' AND NOT EXISTS (SELECT 1 FROM menu_user_access b WHERE b.user_id = a.user_id AND b.app_key = 'buku_besar_aset' AND b.menu_key = 'buku_besar_aset.penawaran'))) + (NOT EXISTS (SELECT 1 FROM menu_role_access a WHERE a.app_key = 'buku_besar_aset' AND a.menu_key IN ('buku_besar_aset.rencana', 'buku_besar_aset.pengadaan') AND a.izin = 'EDIT' AND NOT EXISTS (SELECT 1 FROM menu_role_access b WHERE b.role = a.role AND b.app_key = 'buku_besar_aset' AND b.menu_key = 'buku_besar_aset.penawaran')))
 ) r
 ORDER BY r.urut;
 

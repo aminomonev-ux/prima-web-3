@@ -4,7 +4,7 @@ import { bbaRateLimit } from '@/lib/data/buku-besar-aset-schemas';
 import { KepalaPenawaranSchema, PenawaranSimpanSchema } from '@/lib/data/bba-penawaran-schemas';
 import { bacaPenawaranGrid, tulisTemplatPenawaran, MAKS_LEMBAR_PENAWARAN } from '@/lib/bba/penawaran-impor';
 import { bacaMatriksGrid, kunciSuratMatriks, type SuratMatriks } from '@/lib/bba/penawaran-matriks';
-import { JENIS_SURAT, LABEL_PAJAK, LABEL_TINDAK_LANJUT, STATUS_PAJAK, STATUS_TINDAK_LANJUT } from '@/lib/bba/penawaran';
+import { JENIS_SURAT, LABEL_PAJAK, LABEL_TINDAK_LANJUT, STATUS_PAJAK, STATUS_TINDAK_LANJUT, PETUNJUK_JENIS_SURAT } from '@/lib/bba/penawaran';
 import { kunciNamaBarang } from '@/lib/bba/barang';
 import { polosSelExcel } from '@/lib/shared/excel-sel';
 import type { MasterKategoriData } from '@/lib/bba/kategori';
@@ -148,6 +148,8 @@ export async function POST(req: NextRequest) {
   try { kepala = JSON.parse(String(form?.get('kepala') ?? 'null')); } catch { /* ditolak Zod di bawah */ }
   const kp = KepalaPenawaranSchema.safeParse(kepala);
   if (!kp.success) return tolak('Kepala surat tidak valid: ' + kp.error.issues[0].message);
+  // Kepala mode ini diketik di modal = form surat → jenis wajib dipilih, sama dengan route form (berkas Matriks tetap boleh tanpa jenis).
+  if (!kp.data.jenis_surat?.trim()) return NextResponse.json({ ok: false, code: 'JENIS_WAJIB', message: PETUNJUK_JENIS_SURAT }, { status: 400 });
   const z = PenawaranSimpanSchema.safeParse({ kepala: kp.data, item: item.map(i => ({ barang_id: i.barang_id, nama_barang: i.nama_barang, merk_tipe: i.merk_tipe, spesifikasi: i.spesifikasi, satuan: i.satuan, harga_satuan: i.harga_satuan })) });
   if (!z.success) return tolak(z.error.issues[0].message);
   try {
