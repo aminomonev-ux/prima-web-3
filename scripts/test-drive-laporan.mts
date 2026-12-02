@@ -553,6 +553,51 @@ if (c) {
       && sumber('app/api/rencana-aksi/route.ts').includes('listRencanaAksi(parsed.data.tahun, parsed.data.level)'))
     await LD.aturModul('renaksi', false)
 
+    // ─── H. Tautan "Buka di Drive" (konsep §7/§14) ────────────────────────────
+    const LT = await import('../lib/data/laporan-drive-tautan')
+    const tautan = await LT.bacaTautanLaporan(['renaksi:2060:cetak', `iki:${ids.i1}`, 'renaksi:2060:tidak-ada'])
+    ok('H1 tautan hanya untuk berkas yang terkirim & belum dipindah ke _Dihapus; url = berkas Drive-nya',
+      Object.keys(tautan).join() === 'renaksi:2060:cetak' && tautan['renaksi:2060:cetak'].url === `https://drive.google.com/file/d/${rC?.file_id}/view`
+      && !!tautan['renaksi:2060:cetak'].terkirim && (await LT.bacaTautanLaporan([])) !== null, JSON.stringify(tautan))
+    const rute = tanpaKomentar(sumber('app/api/laporan-drive/tautan/route.ts'))
+    ok('H2 pagar per modul = pagar Unduh + sakelar: BLUD per menu, PK menu Riwayat, Usulan hanya admin; tanpa panggilan Google',
+      rute.includes("case 'renaksi': return (await guardRenaksi()).ok;") && rute.includes("case 'iki':     return (await guardIki()).ok;")
+      && rute.includes("case 'lkjip':   return (await guardLkjip()).ok;") && rute.includes("!(await kinerjaMati(s.role)) && hasAppAccess(s.userId, s.role, isKinerjaRole)")
+      && rute.includes("!(await pkMati(s.role)) && bolehBukaPk(s.userId, s.role, 'riwayat')")
+      && rute.includes("!(await usulanMati(s.role)) && (ADMIN_ROLES as readonly string[]).includes(s.role)")
+      && rute.includes("if (await bludMati(s.role, realisasi ? 'realisasi' : undefined)) return false;")
+      && rute.includes("if (jenis === 'realisasi-pj') return { menu: ['realisasi'], realisasi: true };")
+      && rute.includes("if (jenis === 'spj') return { menu: ['cetak', 'tutup-kas'], realisasi: true };")
+      && !/services\/drive|googleapis/.test(rute) && /if \(!session\) return/.test(rute))
+    // Kunci tiap layar WAJIB = kunci penyedia — salah ketik satu huruf membuat tautannya diam-diam tak pernah tampil.
+    const LAYAR: [string, string[]][] = [
+      ['app/(dashboard)/kinerja/_tabs/CetakTab.tsx', ["`kinerja:${tahun}:${pilihanVersi === 'murni' ? 'rekap-murni' : 'rekap'}`", '`kinerja:${tahun}:realisasi:${realisasiSumber}`']],
+      ['app/(dashboard)/kinerja/_tabs/SskTab.tsx', ['`kinerja:${tahun}:rko:${activeSumber}`', '`kinerja:${tahun}:rko-murni:${activeSumber}`']],
+      ['app/(dashboard)/rencana-aksi/_components/CetakPanel.tsx', ['`renaksi:${tahun}:cetak`']],
+      ['app/(dashboard)/rencana-aksi/_components/MatrixBulananModal.tsx', ['`renaksi:${tahun}:matriks`']],
+      ['app/(dashboard)/iki/[id]/editor-client.tsx', ['`iki:${doc.id}`']],
+      ['app/(dashboard)/perjanjian-kinerja/riwayat/riwayat-client.tsx', ["r.status === 'FINAL' ? `pk:${r.id}` : null"]],
+      ['app/(dashboard)/lkjip/lkjip-client.tsx', ["`lkjip:${d.id}:${d.status === 'FINAL' ? 'final' : 'terkini'}`"]],
+      ['app/(dashboard)/usulan-kebutuhan/_panels/SemuaPanel.tsx', ['`usulan:${filterTahun}`']],
+      ['app/(dashboard)/usulan-kebutuhan/_panels/DataUsulanPanel.tsx', ['`usulan:${filterTahun}`']],
+      ['app/(dashboard)/blud/cetak/cetak-client.tsx', ["dpa: 'dpa', dpaPerubahan: 'dpa-perubahan', penanggungJawab: 'rekap-pj-dpa'", "rekapPergeseran: 'pergeseran', penanggungJawab: 'rekap-pj-pergeseran'", '`blud:${tahun}:${jenis}`']],
+      ['app/(dashboard)/blud/realisasi/realisasi-client.tsx', ['`blud:${tahun}:realisasi-pj`']],
+      ['app/(dashboard)/blud/tutup-kas/tutup-kas-client.tsx', ['`blud:${tahun}:spj:${bulan}`']],
+    ]
+    const kurang = LAYAR.flatMap(([f, ks]) => ks.filter(x => !sumber(f).includes(x)).map(x => `${f}: ${x}`))
+      .concat(LAYAR.filter(([f]) => !sumber(f).includes("import BukaDiDrive from '@/components/drive/BukaDiDrive'")).map(([f]) => `${f}: impor`))
+    ok('H3 tiap layar memasang BukaDiDrive dengan kunci yang dipakai penyedianya',
+      kurang.length === 0
+      && ["`kinerja:${t.tahun}:rekap`", "`kinerja:${t.tahun}:rekap-murni`", "`kinerja:${t.tahun}:realisasi:${s}`", "`kinerja:${t.tahun}:rko:${s}`", "`kinerja:${t.tahun}:rko-murni:${s}`"].every(x => sumber('lib/data/laporan-drive-kinerja.ts').includes(x))
+      && ["`renaksi:${tahun}:cetak`", "`renaksi:${tahun}:matriks`"].every(x => sumber('lib/data/laporan-drive-renaksi.ts').includes(x))
+      && sumber('lib/data/laporan-drive-usulan.ts').includes('`usulan:${tahun}`')
+      && ['`blud:${t.tahun}:dpa`', '`blud:${t.tahun}:dpa-perubahan`', '`blud:${t.tahun}:pergeseran`', '`blud:${t.tahun}:rekap-pj-dpa`', '`blud:${t.tahun}:rekap-pj-pergeseran`', '`blud:${t.tahun}:realisasi-pj`', '`blud:${t.tahun}:spj:${b}`'].every(x => sumber('lib/data/laporan-drive-blud.ts').includes(x))
+      && sumber('lib/data/laporan-drive-lkjip.ts').includes(':terkini') && sumber('lib/data/laporan-drive-lkjip.ts').includes(':final'),
+      kurang.join(' | '))
+    const SL = await import('../lib/shared/laporan-drive')
+    ok('H4 keterangan tautan menyebut jam kiriman & bahwa aksesnya milik Google Drive', /terakhir diperbarui 2060-01-01 10:00/.test(SL.keteranganTautan({ url: 'u', nama: 'n', terkirim: '2060-01-01 10:00' }))
+      && /folder Drive modul ini sudah dibagikan/.test(SL.keteranganTautan({ url: 'u', nama: 'n', terkirim: null })) && SL.urlBerkasDrive('a/b') === 'https://drive.google.com/file/d/a%2Fb/view')
+
     await LD.aturModul('pk', false)
     await k.query('UPDATE pk_dokumen SET generated_at = generated_at + INTERVAL 1 SECOND WHERE id = ?', [ids.p1])
     const h11 = await kirim(true)

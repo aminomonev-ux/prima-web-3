@@ -16,6 +16,7 @@ import { DEFAULT_CETAK_FILTER, ALL_LEVELS, buildCetakRows, catatanPaguCetak, cet
 import { paguBaris, tulisPerSumber } from '@/lib/renaksi/pagu';
 import { apiListAll } from '../_lib/api';
 import { buildCombinedPdf, exportCombinedPdf, exportCombinedXlsx } from '../_lib/exports';
+import BukaDiDrive from '@/components/drive/BukaDiDrive';
 
 interface Props {
   tahun: number;
@@ -112,6 +113,8 @@ export default function CetakPanel({ tahun, notify }: Props) {
               disabled={!hier.length || loading} data-tooltip="Unduh PDF (sesuai filter)" />
             <DownloadButton variant="excel" label="Excel" onClick={handleExcel}
               disabled={!hier.length || loading} data-tooltip="Unduh Excel (sesuai filter)" />
+            {/* Salinan Drive = setelan cetak bawaan, bukan filter yang sedang dipilih (konsep §14). */}
+            <BukaDiDrive kunci={`renaksi:${tahun}:cetak`} />
             <SalinKeLkjip salinan={hier.length && !loading ? salinanRenaksiCetak(tahun, filter) : null}
               tabel={() => document.querySelector<HTMLTableElement>('table[data-salin-lkjip="renaksi-cetak"]')}
               alasanMati="Belum ada baris sesuai filter." />

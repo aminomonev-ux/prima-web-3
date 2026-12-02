@@ -20,6 +20,7 @@ import OpsiDropdown from '@/components/blud/OpsiDropdown'
 import SpandukLihat from '@/components/blud/SpandukLihat'
 import TautanMenu from '@/components/blud/TautanMenu'
 import { confirmDialog } from '@/components/ui/ConfirmDialog'
+import BukaDiDrive from '@/components/drive/BukaDiDrive'
 
 const CURRENT_YEAR = new Date().getFullYear()
 const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -345,6 +346,7 @@ export default function TutupKasClient(
               Unduh SPJ Bulanan
             </PrimaButton>
           )}
+          {bolehUnduhSpj && <BukaDiDrive kunci={tahun != null ? `blud:${tahun}:spj:${bulan}` : null} label="SPJ di Drive" />}
           {terkunci && bolehBukaKembali && (
             <PrimaButton variant="warning" size="sm" onClick={() => { setBukaGagal(null); setBukaModal(true) }}>
               Buka Kembali

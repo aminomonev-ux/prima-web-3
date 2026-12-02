@@ -14,6 +14,7 @@ import type { Role } from '@/types';
 import type { UsulanHeader, KPIData } from '../_types';
 import { fmtRp, fmtTgl, HIDE_BIDANG_STATUSES } from '../_types';
 import { StatusBadgesCell, StatusOptions, PaguKpiBar, Pagination } from '../_utils';
+import BukaDiDrive from '@/components/drive/BukaDiDrive';
 
 interface Props {
   role: Role;
@@ -80,6 +81,8 @@ export function SemuaPanel({
         <PrimaButton variant="ghost" size="sm" iconLeft={<RefreshCw size={13}/>} onClick={() => setPage(page)}>Refresh</PrimaButton>
         <DownloadButton variant="excel" label="Excel" size="sm" onClick={() => onExportExcel(data, exportName)} />
         <DownloadButton variant="pdf" label="PDF" size="sm" onClick={() => onExportPdf(exportTitle, data)} />
+        {/* Rekap Usulan setahun di Drive (semua sub-bidang) — hanya untuk admin, dijaga server. */}
+        <BukaDiDrive kunci={filterTahun ? `usulan:${filterTahun}` : null} label="Rekap di Drive" />
       </div>
       <div className="ua-table-wrap">
         {loading ? <div style={{padding:'32px',textAlign:'center',color:'#9ca3af'}}>Memuat...</div>

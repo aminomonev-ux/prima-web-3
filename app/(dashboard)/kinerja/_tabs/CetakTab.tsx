@@ -17,6 +17,7 @@ import { hitungRekap, bulanTersedia, type ItemSskAktif } from '@/lib/kinerja/rek
 import { hitungJumlahBulan, bulanBerdata, tandaYatim, catatanYatimBulan } from '@/lib/kinerja/cetak-detail';
 import { exportRealisasiExcel, exportRealisasiPdf, exportRekapExcel, exportRekapPdf,
   exportBundelExcel, exportBundelPdf, PENANDA_TANGAN, LABEL_TOTAL_REKAP, type BagianDetail } from '../_exports';
+import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import { uiTheme } from '@/lib/theme';
 import { ringkasVersiRekap, sumberTanpaVersi, versiCetak, labelVersi,
   type PilihanVersiRekap, type VersiSumberRekap } from '@/lib/kinerja/versi';
@@ -364,6 +365,8 @@ export default function CetakTab({
                 </PrimaButton>
                 <DownloadButton variant="excel" label="Excel" onClick={doExportRekapExcel} disabled={!rekap} />
                 <DownloadButton variant="pdf"   label="PDF"   onClick={doExportRekapPdf}   disabled={!rekap} />
+                {/* Salinan Drive = s.d. bulan berjalan, kedalaman S/D Uraian SSK (konsep §14) — versinya ikut pilihan layar. */}
+                <BukaDiDrive kunci={`kinerja:${tahun}:${pilihanVersi === 'murni' ? 'rekap-murni' : 'rekap'}`} />
                 <SalinKeLkjip
                   salinan={rekap ? salinanKinerjaRekap({ tahun: Number(tahun), sdBulan: bulanRekapPilih, versi: pilihanVersi, kedalaman: rekapDepth }) : null}
                   tabel={() => document.querySelector<HTMLTableElement>('table[data-salin-lkjip="kinerja-rekap"]')}
@@ -408,6 +411,8 @@ export default function CetakTab({
             </PrimaButton>
             <DownloadButton variant="excel" label="Excel" onClick={doExportRealisasiExcel} disabled={bulanTampil.length === 0} />
             <DownloadButton variant="pdf" label="PDF" onClick={doExportRealisasiPdf} disabled={bulanTampil.length === 0} />
+            {/* Drive hanya menyimpan Realisasi versi berlaku. */}
+            <BukaDiDrive kunci={versiDetail.terbaru ? `kinerja:${tahun}:realisasi:${realisasiSumber}` : null} />
             {/* Satu tabel LKJIP = satu bulan; versi terbaru disalin sebagai Versi Berlaku supaya ikut Perubahan berikutnya. */}
             <SalinKeLkjip
               salinan={bulanEfektif === 'semua' ? null : salinanKinerjaDetail({ tahun: Number(tahun), sumber: realisasiSumber, bulan: bulanEfektif,

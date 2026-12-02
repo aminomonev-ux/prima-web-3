@@ -19,6 +19,7 @@ import type { Role } from '@/types'
 import type { PilihanLampiran } from '@/lib/data/pk-lampiran-blud'
 import PilihLampiranBlud, { queryLampiran, type AksiUnduh } from './PilihLampiranBlud'
 import PilihLampiranMassal from './PilihLampiranMassal'
+import BukaDiDrive from '@/components/drive/BukaDiDrive'
 import { BATAS_PDF_MASSAL, BATAS_UNDUH_MASSAL, PERMINTAAN_PDF_MASSAL, namaUnik, potongPer } from '@/lib/pk/unduh-massal'
 
 const alamatUnduh = (id: number, format: 'word' | 'pdf', lampiran: string) =>
@@ -487,6 +488,9 @@ export default function RiwayatClient({ role, bolehUbah }: Props) {
                               style={btnIcon('#EF9F27')}>
                               {membuatPdf === r.id ? <Loader2 size={12} className="pk-spin" /> : <FileDown size={12} />}
                             </button>
+                            {/* Drive menyimpan Word FINAL tersimpan saja (tanpa lampiran BLUD per PJ). */}
+                            <BukaDiDrive kunci={r.status === 'FINAL' ? `pk:${r.id}` : null} ringkas posTooltip="left"
+                              gaya={btnIcon('#85B7EB')} />
                           </>
                         )}
                         {bolehUbah && r.status === 'FINAL' && (

@@ -22,6 +22,7 @@ import type { MutasiInput } from '@/lib/blud/mutasi'
 import { catatanBabak, keBabak } from '@/lib/blud/perubahan'
 import type { PenandaPerubahan } from '@/lib/blud/sumber-pagu'
 import { versiSebelumnya, acuanPergeseranPj, type KonteksPjMentah } from '@/lib/blud/rekap-pj'
+import BukaDiDrive from '@/components/drive/BukaDiDrive'
 
 // ── Types lokal (sinkron dengan lib/blud/cetak-data.ts) ──
 type Menu = 'dpa' | 'pergeseran' | 'master-akun'
@@ -134,6 +135,16 @@ const VIEW_OPTIONS: Record<Menu, Array<{ value: View; label: string }>> = {
   'master-akun': [
     { value: 'masterAkun',       label: 'Master Akun' },
   ],
+}
+
+/** Berkas laporan modul BLUD di Drive untuk view Cetak yang terbuka (`lib/data/laporan-drive-blud.ts`); null = tak disalin. */
+function kunciDriveCetak(menu: Menu, view: View, tahun: number): string | null {
+  const jenis = menu === 'dpa'
+    ? ({ dpa: 'dpa', dpaPerubahan: 'dpa-perubahan', penanggungJawab: 'rekap-pj-dpa' } as Partial<Record<View, string>>)[view]
+    : menu === 'pergeseran'
+      ? ({ rekapPergeseran: 'pergeseran', penanggungJawab: 'rekap-pj-pergeseran' } as Partial<Record<View, string>>)[view]
+      : undefined
+  return jenis ? `blud:${tahun}:${jenis}` : null
 }
 
 export default function CetakClient() {
@@ -690,6 +701,8 @@ export default function CetakClient() {
                 apa pun untuk diunduh — tombol yang ujungnya "Data kosong" dimatikan sejak awal. */}
             <DownloadButton variant="pdf" label="PDF" onClick={onPdf} disabled={!adaBaris} />
             <DownloadButton variant="excel" label="Excel" onClick={onExcel} disabled={!adaBaris} />
+            {/* Drive menyimpan versi TERAKHIR tiap jenis (konsep §3) — tanggal yang dipilih di sini tidak berpengaruh. */}
+            <BukaDiDrive kunci={kunciDriveCetak(menu, view, tahun)} label="Drive (versi terakhir)" />
           </div>
           {viewBertandaTangan(view, hanyaBergeser) && (() => {
             const k = kalimatTtdCetak(infoTtd, tahun)

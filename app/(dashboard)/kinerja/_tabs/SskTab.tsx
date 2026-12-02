@@ -13,6 +13,7 @@ import { InputNominal } from '@/components/ui/input-nominal';
 import type { SumberSSK, SskRow, RekeningRow, MonthKey } from '../_types';
 import { SUMBER_LIST, SSK_THEME, MONTHS_KEYS, MONTH_SHORT, emptyMonths } from '../_utils';
 import { exportSskExcel, exportSskPdf } from '../_exports';
+import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import ImportRkoModal from '@/components/kinerja/ImportRkoModal';
 import RiwayatSimpanModal from '@/components/kinerja/RiwayatSimpanModal';
 import { hitungTurunanRko } from '@/lib/kinerja/gabung-rko';
@@ -407,6 +408,10 @@ export default function SskTab({
     } catch { toast.error('Gagal membuat versi baru'); }
   }
 
+  // Drive menyimpan RKO versi terbaru + RKO Murni (bila sudah ada Perubahan); versi Perubahan antara tidak disalin.
+  const kunciDriveRko = versiTerbaru && versiTerbaru.versi_tipe === sskVersi.tipe && versiTerbaru.versi_seq === sskVersi.seq
+    ? `kinerja:${tahun}:rko:${activeSumber}`
+    : sskVersi.tipe === 'MURNI' ? `kinerja:${tahun}:rko-murni:${activeSumber}` : null;
   const doExportSskExcel = () => exportSskExcel({ rows: sskRows, sumber: activeSumber, tahun, versi: versiLabel });
   const doExportSskPdf   = () => exportSskPdf  ({ rows: sskRows, sumber: activeSumber, tahun, versi: versiLabel });
 
@@ -493,6 +498,7 @@ export default function SskTab({
             </PrimaButton></Tip>
             <DownloadButton variant="excel" label="Excel" onClick={doExportSskExcel} />
             <DownloadButton variant="pdf" label="PDF" onClick={doExportSskPdf} />
+            <BukaDiDrive kunci={kunciDriveRko} />
           </div>
         </div>
       )}

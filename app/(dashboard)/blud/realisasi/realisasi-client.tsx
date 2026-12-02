@@ -27,6 +27,7 @@ import TautanMenu from '@/components/blud/TautanMenu'
 import PratinjauSerapanModal from '@/components/blud/PratinjauSerapanModal'
 import { EPS_PRATINJAU, AMBANG_MEPET, mepetSetahun } from '@/lib/blud/pratinjau-serapan'
 import { daftarDiLuarPagu, type DiLuarPagu } from '@/lib/blud/di-luar-pagu'
+import BukaDiDrive from '@/components/drive/BukaDiDrive'
 
 const CURRENT_YEAR = new Date().getFullYear()
 const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -410,6 +411,8 @@ export default function RealisasiClient({ bolehDpa, bolehPergeseran, tahunAwal, 
               <DownloadButton label={mengunduh === 'pdf' ? 'Menyiapkan…' : 'PDF'} variant="pdf" size="sm"
                 disabled={tanpaDpa || rows.length === 0 || mengunduh !== null} onClick={() => unduh('pdf')}
                 data-tooltip="Unduh Realisasi per PJ sebagai PDF" />
+              {/* Drive: s.d. bulan berjalan (tahun lalu s.d. Desember), bukan bulan yang dipilih di sini. */}
+              <BukaDiDrive kunci={tahun ? `blud:${tahun}:realisasi-pj` : null} label="Drive" />
             </>
           )}
           {/* Tahap 2 — murni pembacaan, barisnya dipinjam dari state ini. Tanpa

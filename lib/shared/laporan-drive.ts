@@ -140,3 +140,15 @@ export function ringkasKirimLaporan(h: { dikirim: string[]; dipindah: string[]; 
     h.sisa ? 'berlanjut putaran berikutnya' : '',
   ].filter(Boolean).join('; ').slice(0, 1000);
 }
+
+/** Tautan "Buka di Drive" yang dipulangkan GET /api/laporan-drive/tautan. `terkirim` = jam kiriman terakhir (WIB). */
+export interface TautanLaporan { url: string; nama: string; terkirim: string | null }
+
+/** Halaman berkas di Google Drive (pratinjau, lalu "Buka dengan" Sheets/Docs atau unduh). */
+export const urlBerkasDrive = (fileId: string) => `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`;
+
+/** Keterangan tautan — akses berkasnya milik Google Drive, bukan PRIMA (konsep §7). */
+export function keteranganTautan(t: TautanLaporan): string {
+  return `Salinan otomatis di Google Drive${t.terkirim ? `, terakhir diperbarui ${t.terkirim}` : ''}. `
+    + 'Hanya terbuka bila folder Drive modul ini sudah dibagikan ke akun Google Anda.';
+}

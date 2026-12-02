@@ -14,6 +14,7 @@ import { BULAN_LABELS, hitungCapaianPct, nadaCapaian } from '../_lib/types';
 import { apiUpdateBulanBulk, VersionConflictError, apiGetLock } from '../_lib/api';
 import { exportMatrixBulananXlsx, parseMatrixBulananXlsx } from '../_lib/exports';
 import { usePenanda } from '../_lib/penanda';
+import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import { bacaDesimal, bersihkanKetikan, bulatkanDesimal, tulisDesimal } from '@/lib/shared/desimal';
 
 const MONO = { fontFamily: 'JetBrains Mono, ui-monospace, monospace' as const };
@@ -213,6 +214,7 @@ export default function MatrixBulananModal({ isOpen, tahun, rows, onClose, onSav
               onClick={() => { void exportMatrixBulananXlsx(rows, tahun); }}>
               Unduh Excel
             </PrimaButton>
+            <BukaDiDrive kunci={`renaksi:${tahun}:matriks`} />
             <PrimaButton variant="purple" size="sm" iconLeft={<Upload size={13} />}
               onClick={() => fileRef.current?.click()}>
               Import Excel

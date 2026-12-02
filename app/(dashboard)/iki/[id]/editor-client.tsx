@@ -43,6 +43,7 @@ import { bandingKartuRenaksi, terapkanBandingKartu, kunciKartu, kalimatSpandukKa
 import LencanaRenaksi from '@/components/renaksi/LencanaRenaksi';
 import { SpandukSelaras, DialogSelaras, type BagianSelaras } from '@/components/renaksi/SelarasRenaksi';
 import { fetchJson } from '@/lib/shared/api';
+import BukaDiDrive from '@/components/drive/BukaDiDrive';
 
 interface Props {
   username: string;
@@ -823,6 +824,7 @@ export default function EditorClient({ username, role, themePreference, initialD
           <div className="iki-actions-left">
             <PrimaButton variant="success" size="sm" iconLeft={<FileText size={15} />} onClick={() => handleExport('pdf')} disabled={busy}>Unduh PDF</PrimaButton>
             <PrimaButton variant="success" size="sm" iconLeft={<FileSpreadsheet size={15} />} onClick={() => handleExport('xlsx')} disabled={busy}>Unduh Excel</PrimaButton>
+            <BukaDiDrive kunci={`iki:${doc.id}`} />
             <PrimaButton variant="ghost" size="sm" iconLeft={<History size={15} />} onClick={openRiwayat} disabled={busy}>Riwayat</PrimaButton>
           </div>
           {!readOnly && (

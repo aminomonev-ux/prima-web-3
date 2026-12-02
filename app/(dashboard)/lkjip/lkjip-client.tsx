@@ -17,6 +17,7 @@ import { BATAS_ALASAN_HAPUS_FINAL, MIN_ALASAN_HAPUS_FINAL } from '@/lib/lkjip/ha
 import SpandukBeku from '@/components/ui/SpandukBeku';
 import type { InfoBeku } from '@/lib/security/beku';
 import ImporWordModal from './ImporWordModal';
+import BukaDiDrive from '@/components/drive/BukaDiDrive';
 
 interface Props {
   username: string;
@@ -146,6 +147,8 @@ export default function LkjipClient({ username, role, themePreference, initialRo
                 <div className="lk-card-meta">{d.canonical_id}</div>
                 <div className="lk-card-actions" onClick={e => e.stopPropagation()}>
                   <DownloadButton variant="word" label="Word" size="sm" data-tooltip="Unduh Word" data-tooltip-pos="above" onClick={() => window.open(`/api/lkjip/${d.id}/generate`, '_blank')} />
+                  {/* Salinan Drive dari Simpan Versi (terkini) / Finalisasi (FINAL), konsep §13. */}
+                  <BukaDiDrive kunci={`lkjip:${d.id}:${d.status === 'FINAL' ? 'final' : 'terkini'}`} label="Drive" />
                   <button className="lk-act danger"
                     data-tooltip={d.status === 'FINAL' ? 'Hapus dokumen FINAL — wajib menulis alasan' : 'Hapus dokumen'} data-tooltip-pos="above"
                     onClick={() => handleDelete(d)}><DeleteIcon size={15} /></button>
