@@ -1,6 +1,7 @@
 # Konsep — Pusat Kendali: Admin Panel yang selaras, sehat, dan berjaga
 
-> Status: **KONSEP GABUNGAN untuk dibahas (2026-12-02). Belum ada kode, belum ada tabel.** Dasar pemeriksaan: commit
+> Status: **FINAL — siap dikerjakan bertahap (2026-12-02).** Tahapan di §9, keputusan di §10. Belum ada kode, belum
+> ada tabel; skema §8 baru masuk `schema-mysql.sql` saat tahapnya dikerjakan. Dasar pemeriksaan: commit
 > `ec10385`, disesuaikan dengan `ed90cee` (11 commit sesudahnya: jam Monitor, Uji berbagi Drive, laporan modul
 > E-Anggaran/Renaksi/Usulan, tautan "Buka di Drive", `cek-migrasi` + `drive_laporan`).
 > Tambahan 2 Des (permintaan pemilik): pengaturan akses yang lebih mudah (W6–W9) dan izin per menu untuk
@@ -296,7 +297,7 @@ cara mengaturnya:
 
 **W8. Tugas per modul: paket menu yang disusun modulnya sendiri. (K–S, nol migrasi)**
 - **Bentuk.** Tiap `peran.ts` modul mengekspor `TUGAS_<MODUL>`: nama tugas → peta izin menu. Draf awal per modul
-  (menu yang tidak disebut = Lihat; dikonfirmasi pemilik, keputusan #14):
+  (menu yang tidak disebut = Lihat; ditunjukkan ke pemilik saat tahap modulnya, keputusan #14):
 
   | Modul | Tugas | Ubah |
   |---|---|---|
@@ -557,7 +558,7 @@ ALTER TABLE audit_log MODIFY event_type VARCHAR(64) NOT NULL;
 -- E2 (Tahap 1)
 ALTER TABLE email_log MODIFY status ENUM('SENT','FAILED','SKIPPED_TOGGLE','SKIPPED_NO_CREDS','SKIPPED_NO_PROVIDER') NOT NULL;
 
--- Penjaga (Tahap 3): satu baris = satu dugaan; sinyalnya tetap di audit_log
+-- Penjaga (Tahap 7): satu baris = satu dugaan; sinyalnya tetap di audit_log
 CREATE TABLE IF NOT EXISTS penjaga_insiden (
   id             INT AUTO_INCREMENT PRIMARY KEY,
   kode           VARCHAR(24)  NOT NULL,
@@ -589,46 +590,60 @@ Nol tabel untuk Kesehatan Sistem: denyut, pengaturan, dan titik baca di `app_con
 Retensi insiden 1 tahun lewat `purge-retention`. Kalau baris audit yang ditunjuk sudah terpangkas, layar menyebut
 "rincian sudah melewati masa simpan". Tidak ada IP, isi permintaan, sandi, atau token yang disimpan.
 
-## 9. Tahapan
+## 9. Tahapan yang dijalankan (FINAL, 2 Des)
 
-| Tahap | Isi | Migrasi | Alasan urutan |
+Prinsip tiap tahap:
+- **Bawaan = perilaku hari ini.** Tidak ada tahap yang mengubah siapa bisa melihat/menyunting apa sebelum admin
+  sendiri mengubahnya.
+- **Satu tahap = satu pemasangan di server**, kecuali Tahap 5 (satu pemasangan per modul). Kalau ada yang salah,
+  yang ditarik balik cukup satu.
+- Tiap tahap selesai bila: uji regresi + uji mutasi lulus, `tsc` + ESLint 0 peringatan, CLAUDE.md & konsep
+  diperbarui, push `main`, dan laporan menyebut langkah server (migrasi, Task Scheduler, build ulang).
+
+| Tahap | Isi | Migrasi / langkah server | Selesai bila | Butuh |
+|---|---|---|---|---|
+| **1 — Betulkan yang keliru** | J3 (kolom audit 64), E2 (status email), S1 + S3 (tab Status jujur, termasuk berbagi Drive), S2, E1 (spanduk), W4, U1, P1, J1 awal (daftar jenis audit runtime §5.1 + saringan modul/tanggal) | `migration-audit-email-lebar.sql` **WAJIB sebelum kode** | bootstrap Super Admin tercatat di audit; checklist Status tidak lagi hijau mati; uji lebar kolom audit di CI | — |
+| **2 — Akses mudah diatur** | W6 tabel orang × menu + simpan borongan + Excel "Siapa bisa apa", W7, W8 tugas BLUD/PK/BBA, W9, W2 (Tinjauan memuat menu khusus per orang) | nol | dua akun RUMAH TANGGA bisa dibedakan (Buku Aset vs Pengadaan) dari satu layar, dengan satu Simpan | — |
+| **3 — Kesehatan Sistem** | K1 denyut + tab Tugas terjadwal, K2, K3 `MIGRASI_WAJIB`, K4, K5, rel baru §3, jalur kabar §5.3 untuk temuan merah | nol; build ulang menulis `prima-versi.json` | cron yang mati / build lama / migrasi belum jalan tampil merah tanpa membuka PowerShell | Tahap 1 (§5.1) |
+| **4 — Izin per menu: fondasi + E-Anggaran** | `lib/akses/aturan-menu.ts` + uji pemindai route generik (§13.1), lalu E-Anggaran (9 menu §13.2) + tugasnya | nol | tiap route tulis E-Anggaran berpagar menu; uji pembanding: semua peran tetap EDIT seperti sebelumnya | Tahap 2 (layar pengaturannya) |
+| **5 — Izin per menu: modul lain** | 5a Renaksi · 5b Usulan (panel alur berlantai peran) · 5c IKI · 5d LKJIP — tiap modul satu commit & satu pemasangan, membawa tugas W8-nya | nol | sama seperti Tahap 4, per modul | Tahap 4 |
+| **6 — Wewenang & Dashboard** | W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |
+| **7 — Penjaga fase 1** | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
+| **8 — Bekukan penyimpanan** | §7.1, pintasan dari Insiden | nol | tulis 503 `MODUL_BACA_SAJA`, baca/cetak tetap jalan, kembali sendiri saat tenggat | Tahap 7 |
+| **9 — Pelengkap** | K6, J2, J1 Excel, R1, R2, jeda tugas terjadwal | nol | | — |
+| nanti | Fase 3/4 Penjaga, TOTP SA, uji pulihkan cadangan, satukan pengubah PDF | butuh Nginx / keputusan baru | | |
+
+Kenapa urutan ini:
+- **Tahap 1 dulu** karena kecil, dan dua butirnya (J3, E2) membuat jejak hilang diam-diam hari ini.
+- **Akses (Tahap 2) sebelum Kesehatan (Tahap 3)** karena itu keluhan yang sedang dialami pemilik, dan layarnya jadi
+  alat untuk Tahap 4–5. Kesehatan Sistem tetap ketiga: cron yang mati masih bisa diperiksa lewat `cron.log` sementara
+  itu.
+- **Dashboard di Tahap 6**, sesudah semua modul punya menu Laporan/Cetak, karena aturan kartunya membaca menu itu.
+- **Penjaga sesudah W1**, karena aturan A4 memakai daftar wewenang khusus.
+
+## 10. Keputusan (ditetapkan 2 Des)
+
+Semua butir di bawah sudah ditetapkan supaya tahapan bisa jalan. Butir bertanda **(bawaan)** diambil dari usul
+konsep tanpa jawaban khusus pemilik; masih boleh diubah sebelum tahapnya dimulai, dan tahap itu yang menyebutnya
+lagi di laporan.
+
+| # | Pertanyaan | Ditetapkan | Dipakai di |
 |---|---|---|---|
-| **1 — Betulkan yang keliru** | S1 (+ S3 di tab Status), S2, E1, E2, J3, W4, U1, P1 (kalimat), J1 tahap awal (daftar runtime §5.1 + saringan modul/tanggal) | `migration-audit-email-lebar.sql` (J3 + E2) | kecil; dua di antaranya membuat jejak hilang diam-diam |
-| **2 — Kesehatan Sistem** | K1 denyut + tab Tugas terjadwal, K2, K3, K4, K5, rel baru §3, jalur kabar §5.3 untuk temuan merah | nol | terbukti dibutuhkan pagi 2 Des; jadi fondasi cron penjaga |
-| **3 — Penjaga fase 1** | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit | butuh §5.1 (tahap 1) & denyut (tahap 2) |
-| **1b — Akses mudah diatur** | W6 (tabel orang × menu + simpan borongan), W7, W8 (tugas BLUD, PK, BBA), W9 — untuk semua modul di `MENU_APPS` | nol (memakai `menu_user_access`) | keluhan nyata pemilik (dua akun RUMAH TANGGA); fondasi layar untuk §13 |
-| **4 — Wewenang** | W1, W2, W5 | nol | A4 memakai daftar W1; W5 memakai hasil Uji Drive |
-| **4b — Izin per menu modul lain** | §13: `aturan-menu.ts` generik + uji pemindai, lalu E-Anggaran → Renaksi → Usulan → IKI → LKJIP → Dashboard (satu commit per modul) | nol (`menu_role_access`/`menu_user_access` sudah cukup) | butuh W6–W8 supaya hasilnya bisa diatur; lantainya dari W1 |
-| **5 — Bekukan penyimpanan** | §7.1, pintasan dari Insiden | nol | tindakan, sesudah pengenalnya ada |
-| **6 — Pelengkap** | K6, J2, R1, R2, (jeda cron) | nol | |
-| nanti | Fase 3/4, TOTP SA, uji pulihkan cadangan, satukan pengubah PDF | | butuh Nginx / keputusan |
-
-Tiap tahap: uji regresi + uji mutasi, push main, dan langkah server (migrasi/cron/Task Scheduler) disebut di laporan.
-Tahap 3 menambah satu tugas Task Scheduler (`penjaga`, tiap 2 menit).
-
-## 10. Keputusan yang perlu dari pemilik
-
-1. **Urutan tahap** di §9: setuju, atau Penjaga (tahap 3) didahulukan?
-2. **Penerima kabar**: hanya SUPER_ADMIN, atau ADMIN juga?
-3. **Jam kerja** (dipakai keterlambatan cron DAN aturan A4): mis. 07.00–17.00 hari kerja? Disimpan di panel.
-4. **Membuka pembekuan lebih awal**: cukup satu SA + alasan (usul), atau dua orang?
-5. **Masa simpan insiden**: usul 1 tahun.
-6. **Kanal luar** (surel/WA): perlu, atau cukup lencana + lonceng? Catatan: email tidak terpasang di intranet.
-7. **W3 / §13**: pemilik sudah meminta semua modul (2 Des). Yang masih perlu: setuju daftar menu §13.2, termasuk
-   Usulan (panel alur berlantai peran) dan Dashboard (kartu per modul)? Dan kartu Dashboard yang hari ini terbaca
-   tanpa akses modulnya: memang disengaja untuk pimpinan, atau ikut ditutup?
-8. **W1**: cukup ditampilkan, atau ada wewenang yang ingin bisa diberikan per orang (mis. buka periode BLUD untuk
-   satu staf KEUANGAN saja)?
-9. **E1**: tab Email cukup diberi spanduk, atau disembunyikan?
-10. **Jeda tugas terjadwal** di Pemeliharaan: perlu?
-11. **J1**: perlu unduh Excel jejak audit hasil saringan untuk auditor?
-12. **S3/W5**: pemeriksaan berbagi Drive cukup saat tombol Uji ditekan (usul: ya, ditambah pengingat kuning bila
-    > 30 hari), atau dijalankan cron harian? Cron harian berarti satu panggilan Google per folder tiap hari.
-13. **§13 bawaan**: semua menu baru bawaannya "boleh ubah" seperti hari ini (usul), atau ada yang langsung
-    diturunkan saat dipasang? Calon: Reset E-Anggaran, Hapus dokumen LKJIP, Pengaturan Renaksi.
-14. **W8 daftar tugas per modul** (tabel W8): nama dan isinya sudah sesuai pembagian kerja di kantor? Khusus BBA:
-    Petugas Pengadaan perlu ubah Rencana juga (bukti dukung)?
-15. **W9**: saat ganti peran, "pasang lagi pengaturan khusus" bawaannya tidak dicentang (usul), atau dicentang?
+| 1 | Urutan tahap | §9 di atas (disetujui pemilik) | semua |
+| 2 | Penerima kabar | SUPER_ADMIN saja **(bawaan)** — Admin Panel memang khusus SA | Tahap 3, 7 |
+| 3 | Jam kerja | Senin–Jumat 07.00–17.00, bisa diubah di panel **(bawaan)** | Tahap 3 (K1), 7 (A4) |
+| 4 | Membuka pembekuan lebih awal | satu SA + alasan, tercatat **(bawaan)** | Tahap 8 |
+| 5 | Masa simpan insiden | 1 tahun **(bawaan)** | Tahap 7 |
+| 6 | Kanal luar (surel/WA) | tidak; lencana + lonceng saja — email tidak terpasang di intranet **(bawaan)** | Tahap 3, 7 |
+| 7 | Izin per menu semua modul; kartu Dashboard tanpa akses modul | semua modul ikut (§13.2, termasuk Usulan berlantai peran). Dashboard: **"tidak punya akses modul" ≠ "sengaja ditutup"** — kartu tetap tampil bagi pemegang Dashboard, tertutup hanya bila menu Laporan/Realisasi orang itu sengaja diatur Tutup di modulnya atau kartunya ditutup di menu Dashboard (disetujui pemilik) | Tahap 4–6 |
+| 8 | W1 per orang | cukup ditampilkan dulu **(bawaan)**; yang memang perlu per orang (Pagu BLUD Usulan, Pengaturan tiap modul) sudah jadi menu di §13 | Tahap 6 |
+| 9 | Tab Email | spanduk, tidak disembunyikan **(bawaan)** | Tahap 1 |
+| 10 | Jeda tugas terjadwal | ya, sebagai pilihan di Pemeliharaan **(bawaan)** | Tahap 9 |
+| 11 | Excel jejak audit | ya, lewat `DokTabel` **(bawaan)** | Tahap 9 |
+| 12 | Pemeriksaan berbagi Drive | saat tombol Uji + pengingat kuning > 30 hari, tanpa cron harian **(bawaan)** | Tahap 1, 6 |
+| 13 | Bawaan menu baru §13 | semua tetap "boleh ubah" seperti hari ini; admin mempersempit sendiri **(bawaan)** | Tahap 4–5 |
+| 14 | Daftar tugas W8 | draf tabel W8 dipakai; tiap modul ditunjukkan ke pemilik saat tahapnya dikerjakan sebelum dipasang **(bawaan)** | Tahap 2, 4–5 |
+| 15 | W9 "pasang lagi" saat ganti peran | bawaan tidak dicentang **(bawaan)** | Tahap 2 |
 
 ## 11. Yang diputuskan TIDAK dikerjakan
 
@@ -709,7 +724,7 @@ Nama menu mengikuti yang tertulis di layar modul. Daftar route diambil dari `app
 | Pendapatan & CRR | `pendapatan/*` | |
 | Laporan & Beranda | — | baca saja |
 | Cetak | — | baca saja; menentukan "Buka di Drive" |
-| Pengaturan | `reset` | Reset & hapus versi; usul bawaan tetap EDIT (perilaku hari ini), dan disebut di keputusan #13 apakah langsung diturunkan |
+| Pengaturan | `reset` | Reset & hapus versi; bawaan tetap EDIT (perilaku hari ini, keputusan #13) |
 
 **Rencana Aksi (`rencana_aksi`)**
 
@@ -765,15 +780,23 @@ Kinerja), pilihan hanya Lihat/Tutup.
   pagar BLUD (`petaIzinBlud` + sakelar Realisasi). Angka Usulan, E-Anggaran, dan Renaksi tampil kepada siapa pun
   yang memegang akses Dashboard, walau ia tidak punya akses modul itu. Mungkin memang disengaja (ringkasan untuk
   pimpinan), tapi tidak tertulis di mana pun.
-- **Usul.** Kartu modul tampil bila orangnya boleh membuka menu Laporan/Cetak modul itu, ATAU kartu itu dibuka
-  untuknya lewat menu Dashboard. Bawaan = seperti hari ini (semua kartu terbuka untuk pemegang Dashboard), jadi
-  tidak ada pimpinan yang tiba-tiba kehilangan kartu. Server tidak menghitung kartu yang tertutup, sama seperti
-  `bolehSerapanBlud`.
+- **Diputuskan (keputusan #7, disetujui pemilik 2 Des): disengaja, dan kini ditulis sebagai aturan.**
+  **"Tidak punya akses modul" ≠ "sengaja ditutup".**
+  - Tidak punya akses modul → kartu **tetap tampil** bagi pemegang Dashboard (perilaku hari ini). Alasannya: Kabag
+    belum tentu punya akses E-Anggaran/Renaksi; menyembunyikan kartu memaksa admin memberi akses modul (yang bisa
+    sampai menyunting) hanya supaya pimpinan melihat satu angka gabungan. Itu lebih tidak aman.
+  - **Sengaja ditutup** → kartu tertutup: menu Laporan/Realisasi orang itu di modulnya diatur Tutup (penimpa peran
+    atau orang bernilai `TIDAK`), ATAU kartunya ditutup di menu Dashboard.
+  - Pagar BLUD hari ini (`bolehSerapanBlud`: Realisasi ditutup = serapan tidak tampil) sudah berbentuk aturan ini,
+    jadi tidak dilonggarkan.
+  - Server **tidak menghitung** kartu yang tertutup (pola `bolehSerapanBlud`) — menghitung lalu menyembunyikan tetap
+    mengirim angkanya ke peramban.
+  - Halaman rincian `/dashboard/[modul]` memakai aturan yang sama, karena isinya tabel rekap yang lebih rinci.
+  - Fungsi penentunya satu, `kartuDashboardTerbuka(peta Dashboard, peta izin modul)`, dipakai route ringkasan DAN
+    route rincian, diuji per modul × keadaan (tanpa akses / LIHAT / ditutup di modul / ditutup di Dashboard).
 
 ### 13.3 Urutan
 
-1. W6–W9 untuk ketiga modul yang sudah per menu (BLUD, PK, BBA), termasuk tugas W8 masing-masing. Layar yang sama
-   dipakai modul berikutnya tanpa diubah.
-2. Penyelesai generik `aturan-menu.ts` + uji pemindai route generik.
-3. E-Anggaran → Renaksi → Usulan → IKI → LKJIP → Dashboard, satu commit per modul, masing-masing membawa daftar
-   tugasnya. Dashboard terakhir karena kartunya bergantung pada menu Laporan/Cetak modul lain.
+Mengikuti §9: Tahap 2 (W6–W9 untuk BLUD, PK, BBA) → Tahap 4 (fondasi `aturan-menu.ts` + E-Anggaran) → Tahap 5
+(Renaksi → Usulan → IKI → LKJIP, satu pemasangan per modul) → Tahap 6 (Dashboard per kartu). Dashboard terakhir
+karena aturan kartunya membaca menu Laporan/Realisasi semua modul.
