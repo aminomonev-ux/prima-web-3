@@ -329,8 +329,23 @@ else {
         get: async (o: { fileId: string }) => { if (o.fileId.startsWith('UJIKARANGAN')) throw Object.assign(new Error('File not found'), { code: 404 }); return { data: { id: o.fileId } } },
         delete: async () => { probeTerhapus++; return { data: {} } },
       },
+      // Berbagi (konsep laporan modul §8): folder laporan uji "2060" publik, induknya hanya ke satu akun, sisanya tak terbaca.
+      permissions: {
+        list: async (o: { fileId: string }) => {
+          if (o.fileId === 'UJIBERBAGI02') return { data: { permissions: [{ type: 'anyone' }, { type: 'user', emailAddress: 'a@contoh.test' }] } }
+          if (o.fileId === 'UJIBERBAGI01') return { data: { permissions: [{ type: 'user', emailAddress: 'a@contoh.test' }] } }
+          throw Object.assign(new Error('File not found'), { code: 404 })
+        },
+      },
     })
+    await sql`INSERT INTO drive_folder_catatan (kunci, folder_id, nama, induk_id) VALUES
+      ('laporan:ujiberbagi', 'UJIBERBAGI01', 'UJI Berbagi', 'UJIINDUK'), ('laporan:ujiberbagi:2060', 'UJIBERBAGI02', '2060', 'UJIBERBAGI01')`
     const hasilTiruan = await U.ujiDrive()
+    await sql`DELETE FROM drive_folder_catatan WHERE kunci IN ('laporan:ujiberbagi', 'laporan:ujiberbagi:2060')`
+    const bg = hasilTiruan.berbagi
+    ok('D19 Uji memeriksa berbagi: folder laporan publik disebut dengan jalur namanya; yang hanya ke akun tertentu tidak; yang tak terbaca dihitung',
+      !!bg && bg.publik.length === 1 && bg.publik[0].nama === '08 Laporan Modul › UJI Berbagi › 2060' && bg.publik[0].folderId === 'UJIBERBAGI02'
+      && bg.takTerbaca === bg.diperiksa - 2 && bg.diperiksa >= 3, JSON.stringify(bg))
     const bTiruan = hasilTiruan.tujuan.find((t) => t.tujuan === 'backup_db')
     ok('D16 Uji: berkas lama tak terbaca → lama_tak_terbaca, bukan hijau', bTiruan?.kode === 'lama_tak_terbaca' && !bTiruan.ok && bTiruan.lama.diperiksa >= 1 && bTiruan.lama.terbaca === bTiruan.lama.diperiksa - 1, JSON.stringify(bTiruan))
     const terdiatur = hasilTiruan.tujuan.filter((t) => t.kode !== 'kosong')

@@ -29,6 +29,36 @@ function Banner({ warna, children }: { warna: 'merah' | 'kuning' | 'info'; child
   );
 }
 
+/** Folder yang dibagikan "siapa saja yang memiliki link" (konsep laporan modul §8) — dari Uji terakhir. */
+function HasilBerbagi({ b }: { b: NonNullable<HasilUji['berbagi']> }) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      {b.publik.length > 0 ? (
+        <Banner warna="merah">
+          <b>{b.publik.length} folder dibagikan &quot;Siapa saja yang memiliki link&quot;.</b> Berkas di Drive tidak tunduk pada hak akses PRIMA:
+          siapa pun yang memegang tautannya bisa membuka isinya. Buka foldernya di Drive → Bagikan → ubah &quot;Akses umum&quot; jadi
+          <b> Dibatasi</b>, lalu bagikan ke akun Google tertentu saja.
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {b.publik.map((f) => (
+              <li key={f.folderId}><a href={tautanFolder(f.folderId)} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>{f.nama}</a></li>
+            ))}
+          </ul>
+        </Banner>
+      ) : (
+        <div style={{ fontSize: 12, color: 'var(--ap-fg2)' }}>
+          <span className="ap-badge badge-green" style={{ marginRight: 6 }}>BERBAGI AMAN</span>
+          {b.diperiksa - b.takTerbaca} folder diperiksa, tidak ada yang dibagikan &quot;siapa saja yang memiliki link&quot;.
+        </div>
+      )}
+      {b.takTerbaca > 0 && (
+        <div style={{ fontSize: 11.5, color: 'var(--ap-dim)', marginTop: 4 }}>
+          {b.takTerbaca} folder tidak bisa diperiksa izin berbaginya oleh akun PRIMA (biasanya folder induk buatan Anda sendiri) — periksa manual di Drive.
+        </div>
+      )}
+    </div>
+  );
+}
+
 function HasilUjiTabel({ hasil }: { hasil: HasilUji }) {
   return (
     <div className="ap-table-wrap" style={{ marginTop: 12 }}>
@@ -315,6 +345,7 @@ export function TabDriveBackup() {
           Uji menulis, membaca, lalu menghapus satu berkas kecil di tiap folder, dan memeriksa berkas LAMA tertua & terbaru masih terbaca.
           Dengan folder induk, subfolder yang belum ada ikut dibuat.
         </div>
+        {uji_?.berbagi && <HasilBerbagi b={uji_.berbagi} />}
         {uji_ && <HasilUjiTabel hasil={uji_} />}
       </div>
 

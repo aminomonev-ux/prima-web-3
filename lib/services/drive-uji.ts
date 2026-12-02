@@ -1,10 +1,10 @@
 // lib/services/drive-uji.ts — tombol UJI & status panel "Drive & Backup" (server).
 // Konsep: docs/konsep/sistem/CONCEPT-drive-terpusat.md §8 (Uji), §10 (panel), §16.2 (tempat ID berkas lama).
 import { sql, sqlInt } from '@/lib/data/db';
-import { getDriveClient, infoKuota, jenisGalatDrive, uploadBufferToDrive } from '@/lib/services/drive';
+import { aksesFolderDrive, getDriveClient, infoKuota, jenisGalatDrive, uploadBufferToDrive } from '@/lib/services/drive';
 import { catatKesehatan, ringkasGalat } from '@/lib/services/drive-catatan';
 import { DRIVE_TUJUAN, folderInduk, folderTercatat, folderUntuk, terkonfigurasiDengan, type DriveTujuan } from '@/lib/services/drive-tujuan';
-import { backupBasi, type KodeUji } from '@/lib/services/drive-status';
+import { backupBasi, LABEL_TUJUAN, type KodeUji } from '@/lib/services/drive-status';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 
 /** Kapan proses Next ini mulai — patokan "aplikasi sudah hidup ≥ 2 jam" (§10). */
@@ -24,6 +24,41 @@ export interface HasilUji {
   akun: { email: string | null; terpakai: number | null; batas: number | null } | null;
   galatAkun: string | null;
   tujuan: HasilUjiTujuan[];
+  /** Pemeriksaan berbagi folder (CONCEPT-drive-laporan-modul §8). Tidak ada di hasil uji yang disimpan sebelum fitur ini. */
+  berbagi?: PeriksaBerbagi;
+}
+
+/**
+ * Folder yang dibagikan "siapa saja yang memiliki link" — berkas di Drive tidak tunduk pada hak akses PRIMA, jadi satu
+ * folder publik = isinya (anggaran, usulan semua sub-bidang, dokumen PK/IKI) terbuka bagi siapa pun yang memegang
+ * tautannya. `takTerbaca` = izinnya tidak bisa dibaca akun PRIMA (folder buatan pemilik, scope drive.file) — disebut,
+ * supaya diamnya tidak dibaca "aman".
+ */
+export interface PeriksaBerbagi { diperiksa: number; takTerbaca: number; publik: { nama: string; folderId: string }[] }
+
+/** Batas folder yang diperiksa per uji (satu panggilan Google per folder). */
+const BATAS_PERIKSA_BERBAGI = 80;
+
+async function periksaBerbagi(induk: string | null, tujuan: HasilUjiTujuan[]): Promise<PeriksaBerbagi> {
+  const calon = new Map<string, string>();
+  if (induk) calon.set(induk, 'Folder induk PRIMA');
+  for (const t of tujuan) if (t.folderId && !calon.has(t.folderId)) calon.set(t.folderId, `Folder ${LABEL_TUJUAN[t.tujuan]}`);
+  // Folder bersusun laporan modul (08 Laporan Modul/<Modul>/<Tahun>/…) — folder yang memang dibagikan ke orang lain.
+  const laporan = await sql`SELECT folder_id, nama, kunci FROM drive_folder_catatan WHERE kunci LIKE 'laporan:%' ORDER BY kunci LIMIT ${sqlInt(BATAS_PERIKSA_BERBAGI)}` as { folder_id: string; nama: string; kunci: string }[];
+  const namaKunci = new Map(laporan.map(f => [f.kunci, f.nama]));
+  const jalurNama = (kunci: string) => {
+    const ruas = kunci.split(':');
+    return ['08 Laporan Modul', ...ruas.slice(1).map((_, i) => namaKunci.get(ruas.slice(0, i + 2).join(':')) ?? ruas[i + 1])].join(' › ');
+  };
+  for (const f of laporan) if (!calon.has(f.folder_id)) calon.set(f.folder_id, jalurNama(f.kunci));
+  const h: PeriksaBerbagi = { diperiksa: 0, takTerbaca: 0, publik: [] };
+  for (const [folderId, nama] of [...calon].slice(0, BATAS_PERIKSA_BERBAGI)) {
+    h.diperiksa++;
+    const a = await aksesFolderDrive(folderId);
+    if (!a) h.takTerbaca++;
+    else if (a.semua) h.publik.push({ nama, folderId });
+  }
+  return h;
 }
 
 /** DATETIME mysql2 (pool +07:00) → 'YYYY-MM-DD HH:MM:SS' WIB. */
@@ -129,6 +164,9 @@ export async function ujiDrive(): Promise<HasilUji> {
     baris.ok = true;
     await catatKesehatan(tujuan);
   }
+
+  try { hasil.berbagi = await periksaBerbagi(induk, hasil.tujuan); }
+  catch (e) { console.error('[drive] pemeriksaan berbagi gagal', e); }
 
   try {
     const ringkas = JSON.stringify(hasil);

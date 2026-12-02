@@ -809,7 +809,7 @@ dicabut, cadangan BLUD berhenti. **Tanpa satu pesan galat pun.**
 | `/api/cron/blud-cadangan-json` | mencadangkan foto simpanan BLUD ke Drive | harian 17:00 |
 | `/api/cron/bba-drive` | salinan laporan Buku Besar Aset (Rencana s.d. Pengadaan per tahun + KIB) ke folder "07 Laporan Buku Besar Aset"; hanya yang berubah & sudah diam 2 menit — paling lambat ± 4 menit di belakang aplikasi | tiap 2 menit (sejak 2026-12-01; dulu 5 = ± 7 menit) |
 | `/api/cron/drive-arsip` | merapikan lampiran (surat penawaran, rencana, buku aset) ke satu folder per catatan di Drive terpusat; ≤ 200 langkah / 90 detik per putaran, tidak pernah menghapus berkas. Butuh `migration-drive-arsip-folder.sql` | tiap 6 menit |
-| `/api/cron/drive-laporan` | menyalin Excel/Word modul (BLUD: DPA, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ; IKI; PK) ke "08 Laporan Modul" di Drive terpusat, hanya modul yang dinyalakan di Admin Panel → Drive & Backup; satu arah, hanya bila isinya berubah. Butuh `migration-drive-laporan.sql` | tiap 10 menit |
+| `/api/cron/drive-laporan` | menyalin Excel/Word modul (BLUD: DPA, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ; E-Anggaran: Rekap, Realisasi & RKO per sumber; Rencana Aksi: Cetak gabungan & Matriks Bulanan; IKI; PK; Usulan: Rekap per tahun) ke "08 Laporan Modul" di Drive terpusat, hanya modul yang dinyalakan di Admin Panel → Drive & Backup; satu arah, hanya bila isinya berubah. **SATU tugas untuk semua modul** — modul baru tidak butuh tugas terjadwal baru, cukup dinyalakan sakelarnya. Butuh `migration-drive-laporan.sql` | tiap 10 menit |
 
 Backup database **bukan** salah satunya — ia skrip Node tersendiri (§14).
 
@@ -1103,10 +1103,12 @@ itu saja; akun tanpa akses folder induk yang membuka tautannya harus **ditolak**
 
 Kartu **Laporan modul di Drive** (sesudah `migration-drive-laporan.sql` + tugas `drive-laporan`, §9.2): semua modul
 bawaan **MATI**. LKJIP berlencana **MANUAL**: tanpa sakelar, berkasnya naik saat **Simpan Versi** (Word "terkini")
-dan **Finalisasi** (Word + PDF "FINAL") ditekan di editor LKJIP. Nyalakan per modul (BLUD, IKI, PK; yang lain "menyusul"), tekan **Kirim sekarang**, lalu buka
+dan **Finalisasi** (Word + PDF "FINAL") ditekan di editor LKJIP. Nyalakan per modul (BLUD, E-Anggaran, Rencana Aksi, PK, IKI, Usulan — satu tugas `drive-laporan` melayani semuanya), tekan **Kirim sekarang**, lalu buka
 **08 Laporan Modul** di Drive: tiap modul punya foldernya sendiri. Bagikan **per folder modul** hanya ke orang yang
-berhak — sebagai *Viewer* bila tidak boleh menyunting (berkas di Drive tidak tunduk pada hak akses PRIMA). Suntingan di
-Drive tertimpa kiriman berikutnya dan disebut di kartu ini.
+berhak — sebagai *Viewer* bila tidak boleh menyunting (berkas di Drive tidak tunduk pada hak akses PRIMA). Folder **Usulan** berisi usulan SEMUA
+sub-bidang: bagikan hanya ke pimpinan/perencanaan. JANGAN bagikan folder mana pun sebagai "Siapa saja yang memiliki link" — tombol **Uji** menandainya
+merah. Suntingan di Drive tertimpa kiriman berikutnya dan disebut di kartu ini. Di layar modul, tautan **Buka di Drive** muncul di samping tombol
+Unduh begitu berkasnya terkirim.
 
 ---
 
