@@ -41,6 +41,9 @@ import {
 import PenggarisNarasi from './PenggarisNarasi';
 import { GALERI_CSS, GaleriBullet, GaleriNomor, GaleriTingkat, PilihanHuruf, PilihanStabilo } from './GaleriDaftar';
 import ParagrafModal, { type PerataanNarasi } from './ParagrafModal';
+import PilihWarna from '@/components/tabel/PilihWarna';
+import { normalHex } from '@/lib/shared/palet-warna';
+import { PILIHAN_ZOOM, aturZoom, bacaPilihanZoom, bacaZoomTersimpan, labelZoom, langgananZoom, skalaZoom, type PilihanZoom } from '@/lib/lkjip/zoom-narasi';
 
 const AngkaModal = dynamic(() => import('./AngkaModal'), { ssr: false });
 
@@ -265,6 +268,17 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
     return semua.length ? { sumber: semua[semua.length - 1].sumber, setelan: semua[semua.length - 1].setelan } : null;
   });
   const lebarDxa = useMemo(() => geometri(gaya).lebarTulis, [gaya]);
+  const pilihanZoom = useSyncExternalStore(langgananZoom, bacaZoomTersimpan, () => 'pas' as PilihanZoom);
+  const [akar, setAkar] = useState<HTMLDivElement | null>(null);
+  const [lebarKartu, setLebarKartu] = useState(0);
+  useEffect(() => {
+    const induk = akar?.parentElement;
+    if (!induk) return;
+    const ro = new ResizeObserver(([e]) => setLebarKartu(e.contentRect.width));
+    ro.observe(induk);
+    return () => ro.disconnect();
+  }, [akar]);
+  const zoom = skalaZoom(pilihanZoom, lebarKartu, Math.floor(lebarDxa / 15) + 30);
   // Editor dibuat sekali; huruf dokumen bisa berganti lewat Pengaturan sesudahnya.
   const hurufDokumen = gaya?.fontFamily ?? 'Arial';
   const hurufDokRef = useRef(hurufDokumen);
@@ -435,6 +449,7 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
     // Bidang tulis dokumen (kertas & margin per dokumen): lebar kotak teks & satuan indent = Word.
     '--lk-tulis-px': `${Math.floor(lebarDxa / 15)}px`,
     '--lk-tulis-dxa': String(lebarDxa),
+    '--lk-zoom': String(zoom),
   } as CSSProperties;
 
   // Penggaris membaca paragraf pertama pilihan; mengubah = bidang itu saja di semua paragraf terpilih.
@@ -546,7 +561,7 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
     tutupSemua();
   }
   // Melepas satu atribut gaya teks; tanda dibuang seluruhnya hanya bila tak ada atribut lain yang tersisa.
-  function lepasGayaTeks(kunci: 'fontSize' | 'fontFamily') {
+  function lepasGayaTeks(kunci: 'fontSize' | 'fontFamily' | 'color') {
     const sisa = Object.entries(ed.getAttributes('textStyle')).some(([k, v]) => k !== kunci && v != null);
     const c = ed.chain().focus();
     (sisa ? c.setMark('textStyle', { [kunci]: null }) : c.unsetMark('textStyle')).run();
@@ -573,6 +588,7 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
 
   const ukuranTampil = String(ptDariCss(ed.getAttributes('textStyle').fontSize) ?? gaya?.fontSizePt ?? 12);
   const hurufTampil = String(ed.getAttributes('textStyle').fontFamily ?? '');
+  const warnaKini = normalHex(ed.getAttributes('textStyle').color as string | undefined);
   const stabiloKini = ed.isActive('stabilo') ? (ed.getAttributes('stabilo').warna as KodeStabilo) : null;
   const perataanKini = ((ed.getAttributes('paragraph').textAlign ?? ed.getAttributes('heading').textAlign) as PerataanNarasi | undefined) ?? null;
 
@@ -657,7 +673,7 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
   }
 
   return (
-    <div className="lk-tt" style={variabel}>
+    <div className="lk-tt" style={variabel} ref={setAkar}>
       <style>{TT_CSS}</style>
       <style>{GALERI_CSS}</style>
       {!readOnly && (
@@ -702,11 +718,9 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
           {btn(editor.isActive('heading', { level: 3 }), () => editor.chain().focus().toggleHeading({ level: 3 }).run(), 'Sub-sub-judul', Heading3)}
           {btn(false, pilihPemisah, 'Pemisah halaman (Ctrl+Enter)', SeparatorHorizontal)}
           <span className="lk-tt-sep" />
-          {/* K1: input & select tak bisa menggambar ::after — tooltip dipasang di pembungkus. */}
-          <span className="lk-tt-tip" data-tooltip="Warna teks" data-tooltip-pos="below">
-            <input type="color" className="lk-tt-color" aria-label="Warna teks" defaultValue="#e6f1fb"
-              onInput={(e) => editor.chain().focus().setMark('textStyle', { color: (e.target as HTMLInputElement).value }).run()} />
-          </span>
+          <PilihWarna jenis="huruf" tooltip="Warna huruf" kelasTombol="lk-tt-btn lk-tt-warna" nilai={warnaKini}
+            onPilih={hex => { if (hex) editor.chain().focus().setMark('textStyle', { color: `#${hex.toLowerCase()}` }).run(); else lepasGayaTeks('color'); }} />
+          {/* K1: select tak bisa menggambar ::after — tooltip dipasang di pembungkus. */}
           <span className="lk-tt-tip" data-tooltip="Jenis huruf — pilih Huruf dokumen untuk kembali ke huruf Pengaturan" data-tooltip-pos="below"><select className="lk-tt-size lk-tt-font" aria-label="Jenis huruf" value={hurufTampil}
             onChange={e => aturHurufTeks(e.target.value)}>
             <option value="">Huruf dokumen ({hurufDokumen})</option>
@@ -738,6 +752,12 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
                 )) : <div className="lk-tt-rujuk-kosong">Belum ada tabel, gambar, atau grafik bernomor di dokumen ini.</div>}
               </div>
             )}
+          </span>
+          <span className="lk-tt-sep" />
+          <span className="lk-tt-tip" data-tooltip="Perbesar tampilan di layar — patah baris tetap sama dengan Word, dokumen tidak berubah" data-tooltip-pos="below">
+            <select className="lk-tt-size lk-tt-zoom" aria-label="Zoom tampilan" value={String(pilihanZoom)} onChange={e => aturZoom(bacaPilihanZoom(e.target.value))}>
+              {PILIHAN_ZOOM.map(p => <option key={p} value={String(p)}>{labelZoom(p, p === pilihanZoom ? zoom : skalaZoom(p, lebarKartu, Math.floor(lebarDxa / 15) + 30))}</option>)}
+            </select>
           </span>
         </div>
       )}
@@ -785,15 +805,21 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
 const TT_CSS = `
   /* Bilah alat, penggaris, dan kotak teks selebar bidang tulis — di layar lebar dulu bilahnya melar 1.268 px
      sementara kotak teks 615 px, dan tombol penggaris terlempar jauh dari kolomnya. */
-  .lk-tt { max-width: calc(var(--lk-tulis-px, ${PX_TULIS}px) + 30px); }
+  /* Di tengah kartu blok (keputusan pemilik 2026-12-02): lebarnya tetap bidang tulis kertas, ruang sisa dibagi kiri-kanan. */
+  .lk-tt { max-width: calc((var(--lk-tulis-px, ${PX_TULIS}px) + 30px) * var(--lk-zoom, 1)); margin-left: auto; margin-right: auto; }
+  /* Zoom (lib/lkjip/zoom-narasi.ts): kotak teks diperbesar UTUH — huruf pt, indent, spasi ikut — jadi patah baris = Word.
+     Penggaris tidak di-zoom (tulisannya tetap kecil); pitanya dilebarkan dengan faktor yang sama. */
+  .lk-tt-content { zoom: var(--lk-zoom, 1); }
+  .lk-tt-zoom { max-width: 132px; }
   .lk-tt-loading { color: #85B7EB; font-size: 12.5px; padding: 10px; }
   .lk-tt-tip { display: inline-flex; }
   .lk-tt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; background: #020F1C; border: 1px solid #0C447C; border-bottom: none; border-radius: 6px 6px 0 0; }
   .lk-tt-btn { background: none; border: none; color: #B5D4F4; width: 28px; height: 28px; border-radius: 5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
   .lk-tt-btn:hover { background: rgba(255,255,255,0.08); color: #E6F1FB; }
   .lk-tt-btn.on { background: rgba(124,92,252,0.22); color: #C9BCFF; }
-  .lk-tt-btn[aria-disabled="true"] { opacity: .35; cursor: default; }
-  .lk-tt-btn[aria-disabled="true"]:hover { background: none; color: #B5D4F4; }
+  /* Bukan opacity: opacity < 1 membuat lapisan tumpuk sendiri, tooltip ::after ikut pudar dan tertutup tombol tetangga. */
+  .lk-tt-btn[aria-disabled="true"], .lk-tt-btn[aria-disabled="true"]:hover { background: none; color: rgba(181,212,244,.35); cursor: default; }
+  .lk-tt-btn.lk-tt-warna { width: auto; padding: 0 3px; }
   .lk-tt-belah { display: inline-flex; }
   .lk-tt-belah .lk-tt-btn:first-child { border-radius: 5px 0 0 5px; }
   .lk-tt-panah { width: 16px; border-radius: 0 5px 5px 0; }
@@ -820,13 +846,11 @@ const TT_CSS = `
   [data-theme="light"] .lk-paragraf select option { background: #FFFFFF; color: #374151; }
   [data-theme="light"] .lk-paragraf label { color: #374151; }
   .lk-tt-sep { width: 1px; height: 18px; background: #0C447C; margin: 0 4px; }
-  .lk-tt-color { width: 26px; height: 26px; padding: 1px; border: 1px solid #0C447C; border-radius: 5px; background: none; cursor: pointer; }
   .lk-tt-size { height: 26px; background: #020F1C; color: #B5D4F4; border: 1px solid #0C447C; border-radius: 5px; font-size: 11px; cursor: pointer; }
   .lk-tt-size option { background: #020F1C; color: #E6F1FB; }
   .lk-tt-font { max-width: 132px; }
   [data-theme="light"] .lk-tt-size { background: #FFFFFF; border-color: rgba(0,0,0,.12); color: #374151; }
   [data-theme="light"] .lk-tt-size option { background: #FFFFFF; color: #374151; }
-  [data-theme="light"] .lk-tt-color { border-color: rgba(0,0,0,.12); }
   /* container-type: 1cqw = 1% lebar kolom tulis, sama bagi paragraf & butir bersarang — jadi indent di layar
      sebanding persis dengan bidang tulis Word (8.788 dxa), berapa pun lebar kartunya. */
   .lk-tt-content .ProseMirror { background: #020F1C; border: 1px solid #0C447C; border-radius: 0 0 6px 6px; color: #E6F1FB; padding: 12px 14px; min-height: 120px; font-family: var(--lk-fontfam, Arial); font-size: var(--lk-font, 13.5px); line-height: var(--lk-lh, 1.5); text-align: var(--lk-align, justify); width: calc(var(--lk-tulis-px, ${PX_TULIS}px) + 30px); max-width: 100%; box-sizing: border-box; outline: none; container-type: inline-size; --lk-dxa: calc(100cqw / var(--lk-tulis-dxa, ${LEBAR_DXA})); }
@@ -884,6 +908,7 @@ const TT_CSS = `
   [data-theme="light"] .lk-tt-bar { background: #F3F4F6; border-color: rgba(0,0,0,.12); }
   [data-theme="light"] .lk-tt-btn { color: #4B5563; }
   [data-theme="light"] .lk-tt-btn:hover { background: rgba(0,0,0,.06); color: #0F0F12; }
+  [data-theme="light"] .lk-tt-btn[aria-disabled="true"], [data-theme="light"] .lk-tt-btn[aria-disabled="true"]:hover { background: none; color: rgba(75,85,99,.35); }
   [data-theme="light"] .lk-tt-sep { background: rgba(0,0,0,.12); }
   [data-theme="light"] .lk-tt-content .ProseMirror { background: #FFFFFF; border-color: rgba(0,0,0,.12); color: #0F0F12; }
   [data-theme="light"] .lk-tt-content .ProseMirror p.is-editor-empty:first-child::before { color: #6B7280; }

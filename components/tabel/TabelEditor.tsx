@@ -20,11 +20,11 @@ import {
 } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DeleteIcon from '@/components/ui/DeleteIcon';
-import { confirmDialog, pilihDialog } from '@/components/ui/ConfirmDialog';
+import { confirmDialog, pilihDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import {
   normalizeRows, sanitizeRows, mergeCells, unmergeAt, pasteRange, rangeToTSV, parseTSV, displayValue, colLabel,
   selGalat, daftarSelGalat, nilaiKetikan, pastikanKepalaSel, namaKolomDariKepala, sisipBaris, hapusBaris, sisipKolom, hapusKolom,
-  kosongkanBlok, tanpaFormat, teksDiBaris, ubahJumlahKepala, paskanKeKertas, pxKeCm,
+  kosongkanBlok, tanpaFormat, teksDiBaris, ubahJumlahKepala, paskanKeKertas, pxKeCm, cmKePx, tinggiBaris, aturTinggiBaris, jepitTinggiBaris, TINGGI_BARIS_MIN, TINGGI_BARIS_MAKS,
   bacaAtur, gayaSel, selBergaya, nomorUlang, ratakanLebar, blokKeHtml, selSalinan, perluPetunjukLebar, asalSel, sisipBarisBaru, lebarKertasPx, DXA_PER_PX, posisiBarisBaru,
   aturPeranKolom, judulBertingkat, ambilBlok, extractRange, isiSeret, ringkasBlok, autoJumlah, tempelFormat, nilaiSaja, tempelNilai, htmlKeSel, urutkanBlok, cariSel, gantiDiSel, gantiSemua, formatUmum,
   BATAS_KOLOM_TABEL, BATAS_BARIS_TABEL, BATAS_BARIS_KEPALA, LEBAR_KOLOM_BAWAAN, GARIS_JUMLAH,
@@ -41,6 +41,8 @@ import { fetchJson } from '@/lib/shared/api';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import { usePilihanSel } from './usePilihanSel';
 import { RowMenu, type RowMenuItem } from './RowMenu';
+import PilihWarna from './PilihWarna';
+import { latarGelap } from '@/lib/shared/palet-warna';
 
 /** Fitur khas blok TABEL LKJIP. Modalnya dioper pemakai (dimuat saat dibuka) — komponen bersama tidak menjangkau berkas layar LKJIP. */
 export type FiturLkjip = {
@@ -93,7 +95,6 @@ const potong = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` 
  *  dari aplikasi lain sesudahnya tidak tertukar dengan yang lama. */
 let papanInternal: { tsv: string; sel: TabelCell[][]; nilai: string[][] } | null = null;
 const simpanPapanInternal = (p: NonNullable<typeof papanInternal>) => { papanInternal = p; };
-const WARNA_HURUF: [string, string][] = [['C00000', 'Merah'], ['0070C0', 'Biru'], ['00B050', 'Hijau'], ['ED7D31', 'Oranye'], ['7F7F7F', 'Abu']];
 const angkaStatus = (n: number) => formatUmum(Math.abs(n) >= 1 ? Math.round(n * 100) / 100 : n);
 const cm = (px: number) => pxKeCm(px).toFixed(1).replace('.', ',');
 /** Garis sel di layar: 0 = tanpa garis, tebal (≥ GARIS_JUMLAH) = 2px; selain itu garis biasa dari CSS. */
@@ -175,6 +176,7 @@ export default function TabelEditor({
   const [future, setFuture] = useState<Snap[]>([]);
   const resizeRef = useRef<{ ci: number; x: number; w: number } | null>(null);
   const [lebarTip, setLebarTip] = useState<{ ci: number; px: number } | null>(null);
+  const [tinggiTip, setTinggiTip] = useState<{ ri: number; daftar: number[]; px: number } | null>(null);
   // Tahap B/C
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [kuas, setKuas] = useState<TabelCell[][] | null>(null);
@@ -849,6 +851,58 @@ export default function TabelEditor({
     const up = () => { resizeRef.current = null; setLebarTip(null); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
   };
+  // ── Tinggi baris: pegangan di garis bawah nomor baris (cara Excel), dobel-klik = kembali otomatis ──
+  // Badan tabel tertaut tidak ikut: barisnya disusun ulang tiap Perbarui.
+  const bolehTinggi = (ri: number) => !readOnly && !(terkait && ri >= headerRows);
+  /** Baris yang kena: semua baris terpilih bila baris ini bagian dari pilihan baris penuh, selain itu baris ini saja. */
+  const barisSasaran = (ri: number) => (rect && pil.penuhBaris && ri >= rect.r1 && ri <= rect.r2
+    ? Array.from({ length: rect.r2 - rect.r1 + 1 }, (_, i) => rect.r1 + i) : [ri]).filter(bolehTinggi);
+  const onTinggiDown = (ri: number, e: React.MouseEvent<HTMLElement>) => {
+    if (!bolehTinggi(ri) || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const daftar = barisSasaran(ri);
+    const awal = tinggiBaris(rows[ri]) ?? Math.round(e.currentTarget.closest('tr')?.getBoundingClientRect().height ?? 24);
+    const y0 = e.clientY;
+    let px = awal, geser = false;
+    setTinggiTip({ ri, daftar, px });
+    const move = (ev: MouseEvent) => { geser = true; px = jepitTinggiBaris(awal + ev.clientY - y0); setTinggiTip({ ri, daftar, px }); };
+    const up = () => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+      setTinggiTip(null);
+      if (!geser) return;
+      pushHist();
+      setRows(r => aturTinggiBaris(r, daftar, px));
+    };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  };
+  const tinggiOtomatis = (daftar: number[]) => {
+    if (!daftar.some(r => tinggiBaris(rows[r]))) return;
+    pushHist();
+    setRows(r => aturTinggiBaris(r, daftar, null));
+  };
+  async function mintaTinggiBaris() {
+    if (!rect) return;
+    const daftar = Array.from({ length: rect.r2 - rect.r1 + 1 }, (_, i) => rect.r1 + i).filter(bolehTinggi);
+    if (!daftar.length) return;
+    const kini = tinggiBaris(rows[daftar[0]]);
+    const isian = await promptDialog({
+      title: 'Tinggi baris',
+      message: `Tinggi minimal untuk ${daftar.length} baris, dalam cm. Isi yang lebih panjang tetap membuat barisnya meninggi, seperti "Paling sedikit" di Word. Kosongkan untuk kembali otomatis.`,
+      // minLength 0: bawaan promptDialog 4 huruf (untuk alasan), di sini "1,5" sah dan kosong = otomatis.
+      label: 'Tinggi baris (cm)', placeholder: 'mis. 1,2', nilaiAwal: kini ? cm(kini) : '', minLength: 0, maxLength: 6, confirmLabel: 'Terapkan',
+    });
+    if (isian === null) { fokusGrid(); return; }
+    const teks = String(isian).trim().replace(',', '.');
+    if (!teks) { tinggiOtomatis(daftar); fokusGrid(); return; }
+    const n = Number(teks);
+    const batas = `${cm(TINGGI_BARIS_MIN)}–${cm(TINGGI_BARIS_MAKS)} cm`;
+    if (!Number.isFinite(n) || n <= 0) { toast.error(`Tinggi baris harus angka dalam cm, ${batas}.`); return; }
+    const px = jepitTinggiBaris(cmKePx(n));
+    if (px !== Math.round(cmKePx(n))) toast.info(`Tinggi baris dibatasi ${batas} — dipakai ${cm(px)} cm.`);
+    pushHist();
+    setRows(r => aturTinggiBaris(r, daftar, px));
+    fokusGrid();
+  }
   /** Lebar sel terpanjang di Word (huruf ± 11 pt) — perkiraan, cukup untuk "paskan ke isi". */
   const paskanIsi = (ci: number) => {
     if (readOnly) return;
@@ -1026,6 +1080,7 @@ export default function TabelEditor({
       case 'tempel-nilai': tempelInternal(true); break;
       case 'sisip-atas': sisip('atas'); break;
       case 'sisip-bawah': sisip('bawah'); break;
+      case 'tinggi-baris': void mintaTinggiBaris(); break;
       case 'sisip-kiri': sisip('kiri'); break;
       case 'sisip-kanan': sisip('kanan'); break;
       case 'urut-az': urutkan(false); break;
@@ -1086,12 +1141,10 @@ export default function TabelEditor({
           <button aria-label="Tebal" data-tooltip="Tebal (Ctrl+B)" data-tooltip-pos="below" disabled={kunciBlok} className={origin?.b ? 'on' : undefined} onClick={() => ubahGayaHuruf('b')}><Bold size={14} /></button>
           <button aria-label="Miring" data-tooltip="Miring (Ctrl+I)" data-tooltip-pos="below" disabled={kunciBlok} className={origin?.i ? 'on' : undefined} onClick={() => ubahGayaHuruf('i')}><Italic size={14} /></button>
           <button aria-label="Garis bawah" data-tooltip="Garis bawah (Ctrl+U)" data-tooltip-pos="below" disabled={kunciBlok} className={origin?.u ? 'on' : undefined} onClick={() => ubahGayaHuruf('u')}><Underline size={14} /></button>
-          <span className="lk-tt-tip" data-tooltip="Warna huruf" data-tooltip-pos="below"><select className="lk-tt-sel" aria-label="Warna huruf" disabled={kunciBlok} value=""
-            onChange={e => { const v = e.target.value; if (!v) return; if (v === 'none') editCells(c => { delete c.fc; }); else editCells(c => { c.fc = v; }); e.currentTarget.value = ''; }}>
-            <option value="">A</option>
-            <option value="none">Otomatis</option>
-            {WARNA_HURUF.map(([hex, nama]) => <option key={hex} value={hex}>{nama}</option>)}
-          </select></span>
+          <PilihWarna jenis="huruf" tooltip="Warna huruf" nilai={origin?.fc ?? null} disabled={kunciBlok}
+            onPilih={hex => editCells(c => { if (hex) c.fc = hex; else delete c.fc; })} />
+          <PilihWarna jenis="latar" tooltip="Warna latar sel" nilai={origin?.bg ?? null} disabled={kunciBlok}
+            onPilih={hex => editCells(c => { if (hex) c.bg = hex; else delete c.bg; })} />
           <button aria-label="Kuas format" data-tooltip={kuas ? 'Kuas aktif — pilih blok tujuan (Esc membatalkan)' : 'Kuas format: salin format blok ini ke blok lain'} data-tooltip-pos="below"
             disabled={!rect && !kuas} className={kuas ? 'on' : undefined} onClick={mulaiKuas}><Paintbrush size={14} /></button>
           <button aria-label="Teks tegak" data-tooltip="Teks tegak (dibaca dari bawah ke atas) — untuk kepala kolom sempit" data-tooltip-pos="below" disabled={kunciBlok}
@@ -1128,16 +1181,6 @@ export default function TabelEditor({
             onChange={e => { const v = e.target.value; if (v === '') return; editCells(c => { c.dec = +v; }); e.currentTarget.value = ''; }}>
             <option value="">0,0</option>
             {[0, 1, 2, 3].map(d => <option key={d} value={d}>{d} des</option>)}
-          </select></span>
-          <span className="lk-tt-tip" data-tooltip="Warna latar sel" data-tooltip-pos="below"><select className="lk-tt-sel" aria-label="Warna latar sel" disabled={kunciBlok} value=""
-            onChange={e => { const v = e.target.value; if (!v) return; if (v === 'none') editCells(c => { delete c.bg; }); else editCells(c => { c.bg = v; }); e.currentTarget.value = ''; }}>
-            <option value="">Latar</option>
-            <option value="none">Tanpa</option>
-            <option value="D9D9D9">Abu</option>
-            <option value="FFF2CC">Kuning</option>
-            <option value="E2EFDA">Hijau</option>
-            <option value="DDEBF7">Biru</option>
-            <option value="FCE4E4">Merah</option>
           </select></span>
           <span className="lk-tt-sep" />
           <button aria-label="Potong" data-tooltip="Potong (Ctrl+X)" data-tooltip-pos="below" disabled={!rect} onClick={doCut}><Scissors size={14} /></button>
@@ -1233,11 +1276,19 @@ export default function TabelEditor({
             <tbody>
               {rowsTampil.map((row, ri) => (
                 <tr key={ri} className={ri < headerRows ? 'lk-hrow' : undefined}
-                  style={ri < headerRows && atasKepala[ri] !== undefined ? ({ '--lk-atas': `${atasKepala[ri]}px` } as React.CSSProperties) : undefined}>
+                  style={{
+                    ...(ri < headerRows && atasKepala[ri] !== undefined ? ({ '--lk-atas': `${atasKepala[ri]}px` } as React.CSSProperties) : {}),
+                    height: tinggiTip?.daftar.includes(ri) ? tinggiTip.px : tinggiBaris(rows[ri]),
+                  }}>
                   <td className={`lk-rownum${rect && ri >= rect.r1 && ri <= rect.r2 ? ' aktif' : ''}`}
                     onMouseDown={e => { if (e.button !== 0) return; e.preventDefault(); if (kuas) kuasSiap.current = true; pil.pilihBaris(ri, e.shiftKey); fokusGrid(); }}
                     onContextMenu={e => bukaMenu(e, () => pil.setSel({ ar: ri, ac: 0, fr: ri, fc: ncol - 1 }), !!rect && pil.penuhBaris && ri >= rect.r1 && ri <= rect.r2)}
-                    onMouseEnter={() => pil.seretBaris(ri)}>{ri + 1}</td>
+                    onMouseEnter={() => pil.seretBaris(ri)}>
+                    {ri + 1}
+                    {tinggiTip?.ri === ri && <span className="lk-tinggi-tip">{cm(tinggiTip.px)} cm</span>}
+                    {bolehTinggi(ri) && <span className="lk-rowresize" onMouseDown={e => onTinggiDown(ri, e)}
+                      onDoubleClick={e => { e.stopPropagation(); tinggiOtomatis(barisSasaran(ri)); }} />}
+                  </td>
                   {row.map((cell, ci) => {
                     if (cell.h) return null;
                     const ef = efektif(ri, ci);
@@ -1246,7 +1297,7 @@ export default function TabelEditor({
                     const gaya: React.CSSProperties = {
                       textAlign: (ef.al ?? (ri < headerRows ? 'center' : align[ci]) ?? 'left'), fontWeight: ef.b ? 700 : undefined, fontSize: ef.fs ? `${ef.fs}px` : undefined,
                       fontStyle: ef.i ? 'italic' : undefined, textDecoration: ef.u ? 'underline' : undefined,
-                      color: ef.fc ? `#${ef.fc}` : ef.bg ? '#0F0F12' : undefined,
+                      color: ef.fc ? `#${ef.fc}` : ef.bg ? (latarGelap(ef.bg) ? '#FFFFFF' : '#0F0F12') : undefined,
                     };
                     return (
                       <td key={ci} data-rc={`${ri}:${ci}`} colSpan={cell.cs ?? 1} rowSpan={cell.rs ?? 1}
@@ -1441,6 +1492,7 @@ export default function TabelEditor({
           { icon: <ClipboardType size={14} />, label: 'Tempel nilai saja', pintasan: 'Ctrl+Shift+V', kunci: 'tempel-nilai', disabled: readOnly || !papanInternal, alasan: readOnly ? 'Dokumen terkunci' : 'Belum ada yang disalin dari tabel — dari aplikasi lain pakai Ctrl+Shift+V' },
           { icon: <span className="lk-menu-teks">↑</span>, label: `Sisip ${rect.r2 - rect.r1 + 1} baris di atas`, kunci: 'sisip-atas', disabled: readOnly || badanTaut, alasan: readOnly ? 'Dokumen terkunci' : alasanBadan, pisah: true },
           { icon: <span className="lk-menu-teks">↓</span>, label: `Sisip ${rect.r2 - rect.r1 + 1} baris di bawah`, kunci: 'sisip-bawah', disabled: readOnly || badanTaut, alasan: readOnly ? 'Dokumen terkunci' : alasanBadan },
+          { icon: <span className="lk-menu-teks">↕</span>, label: 'Tinggi baris…', kunci: 'tinggi-baris', disabled: readOnly || (terkait && rect.r1 >= headerRows), alasan: readOnly ? 'Dokumen terkunci' : 'Baris badan tabel tertaut disusun ulang tiap Perbarui' },
           { icon: <span className="lk-menu-teks">←</span>, label: `Sisip ${rect.c2 - rect.c1 + 1} kolom di kiri`, kunci: 'sisip-kiri', disabled: readOnly || terkait || lewatBatasKolom, alasan: readOnly ? 'Dokumen terkunci' : terkait ? PESAN_KOLOM_TAUT : `Tabel paling banyak ${batasKolom} kolom` },
           { icon: <span className="lk-menu-teks">→</span>, label: `Sisip ${rect.c2 - rect.c1 + 1} kolom di kanan`, kunci: 'sisip-kanan', disabled: readOnly || terkait || lewatBatasKolom, alasan: readOnly ? 'Dokumen terkunci' : terkait ? PESAN_KOLOM_TAUT : `Tabel paling banyak ${batasKolom} kolom` },
           { icon: <ArrowDownAZ size={14} />, label: 'Urutkan A → Z', kunci: 'urut-az', disabled: readOnly || terkait, alasan: readOnly ? 'Dokumen terkunci' : 'Urutan baris tabel tertaut mengikuti sumbernya', pisah: true },

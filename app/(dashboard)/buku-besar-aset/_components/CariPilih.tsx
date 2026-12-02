@@ -106,7 +106,7 @@ export default function CariPilih({ c, inp, teks, onTeks, opsi, onPilih, placeho
       {buka && pos && !disabled && (cocok.length > 0 || tawarManual) && createPortal(
         <div id={id} data-cari-pilih={id} role="listbox"
           style={{ position: 'fixed', left: pos.left, top: pos.atas ? undefined : pos.top, bottom: pos.atas ? window.innerHeight - pos.top : undefined, width: pos.width, maxHeight: 260, overflowY: 'auto',
-            zIndex: 100001, background: c.card, border: '1px solid #7C5CFC', borderRadius: 8, boxShadow: '0 14px 34px rgba(0,0,0,.45)', color: c.text }}>
+            zIndex: 99999, background: c.card, border: '1px solid #7C5CFC', borderRadius: 8, boxShadow: '0 14px 34px rgba(0,0,0,.45)', color: c.text }}>
           {judul && <div style={{ fontSize: 10, letterSpacing: '.06em', textTransform: 'uppercase', color: c.sub, padding: '6px 10px', borderBottom: `1px solid ${c.border}` }}>{judul}</div>}
           {cocok.map((o, i) => (
             <div key={o.kunci} role="option" aria-selected={i === sorot} onMouseDown={e => { e.preventDefault(); pilih(i); }} onMouseEnter={() => setSorot(i)}

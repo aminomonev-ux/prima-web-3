@@ -6,6 +6,7 @@
 // Dipakai editor (client), docgen (server), schemas (zod transform).
 
 import { bulatkanDesimal } from '@/lib/shared/desimal';
+import { latarGelap } from '@/lib/shared/palet-warna';
 
 export type TabelAlign = 'left' | 'center' | 'right' | 'justify';
 export type TabelVAlign = 'top' | 'middle' | 'bottom';
@@ -29,6 +30,7 @@ export interface TabelCell {
   i?: boolean;         // miring
   u?: boolean;         // garis bawah
   fc?: string;         // warna huruf (hex 6 digit tanpa '#')
+  th?: number;         // tinggi minimal BARIS (px layar) — lihat `tinggiBaris`; bukan format sel
 }
 
 /** Format sel tanpa isi & gabungan — kuas format, salin format. Field format BARU wajib didaftar di sini. */
@@ -59,6 +61,7 @@ export function normalizeCell(c: unknown): TabelCell {
     if (o.i === true) cell.i = true;
     if (o.u === true) cell.u = true;
     if (typeof o.fc === 'string' && /^[0-9a-fA-F]{6}$/.test(o.fc)) cell.fc = o.fc.toUpperCase();
+    if (typeof o.th === 'number' && Number.isFinite(o.th) && o.th > 0) cell.th = jepitTinggiBaris(o.th);
     return cell;
   }
   return { v: '' };
@@ -224,7 +227,7 @@ export function pasteRange(rows: TabelCell[][], r1: number, c1: number, clip: Ta
     for (let j = 0; j < clip[i].length; j++) {
       const r = r1 + i, c = c1 + j;
       if (c >= ncol) continue;
-      next[r][c] = { ...clip[i][j] };
+      next[r][c] = denganTinggi({ ...clip[i][j] }, next[r][c].th);
     }
   }
   return sanitizeRows(next, ncol);
@@ -552,6 +555,7 @@ export const LEBAR_TULIS_MELINTANG_DXA = 13720;
 export const lebarTulisDxa = (melintang: boolean): number => (melintang ? LEBAR_TULIS_MELINTANG_DXA : LEBAR_TULIS_DXA);
 export const lebarKertasPx = (melintang: boolean): number => Math.floor(lebarTulisDxa(melintang) / DXA_PER_PX);
 export const pxKeCm = (px: number): number => (px * DXA_PER_PX) / 567;
+export const cmKePx = (cm: number): number => (cm * 567) / DXA_PER_PX;
 
 /**
  * Lebar kolom Word (dxa). Tabel yang lebih lebar dari bidang tulis disusutkan sebanding (T3):
@@ -661,6 +665,47 @@ export function tinggiBarisTegak(rows: TabelCell[][], headerRows: number, ptBawa
     for (let i = r; i < r + rs; i++) tinggi[i] = Math.max(tinggi[i], perBaris);
   }));
   return tinggi;
+}
+
+// ── Tinggi baris buatan pemakai (minimal, seperti Word "At least") ─────────────────────────────
+// Disimpan sebagai `th` (px layar, 1 px = 15 twips) di SETIAP sel baris itu, dibaca = yang terbesar.
+// Sengaja di sel, bukan larik per baris di payload: sisip/hapus/urut/kepala/tempel memindah sel, jadi
+// tingginya ikut tanpa satu jalur pun perlu ingat menggeser larik kedua (L69). Bukan format (tidak di
+// KUNCI_FORMAT): kuas & tempel tidak membawanya, tempel & urutkan sebagian mempertahankan milik tujuan.
+export const TINGGI_BARIS_MIN = 16;
+export const TINGGI_BARIS_MAKS = 600;
+const PX_KE_TWIPS = 15;
+
+export const jepitTinggiBaris = (px: number) => Math.max(TINGGI_BARIS_MIN, Math.min(TINGGI_BARIS_MAKS, Math.round(px)));
+
+/** Tinggi minimal baris (px) yang diatur pemakai; undefined = otomatis mengikuti isi. */
+export function tinggiBaris(row: TabelCell[] | undefined): number | undefined {
+  let maks = 0;
+  for (const cell of row ?? []) if (cell.th && cell.th > maks) maks = cell.th;
+  return maks || undefined;
+}
+
+/** Atur tinggi minimal baris-baris `daftar` (px; null = kembali otomatis). Baris lain tidak tersentuh. */
+export function aturTinggiBaris(rows: TabelCell[][], daftar: number[], px: number | null): TabelCell[][] {
+  const kena = new Set(daftar);
+  const th = px === null ? undefined : jepitTinggiBaris(px);
+  return rows.map((row, r) => (kena.has(r) ? row.map(cell => denganTinggi(cell, th)) : row));
+}
+
+function denganTinggi(cell: TabelCell, th: number | undefined): TabelCell {
+  if (cell.th === th) return cell;
+  const sisa = { ...cell };
+  if (th === undefined) delete sisa.th; else sisa.th = th;
+  return sisa;
+}
+
+/**
+ * Tinggi minimum (dxa) tiap baris di Word: yang terbesar dari kebutuhan teks tegak dan tinggi yang diatur
+ * pemakai; 0 = otomatis. Satu fungsi untuk Word (`docgen`) dan salinan papan klip (`blokKeHtml`).
+ */
+export function tinggiBarisWord(rows: TabelCell[][], headerRows: number, ptBawaan: number): number[] {
+  const tegak = tinggiBarisTegak(rows, headerRows, ptBawaan);
+  return rows.map((row, r) => Math.max(tegak[r], (tinggiBaris(row) ?? 0) * PX_KE_TWIPS));
 }
 
 /** Sel yang digambar: format sel sendiri menang atas gaya tabel (per sisi garis). */
@@ -809,9 +854,13 @@ export function blokKeHtml(rows: TabelCell[][], k: Kotak, teks: (r: number, c: n
   // diabaikan semuanya. Petunjuknya ditampilkan editor sesudah Salin (`perluPetunjukLebar`).
   // Baris bertulisan tegak: tinggi <tr> dihormati Word tapi DIABAIKAN Excel (diuji, juga dgn
   // mso-height-source); Excel baru meninggikan barisnya sendiri bila sel tegaknya `nowrap` (lihat bawah).
-  let adaTegak = false;
-  for (let r = k.r1; r <= k.r2 && !adaTegak; r++) for (let c = k.c1; c <= k.c2; c++) if (rows[r]?.[c]?.rot && !rows[r][c].h) { adaTegak = true; break; }
-  const tinggi = adaTegak ? tinggiBarisTegak(rows.map((row, r) => row.map((cell, c) => (cell.h ? cell : sel(r, c)))), 0, 12) : [];
+  // Tinggi buatan pemakai ikut di sini juga (Word menghormatinya; Excel tidak).
+  let perluTinggi = false;
+  for (let r = k.r1; r <= k.r2 && !perluTinggi; r++) {
+    if (tinggiBaris(rows[r])) { perluTinggi = true; break; }
+    for (let c = k.c1; c <= k.c2; c++) if (rows[r]?.[c]?.rot && !rows[r][c].h) { perluTinggi = true; break; }
+  }
+  const tinggi = perluTinggi ? tinggiBarisWord(rows.map((row, r) => row.map((cell, c) => (cell.h ? cell : sel(r, c)))), 0, 12) : [];
   let html = '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><body><table border="1" cellspacing="0" cellpadding="4" style="border-collapse:collapse">';
   for (let r = k.r1; r <= k.r2; r++) {
     html += tinggi[r] ? `<tr style="height:${tinggi[r] / 20}pt">` : '<tr>';
@@ -830,7 +879,8 @@ export function blokKeHtml(rows: TabelCell[][], k: Kotak, teks: (r: number, c: n
         cell.b ? 'font-weight:bold' : '',
         cell.i ? 'font-style:italic' : '',
         cell.u ? 'text-decoration:underline' : '',
-        cell.fc ? `color:#${cell.fc}` : '',
+        // Huruf "Otomatis" di atas latar gelap: Word menggambarnya putih, Excel tidak — jadi ditulis.
+        cell.fc ? `color:#${cell.fc}` : cell.bg && latarGelap(cell.bg) ? 'color:#FFFFFF' : '',
         cell.fs ? `font-size:${cell.fs}pt` : '',
         cell.bg ? `background:#${cell.bg}` : '',
         cell.al ? `text-align:${cell.al}` : '',
@@ -1813,7 +1863,8 @@ export function urutkanBlok(rows: TabelCell[][], k: Kotak, kolom: number, turun:
     const ke = r1 + i;
     for (let c = k.c1; c <= k.c2; c++) {
       const cell = rows[dari][c];
-      next[ke][c] = { ...cell, v: geserRumusRelatif(cell.v, ke - dari, 0) };
+      // Tinggi baris tetap di barisnya (urutan sebagian kolom tidak boleh mencampur tinggi dua baris).
+      next[ke][c] = denganTinggi({ ...cell, v: geserRumusRelatif(cell.v, ke - dari, 0) }, rows[ke][c].th);
     }
   });
   return { rows: sanitizeRows(next, rows[0]?.length ?? 0) };

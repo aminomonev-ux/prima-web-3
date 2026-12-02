@@ -5,7 +5,7 @@
 
 import {
   normalizeRows, sanitizeRows, pastikanKepalaSel, namaKolomDariKepala, nomorUlang, gayaSel, selBergaya,
-  teksSelWord, DXA_PER_PX, GARIS_JUMLAH, LEBAR_KOLOM_BAWAAN, BATAS_BARIS_KEPALA,
+  teksSelWord, tinggiBaris, DXA_PER_PX, GARIS_JUMLAH, LEBAR_KOLOM_BAWAAN, BATAS_BARIS_KEPALA,
   type TabelCell, type TabelAlign, type GayaTabel,
 } from '@/lib/lkjip/tabel';
 import { bacaPeran, tataLetak, type PetaPeran } from './peran';
@@ -219,6 +219,8 @@ export type KisiCetak = {
   baris: (SelCetak | null)[][];
   /** Lebar kolom editor (px) — pengekspor menyusutkan/merentangkannya sebanding ke lebar kertas. */
   lebarPx: number[];
+  /** Tinggi minimal tiap baris (px, 96 dpi) yang diatur di editor; undefined = otomatis. Tidak disusutkan. */
+  tinggiPx: (number | undefined)[];
   kertas: KertasIki;
 };
 
@@ -259,7 +261,7 @@ export function susunKisiCetak(t: TabelCustom): KisiCetak {
       garis: { t: garis(cell.bd?.t), r: garis(cell.bd?.r), b: garis(cell.bd?.b), l: garis(cell.bd?.l) },
     };
   }));
-  return { ncol, headerRows: t.headerRows, baris, lebarPx: t.colWidths.slice(0, ncol), kertas: t.kertas };
+  return { ncol, headerRows: t.headerRows, baris, lebarPx: t.colWidths.slice(0, ncol), tinggiPx: rows.map(row => tinggiBaris(row)), kertas: t.kertas };
 }
 
 /** Lebar kolom (mm) di kertas: direntangkan/disusutkan sebanding sampai tepat selebar bidang tulis. */

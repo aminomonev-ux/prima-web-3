@@ -211,7 +211,7 @@ export default function PenggarisNarasi({ inden, jenis, campur = false, punyaIsi
 
 const PG_CSS = `
   /* padding 14px + border 1px = tepi kiri teks ProseMirror: angka 0 tepat di huruf pertama. */
-  .lk-pg { border: 1px solid #0C447C; border-bottom: none; background: #020F1C; padding: 3px 14px 2px; position: relative; }
+  .lk-pg { border: 1px solid #0C447C; border-bottom: none; background: #020F1C; padding: 3px calc(14px * var(--lk-zoom, 1)) 2px; position: relative; }
   .lk-pg-kepala { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 18px; margin-bottom: 2px; }
   .lk-pg-baca { font-size: 10.5px; color: #B5D4F4; font-variant-numeric: tabular-nums; }
   .lk-pg.campur .lk-pg-baca { color: #85B7EB; font-style: italic; }
@@ -223,7 +223,7 @@ const PG_CSS = `
   .lk-pg-tombol:disabled { opacity: .4; cursor: default; }
   .lk-pg-sembunyi { border: 1px solid #0C447C; border-bottom: none; padding: 2px 14px; display: flex; justify-content: flex-end; background: #020F1C; }
   /* Baris: ▽ baris pertama (0–9) · pita skala (9–23) · △ gantung & kanan (23–32) · ▭ kiri (32–38). */
-  .lk-pg-track { position: relative; height: 38px; width: min(var(--lk-tulis-px, ${PX_TULIS}px), 100%); }
+  .lk-pg-track { position: relative; height: 38px; width: min(calc(var(--lk-tulis-px, ${PX_TULIS}px) * var(--lk-zoom, 1)), 100%); }
   .lk-pg-pita { position: absolute; left: 0; right: 0; top: 9px; height: 14px; background: rgba(181,212,244,.12); border-radius: 2px; }
   .lk-pg-tepi { position: absolute; top: 9px; height: 14px; background: rgba(2,15,28,.55); pointer-events: none; }
   .lk-pg-garis { position: absolute; top: 19px; width: 1px; height: 4px; background: rgba(181,212,244,.45); pointer-events: none; }

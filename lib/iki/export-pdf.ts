@@ -195,6 +195,9 @@ function opsiTabelCustom(pdf: JsPdf, t: ReturnType<typeof bacaTabelCustom>, star
     row.flatMap((s, c): CellDef[] => {
       if (!s) return [];
       const fs = s.fs ?? (bagian === 'head' ? FONT_KEPALA_PDF : FONT_PDF);
+      // Tinggi baris buatan pemakai (px 96 dpi → mm); sel bergabung tegak tidak ikut — baris lain yang menentukan.
+      const px = kisi.tinggiPx[(bagian === 'head' ? 0 : kisi.headerRows) + r];
+      const tinggiAtur = px && s.rs === 1 ? (px * 25.4) / 96 : 0;
       let tinggiTegak = 0;
       if (s.rot) {
         tegak.set(`${bagian}:${r}:${c}`, s);
@@ -214,7 +217,7 @@ function opsiTabelCustom(pdf: JsPdf, t: ReturnType<typeof bacaTabelCustom>, star
           fillColor: rgb(s.bg, [255, 255, 255]),
           textColor: rgb(s.fc, BLACK),
           lineWidth: { top: TEBAL_GARIS[s.garis.t], right: TEBAL_GARIS[s.garis.r], bottom: TEBAL_GARIS[s.garis.b], left: TEBAL_GARIS[s.garis.l] },
-          ...(s.rot ? { minCellHeight: tinggiTegak / s.rs } : {}),
+          ...(s.rot || tinggiAtur ? { minCellHeight: Math.max(s.rot ? tinggiTegak / s.rs : 0, tinggiAtur) } : {}),
         },
       }];
     }));

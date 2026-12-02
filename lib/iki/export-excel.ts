@@ -254,5 +254,11 @@ function tulisTabelCustom(ws: ExcelJS.Worksheet, kisi: KisiCetak, awal: number):
       }
     }
   }));
+  // Tinggi baris buatan pemakai: px (96 dpi) → pt. Minimal, seperti Word — tidak menurunkan baris tegak.
+  kisi.tinggiPx.forEach((px, r) => {
+    if (!px) return;
+    const baris = ws.getRow(awal + r);
+    baris.height = Math.max(baris.height ?? 0, px * 0.75);
+  });
   return awal + kisi.baris.length - 1;
 }

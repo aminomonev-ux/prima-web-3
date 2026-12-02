@@ -9,7 +9,7 @@ import { getDokumenDetail } from './data';
 import { flattenTree, nomorObjek, sebutObjek, type SectionNode, type BlockNode, type JenisObjek, type NomorObjek } from './numbering';
 import { DEFAULT_STYLE, type StyleConfig } from './schemas';
 import {
-  normalizeRows, buildTableMeta, lebarKolomWord, teksSelWord, bacaAtur, teksSumber, gayaSel, selBergaya, nomorUlang, tinggiBarisTegak,
+  normalizeRows, buildTableMeta, lebarKolomWord, teksSelWord, bacaAtur, teksSumber, gayaSel, selBergaya, nomorUlang, tinggiBarisWord,
   LEBAR_TULIS_DXA,
 } from './tabel';
 // Geometri halaman SATU sumber dengan penggaris editor (`docs/konsep/lkjip/CONCEPT-lkjip-penggaris-narasi.md` §3).
@@ -417,7 +417,7 @@ export function buildTabelXml(payload: unknown, font: string, sz: number, header
   const jcOf = (a: string | undefined) => a === 'right' ? 'right' : a === 'center' ? 'center' : a === 'justify' ? 'both' : 'left';
   const vaOf = (v: string | undefined) => v === 'middle' ? 'center' : v === 'bottom' ? 'bottom' : 'top';
 
-  const tinggiTegak = tinggiBarisTegak(rows, hrCount, cellSz / 2);
+  const tinggiTegak = tinggiBarisWord(rows, hrCount, cellSz / 2);
   const renderRow = (r: number, isHeader: boolean): string => {
     let cells = '';
     // Gaya tabel dihitung di sini, tidak tersimpan di sel; format sel sendiri tetap menang (keputusan #8).
@@ -451,7 +451,8 @@ export function buildTabelXml(payload: unknown, font: string, sz: number, header
       cells += `<w:tc><w:tcPr>${tcPr.join('')}</w:tcPr>${body}</w:tc>`;
     }
     // W2: baris badan juga `cantSplit` — dulu baris berteks panjang bisa terbelah dua halaman.
-    // Baris bertulisan tegak diberi tinggi minimum — Word tidak meninggikannya sendiri (teksnya terbungkus).
+    // Baris bertulisan tegak diberi tinggi minimum — Word tidak meninggikannya sendiri (teksnya terbungkus);
+    // tinggi yang diatur pemakai ikut di sini sebagai "At least" (isi yang lebih panjang tetap tidak terpotong).
     const tinggi = tinggiTegak[r] ? `<w:trHeight w:val="${tinggiTegak[r]}" w:hRule="atLeast"/>` : '';
     const trPr = isHeader && atur.ulangKepala ? `<w:trPr><w:tblHeader/><w:cantSplit/>${tinggi}</w:trPr>` : `<w:trPr><w:cantSplit/>${tinggi}</w:trPr>`;
     return `<w:tr>${trPr}${cells}</w:tr>`;
