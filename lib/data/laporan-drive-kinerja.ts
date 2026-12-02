@@ -27,6 +27,8 @@ export function bulanRekapKinerja(tahun: number, tahunIni: number, bulanIni = Nu
   return tahun === tahunIni ? bulanIni : 12;
 }
 
+/** `berPerubahan` = sumber yang punya versi MURNI **dan** PERUBAHAN — hanya di situ Murni berbeda dari versi berlaku.
+ *  Sumber yang lahir langsung di Perubahan (RKO kosong di murni, mis. OBAT 2026 di server) tidak punya Murni untuk disalin. */
 type Ringkas = { tahun: number; jejak: string; sumberSsk: Set<SumberSSK>; sumberReal: Set<SumberSSK>; berPerubahan: Set<SumberSSK> };
 
 /**
@@ -52,7 +54,7 @@ async function ringkasTahun(tahunIni: number): Promise<Ringkas[]> {
     jejak: createHash('md5').update(rs.map(r => `${r.t}:${r.sumber}:${r.vt ?? ''}:${r.n}:${r.a ?? ''}:${r.b instanceof Date ? r.b.getTime() : r.b ?? ''}`).sort().join('\n')).digest('hex'),
     sumberSsk: new Set(rs.filter(r => r.t === 'ssk').map(r => r.sumber)),
     sumberReal: new Set(rs.filter(r => r.t === 'real' && Number(r.n) > 0).map(r => r.sumber)),
-    berPerubahan: new Set(rs.filter(r => r.t === 'ssk' && r.vt?.startsWith('PERUBAHAN')).map(r => r.sumber)),
+    berPerubahan: new Set(rs.filter(r => r.t === 'ssk' && r.vt?.startsWith('PERUBAHAN') && rs.some(x => x.t === 'ssk' && x.sumber === r.sumber && x.vt?.startsWith('MURNI'))).map(r => r.sumber)),
   }));
 }
 

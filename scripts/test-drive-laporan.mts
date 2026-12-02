@@ -461,6 +461,12 @@ if (c) {
       && jalan(String(rKoM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/RKO/RKO GAJI 2060 - Murni.xlsx' && /SSK MURNI/.test(tKoM) && /12000000/.test(tKoM)
       && jalan(String(rRkM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/Rekap E-Anggaran 2060 - Murni.xlsx' && /12000000/.test(tRkM) && /15000000/.test(tRk2),
       JSON.stringify(hE3.status === 'selesai' ? [hE3.dikirim, hE3.galat] : hE3))
+    // Sumber yang lahir langsung di Perubahan (tanpa Murni) tidak ditawari RKO Murni — uji server 2026-12-02: OBAT 2026
+    // tercatat galat "tidak punya versi Murni" selamanya di kartu Admin.
+    await k.query(`INSERT INTO kinerja_ssk (tahun, sumber, versi_tipe, versi_seq, canonical_id, uraian_ssk, uraian, pagu, months, months_pct, total, total_pct, urut)
+      VALUES (?, 'OBAT', 'PERUBAHAN', 1, 'UJILDK2', 'UJILD SSK', 'UJILD Obat', 5000000, ?, ?, 5000000, 100, 1)`, [String(T), bulanJs([5_000_000]), bulanJs([100])])
+    const kOb = (await LK2.penyediaKinerja.daftar(T)).map(x => x.kunci).filter(x => x.includes(':OBAT'))
+    ok('E8b sumber tanpa versi Murni (lahir di Perubahan) → RKO saja, tanpa RKO Murni', kOb.join() === 'kinerja:2060:rko:OBAT', kOb.join())
     const pKin = tanpaKomentar(sumber('lib/data/laporan-drive-kinerja.ts')), xKin = tanpaKomentar(sumber('app/(dashboard)/kinerja/_exports.ts'))
     ok('E9 penyusun = tombol Unduh (L78); bahan lewat muatBahanRekap + pembaca server; route GET memakai pembaca yang sama',
       /muatBahanRekap\(String\(tahun\), pilihan, ambilKinerjaServer\)/.test(pKin) && /hitungRekap\(bh\.rows, bh\.items, sdBulan, KEDALAMAN_REKAP, LABEL_TOTAL_REKAP\)/.test(pKin)
