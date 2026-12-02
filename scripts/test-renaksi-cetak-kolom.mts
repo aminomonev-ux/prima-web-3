@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import type { RaRow } from '../app/(dashboard)/rencana-aksi/_lib/types'
 import { capaianTahunan, capaianRpjmd, capaianTriwulan, hitungCapaianPct, realisasiAkhirTahun, anggaranRollup, paguBelumTertaut } from '../app/(dashboard)/rencana-aksi/_lib/types'
 import { cetakHeader, lebarKolomPdf, tulisSelCetak, tulisCapaian, DEFAULT_CETAK_FILTER, type CetakFilter } from '../app/(dashboard)/rencana-aksi/_lib/cetak-filter'
-import { buatWorkbookGabungan, buildCombinedPdf, buatWorkbookIndikator, buatPdfIndikator, buatPdfList } from '../app/(dashboard)/rencana-aksi/_lib/exports'
+import { buatWorkbookGabungan, buildCombinedPdf, buatWorkbookIndikator, buatPdfIndikator, buatPdfList } from '../lib/renaksi/ekspor'
 import { sanitizeCell } from '../lib/shared/excel-export'
 import { tulisPersen } from '../lib/shared/desimal'
 
@@ -190,7 +190,7 @@ ok('G1 judul kolom layar = spesifikasi PDF/Excel (urutan sama)',
 ok('G2 layar memakai capaianTahunan, bukan rumus sendiri',
   tabel.includes('const capaian = capaianTahunan(r)') && !tabel.includes('hitungCapaianPct('))
 ok('G3 layar memakai tulisCapaian, bukan toFixed', tabel.includes('{tulisCapaian(capaian)}') && !/capaian\.toFixed\(/.test(tabel))
-const ekspor = kode('app/(dashboard)/rencana-aksi/_lib/exports.ts')
+const ekspor = kode('lib/renaksi/ekspor.ts')
 // Gaya resmi bersama: sel PDF = teksPdf kolom dokGabungan (tulisSelCetak), dirangkai teksSelPdf.
 ok('G4 PDF gabungan memformat sel lewat tulisSelCetak',
   badanFungsi(ekspor, 'export function dokGabungan', 'export async function buildCombinedPdf').includes('teksPdf: (v: number) => tulisSelCetak(c, v)')

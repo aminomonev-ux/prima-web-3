@@ -9,7 +9,7 @@ import { commitImportRenaksi, dampakTurunanImpor, type CommitRow } from '../lib/
 import { parseRenaksiFile } from '../lib/renaksi/import-renaksi';
 import { cocokkanIndukImpor, type BarisRantai } from '../lib/renaksi/rantai';
 import { turunanTertinggal, type BarisBerindikator } from '../lib/renaksi/ganti-nama';
-import { buatWorkbookList } from '../app/(dashboard)/rencana-aksi/_lib/exports';
+import { buatWorkbookList } from '../lib/renaksi/ekspor';
 import type { RaRow } from '../app/(dashboard)/rencana-aksi/_lib/types';
 
 const T = 2074;

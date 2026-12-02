@@ -82,7 +82,7 @@ console.log('B. Penjumlahan ke atas');
 // ── E. Unduhan Cetak membawa kolom & catatan yang sama dengan layar ──────────
 console.log('E. PDF & Excel Cetak');
 {
-  const { buatWorkbookGabungan, buildCombinedPdf } = await import('../app/(dashboard)/rencana-aksi/_lib/exports');
+  const { buatWorkbookGabungan, buildCombinedPdf } = await import('../lib/renaksi/ekspor');
   const { DEFAULT_CETAK_FILTER } = await import('../app/(dashboard)/rencana-aksi/_lib/cetak-filter');
   type RaRow = import('../app/(dashboard)/rencana-aksi/_lib/types').RaRow;
   const ra = (id: number, level: RaRow['level'], o: Partial<RaRow>): RaRow => ({

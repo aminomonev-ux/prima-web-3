@@ -59,7 +59,7 @@ ok('A16 LKJIP: kalimat toast/audit menyebut salinan terkini / FINAL / gagal; gag
   && /salinan FINAL \(Word, tanpa PDF\)/.test(AT.ringkasArsip(arsip({ terkini: true, final: true, finalPdf: false, terkiniSama: false, galat: null })))
   && /sudah sama/.test(AT.ringkasArsip(arsip({ terkini: false, final: false, finalPdf: false, terkiniSama: true, galat: null })))
   && !AT.arsipLengkap(arsip({ terkini: false, final: false, finalPdf: false, terkiniSama: false, galat: 'x' })) && AT.arsipLengkap(arsip(null)))
-ok('A15 modul tersedia = BLUD, E-Anggaran, PK, IKI, Usulan (cron); LKJIP manual lewat tombol', [...MODUL_TERSEDIA].sort().join() === 'blud,iki,kinerja,pk,usulan' && MODUL_LAPORAN.length === 7 && [...MODUL_MANUAL].join() === 'lkjip')
+ok('A15 modul tersedia = BLUD, E-Anggaran, Rencana Aksi, PK, IKI, Usulan (cron); LKJIP manual lewat tombol', [...MODUL_TERSEDIA].sort().join() === 'blud,iki,kinerja,pk,renaksi,usulan' && MODUL_LAPORAN.length === 7 && [...MODUL_MANUAL].join() === 'lkjip')
 
 // ─── B. Sidik isi & lembar keterangan ────────────────────────────────────────
 console.log('\nB. Sidik isi berkas & lembar keterangan')
@@ -161,6 +161,9 @@ if (c) {
     await k.query("DELETE FROM lkjip_dokumen WHERE judul LIKE 'UJILD%'")
     await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'blud:2060:%' OR kunci LIKE 'kinerja:2060:%' OR kunci = 'usulan:2060' OR nama LIKE '%UJILD%'")
     await k.query("DELETE FROM usulan_headers WHERE no_usulan LIKE 'UJILD%'")
+    await k.query('DELETE FROM rencana_aksi WHERE tahun = ?', [T])
+    await k.query('DELETE FROM renaksi_pagu_perubahan WHERE tahun = ?', [T])
+    await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'renaksi:2060:%'")
     for (const t of ['kinerja_realisasi_foto_baris', 'kinerja_realisasi_foto', 'kinerja_realisasi', 'kinerja_ssk']) await k.query(`DELETE FROM ${t} WHERE tahun = ?`, [String(T)])
     await k.query("DELETE FROM drive_arsip WHERE file_id LIKE 'UJILD%'")
     await k.query('DELETE FROM drive_folder_catatan WHERE kunci NOT IN (?)', [folderAwal.length ? folderAwal.map(f => f.kunci) : ['-']])
@@ -227,7 +230,7 @@ if (c) {
     const [p1] = await k.query(`INSERT INTO pk_dokumen (tahun, tanggal_dokumen, jenis_pk, unit_pertama, nama_pertama, jabatan_pertama, unit_kedua, nama_kedua, jabatan_kedua, status, generated_file, generated_filesize, generated_at)
       VALUES ('2060', '2060-01-10', 'MURNI', 'Bidang Uji', 'UJILD Pejabat', 'Kabid', 'RS', 'Direktur', 'Direktur', 'FINAL', ?, ?, NOW())`, [docx, docx.length]) as [{ insertId: number }, unknown]
     ids.i1 = i1.insertId; ids.i2 = i2.insertId; ids.p1 = p1.insertId
-    const milikUji = (kunci: string) => kunci.startsWith('blud:2060:') || kunci.startsWith('kinerja:2060:') || kunci === 'usulan:2060' || [`iki:${ids.i1}`, `iki:${ids.i2}`, `iki:${ids.i3}`, `pk:${ids.p1}`].includes(kunci)
+    const milikUji = (kunci: string) => kunci.startsWith('blud:2060:') || kunci.startsWith('kinerja:2060:') || kunci === 'usulan:2060' || kunci.startsWith('renaksi:2060:') || [`iki:${ids.i1}`, `iki:${ids.i2}`, `iki:${ids.i3}`, `pk:${ids.p1}`].includes(kunci)
     const detik = () => new Promise(r => setTimeout(r, 1100)) // updated_at berbutir detik
     const kirim = (paksa: boolean, tahunIni = T) => LD.kirimLaporanModul(paksa, { tahunIni, saringKunci: milikUji })
 
@@ -504,6 +507,51 @@ if (c) {
       && /const wb = await buatWorkbookUsulan\(rows, await fetchExportItems\(rows\)\);/.test(sumber('app/(dashboard)/usulan-kebutuhan/_exports.ts'))
       && LU.STATUS_BELUM_KE_PERENCANAAN.every(st => sumber('app/api/usulan/route.ts').includes(`'${st}'`)))
     await LD.aturModul('usulan', false)
+
+    // ─── G. Rencana Aksi (konsep §14) ────────────────────────────────────────
+    const ra = (level: string, program: string, kegiatan: string | null, sub: string | null, indikator: string, bulan: string | null = null) =>
+      k.query('INSERT INTO rencana_aksi (tahun, level, program, kegiatan, sub_kegiatan, indikator, satuan, target_tahunan, q1_target, q1_realisasi, bulan_realisasi) VALUES (?, ?, ?, ?, ?, ?, \'%\', 100, 25, 20, ?)',
+        [T, level, program, kegiatan, sub, indikator, bulan])
+    await ra('program', 'UJILD Program Renaksi', null, null, 'UJILD Indikator program')
+    const LR = await import('../lib/data/laporan-drive-renaksi')
+    ok('G1 daftar Renaksi tanpa sub kegiatan: hanya Cetak (Matriks menunggu baris sub kegiatan)',
+      (await LR.penyediaRenaksi.daftar(T)).filter(x => milikUji(x.kunci)).map(x => x.kunci).join() === 'renaksi:2060:cetak')
+    await ra('sub-kegiatan', 'UJILD Program Renaksi', 'UJILD Kegiatan Renaksi', 'UJILD Sub Renaksi', 'UJILD Indikator sub', JSON.stringify([5, 7.5, null, null, null, null, null, null, null, null, null, null]))
+    await LD.aturModul('renaksi', true)
+    await kirim(true)
+    const rC = await baris('renaksi:2060:cetak'), rM = await baris('renaksi:2060:matriks')
+    const tC = await teksWb(rC?.file_id), tM = await teksWb(rM?.file_id)
+    ok('G2 Cetak & Matriks di Rencana Aksi/2060, isi = penyusun tombol Unduh',
+      jalan(String(rC?.file_id)) === 'PRIMA/08 Laporan Modul/Rencana Aksi/2060/Cetak Renaksi 2060.xlsx'
+      && jalan(String(rM?.file_id)) === 'PRIMA/08 Laporan Modul/Rencana Aksi/2060/Matriks Bulanan 2060.xlsx'
+      && /RENCANA AKSI & KINERJA/.test(tC) && /UJILD Indikator program/.test(tC) && /UJILD Indikator sub/.test(tC)
+      && /MATRIKS REALISASI BULANAN/.test(tM) && /UJILD Indikator sub/.test(tM) && !/UJILD Indikator program/.test(tM), tC.slice(0, 200))
+    const RE = await import('../lib/renaksi/ekspor')
+    const pembanding = await RE.buatWorkbookGabungan(await LR.bacaSemuaRenaksi(T), (await import('../app/(dashboard)/rencana-aksi/_lib/cetak-filter')).DEFAULT_CETAK_FILTER, T)
+    const wbC = new ExcelJS.Workbook(); await wbC.xlsx.load(drive.get(String(rC?.file_id))!.isi! as unknown as ArrayBuffer)
+    const nilai = (ws: import('exceljs').Worksheet) => JSON.stringify(ws.getSheetValues())
+    ok('G3 lembar Cetak di Drive = workbook tombol Unduh sel per sel (lembar "Tentang" saja yang ditambah)',
+      nilai(wbC.worksheets[0]) === nilai(pembanding.worksheets[0]) && wbC.worksheets.length === pembanding.worksheets.length + 1)
+    const Mx = await import('../app/(dashboard)/rencana-aksi/_lib/exports')
+    const isiM = drive.get(String(rM?.file_id))!.isi!
+    const terbaca = await Mx.parseMatrixBulananXlsx({ size: isiM.length, arrayBuffer: async () => isiM.buffer.slice(isiM.byteOffset, isiM.byteOffset + isiM.length) } as unknown as File)
+    ok('G4 Matriks di Drive bisa diimpor balik (kolom ID → 12 bulan)', terbaca.size === 1 && JSON.stringify([...terbaca.values()][0].slice(0, 3)) === '[5,7.5,null]', JSON.stringify([...terbaca]))
+    const sblmR = buat + timpa
+    await kirim(true)
+    ok('G5 tanpa perubahan → nol unggahan', buat + timpa === sblmR)
+    await detik()
+    await k.query("UPDATE rencana_aksi SET q1_realisasi = 22, version = version + 1 WHERE tahun = ? AND level = 'program'", [T])
+    const hR = await kirim(true)
+    ok('G6 realisasi berubah → Cetak diperbarui di berkas yang sama; Matriks (isinya tetap) tidak diunggah',
+      hR.status === 'selesai' && hR.dikirim.includes('Rencana Aksi: Cetak Renaksi 2060.xlsx') && !hR.dikirim.some(x => /Matriks/.test(x))
+      && (await baris('renaksi:2060:cetak'))?.file_id === rC?.file_id, JSON.stringify(hR))
+    const xR = tanpaKomentar(sumber('app/(dashboard)/rencana-aksi/_lib/exports.ts'))
+    ok('G7 penyusun pindah ke lib/renaksi/ekspor.ts (tanpa use client); tombol Unduh memanggilnya (L69)',
+      !/^\s*['"]use client/.test(sumber('lib/renaksi/ekspor.ts')) &&xR.includes("from '@/lib/renaksi/ekspor'")
+      && !/function (dok|buatWorkbook|buatPdf|buildCombinedPdf)/.test(xR)
+      && xR.includes('await buatWorkbookGabungan(allRows, filter, tahun)') && xR.includes('buatWorkbookMatriks(mentah, tahun)')
+      && sumber('app/api/rencana-aksi/route.ts').includes('listRencanaAksi(parsed.data.tahun, parsed.data.level)'))
+    await LD.aturModul('renaksi', false)
 
     await LD.aturModul('pk', false)
     await k.query('UPDATE pk_dokumen SET generated_at = generated_at + INTERVAL 1 SECOND WHERE id = ?', [ids.p1])

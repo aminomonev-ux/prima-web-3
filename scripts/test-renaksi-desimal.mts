@@ -55,7 +55,7 @@ const F_TW = 'app/(dashboard)/rencana-aksi/_components/Modals.tsx'
 const F_MATRIKS = 'app/(dashboard)/rencana-aksi/_components/MatrixBulananModal.tsx'
 const F_SKEMA = 'lib/data/rencana-aksi-schemas.ts'
 const F_CETAK = 'app/(dashboard)/rencana-aksi/_components/CetakPanel.tsx'
-const F_EKSPOR = 'app/(dashboard)/rencana-aksi/_lib/exports.ts'
+const F_EKSPOR = 'lib/renaksi/ekspor.ts'
 
 // ─── A. Perilaku: baca · tulis · bulatkan ───────────────────────────────────
 console.log('\nA. Aturan baca/tulis angka berkoma')

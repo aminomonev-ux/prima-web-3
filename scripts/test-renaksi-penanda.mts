@@ -104,7 +104,7 @@ sama('C10 mode flat ikut bersih', buildCetakRows(DATA, { ...bersih, mode: 'flat'
 const panel = tanpaKomentar(baca('app/(dashboard)/rencana-aksi/_components/CetakPanel.tsx'))
 cek('C11 layar Cetak memakai teks indikator dari penyusun', panel.includes('{h.indikator ?? r.indikator}'))
 cek('C12 sakelar Penanda matriks ada dan ikut menentukan "bawaan"', panel.includes('setF({ penanda: !filter.penanda })') && panel.includes('!filter.penanda &&'))
-const ekspor = tanpaKomentar(baca('app/(dashboard)/rencana-aksi/_lib/exports.ts'))
+const ekspor = tanpaKomentar(baca('lib/renaksi/ekspor.ts'))
 // Gaya resmi bersama: PDF & Excel gabungan berbagi SATU dokumen (dokGabungan) → satu panggilan penyusun.
 cek('C13 PDF & Excel gabungan lewat penyusun yang sama', (ekspor.match(/buildCetakRows\(allRows, filter\)/g) ?? []).length === 1
   && (ekspor.match(/dokGabungan\(allRows, tahun, filter\)/g) ?? []).length === 2)
