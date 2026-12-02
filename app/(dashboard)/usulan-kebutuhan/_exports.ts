@@ -75,8 +75,12 @@ function safeSheetName(name: string, used: Set<string>): string {
 
 const tanggalCetak = () => new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
 
-function kopUsulan(judul: string, subjudul: string | null): KopDok {
-  return { judul, subjudul, keterangan: `Dicetak ${tanggalCetak()}`, modul: MODUL_USULAN };
+/** Keterangan kop bawaan tombol Unduh. Salinan Drive mengoper keterangan TANPA tanggal: tanggal cetak yang berganti
+ *  tiap hari membuat isi berkas selalu "berubah" dan Drive menumpuk revisi kembar. */
+const keteranganCetak = () => `Dicetak ${tanggalCetak()}`;
+
+function kopUsulan(judul: string, subjudul: string | null, keterangan: string | null): KopDok {
+  return { judul, subjudul, keterangan, modul: MODUL_USULAN };
 }
 
 const KOLOM_RINGKASAN: KolomDok[] = [
@@ -105,7 +109,7 @@ const KOLOM_ITEM: KolomDok[] = [
 ];
 
 /** Ringkasan per sub-bidang + baris JUMLAH. */
-export function dokRingkasanUsulan(judul: string, groups: Map<string, UsulanHeader[]>, itemsMap: Record<number, UsulanItem[]>): DokTabel {
+export function dokRingkasanUsulan(judul: string, groups: Map<string, UsulanHeader[]>, itemsMap: Record<number, UsulanItem[]>, keterangan: string | null = keteranganCetak()): DokTabel {
   const tot = [0, 0, 0, 0, 0, 0];
   const baris: BarisDok[] = [...groups.entries()].map(([sub, subRows]) => {
     const t = subTotals(subRows, itemsMap);
@@ -114,11 +118,11 @@ export function dokRingkasanUsulan(judul: string, groups: Map<string, UsulanHead
   });
   if (!baris.length) baris.push({ sel: ['(tidak ada data)'] });
   baris.push({ sel: ['JUMLAH', ...tot], total: true });
-  return { kop: kopUsulan(judul.toUpperCase(), 'RINGKASAN PER SUB BIDANG'), kolom: KOLOM_RINGKASAN, baris, mendatar: true };
+  return { kop: kopUsulan(judul.toUpperCase(), 'RINGKASAN PER SUB BIDANG', keterangan), kolom: KOLOM_RINGKASAN, baris, mendatar: true };
 }
 
 /** Satu sub-bidang: kepala tiap usulan (induk), barisnya, subtotal per usulan, JUMLAH sub-bidang. */
-export function dokSubBidangUsulan(judul: string, sub: string, rows: UsulanHeader[], itemsMap: Record<number, UsulanItem[]>): DokTabel {
+export function dokSubBidangUsulan(judul: string, sub: string, rows: UsulanHeader[], itemsMap: Record<number, UsulanItem[]>, keterangan: string | null = keteranganCetak()): DokTabel {
   const baris: BarisDok[] = [];
   let gT = 0, gVA = 0, gVK = 0, gDS = 0;
   rows.forEach((r, g) => {
@@ -145,20 +149,20 @@ export function dokSubBidangUsulan(judul: string, sub: string, rows: UsulanHeade
     baris.push({ tingkat: 'induk2', sel: [null, `Subtotal ${r.no_usulan}`, null, null, null, null, subtotal, null, null, a.va, a.vk, a.ds] });
   });
   baris.push({ total: true, sel: [null, 'JUMLAH', null, null, null, null, gT, null, null, gVA, gVK, gDS] });
-  return { kop: kopUsulan(judul.toUpperCase(), `SUB BIDANG ${sub.toUpperCase()}`), kolom: KOLOM_ITEM, baris, mendatar: true };
+  return { kop: kopUsulan(judul.toUpperCase(), `SUB BIDANG ${sub.toUpperCase()}`, keterangan), kolom: KOLOM_ITEM, baris, mendatar: true };
 }
 
 // ═══ EXCEL ════════════════════════════════════════════════════════════════════
 
-/** Dipisah dari tombolnya supaya isi berkas bisa diuji di Node. */
-export async function buatWorkbookUsulan(rows: UsulanHeader[], itemsMap: Record<number, UsulanItem[]>, judul = 'Usulan Kebutuhan') {
+/** Dipisah dari tombolnya supaya isi berkas bisa diuji di Node — dan dipakai salinan Drive (lib/data/laporan-drive-usulan.ts, L78). */
+export async function buatWorkbookUsulan(rows: UsulanHeader[], itemsMap: Record<number, UsulanItem[]>, judul = 'Usulan Kebutuhan', keterangan: string | null = keteranganCetak()) {
   const ExcelJSLib = await loadExcelJs();
   const wb = new ExcelJSLib.Workbook();
   const groups = groupBySubBidang(rows);
-  tulisTabelExcel(wb.addWorksheet('Ringkasan'), dokRingkasanUsulan(judul, groups, itemsMap));
+  tulisTabelExcel(wb.addWorksheet('Ringkasan'), dokRingkasanUsulan(judul, groups, itemsMap, keterangan));
   const used = new Set<string>(['ringkasan']);
   for (const [sub, subRows] of groups) {
-    tulisTabelExcel(wb.addWorksheet(safeSheetName(sub, used)), dokSubBidangUsulan(judul, sub, subRows, itemsMap));
+    tulisTabelExcel(wb.addWorksheet(safeSheetName(sub, used)), dokSubBidangUsulan(judul, sub, subRows, itemsMap, keterangan));
   }
   return wb;
 }

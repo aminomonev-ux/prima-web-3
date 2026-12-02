@@ -223,7 +223,7 @@ console.log('\n── G. Sambungan di semua jalur (L69) ────────
   ok('G10 …audit memakai ringkasan, bukan jumlah baris', rRoute.includes('kalimatRingkasan(hasil.perBulan, 12)'))
   const rBaca = kode('lib/data/kinerja-baca.ts')
   ok('G11 …GET membawa daftar bulan tertutup versinya di balasan yang sama', rRoute.includes('bacaRealisasiKinerja(')
-    && rBaca.includes('daftarBulanTertutup(sql, tahun, sumber, v)') && /version, tertutup, final };/.test(rBaca))
+    && rBaca.includes('daftarBulanTertutup(sql, tahun, sumber, v)') && /version, tertutup, final \};/.test(rBaca))
   ok('G12 …409 bentrok menyebut siapa & jam', rRoute.includes("code: 'VERSION_CONFLICT', message: err.message, actual: err.actual, oleh, pada"))
   const sRoute = kode('app/api/kinerja/ssk/route.ts')
   ok('G13 Route RKO: 409 TARGET_BULAN_TERTUTUP + persetujuan diteruskan', sRoute.includes("code: 'TARGET_BULAN_TERTUTUP'")

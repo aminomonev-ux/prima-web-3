@@ -59,7 +59,7 @@ ok('A16 LKJIP: kalimat toast/audit menyebut salinan terkini / FINAL / gagal; gag
   && /salinan FINAL \(Word, tanpa PDF\)/.test(AT.ringkasArsip(arsip({ terkini: true, final: true, finalPdf: false, terkiniSama: false, galat: null })))
   && /sudah sama/.test(AT.ringkasArsip(arsip({ terkini: false, final: false, finalPdf: false, terkiniSama: true, galat: null })))
   && !AT.arsipLengkap(arsip({ terkini: false, final: false, finalPdf: false, terkiniSama: false, galat: 'x' })) && AT.arsipLengkap(arsip(null)))
-ok('A15 modul tersedia = BLUD, E-Anggaran, PK, IKI (cron); LKJIP manual lewat tombol', [...MODUL_TERSEDIA].sort().join() === 'blud,iki,kinerja,pk' && MODUL_LAPORAN.length === 7 && [...MODUL_MANUAL].join() === 'lkjip')
+ok('A15 modul tersedia = BLUD, E-Anggaran, PK, IKI, Usulan (cron); LKJIP manual lewat tombol', [...MODUL_TERSEDIA].sort().join() === 'blud,iki,kinerja,pk,usulan' && MODUL_LAPORAN.length === 7 && [...MODUL_MANUAL].join() === 'lkjip')
 
 // ─── B. Sidik isi & lembar keterangan ────────────────────────────────────────
 console.log('\nB. Sidik isi berkas & lembar keterangan')
@@ -159,7 +159,8 @@ if (c) {
     await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'lkjip:%' AND nama LIKE 'UJILD%'")
     await k.query("DELETE FROM lkjip_versi WHERE dokumen_id IN (SELECT id FROM lkjip_dokumen WHERE judul LIKE 'UJILD%')")
     await k.query("DELETE FROM lkjip_dokumen WHERE judul LIKE 'UJILD%'")
-    await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'blud:2060:%' OR kunci LIKE 'kinerja:2060:%' OR nama LIKE '%UJILD%'")
+    await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'blud:2060:%' OR kunci LIKE 'kinerja:2060:%' OR kunci = 'usulan:2060' OR nama LIKE '%UJILD%'")
+    await k.query("DELETE FROM usulan_headers WHERE no_usulan LIKE 'UJILD%'")
     for (const t of ['kinerja_realisasi_foto_baris', 'kinerja_realisasi_foto', 'kinerja_realisasi', 'kinerja_ssk']) await k.query(`DELETE FROM ${t} WHERE tahun = ?`, [String(T)])
     await k.query("DELETE FROM drive_arsip WHERE file_id LIKE 'UJILD%'")
     await k.query('DELETE FROM drive_folder_catatan WHERE kunci NOT IN (?)', [folderAwal.length ? folderAwal.map(f => f.kunci) : ['-']])
@@ -226,7 +227,7 @@ if (c) {
     const [p1] = await k.query(`INSERT INTO pk_dokumen (tahun, tanggal_dokumen, jenis_pk, unit_pertama, nama_pertama, jabatan_pertama, unit_kedua, nama_kedua, jabatan_kedua, status, generated_file, generated_filesize, generated_at)
       VALUES ('2060', '2060-01-10', 'MURNI', 'Bidang Uji', 'UJILD Pejabat', 'Kabid', 'RS', 'Direktur', 'Direktur', 'FINAL', ?, ?, NOW())`, [docx, docx.length]) as [{ insertId: number }, unknown]
     ids.i1 = i1.insertId; ids.i2 = i2.insertId; ids.p1 = p1.insertId
-    const milikUji = (kunci: string) => kunci.startsWith('blud:2060:') || kunci.startsWith('kinerja:2060:') || [`iki:${ids.i1}`, `iki:${ids.i2}`, `iki:${ids.i3}`, `pk:${ids.p1}`].includes(kunci)
+    const milikUji = (kunci: string) => kunci.startsWith('blud:2060:') || kunci.startsWith('kinerja:2060:') || kunci === 'usulan:2060' || [`iki:${ids.i1}`, `iki:${ids.i2}`, `iki:${ids.i3}`, `pk:${ids.p1}`].includes(kunci)
     const detik = () => new Promise(r => setTimeout(r, 1100)) // updated_at berbutir detik
     const kirim = (paksa: boolean, tahunIni = T) => LD.kirimLaporanModul(paksa, { tahunIni, saringKunci: milikUji })
 
@@ -466,6 +467,43 @@ if (c) {
       && /hitungRekap\(realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth, LABEL_TOTAL_REKAP\)/.test(sumber('app/(dashboard)/kinerja/_tabs/CetakTab.tsx')))
     ok('E10 bulan rekap: tahun berjalan s.d. bulan ini, tahun lain s.d. Desember', LK2.bulanRekapKinerja(2026, 2026, 5) === 5 && LK2.bulanRekapKinerja(2025, 2026, 5) === 12 && LK2.bulanRekapKinerja(2027, 2026, 5) === 12)
     await LD.aturModul('kinerja', false)
+
+    // ─── F. Usulan (konsep §14) ──────────────────────────────────────────────
+    const usulan = async (no: string, status: string, sub: string, barang: string, total: number) => {
+      const [h] = await k.query("INSERT INTO usulan_headers (no_usulan, tanggal, pengusul, sub_bidang, jenis_belanja, tahun_anggaran, status_ringkas, jumlah_item, total_nilai) VALUES (?, '2060-01-15', 'UJILD Pengusul', ?, 'Belanja Modal', '2060', ?, 1, ?)",
+        [no, sub, status, total]) as [{ insertId: number }, unknown]
+      await k.query("INSERT INTO usulan_items (usulan_id, no_usulan, no_item, sub_bidang, pengusul, nama_barang, qty, satuan, harga_est, status) VALUES (?, ?, 1, ?, 'UJILD Pengusul', ?, 2, 'Unit', ?, 'DITELAAH')",
+        [h.insertId, no, sub, barang, total / 2])
+      return h.insertId
+    }
+    await usulan('UJILD-U1', 'DITELAAH', 'UJILD Sub A', 'UJILD Kursi roda', 3_000_000)
+    await usulan('UJILD-U2', 'DRAFT', 'UJILD Sub B', 'UJILD Draft rahasia', 9_000_000)
+    const LU = await import('../lib/data/laporan-drive-usulan')
+    const dU = (await LU.penyediaUsulan.daftar(T)).filter(x => milikUji(x.kunci))
+    ok('F1 daftar Usulan: satu Rekap per tahun', dU.map(x => x.kunci).join() === 'usulan:2060' && dU[0].nama === 'Rekap Usulan 2060.xlsx', JSON.stringify(dU))
+    await LD.aturModul('usulan', true)
+    await kirim(true)
+    const rU = await baris('usulan:2060')
+    const tU = await teksWb(rU?.file_id)
+    ok('F2 Rekap Usulan di Usulan/2060: Ringkasan + lembar sub-bidang, isi = penyusun tombol Excel',
+      jalan(String(rU?.file_id)) === 'PRIMA/08 Laporan Modul/Usulan/2060/Rekap Usulan 2060.xlsx' && /RINGKASAN PER SUB BIDANG/.test(tU) && /SUB BIDANG UJILD SUB A/.test(tU)
+      && /UJILD Kursi roda/.test(tU) && /3000000/.test(tU), tU.slice(0, 300))
+    ok('F3 Draft (belum sampai perencanaan) TIDAK ikut', !/UJILD Draft rahasia|UJILD SUB B/.test(tU))
+    ok('F4 tanpa tanggal cetak di kop (isi stabil) — tombol Unduh tetap menulisnya', !/Dicetak/.test(tU)
+      && /Dicetak/.test(JSON.stringify((await import('../app/(dashboard)/usulan-kebutuhan/_exports')).dokRingkasanUsulan('X', new Map(), {}).kop)))
+    const sblmU = buat + timpa
+    await kirim(true)
+    ok('F5 tanpa perubahan → nol unggahan', buat + timpa === sblmU)
+    await k.query("UPDATE usulan_headers SET status_ringkas = 'DIAJUKAN' WHERE no_usulan = 'UJILD-U2'")
+    await detik()
+    const hU = await kirim(true)
+    ok('F6 usulan masuk ke perencanaan → berkas yang sama diperbarui (tautan tetap) dan memuatnya',
+      hU.status === 'selesai' && hU.dikirim.includes('Usulan: Rekap Usulan 2060.xlsx') && (await baris('usulan:2060'))?.file_id === rU?.file_id
+      && /UJILD Draft rahasia/.test(await teksWb(rU?.file_id)), JSON.stringify(hU))
+    ok('F7 penyusun = tombol Excel (L78); lingkup = daftar Admin', /buatWorkbookUsulan\(rows, items, /.test(tanpaKomentar(sumber('lib/data/laporan-drive-usulan.ts')))
+      && /const wb = await buatWorkbookUsulan\(rows, await fetchExportItems\(rows\)\);/.test(sumber('app/(dashboard)/usulan-kebutuhan/_exports.ts'))
+      && LU.STATUS_BELUM_KE_PERENCANAAN.every(st => sumber('app/api/usulan/route.ts').includes(`'${st}'`)))
+    await LD.aturModul('usulan', false)
 
     await LD.aturModul('pk', false)
     await k.query('UPDATE pk_dokumen SET generated_at = generated_at + INTERVAL 1 SECOND WHERE id = ?', [ids.p1])

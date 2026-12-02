@@ -73,7 +73,8 @@ cek('B1 GET detail memformat tanggal_dokumen di SQL', kode(RUTE_DETAIL).includes
 cek('B2 GET daftar (Riwayat) memformat tanggal_dokumen di SQL', kode(RUTE_DAFTAR).includes(POLA_FORMAT))
 cek('B3 docgen Word memformat tanggal_dokumen di SQL', kode('lib/pk/docgen.ts').includes(POLA_FORMAT))
 cek('B4 form memuat tanggal lewat toDateStr', kode(FORM_PK).includes('tanggal_dokumen: toDateStr(h.tanggal_dokumen)'))
-cek('B5 tanggal bawaan form = hari ini WIB', /const today = tanggalHariIniWIB\(\)/.test(kode(FORM_PK)))
+// Bawaan form pindah ke pembuat form kosong (`_types.ts`) — pemeriksaannya ikut, bukan dibuang.
+cek('B5 tanggal bawaan form = hari ini WIB', /tanggal_dokumen: tanggalHariIniWIB\(\)/.test(kode('app/(dashboard)/perjanjian-kinerja/form/_types.ts')))
 sama('B6 Word: "2026-05-23" → 23 Mei 2026', fmtTanggalID('2026-05-23'), '23 Mei 2026')
 sama('B7 Word: tanggal 1 tanpa nol di depan', fmtTanggalID('2026-01-01'), '1 Januari 2026')
 
@@ -90,7 +91,9 @@ cek('C5 SELECT_COLS memformat tgl_realisasi',
 // ── D. Usulan (B8), RIMA (B9), akses berjangka (I2) ──────────────────────────
 const EKSPOR = kode('app/(dashboard)/usulan-kebutuhan/_exports.ts')
 sama('D1 ekspor Usulan: tidak ada lagi tanggal yang dipotong', (EKSPOR.match(/tanggal\?\.slice\(0, 10\)/g) ?? []).length, 0)
-sama('D2 ekspor Usulan: Excel & PDF sama-sama lewat fmtTgl', (EKSPOR.match(/fmtTgl\(r\.tanggal\)/g) ?? []).length, 2)
+// Sejak unduhan seragam, Excel & PDF memakai SATU penyusun (`dokSubBidangUsulan`) — tanggalnya cukup lewat fmtTgl di situ.
+sama('D2 ekspor Usulan: tanggal lewat fmtTgl di penyusun bersama Excel & PDF', (EKSPOR.match(/fmtTgl\(r\.tanggal\)/g) ?? []).length === 1
+  && (EKSPOR.match(/dokSubBidangUsulan\(/g) ?? []).length >= 3, true)
 cek('D3 RIMA BLUD memakai toDateStr', kode('lib/rima/blud-provider.ts').includes('const v = toDateStr(r.s)'))
 cek('D4 keIso akses berjangka lewat toDateStr', kode('lib/admin/akses-berjangka.ts').includes('toDateStr(v)'))
 cek('D5 pencabutan otomatis lewat toDateStr', kode('lib/admin/cabut-kedaluwarsa.ts').includes('berakhir: toDateStr(r.berakhir_pada)'))

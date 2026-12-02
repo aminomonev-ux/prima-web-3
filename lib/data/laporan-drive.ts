@@ -26,6 +26,7 @@ import { penyediaBlud } from '@/lib/data/laporan-drive-blud';
 import { penyediaIki } from '@/lib/data/laporan-drive-iki';
 import { penyediaPk } from '@/lib/data/laporan-drive-pk';
 import { penyediaKinerja } from '@/lib/data/laporan-drive-kinerja';
+import { penyediaUsulan } from '@/lib/data/laporan-drive-usulan';
 
 /**
  * Isi satu berkas: workbook (mesin menambah lembar "Tentang berkas ini"), buffer jadi (Word FINAL apa adanya), atau
@@ -45,6 +46,7 @@ export const PENYEDIA_LAPORAN: Partial<Record<ModulLaporan, PenyediaLaporan>> = 
   kinerja: penyediaKinerja,
   pk: penyediaPk,
   iki: penyediaIki,
+  usulan: penyediaUsulan,
 };
 
 /** Kolom `drive_laporan.jejak`/`jejak_menunggu` = VARCHAR(64). */

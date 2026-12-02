@@ -1577,7 +1577,7 @@ console.log('\n-- AB. A8: penyebut Rekap disemai dari SSK, bukan dari realisasi 
   // DUA cabang GET, dua-duanya. Bentuk balasan yang berbeda tergantung ada
   // tidaknya parameter versi itu jebakan yang sudah pernah menggigit (bentuk T1).
   eq('AB32 kedua cabang GET memulangkan itemSsk',
-     (rtA8.match(/return { rows(: aktif.rows)?, itemSsk/g) || []).length, 2);
+     (rtA8.match(/return \{ rows(: aktif\.rows)?, itemSsk/g) || []).length, 2);
 
   const shA8 = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/kinerja-client.tsx', 'utf8'));
   const mrA8 = bersihkanKomentar(readFileSync('lib/kinerja/muat-rekap.ts', 'utf8'));
