@@ -64,6 +64,9 @@ ok('A15 modul tersedia = BLUD, PK, IKI (cron); LKJIP manual lewat tombol', [...M
 // ─── B. Sidik isi & lembar keterangan ────────────────────────────────────────
 console.log('\nB. Sidik isi berkas & lembar keterangan')
 const LD = await import('../lib/data/laporan-drive')
+ok('B0 jejak & nama muat di kolom drive_laporan: jejak > 64 diringkas md5, nama > 255 dipotong dengan ekstensi tetap',
+  LD.jejakAman('a'.repeat(64)) === 'a'.repeat(64) && LD.jejakAman('a'.repeat(65)).length === 32
+  && LD.namaAman('x'.repeat(255)) === 'x'.repeat(255) && LD.namaAman(`${'x'.repeat(260)}.docx`).length === 255 && LD.namaAman(`${'x'.repeat(260)}.docx`).endsWith('.docx'))
 const { buatWorkbookDpa } = await import('../lib/blud/export/dpa-dokumen')
 const baris = (uraian: string) => ([
   { row_id: 'r1', parent_id: null, tipe_baris: 'MASTER', kode_rekening: '5.2', uraian: 'BELANJA MODAL', vol: null, satuan: null, harga: null, jumlah: 10_000_000, urutan: 1, anggaran_key: 'k1' },
@@ -149,6 +152,7 @@ if (c) {
   const ids: Record<string, number> = {}
   const bersih = async () => {
     await k.query('DELETE FROM dpa_blud WHERE tahun_anggaran = ?', [T])
+    await k.query("DELETE FROM dpa_blud WHERE tahun_anggaran = ? AND row_id LIKE 'UJILD%'", [T - 1])
     await k.query('DELETE FROM blud_pejabat WHERE tahun_anggaran = ?', [T])
     await k.query("DELETE FROM iki_dokumen WHERE nama LIKE 'UJILD%'")
     await k.query("DELETE FROM pk_dokumen WHERE nama_pertama LIKE 'UJILD%'")
@@ -209,6 +213,9 @@ if (c) {
       (?, '2060-01-05', '5.2', 'BELANJA MODAL', NULL, NULL, NULL, 10000000, 'MASTER', 'UJILDr1', 'UJILDk1', NULL, 1),
       (?, '2060-01-05', '5.2.0.2.9.9.05.01.0004.0001', 'UJILD Lemari arsip', 2, 'Unit', 5000000, 10000000, 'CHILD', 'UJILDr2', 'UJILDk2', 'UJILDr1', 2)`, [T, T])
     await k.query("UPDATE dpa_blud SET penanggung_jawab = 'Kabid Uji' WHERE tahun_anggaran = ? AND row_id = 'UJILDr1'", [T])
+    // Tahun lalu berisi: jejak Rekap PJ = jejak tahun ini + jejak tahun lalu (65 huruf > kolom 64) — uji server 2026-12-02.
+    await k.query(`INSERT INTO dpa_blud (tahun_anggaran, versi_tanggal, kode_rekening, uraian, vol, satuan, harga, jumlah, tipe_baris, row_id, anggaran_key, parent_id, urutan)
+      VALUES (?, '2059-01-05', '5.2', 'BELANJA MODAL', NULL, NULL, NULL, 5000000, 'MASTER', 'UJILDr0', 'UJILDk0', NULL, 1)`, [T - 1])
     const [i1] = await k.query("INSERT INTO iki_dokumen (tahun, varian, jenis, nama, nip, jabatan) VALUES ('2060', 'STANDAR', 'MURNI', 'UJILD Satu', '1990', 'Kepala Uji')") as [{ insertId: number }, unknown]
     const [r1] = await k.query("INSERT INTO iki_rhk (dokumen_id, no_urut, rhk_intervensi, rhk, indikator, target_tahunan) VALUES (?, 1, 'RHK atasan', 'RHK uji', 'Indikator uji', '100')", [i1.insertId]) as [{ insertId: number }, unknown]
     await k.query('INSERT INTO iki_rhk_triwulan (rhk_id, triwulan, target_tw) VALUES (?,1,25),(?,2,50),(?,3,75),(?,4,100)', [r1.insertId, r1.insertId, r1.insertId, r1.insertId])
@@ -238,6 +245,9 @@ if (c) {
     ok('D5 IKI tanpa RHK: tidak diunggah, galat disebut, tidak dicoba lagi sampai berubah', !rIki2?.file_id && /belum bisa dicetak/.test(String(rIki2?.galat)) && rIki2?.jejak === rIki2?.jejak_menunggu
       && h2.status === 'selesai' && h2.dikirim.length === 5, h2.status === 'selesai' ? h2.dikirim.join(' | ') : h2.status)
     const rRekap = await baris('blud:2060:rekap-pj-dpa'), rReal = await baris('blud:2060:realisasi-pj')
+    ok('D5a semua jejak muat di kolom (≤ 64) — Rekap PJ ber-tahun-lalu tercatat tanpa galat',
+      (await LB.penyediaBlud.daftar(T)).some(x => x.jejak.length > 64) && h2.status === 'selesai' && !h2.galat.some(g => /jejak|Rekap PJ/.test(g))
+      && String(rRekap?.jejak ?? '').length <= 64 && !!rRekap?.file_id, JSON.stringify(h2.status === 'selesai' ? h2.galat : h2))
     ok('D5b Rekap PJ DPA & Realisasi per PJ ikut ke BLUD/2060',
       jalan(String(rRekap?.file_id)) === 'PRIMA/08 Laporan Modul/BLUD/2060/Rekap PJ DPA BLUD 2060.xlsx'
       && jalan(String(rReal?.file_id)) === 'PRIMA/08 Laporan Modul/BLUD/2060/Realisasi per PJ BLUD 2060.xlsx' && rReal?.jejak !== rRekap?.jejak)

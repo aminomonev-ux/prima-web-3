@@ -45,6 +45,27 @@ export const PENYEDIA_LAPORAN: Partial<Record<ModulLaporan, PenyediaLaporan>> = 
   iki: penyediaIki,
 };
 
+/** Kolom `drive_laporan.jejak`/`jejak_menunggu` = VARCHAR(64). */
+const PANJANG_JEJAK = 64;
+
+/**
+ * Jejak penyedia boleh panjang (mis. Rekap PJ = jejak tahun ini + tahun lalu = 65 huruf); yang dicatat diringkas jadi md5
+ * di SATU tempat untuk semua penyedia. Uji server 2026-12-02: jejak 65 huruf menolak INSERT SESUDAH berkas terunggah,
+ * jadi tiap putaran melahirkan salinan kembar di Drive.
+ */
+export function jejakAman(jejak: string): string {
+  return jejak.length <= PANJANG_JEJAK ? jejak : createHash('md5').update(jejak).digest('hex');
+}
+
+/** Kolom `drive_laporan.nama` = VARCHAR(255): PK = unit (≤120) + nama (≤120) + tanggal + ekstensi bisa 261. Ekstensi dipertahankan. */
+const PANJANG_NAMA = 255;
+export function namaAman(nama: string): string {
+  if (nama.length <= PANJANG_NAMA) return nama;
+  const titik = nama.lastIndexOf('.');
+  const ext = titik > 0 && nama.length - titik <= 6 ? nama.slice(titik) : '';
+  return nama.slice(0, PANJANG_NAMA - ext.length).trimEnd() + ext;
+}
+
 // ─── Sidik isi berkas ────────────────────────────────────────────────────────
 
 /**
@@ -197,7 +218,7 @@ export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = 
       if (habis()) break;
       const p = PENYEDIA_LAPORAN[modul]!;
       let daftar: BerkasLaporan[];
-      try { daftar = (await p.daftar(tahunIni)).filter(b => saringKunci(b.kunci)); }
+      try { daftar = (await p.daftar(tahunIni)).filter(b => saringKunci(b.kunci)).map(b => ({ ...b, jejak: jejakAman(b.jejak), nama: namaAman(b.nama) })); }
       catch (e) { h.galat.push(`${LABEL_MODUL_LAPORAN[modul]}: daftar berkas gagal dibaca — ${ringkasGalat(e)}`); continue; }
 
       for (const b of daftar) {
