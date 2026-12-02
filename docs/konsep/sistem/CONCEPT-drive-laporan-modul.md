@@ -162,7 +162,7 @@ Pilihan "bagikan per subfolder" bisa dilakukan pemilik manual di Drive. Membuatn
 | # | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | DRAFT ikut? | IKI & LKJIP ikut DRAFT; PK hanya FINAL |
-| 2 | Tahun mana? | tahun berjalan & tahun depan terus diperbarui; tahun lalu dikirim sekali (sesudah terkirim tidak dikirim lagi) |
+| 2 | Tahun mana? | tahun berjalan & tahun depan terus diperbarui; tahun lalu dikirim sekali (sesudah terkirim tidak dikirim lagi) — **diubah 2026-12-02**: tahun lalu tetap diperbarui sampai 31 Maret, sesudahnya beku (`tahunBekuSebelum`) |
 | 3 | SPJ/Buku Kas BLUD | semua bulan, **termasuk bulan berjalan** |
 | 4 | Kunci berkas | **ikut pengaturan berbagi folder di Google Drive** (Viewer/Editor), PRIMA tidak mengunci (§6) |
 | 5 | Akses folder | dibagikan **per subfolder modul**, rapi. PRIMA menampilkan tautan tiap subfolder modul di kartu Admin supaya pemilik membagikannya dari Drive |
@@ -224,6 +224,7 @@ Tiap tahap:
 - Suntingan luar kini ditentukan **md5 saja** (pola BBA `periksaLuar`), bukan md5 + `lastModifyingUser.me === false`. Akun Google yang dipakai PRIMA sering sama dengan akun yang dipakai orang kantor membuka Drive — suntingan tangan dengan akun itu dulu tidak tercatat sama sekali. Nama penyunting tetap disebut apa adanya.
 - Catatan "belum bisa disusun" kini ikut mencatat **nama** (berkas yang sudah ada di Drive diganti namanya dulu). Dulu dokumen setengah jadi yang berganti nama (mis. jabatan IKI dibetulkan) disusun ulang tiap putaran cron, dan tiap putaran menulis audit `DRIVE_LAPORAN_KIRIM` — 144 baris sehari sampai dokumennya lengkap.
 - Regresi: `test-drive-laporan.mts` D7b, D7c, D10b; 3 uji mutasi tertangkap.
+- **Keputusan pemilik butir 2 diubah:** "tahun lalu dikirim sekali" membuat berkas tahun lalu berhenti diperbarui tepat 1 Januari — SPJ Desember yang diinput Januari, Pergeseran penutup, IKI Perubahan yang difinalkan Januari tidak pernah sampai ke Drive. Kini tahun lalu tetap diperbarui s.d. 31 Maret (`BULAN_TUTUP_TAHUN_LALU`, `tahunBekuSebelum` di `lib/shared/laporan-drive.ts`), sesudahnya beku. Uji A9b, D12b.
 
 ## 13. LKJIP — unggah lewat tombol, bukan cron (keputusan pemilik 2026-12-01)
 

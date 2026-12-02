@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import mysql from 'mysql2/promise'
 import PizZip from 'pizzip'
 import {
-  putuskanLaporan, kunciHilang, tahunDisalin, teksTentang, ringkasKirimLaporan, MODUL_TERSEDIA, MODUL_MANUAL, MODUL_LAPORAN, JEDA_DIAM_LAPORAN_MS,
+  putuskanLaporan, tahunBekuSebelum, kunciHilang, tahunDisalin, teksTentang, ringkasKirimLaporan, MODUL_TERSEDIA, MODUL_MANUAL, MODUL_LAPORAN, JEDA_DIAM_LAPORAN_MS,
   type BerkasLaporan, type StatusLaporan,
 } from '../lib/shared/laporan-drive'
 
@@ -39,6 +39,10 @@ ok('A7 paksa (Kirim sekarang) melompati jeda, TIDAK melompati jejak sama', putus
 ok('A8 tahun lalu yang sudah terkirim → lewati walau berubah & dipaksa (keputusan pemilik butir 2)',
   putuskanLaporan(st(), b({ tahun: 2025 }), T0, 2026, true).aksi === 'lewati')
 ok('A9 tahun lalu yang BELUM pernah terkirim → tetap dikirim sekali', putuskanLaporan(st({ file_id: null }), b({ tahun: 2025 }), T0, 2026, true).aksi === 'kirim')
+ok('A9b tahun beku: s.d. 31 Maret tahun lalu masih diperbarui, 1 April beku',
+  tahunBekuSebelum('2027-01-01') === 2026 && tahunBekuSebelum('2027-03-31') === 2026 && tahunBekuSebelum('2027-04-01') === 2027
+  && tahunBekuSebelum('2026-12-31') === 2026 && putuskanLaporan(st(), b({ tahun: 2026 }), T0, tahunBekuSebelum('2027-02-10'), true).aksi === 'kirim'
+  && putuskanLaporan(st(), b({ tahun: 2026 }), T0, tahunBekuSebelum('2027-04-01'), true).aksi === 'lewati')
 ok('A10 berkas yang dipindah ke _Dihapus lalu muncul lagi = berkas baru', putuskanLaporan(st({ jejak: 'J2', dihapus_pada: '2026-01-01 00:00:00' }), b(), T0, 2026, true).aksi === 'kirim')
 ok('A11 tahun disalin: 2020 s.d. tahun depan — kotak pasir uji 2060+ tidak pernah ikut',
   tahunDisalin(2020, 2026) && tahunDisalin(2027, 2026) && !tahunDisalin(2028, 2026) && !tahunDisalin(2019, 2026) && !tahunDisalin(2099, 2026))
@@ -308,11 +312,14 @@ if (c) {
     ok('D11 cron: perubahan baru ditunda, menunggu diam 2 menit, lalu terkirim', h6.status === 'selesai' && h6.dikirim.length === 0 && h7.status === 'selesai' && h7.dikirim.length === 0
       && h8.status === 'selesai' && h8.dikirim.length === 2, h8.status === 'selesai' ? h8.dikirim.join(' | ') : '')
 
-    // Tahun lalu sekali.
+    // Tahun lalu: masih diperbarui s.d. 31 Maret (bekuSebelum = tahun lalu), sesudahnya beku.
     await detik()
     await k.query("UPDATE dpa_blud SET uraian = 'UJILD Lemari baja' WHERE tahun_anggaran = ? AND row_id = 'UJILDr2'", [T])
     const h9 = await kirim(true, T + 1)
-    ok('D12 tahun lalu yang sudah terkirim tidak dikirim lagi', h9.status === 'selesai' && h9.dikirim.length === 0)
+    ok('D12 tahun lalu yang sudah terkirim tidak dikirim lagi sesudah 31 Maret', h9.status === 'selesai' && h9.dikirim.length === 0)
+    const h9b = await LD.kirimLaporanModul(true, { tahunIni: T + 1, bekuSebelum: tahunBekuSebelum(`${T + 1}-02-15`), saringKunci: milikUji })
+    ok('D12b Januari–Maret: tahun lalu yang berubah masih dikirim', h9b.status === 'selesai' && h9b.dikirim.some(x => x === 'BLUD: DPA BLUD 2060.xlsx'),
+      h9b.status === 'selesai' ? h9b.dikirim.join(' | ') : h9b.status)
 
     // Catatan dihapus di PRIMA → berkas dipindah ke _Dihapus.
     await k.query('DELETE FROM iki_dokumen WHERE id = ?', [ids.i1])

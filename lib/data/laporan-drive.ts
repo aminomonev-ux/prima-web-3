@@ -19,7 +19,7 @@ import { ringkasGalat, timpaDiTujuan } from '@/lib/services/drive-catatan';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import {
   MODUL_LAPORAN, MODUL_TERSEDIA, MODUL_MANUAL, LABEL_MODUL_LAPORAN, BATAS_LANGKAH_LAPORAN, BATAS_WAKTU_LAPORAN_MS, MIME_XLSX, MIME_DOCX,
-  NAMA_LEMBAR_TENTANG, putuskanLaporan, kunciHilang, segmenModul, segmenDihapus, teksTentang,
+  NAMA_LEMBAR_TENTANG, putuskanLaporan, tahunBekuSebelum, kunciHilang, segmenModul, segmenDihapus, teksTentang,
   type BerkasLaporan, type ModulLaporan, type StatusLaporan,
 } from '@/lib/shared/laporan-drive';
 import { penyediaBlud } from '@/lib/data/laporan-drive-blud';
@@ -168,8 +168,9 @@ export type HasilKirimLaporan =
   | { status: 'belum-diatur' } | { status: 'mati' } | { status: 'sibuk' }
   | { status: 'selesai'; dikirim: string[]; tetap: number; dipindah: string[]; galat: string[]; luar: string[]; sisa: boolean };
 
-/** `tahunIni`/`saringKunci` hanya untuk uji (kotak pasir) — pemanggil aplikasi tidak mengirimnya. */
-export interface OpsiKirimLaporan { batas?: number; batasWaktuMs?: number; tahunIni?: number; saringKunci?: (kunci: string) => boolean }
+/** `tahunIni`/`bekuSebelum`/`saringKunci` hanya untuk uji (kotak pasir) — pemanggil aplikasi tidak mengirimnya.
+ *  `bekuSebelum` tanpa isian = `tahunIni` bila dioper uji, selain itu `tahunBekuSebelum(hari ini WIB)`. */
+export interface OpsiKirimLaporan { batas?: number; batasWaktuMs?: number; tahunIni?: number; bekuSebelum?: number; saringKunci?: (kunci: string) => boolean }
 
 export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = {}): Promise<HasilKirimLaporan> {
   const mulai = Date.now();
@@ -185,7 +186,9 @@ export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = 
   return withTransaction(async ({ tx }) => {
     if (!(await kunciPengirim(tx))) return { status: 'sibuk' } as const;
     const status = new Map([...(await bacaStatus())].filter(([k]) => saringKunci(k)));
-    const tahunIni = opsi.tahunIni ?? Number(tanggalHariIniWIB().slice(0, 4));
+    const hariIni = tanggalHariIniWIB();
+    const tahunIni = opsi.tahunIni ?? Number(hariIni.slice(0, 4));
+    const bekuSebelum = opsi.bekuSebelum ?? opsi.tahunIni ?? tahunBekuSebelum(hariIni);
     const h = { langkah: 0, dikirim: [] as string[], tetap: 0, dipindah: [] as string[], galat: [] as string[], luar: [] as string[] };
     const habis = () => h.langkah >= batas || Date.now() - mulai > batasWaktuMs;
     const pastikan = await buatPenjaminJalur({ habis, langkah: () => { h.langkah++; } });
@@ -200,7 +203,7 @@ export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = 
       for (const b of daftar) {
         if (habis()) break;
         const r = status.get(b.kunci);
-        const putusan = putuskanLaporan(r, b, Date.now(), tahunIni, paksa);
+        const putusan = putuskanLaporan(r, b, Date.now(), bekuSebelum, paksa);
         if (putusan.aksi === 'lewati') continue;
         if (putusan.aksi === 'tunda') {
           if (putusan.catat) {

@@ -42,6 +42,18 @@ export const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordproc
 
 export const tahunDisalin = (tahun: number, tahunIni: number) => tahun >= TAHUN_LAPORAN_AWAL && tahun <= tahunIni + 1;
 
+/**
+ * Tahun lalu tetap diperbarui sampai akhir bulan ini (keputusan pemilik 2026-12-02): SPJ Desember, Pergeseran penutup,
+ * IKI Perubahan yang difinalkan Januari baru masuk sesudah tahun berganti. Sesudahnya tahun lalu beku.
+ */
+export const BULAN_TUTUP_TAHUN_LALU = 3;
+
+/** Tahun di BAWAH angka ini yang sudah pernah terkirim tidak diperbarui lagi. `tanggal` = YYYY-MM-DD (WIB). */
+export function tahunBekuSebelum(tanggal: string): number {
+  const tahun = Number(tanggal.slice(0, 4)), bulan = Number(tanggal.slice(5, 7));
+  return bulan <= BULAN_TUTUP_TAHUN_LALU ? tahun - 1 : tahun;
+}
+
 /** Satu berkas yang ditawarkan penyedia modul. `kunci` = identitas (id/tahun), bukan nama — nama boleh berubah. */
 export interface BerkasLaporan {
   kunci: string;
@@ -78,15 +90,15 @@ export type PutusanLaporan =
 
 /**
  * Kirim, tunda, atau lewati — tanpa menyusun berkasnya. Urutan:
- *   1. tahun lalu yang sudah pernah terkirim → lewati (dikirim sekali);
+ *   1. tahun di bawah `bekuSebelum` (`tahunBekuSebelum`) yang sudah pernah terkirim → lewati;
  *   2. jejak & nama sama dengan kiriman terakhir (atau catatan "belum bisa disusun" terakhir) → lewati;
  *   3. berubah: tunggu isi DIAM `diamMs` sejak perubahan TERAKHIR terlihat (rentetan simpan = satu kiriman).
  *      `paksa` (tombol Kirim sekarang) melompati jeda, tidak melompati butir 1–2.
  * `catat` = jejak_menunggu/berubah_ms harus ditulis (perubahan baru terlihat).
  */
-export function putuskanLaporan(r: StatusLaporan | undefined, b: BerkasLaporan, kini: number, tahunIni: number, paksa = false, diamMs = JEDA_DIAM_LAPORAN_MS): PutusanLaporan {
+export function putuskanLaporan(r: StatusLaporan | undefined, b: BerkasLaporan, kini: number, bekuSebelum: number, paksa = false, diamMs = JEDA_DIAM_LAPORAN_MS): PutusanLaporan {
   const ada = !!r?.file_id && !r.dihapus_pada;
-  if (ada && b.tahun !== null && b.tahun < tahunIni) return { aksi: 'lewati' };
+  if (ada && b.tahun !== null && b.tahun < bekuSebelum) return { aksi: 'lewati' };
   // Jejak hanya maju saat terkirim ATAU dicatat "belum bisa disusun" (`lewat`) — keduanya tidak perlu diulang sampai berubah.
   if (r && !r.dihapus_pada && r.jejak === b.jejak && r.nama === b.nama) return { aksi: 'lewati' };
   if (paksa) return { aksi: 'kirim' };
