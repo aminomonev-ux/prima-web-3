@@ -43,6 +43,7 @@ import { GALERI_CSS, GaleriBullet, GaleriNomor, GaleriTingkat, PilihanHuruf, Pil
 import ParagrafModal, { type PerataanNarasi } from './ParagrafModal';
 import PilihWarna from '@/components/tabel/PilihWarna';
 import { normalHex } from '@/lib/shared/palet-warna';
+import { PILIHAN_ZOOM, aturZoom, bacaPilihanZoom, bacaZoomTersimpan, labelZoom, langgananZoom, skalaZoom, type PilihanZoom } from '@/lib/lkjip/zoom-narasi';
 
 const AngkaModal = dynamic(() => import('./AngkaModal'), { ssr: false });
 
@@ -267,6 +268,17 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
     return semua.length ? { sumber: semua[semua.length - 1].sumber, setelan: semua[semua.length - 1].setelan } : null;
   });
   const lebarDxa = useMemo(() => geometri(gaya).lebarTulis, [gaya]);
+  const pilihanZoom = useSyncExternalStore(langgananZoom, bacaZoomTersimpan, () => 'pas' as PilihanZoom);
+  const [akar, setAkar] = useState<HTMLDivElement | null>(null);
+  const [lebarKartu, setLebarKartu] = useState(0);
+  useEffect(() => {
+    const induk = akar?.parentElement;
+    if (!induk) return;
+    const ro = new ResizeObserver(([e]) => setLebarKartu(e.contentRect.width));
+    ro.observe(induk);
+    return () => ro.disconnect();
+  }, [akar]);
+  const zoom = skalaZoom(pilihanZoom, lebarKartu, Math.floor(lebarDxa / 15) + 30);
   // Editor dibuat sekali; huruf dokumen bisa berganti lewat Pengaturan sesudahnya.
   const hurufDokumen = gaya?.fontFamily ?? 'Arial';
   const hurufDokRef = useRef(hurufDokumen);
@@ -437,6 +449,7 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
     // Bidang tulis dokumen (kertas & margin per dokumen): lebar kotak teks & satuan indent = Word.
     '--lk-tulis-px': `${Math.floor(lebarDxa / 15)}px`,
     '--lk-tulis-dxa': String(lebarDxa),
+    '--lk-zoom': String(zoom),
   } as CSSProperties;
 
   // Penggaris membaca paragraf pertama pilihan; mengubah = bidang itu saja di semua paragraf terpilih.
@@ -660,7 +673,7 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
   }
 
   return (
-    <div className="lk-tt" style={variabel}>
+    <div className="lk-tt" style={variabel} ref={setAkar}>
       <style>{TT_CSS}</style>
       <style>{GALERI_CSS}</style>
       {!readOnly && (
@@ -740,6 +753,12 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
               </div>
             )}
           </span>
+          <span className="lk-tt-sep" />
+          <span className="lk-tt-tip" data-tooltip="Perbesar tampilan di layar — patah baris tetap sama dengan Word, dokumen tidak berubah" data-tooltip-pos="below">
+            <select className="lk-tt-size lk-tt-zoom" aria-label="Zoom tampilan" value={String(pilihanZoom)} onChange={e => aturZoom(bacaPilihanZoom(e.target.value))}>
+              {PILIHAN_ZOOM.map(p => <option key={p} value={String(p)}>{labelZoom(p, p === pilihanZoom ? zoom : skalaZoom(p, lebarKartu, Math.floor(lebarDxa / 15) + 30))}</option>)}
+            </select>
+          </span>
         </div>
       )}
       {!readOnly && (
@@ -787,7 +806,11 @@ const TT_CSS = `
   /* Bilah alat, penggaris, dan kotak teks selebar bidang tulis — di layar lebar dulu bilahnya melar 1.268 px
      sementara kotak teks 615 px, dan tombol penggaris terlempar jauh dari kolomnya. */
   /* Di tengah kartu blok (keputusan pemilik 2026-12-02): lebarnya tetap bidang tulis kertas, ruang sisa dibagi kiri-kanan. */
-  .lk-tt { max-width: calc(var(--lk-tulis-px, ${PX_TULIS}px) + 30px); margin-left: auto; margin-right: auto; }
+  .lk-tt { max-width: calc((var(--lk-tulis-px, ${PX_TULIS}px) + 30px) * var(--lk-zoom, 1)); margin-left: auto; margin-right: auto; }
+  /* Zoom (lib/lkjip/zoom-narasi.ts): kotak teks diperbesar UTUH — huruf pt, indent, spasi ikut — jadi patah baris = Word.
+     Penggaris tidak di-zoom (tulisannya tetap kecil); pitanya dilebarkan dengan faktor yang sama. */
+  .lk-tt-content { zoom: var(--lk-zoom, 1); }
+  .lk-tt-zoom { max-width: 132px; }
   .lk-tt-loading { color: #85B7EB; font-size: 12.5px; padding: 10px; }
   .lk-tt-tip { display: inline-flex; }
   .lk-tt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; background: #020F1C; border: 1px solid #0C447C; border-bottom: none; border-radius: 6px 6px 0 0; }
