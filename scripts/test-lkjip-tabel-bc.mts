@@ -471,15 +471,15 @@ ok('P9 urutkan: tertaut ditolak; satu sel = seluruh badan; baris JUMLAH dikecual
   badan(te, 'function urutkan(turun: boolean)').includes("if (terkait) { toast.info(") && badan(te, 'function urutkan(turun: boolean)').includes('{ r1: headerRows, c1: 0, r2: rows.length - 1, c2: ncol - 1 }')
   && badan(te, 'function urutkan(turun: boolean)').includes('urutkanBlok(rows, blok, kol, turun, headerRows, !!atur.gaya.jumlah)'))
 const menuB = te.slice(te.indexOf('{menu && rect && (() => {'), te.indexOf('{modalTaut && ('))
-ok('P10 menu klik-kanan: 18 aksi (2 khusus tabel tertaut); yang tak berlaku MATI dgn alasan (bukan disembunyikan); hapus memakai DeleteIcon',
-  // 18 aksi, 17 bisa mati (Salin selalu boleh) — tiap yang bisa mati membawa alasannya.
-  (menuB.match(/\{ icon: /g) ?? []).length === 18 && (menuB.match(/disabled: /g) ?? []).length === 17 && (menuB.match(/alasan: /g) ?? []).length === 17
+ok('P10 menu klik-kanan: 19 aksi (2 khusus tabel tertaut); yang tak berlaku MATI dgn alasan (bukan disembunyikan); hapus memakai DeleteIcon',
+  // 19 aksi (Tinggi baris… sejak 2026-12-02), 18 bisa mati (Salin selalu boleh) — tiap yang bisa mati membawa alasannya.
+  (menuB.match(/\{ icon: /g) ?? []).length === 19 && (menuB.match(/disabled: /g) ?? []).length === 18 && (menuB.match(/alasan: /g) ?? []).length === 18
   && (menuB.match(/<DeleteIcon size=\{14\} \/>/g) ?? []).length === 2
   && !menuB.includes('Trash2') && te.includes("onContextMenu={e => bukaMenu(e, () => pil.keSel(ri, ci), diPilih(ri, ci))}"))
 const kunciMenu = [...menuB.matchAll(/kunci: '([^']+)'/g)].map(m => m[1])
 const kasusMenu = [...badan(te, 'const pilihMenu = (kunci: string) =>').matchAll(/case '([^']+)':/g)].map(m => m[1])
 ok('P10b tiap aksi menu punya jalannya di pilihMenu (dan sebaliknya) — aksi tanpa kasus diam saja saat diklik',
-  kunciMenu.length === 18 && new Set(kunciMenu).size === 18 && kasusMenu.length === 18 && kunciMenu.every(k => kasusMenu.includes(k)), `${kunciMenu.length}/${kasusMenu.length}`)
+  kunciMenu.length === 19 && new Set(kunciMenu).size === 19 && kasusMenu.length === 19 && kunciMenu.every(k => kasusMenu.includes(k)), `${kunciMenu.length}/${kasusMenu.length}`)
 ok('P11 menu klik-kanan baris/kolom memilih TANPA mode seret (contextmenu Windows datang sesudah mouseup)',
   te.includes('onContextMenu={e => bukaMenu(e, () => pil.setSel({ ar: 0, ac: ci, fr: rows.length - 1, fc: ci })') && te.includes('onContextMenu={e => bukaMenu(e, () => pil.setSel({ ar: ri, ac: 0, fr: ri, fc: ncol - 1 })'))
 ok('P12 RowMenu satu komponen untuk pohon dokumen & tabel', ec.includes("import { RowMenu, type RowMenuItem } from '@/components/tabel/RowMenu';") && te.includes("import { RowMenu, type RowMenuItem } from './RowMenu';") && !ec.includes('function RowMenu('))

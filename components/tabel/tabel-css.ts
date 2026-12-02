@@ -71,7 +71,12 @@ export const TABEL_CSS = `
   .lk-tabel tr.lk-hrow .lk-sel-isi { font-weight: 700; }
   .lk-tabel th.lk-colhead { position: relative; color: #85B7EB; font-size: 11px; font-weight: 700; text-align: center; padding: 4px 0; cursor: s-resize; user-select: none; }
   .lk-tabel th.lk-colhead.aktif, .lk-tabel td.lk-rownum.aktif { background: rgba(239,159,39,0.18); color: #EF9F27; }
-  .lk-tabel .lk-rownum { cursor: e-resize; user-select: none; }
+  .lk-tabel .lk-rownum { cursor: e-resize; user-select: none; position: relative; }
+  /* Pegangan tinggi baris di garis bawah nomor baris (cermin .lk-colresize). Kepala sticky tetap sticky:
+     aturan sticky kepala (0,2,2) mengalahkan position di atas (0,2,0), dan sticky pun jangkar absolute. */
+  .lk-rowresize { position: absolute; left: 0; right: 0; bottom: -4px; height: 8px; cursor: row-resize; z-index: 3; }
+  .lk-rowresize:hover { background: rgba(239,159,39,0.5); }
+  .lk-tinggi-tip { position: absolute; left: calc(100% + 4px); bottom: -11px; z-index: 5; background: #020F1C; border: 1px solid #EF9F27; color: #EF9F27; border-radius: 6px; padding: 2px 6px; font-size: 11px; white-space: nowrap; pointer-events: none; }
   .lk-tabel th.lk-sudut { cursor: pointer; }
   .lk-colresize { right: -4px; width: 8px; }
   .lk-lebar-tip { position: absolute; top: -26px; right: -4px; z-index: 5; background: #020F1C; border: 1px solid #EF9F27; color: #EF9F27; border-radius: 6px; padding: 2px 6px; font-size: 11px; white-space: nowrap; pointer-events: none; }
@@ -181,7 +186,8 @@ export const TABEL_CSS = `
   [data-theme="light"] .lk-tabel td.lk-cell-galat .lk-sel-isi { color: #E24B4A; }
   [data-theme="light"] .lk-tabel th.lk-colhead { color: #6B7280; }
   [data-theme="light"] .lk-tabel th.lk-colhead.aktif, [data-theme="light"] .lk-tabel td.lk-rownum.aktif { background: rgba(124,92,252,0.14); color: #7C5CFC; }
-  [data-theme="light"] .lk-lebar-tip { background: #FFFFFF; border-color: #7C5CFC; color: #7C5CFC; }
+  [data-theme="light"] .lk-lebar-tip, [data-theme="light"] .lk-tinggi-tip { background: #FFFFFF; border-color: #7C5CFC; color: #7C5CFC; }
+  [data-theme="light"] .lk-rowresize:hover { background: rgba(124,92,252,0.4); }
   [data-theme="light"] .lk-batas-kertas { border-left-color: #6B7280; }
   [data-theme="light"] .lk-tabel-petunjuk { color: #6B7280; }
   [data-theme="light"] .lk-tabel-lebar, [data-theme="light"] .lk-tabel-lebar button { color: #B45309; }

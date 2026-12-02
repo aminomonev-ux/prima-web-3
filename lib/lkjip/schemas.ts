@@ -220,6 +220,8 @@ export const buatCellSchema = (batasKolom: number) => z.union([
     i:   z.boolean().optional(),
     u:   z.boolean().optional(),
     fc:  z.string().regex(/^[0-9a-fA-F]{6}$/).optional(),
+    // Tinggi minimal baris (px) — batasnya = TINGGI_BARIS_MIN/MAKS di tabel.ts.
+    th:  z.coerce.number().int().min(16).max(600).optional(),
   }),
 ]).transform(c => (typeof c === 'string' ? { v: c } : c));
 const CellSchema = buatCellSchema(12);

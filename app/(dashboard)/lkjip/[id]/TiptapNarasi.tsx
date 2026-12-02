@@ -786,7 +786,8 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
 const TT_CSS = `
   /* Bilah alat, penggaris, dan kotak teks selebar bidang tulis — di layar lebar dulu bilahnya melar 1.268 px
      sementara kotak teks 615 px, dan tombol penggaris terlempar jauh dari kolomnya. */
-  .lk-tt { max-width: calc(var(--lk-tulis-px, ${PX_TULIS}px) + 30px); }
+  /* Di tengah kartu blok (keputusan pemilik 2026-12-02): lebarnya tetap bidang tulis kertas, ruang sisa dibagi kiri-kanan. */
+  .lk-tt { max-width: calc(var(--lk-tulis-px, ${PX_TULIS}px) + 30px); margin-left: auto; margin-right: auto; }
   .lk-tt-loading { color: #85B7EB; font-size: 12.5px; padding: 10px; }
   .lk-tt-tip { display: inline-flex; }
   .lk-tt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; background: #020F1C; border: 1px solid #0C447C; border-bottom: none; border-radius: 6px 6px 0 0; }
