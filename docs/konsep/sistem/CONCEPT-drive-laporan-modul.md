@@ -212,13 +212,18 @@ Tiap tahap:
 - LKJIP, E-Anggaran, Rencana Aksi, Usulan (Tahap 3–5).
 - `keepRevisionForever` untuk berkas FINAL belum dipasang.
 - PK di Drive tanpa lampiran BLUD per PJ (lampiran itu dipilih versinya saat unduh).
-- Belum diuji di Drive sungguhan: folder bersusun di bawah folder induk buatan pemilik, deteksi suntingan luar (`lastModifyingUser.me`).
+- Belum diuji di Drive sungguhan: folder bersusun di bawah folder induk buatan pemilik, deteksi suntingan luar (md5 sejak audit 2026-12-02).
 
 **Susulan (hari yang sama) — BLUD Rekap PJ & Realisasi per PJ:**
 - Rekap PJ DPA & Pergeseran: konteks audit (versi sebelum, tahun lalu, DPA acuan, label PK) dibaca dari DB dengan aturan yang SAMA dengan layar Cetak — `versiSebelumnya`/`acuanPergeseranPj` (`lib/blud/rekap-pj.ts`) dipakai `muatKonteksPj` layar dan penyedia. Jejaknya ikut jejak tahun lalu. Versi tanpa satu baris ber-PJ dicatat "belum bisa disusun".
 - Realisasi per PJ: isi route `GET /api/blud/realisasi/pagu` pindah ke `bacaPaguRealisasi` (`lib/blud/pagu-realisasi.ts`) — route DAN Drive memanggilnya; argumen unduhan lewat `argEksporPj` (layar mengoper rekap tabelnya sendiri). Tahun berjalan s.d. bulan ini (bulan ikut jejak), tahun lalu s.d. Desember.
 - Ditemukan saat diuji: dokumen "belum bisa disusun" (IKI tanpa RHK) dicoba ulang tiap putaran — aturan "jejak sama = lewati" dulu mensyaratkan berkas sudah ada di Drive. Kini berlaku juga untuk catatan `lewat`.
 - Label PJ Form PK (`pk_unit_kerja`) TIDAK ikut jejak: mengubahnya saja tidak memperbarui catatan audit Rekap PJ di Drive sampai data BLUD tahun itu berubah.
+
+**Audit 2026-12-02 (dua perbaikan, nol migrasi):**
+- Suntingan luar kini ditentukan **md5 saja** (pola BBA `periksaLuar`), bukan md5 + `lastModifyingUser.me === false`. Akun Google yang dipakai PRIMA sering sama dengan akun yang dipakai orang kantor membuka Drive — suntingan tangan dengan akun itu dulu tidak tercatat sama sekali. Nama penyunting tetap disebut apa adanya.
+- Catatan "belum bisa disusun" kini ikut mencatat **nama** (berkas yang sudah ada di Drive diganti namanya dulu). Dulu dokumen setengah jadi yang berganti nama (mis. jabatan IKI dibetulkan) disusun ulang tiap putaran cron, dan tiap putaran menulis audit `DRIVE_LAPORAN_KIRIM` — 144 baris sehari sampai dokumennya lengkap.
+- Regresi: `test-drive-laporan.mts` D7b, D7c, D10b; 3 uji mutasi tertangkap.
 
 ## 13. LKJIP — unggah lewat tombol, bukan cron (keputusan pemilik 2026-12-01)
 

@@ -99,7 +99,9 @@ export async function tulisBerkasLaporan(o: {
     try {
       const m = await metadataBerkasDrive(o.lama!.file_id!);
       const [lama] = await queryMany<{ md5: string | null }>(sql`SELECT md5 FROM drive_laporan WHERE kunci = ${o.kunci}`);
-      if (!m.trashed && lama?.md5 && m.md5 && m.md5 !== lama.md5 && m.olehKami === false) luar = { oleh: m.oleh };
+      // md5 saja yang menentukan (pola BBA `periksaLuar`): Drive akun PRIMA sering = akun yang dipakai orang kantor
+      // menyunting, jadi `lastModifyingUser.me` true pun bisa suntingan tangan. Siapa penyuntingnya hanya disebut.
+      if (!m.trashed && lama?.md5 && m.md5 && m.md5 !== lama.md5) luar = { oleh: m.oleh };
     } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
     if (o.lama!.nama !== o.nama) {
       try { await ubahNamaDrive(o.lama!.file_id!, o.nama); langkah++; } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
@@ -212,8 +214,13 @@ export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = 
         try {
           const isi = await p.tulis(b);
           if ('lewat' in isi) {
+            // Nama ikut dicatat (berkas yang sudah ada diganti namanya dulu) — kalau tidak, nama lama ≠ nama baru membuat
+            // `putuskanLaporan` menyusun ulang dokumen setengah jadi tiap putaran, dan tiap putaran menulis audit.
+            if (r?.file_id && !r.dihapus_pada && r.nama !== b.nama) {
+              try { await ubahNamaDrive(r.file_id, b.nama); h.langkah++; } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
+            }
             await sql`INSERT INTO drive_laporan (kunci, modul, nama, jejak, jejak_menunggu, galat, galat_pada) VALUES (${b.kunci}, ${modul}, ${b.nama}, ${b.jejak}, ${b.jejak}, ${isi.lewat.slice(0, 500)}, NOW())
-              ON DUPLICATE KEY UPDATE jejak = VALUES(jejak), jejak_menunggu = VALUES(jejak_menunggu), galat = VALUES(galat), galat_pada = NOW()`;
+              ON DUPLICATE KEY UPDATE nama = VALUES(nama), jejak = VALUES(jejak), jejak_menunggu = VALUES(jejak_menunggu), galat = VALUES(galat), galat_pada = NOW()`;
             h.galat.push(`${b.nama}: ${isi.lewat}`);
             continue;
           }
