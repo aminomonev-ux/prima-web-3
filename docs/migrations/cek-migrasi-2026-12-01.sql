@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════════════════════════════════
--- CEK migrasi rilis 2026-12-01 (BBA penawaran master + arsip Drive per catatan + izin Penawaran) — HANYA MEMBACA.
+-- CEK migrasi rilis 2026-12-01 (BBA penawaran master + arsip Drive per catatan + izin Penawaran + laporan modul Drive) — HANYA MEMBACA.
 -- Aman dijalankan kapan saja, sebelum DAN sesudah migrasinya. Jalankan di database PRIMA (HeidiSQL: pilih prima_db dulu;
 -- atau: mysql -u prima -p prima_db < cek-migrasi-2026-12-01.sql).
 --
@@ -12,6 +12,8 @@
 --   6. migration-bba-izin-penawaran.sql     (DATA saja, aman diulang — Penawaran jadi bagian izin BBA sendiri)
 --      Diperiksa dari ISINYA: tiap pemegang izin Ubah Rencana/Pengadaan dari Admin Panel sudah punya baris Penawaran.
 --      Server yang belum pernah memberi izin per orang/peran sama sekali langsung SUDAH — memang tidak ada yang disalin.
+--   7. migration-drive-laporan.sql          (tabel baru, aman diulang — laporan modul ke "08 Laporan Modul" di Drive;
+--      sesudahnya daftarkan tugas cron drive-laporan, panduan §9.2)
 --
 -- Hasil 1 = per objek: SUDAH / BELUM.
 -- Hasil 2 = ringkasan per migrasi + tindakan.
@@ -68,6 +70,10 @@ FROM (
   -- 6. migration-bba-izin-penawaran.sql (isi data)
   UNION ALL SELECT 6, 'migration-bba-izin-penawaran.sql', 'izin Penawaran per ORANG (Pusat Akses) tersalin', NOT EXISTS (SELECT 1 FROM menu_user_access a WHERE a.app_key = 'buku_besar_aset' AND a.menu_key IN ('buku_besar_aset.rencana', 'buku_besar_aset.pengadaan') AND a.izin = 'EDIT' AND NOT EXISTS (SELECT 1 FROM menu_user_access b WHERE b.user_id = a.user_id AND b.app_key = 'buku_besar_aset' AND b.menu_key = 'buku_besar_aset.penawaran'))
   UNION ALL SELECT 6, 'migration-bba-izin-penawaran.sql', 'izin Penawaran per PERAN (matriks Peran) tersalin', NOT EXISTS (SELECT 1 FROM menu_role_access a WHERE a.app_key = 'buku_besar_aset' AND a.menu_key IN ('buku_besar_aset.rencana', 'buku_besar_aset.pengadaan') AND a.izin = 'EDIT' AND NOT EXISTS (SELECT 1 FROM menu_role_access b WHERE b.role = a.role AND b.app_key = 'buku_besar_aset' AND b.menu_key = 'buku_besar_aset.penawaran'))
+
+  -- 7. migration-drive-laporan.sql
+  UNION ALL SELECT 7, 'migration-drive-laporan.sql', 'tabel drive_laporan',
+         EXISTS(SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'drive_laporan')
 ) x
 ORDER BY x.urut, x.objek;
 
@@ -105,6 +111,9 @@ FROM (
        + (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'drive_arsip' AND COLUMN_NAME IN ('folder_kunci', 'rapikan_galat', 'rapikan_pada'))
   UNION ALL
   SELECT 6, 'migration-bba-izin-penawaran.sql', 2, (NOT EXISTS (SELECT 1 FROM menu_user_access a WHERE a.app_key = 'buku_besar_aset' AND a.menu_key IN ('buku_besar_aset.rencana', 'buku_besar_aset.pengadaan') AND a.izin = 'EDIT' AND NOT EXISTS (SELECT 1 FROM menu_user_access b WHERE b.user_id = a.user_id AND b.app_key = 'buku_besar_aset' AND b.menu_key = 'buku_besar_aset.penawaran'))) + (NOT EXISTS (SELECT 1 FROM menu_role_access a WHERE a.app_key = 'buku_besar_aset' AND a.menu_key IN ('buku_besar_aset.rencana', 'buku_besar_aset.pengadaan') AND a.izin = 'EDIT' AND NOT EXISTS (SELECT 1 FROM menu_role_access b WHERE b.role = a.role AND b.app_key = 'buku_besar_aset' AND b.menu_key = 'buku_besar_aset.penawaran')))
+  UNION ALL
+  SELECT 7, 'migration-drive-laporan.sql', 1,
+         (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'drive_laporan')
 ) r
 ORDER BY r.urut;
 

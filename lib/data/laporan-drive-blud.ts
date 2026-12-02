@@ -120,14 +120,18 @@ export const penyediaBlud: PenyediaLaporan = {
       if (versi && keBabak(penanda, versi)) lengkap.add(t.tahun);
     }));
     const jejakTahun = new Map(tahun.map(t => [t.tahun, t.jejak]));
+    // Label PJ Form PK dipakai catatan audit Rekap PJ (`konteksPj`): ganti label saja harus memperbarui berkasnya.
+    // Gagal dibaca = tanda tetap '-' (best-effort seperti di layar Cetak), bukan menggagalkan seluruh daftar BLUD.
+    const labelPk = await getLabelPjDipakaiPk().then(l => createHash('md5').update([...l].sort().join('\n')).digest('hex'), () => '-');
     const daftar: BerkasLaporan[] = [];
     for (const t of tahun) {
       const dasar = { modul: 'blud' as const, jenis: 'xlsx' as const, jejak: t.jejak, tahun: t.tahun, jalur: [segmenTahun('blud', t.tahun)] };
       if (t.dpa > 0) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:dpa`, nama: `DPA BLUD ${t.tahun}.xlsx` });
       if (lengkap.has(t.tahun)) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:dpa-perubahan`, nama: `DPA BLUD ${t.tahun} - Perubahan (Lengkap).xlsx` });
       if (t.geser > 0) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:pergeseran`, nama: `Pergeseran DPA BLUD ${t.tahun}.xlsx` });
-      // Catatan audit Rekap PJ membandingkan dengan versi terakhir TAHUN LALU → jejaknya ikut.
-      const jejakPj = `${t.jejak}:${jejakTahun.get(t.tahun - 1) ?? '-'}`;
+      // Catatan audit Rekap PJ membandingkan dengan versi terakhir TAHUN LALU dan label PK → jejak keduanya ikut
+      // (panjangnya melebihi kolom — mesin meringkasnya lewat `jejakAman`).
+      const jejakPj = `${t.jejak}:${jejakTahun.get(t.tahun - 1) ?? '-'}:${labelPk}`;
       if (t.dpa > 0) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:rekap-pj-dpa`, jejak: jejakPj, nama: `Rekap PJ DPA BLUD ${t.tahun}.xlsx` });
       if (t.geser > 0) daftar.push({ ...dasar, kunci: `blud:${t.tahun}:rekap-pj-pergeseran`, jejak: jejakPj, nama: `Rekap PJ Pergeseran BLUD ${t.tahun}.xlsx` });
       // Bulan masuk jejak: awal bulan baru menggeser "s.d. bulan" walau tak ada data yang berubah.

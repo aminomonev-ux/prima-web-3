@@ -255,6 +255,13 @@ if (c) {
     const bDpa = daftarBlud.find(x => x.kunci === 'blud:2060:dpa'), bReal = daftarBlud.find(x => x.kunci === 'blud:2060:realisasi-pj')
     ok('D5d bulan "s.d." ikut jejak Realisasi per PJ (awal bulan baru = berkas diperbarui walau data tetap)',
       !!bReal?.param && bReal.jejak === `${bDpa?.jejak}:${bReal.param}`, `${bReal?.jejak} vs ${bDpa?.jejak}`)
+    const jejakRekap = async () => (await LB.penyediaBlud.daftar(T)).find(x => x.kunci === 'blud:2060:rekap-pj-dpa')?.jejak
+    const jRekap1 = await jejakRekap()
+    await k.query("INSERT INTO pk_unit_kerja (nama_unit, level) VALUES ('UJILD Label PK', 'subkegiatan')")
+    const jRekap2 = await jejakRekap()
+    await k.query("DELETE FROM pk_unit_kerja WHERE nama_unit = 'UJILD Label PK'")
+    ok('D5e label PJ Form PK ikut jejak Rekap PJ (ganti label saja = berkas diperbarui); DPA tidak terpengaruh',
+      !!jRekap1 && jRekap1 !== jRekap2 && jRekap1 === (await jejakRekap()) && bDpa?.jejak === (await LB.penyediaBlud.daftar(T)).find(x => x.kunci === 'blud:2060:dpa')?.jejak)
     const wbRekap = new ExcelJS.Workbook(); await wbRekap.xlsx.load(drive.get(String(rRekap?.file_id))!.isi! as unknown as ArrayBuffer)
     const teksRekap = wbRekap.worksheets[0].getSheetValues().flat().map(v => String(v ?? '')).join(' ')
     ok('D5c isi Rekap PJ = penyusun Unduh Cetak (kelompok Kabid Uji, Rp 10.000.000)', /Kabid Uji/.test(teksRekap) && /10000000/.test(teksRekap), teksRekap.slice(0, 200))
@@ -361,6 +368,21 @@ if (c) {
     ok('D16e cron tidak menyentuh LKJIP (tanpa penyedia, tidak dipindah ke _Dihapus)', await (async () => {
       const h = await kirim(true); return h.status === 'selesai' && !h.dipindah.some(x => x.startsWith('LKJIP')) && !(await baris(`lkjip:${ids.l1}:terkini`))?.dihapus_pada
     })())
+
+    // Dua Simpan Versi bersamaan pada dokumen yang belum punya salinan → SATU berkas "terkini", bukan dua.
+    const [lb] = await k.query("INSERT INTO lkjip_dokumen (canonical_id, tahun, judul) VALUES ('UJILD-LKJIP-B', 2060, 'UJILD LKJIP Balapan')") as [{ insertId: number }, unknown]
+    ids.lb = lb.insertId
+    const buatSebelum = buat
+    const [sa, sb] = await Promise.all([LL.salinLaporanLkjip(ids.lb, false, word('isi C'), null), LL.salinLaporanLkjip(ids.lb, false, word('isi C'), null)])
+    ok('D16g dua Simpan Versi bersamaan → satu berkas "terkini" (yang kedua menunggu, lalu melihat isinya sama)',
+      buat - buatSebelum === 1 && !sa?.galat && !sb?.galat && [sa?.terkini, sb?.terkini].filter(Boolean).length === 1 && [sa?.terkiniSama, sb?.terkiniSama].filter(Boolean).length === 1,
+      JSON.stringify({ dibuat: buat - buatSebelum, sa, sb }))
+    // Dokumen dihapus → salinan terkini + FINAL Word + PDF pindah ke LKJIP/_Dihapus, tidak dihapus.
+    const fTerkini = String(rT?.file_id), fFinal = String(rF?.file_id), fPdf = String(rP?.file_id)
+    const ph = await LL.pindahkanLaporanLkjip(ids.l1)
+    ok('D16h LKJIP dihapus → 3 salinan dipindah ke LKJIP/_Dihapus, dicatat dihapus_pada; diulang = tidak ada yang dipindah lagi',
+      ph?.dipindah === 3 && !ph.galat && [fTerkini, fFinal, fPdf].every(id => jalan(id).startsWith('PRIMA/08 Laporan Modul/LKJIP/_Dihapus/'))
+      && !!(await baris(`lkjip:${ids.l1}:final`))?.dihapus_pada && (await LL.pindahkanLaporanLkjip(ids.l1)) === null, JSON.stringify(ph))
 
     // Jalur sungguhan: dokumen LKJIP berkerangka standar → arsipkanVersi (Word dirakit docgen, PDF tanpa LibreOffice = dilewati).
     const LK = await import('../lib/lkjip/data'), AV = await import('../lib/lkjip/arsip-versi'), VS = await import('../lib/lkjip/versi')

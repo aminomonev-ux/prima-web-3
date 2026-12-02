@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { DokumenQuerySchema, DokumenCreateSchema, DokumenDeleteSchema, lkjipRateLimit } from '@/lib/lkjip/schemas';
 import { listDokumen, createDokumen, hapusDokumen } from '@/lib/lkjip/data';
+import { pindahkanLaporanLkjip } from '@/lib/data/laporan-drive-lkjip';
 import { guard } from './_guard';
 
 export const dynamic = 'force-dynamic';
@@ -64,7 +65,10 @@ export async function DELETE(req: NextRequest) {
   // begitu dokumennya terhapus, dan judulnya tidak bisa dicari lagi di mana pun. Karena itu
   // kode dokumen dan judul ikut ditulis untuk semua penghapusan, bukan hanya yang FINAL.
   const jejakFinal = doc.status === 'FINAL' ? ` · FINAL · arsip Word dinyatakan sudah diunduh · alasan: ${alasan}` : '';
-  const detail = `LKJIP delete id=${doc.id} ${doc.canonical_id} "${doc.judul.slice(0, 80)}"${jejakFinal}`;
+  // Salinan di "08 Laporan Modul/LKJIP" pindah ke _Dihapus (CONCEPT-drive-laporan-modul §13) — sesudah dokumennya benar-benar terhapus.
+  const salinan = await pindahkanLaporanLkjip(doc.id);
+  const jejakSalinan = !salinan ? '' : salinan.galat ? ` · salinan Drive GAGAL dipindah ke _Dihapus: ${salinan.galat}` : ` · ${salinan.dipindah} salinan Drive dipindah ke LKJIP/_Dihapus`;
+  const detail = `LKJIP delete id=${doc.id} ${doc.canonical_id} "${doc.judul.slice(0, 80)}"${jejakFinal}${jejakSalinan}`;
   await writeAuditLog({ req, eventType: 'LKJIP_DELETE', userId: g.session.userId, username: g.session.username, detail });
   return NextResponse.json({ ok: true });
 }
