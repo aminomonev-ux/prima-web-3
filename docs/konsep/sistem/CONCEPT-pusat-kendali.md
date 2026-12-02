@@ -3,6 +3,8 @@
 > Status: **KONSEP GABUNGAN untuk dibahas (2026-12-02). Belum ada kode, belum ada tabel.** Dasar pemeriksaan: commit
 > `ec10385`, disesuaikan dengan `ed90cee` (11 commit sesudahnya: jam Monitor, Uji berbagi Drive, laporan modul
 > E-Anggaran/Renaksi/Usulan, tautan "Buka di Drive", `cek-migrasi` + `drive_laporan`).
+> Tambahan 2 Des (permintaan pemilik): pengaturan akses yang lebih mudah (W6–W9) dan izin per menu untuk
+> E-Anggaran, Renaksi, IKI, LKJIP (§13).
 >
 > Menggabungkan dua dokumen, atas permintaan pemilik ("bisa gabungkan?"):
 > - **Penyelarasan Admin Panel** (2026-12-02): bagian Admin yang tertinggal dari modul-modul yang tumbuh sesudahnya.
@@ -53,8 +55,8 @@ Prinsip bersama yang dipakai di seluruh dokumen:
 
 | Grup | Tab | Sumber datanya | Keadaan |
 |---|---|---|---|
-| Akun & Akses | Pusat Akses | registry modul + `menu-apps` | selaras; wewenang khusus belum terlihat (W1) |
-| | Peran | `MENU_APPS` (BLUD, PK, BBA) | selaras |
+| Akun & Akses | Pusat Akses | registry modul + `menu-apps` | selaras; wewenang khusus belum terlihat (W1); menu per orang tersembunyi & sulit dibaca (W7, W9) |
+| | Peran | `MENU_APPS` (BLUD, PK, BBA) | hanya per peran — orang tidak bisa dibandingkan berdampingan (W6, W8); modul lain belum per menu (W3, §13) |
 | | Permintaan | `promotion_requests` | nama rancu (W4) |
 | | Tinjauan | `MODUL_APPS` | izin menu per orang tidak ditinjau (W2) |
 | Aplikasi | Sakelar | `LABEL_SAKELAR` dari registry | selaras; tidak menyebut cron tetap jalan (P1) |
@@ -228,8 +230,9 @@ tindakannya tetap di BBA.
 diberikan per orang, tapi `MODUL_TINJAUAN` hanya pintu modul. Saran: kolom "Perkecualian menu" + akses berjangka
 yang berlaku, di layar dan di Excel tinjauan.
 
-**W3. Hanya BLUD, PK, BBA yang punya izin per menu. (keputusan)** E-Anggaran kini punya Tutup Bulan, Reset, dan
-Master menjalar. Kalau perlu dipisah: satu `peran.ts` + satu entri `MENU_APPS`.
+**W3. Hanya BLUD, PK, BBA yang punya izin per menu. (M, per modul)** Pemilik meminta semua modul bisa diatur
+seperti BBA (2 Des). Di E-Anggaran, Renaksi, LKJIP, dan IKI, siapa pun yang punya akses modul hari ini boleh
+mengubah semua menunya: Tutup Bulan, Reset, Master menjalar, Kunci Periode, Finalisasi. Rancangannya di §13.
 
 **W4. Nama tab "Permintaan" rancu. (K)** Isinya promosi peran, sedangkan lencana Pusat Akses juga "permintaan".
 Ganti jadi "Promosi Peran" (`id` tab tetap).
@@ -242,6 +245,75 @@ Ganti jadi "Promosi Peran" (`id` tab tetap).
   sudah NONAKTIF tapi masih memegang folder, ditandai. Mencabutnya tetap di Drive.
 - **Batas.** Tautan "Buka di Drive" (`/api/laporan-drive/tautan`) sudah memakai pagar modul yang sama dengan tombol
   Unduh; Usulan khusus ADMIN. Yang tidak bisa dijaga PRIMA hanya berkasnya sendiri, dan itulah yang ditinjau di sini.
+
+**Kasus nyata pemilik (2 Des), dasar W6–W9.** Dua akun RUMAH TANGGA, satu bagian: satu mengisi Buku Aset, satu
+mengurus Pengadaan. Bawaan RUMAH TANGGA = Buku Aset & Master boleh ubah, sisanya lihat. Untuk petugas Pengadaan, cara
+hari ini:
+1. Pusat Akses → pilih orangnya.
+2. Cari baris Buku Besar Aset → klik "6 MENU" (tertutup bawaan, dan baru muncul kalau modulnya terbuka).
+3. Ubah tiga pilihan: Pengadaan → Boleh ubah, Penawaran → Boleh ubah (bagian sendiri sejak 1 Des, dan petugas
+   pengadaan hampir pasti butuh), Buku Aset → Hanya lihat.
+4. Simpan, lalu ulangi untuk orang berikutnya.
+
+Kesulitannya bukan kekurangan fitur: penimpa per orang (`menu_user_access`) sudah ada dan bekerja. Masalahnya ada di
+cara mengaturnya:
+- **Tidak bisa dibandingkan.** Dua orang sebagian tidak bisa dilihat berdampingan, karena tiap orang dibuka satu per
+  satu.
+- **Pilihan tidak terbaca.** Bunyinya "Ikut bawaan peran (EDIT)", yaitu kode mesin, dan tidak menyebut hasil akhirnya.
+- **Harus tahu dalamnya modul.** Admin harus ingat bahwa Pengadaan butuh Penawaran, dan bahwa bukti dukung ikut
+  Rencana atau Pengadaan.
+- **Ganti peran menghapus semuanya.** Pengaturan khusus orang itu hilang tanpa daftar apa saja yang hilang.
+
+**W6. Tampilan "Per modul": orang × menu dalam satu tabel. (S, nol migrasi)**
+- **Bentuk.** Tab Peran mendapat pilihan kedua di samping "Per peran", yaitu "Per orang". Pilih modul, lalu tampil
+  tabel:
+  - baris = semua orang yang bisa masuk modul itu (lewat peran ATAU grant), dikelompokkan per peran, sehingga dua
+    akun RUMAH TANGGA bersebelahan;
+  - kolom = menu.
+- **Sel.** Tiga keadaan: Ubah / Lihat / Tutup. Sel yang ikut peran digambar pudar, sel khusus orang itu tebal +
+  titik. Klik sel = ganti keadaan. Tombol kecil "↺" mengembalikan sel ke bawaan peran.
+- **Yang tidak berlaku tidak ditawarkan.** Pilihan "Ubah" mati (dengan tooltip sebabnya) untuk menu baca saja dan
+  lantai peran (`editHanyaPeran`). Sebabnya: route menolaknya juga.
+- **Simpan.** Satu tombol untuk banyak orang. Endpoint baru `PUT /api/admin/menu-access/borongan` menjalankan SATU
+  transaksi: tiap orang di-`FOR UPDATE` urut id, lalu `sidikJariIzin` tiap orang diperiksa (L48). Satu basi =
+  seluruhnya 409 dengan nama orangnya. Audit per orang, jenis yang sama dengan simpan satu orang. Isi tulisnya lewat
+  fungsi yang sama dengan `simpanIzinOrang` (dipecah jadi badan yang menerima `tx`), bukan salinan kedua.
+- **Unduh Excel "Siapa bisa apa"** dari tabel yang sama. Ini bahan W2, sehingga Tinjauan tidak menyusun daftarnya
+  sendiri.
+
+**W7. Berkas orang di Pusat Akses lebih mudah dibaca. (K)**
+- **Menu langsung terbuka.** Menu modul yang terbuka langsung tampil, tanpa tombol "6 MENU". Untuk modul tertutup
+  disebut "buka modulnya dulu".
+- **Tombol tiga keadaan.** Dropdown diganti segmen tiga tombol (Ubah · Lihat · Tutup), sama dengan W6. Bunyi bawaan
+  ditulis manusiawi: "ikut peran: Boleh ubah", bukan "(EDIT)".
+- **Ringkasan per modul.** Satu baris di kepala modul, mis. "Pengadaan ✎ · Penawaran ✎ · Buku Aset 👁 — 3 khusus",
+  supaya hasilnya terbaca tanpa membuka apa pun.
+
+**W8. Tugas per modul: paket menu yang disusun modulnya sendiri. (K–S, nol migrasi)**
+- **Bentuk.** Tiap `peran.ts` modul boleh mengekspor `TUGAS_<MODUL>`: nama tugas → peta izin menu. Contoh BBA:
+
+  | Tugas | Ubah | Lihat |
+  |---|---|---|
+  | Petugas Buku Aset | Buku Aset, Master | sisanya |
+  | Petugas Pengadaan | Pengadaan, Penawaran | sisanya |
+  | Perencana | Rencana, Penawaran | sisanya |
+
+- **Pemakaian.** Di berkas orang (W7) dan di baris tabel (W6) ada pilihan "Pasang tugas…". Pilihan itu hanya mengisi
+  sel (berhenti di form, L78); yang menulis tetap tombol Simpan.
+- **Kenapa di kode, bukan diketik admin.** Yang tahu "Pengadaan butuh Penawaran" adalah modulnya, dan daftar itu wajib
+  ikut berubah saat menu modul bertambah, seperti yang terjadi pada Penawaran 1 Des. Uji: tiap kunci tugas =
+  anggota `MENU_*` modul itu, dan tiap tugas lolos `izinMenu` tanpa diturunkan paksa (bukan EDIT pada menu baca saja).
+- **Beda dengan Paket Akses (P1).** Paket mengatur pintu banyak modul sekaligus dan disusun admin. Tugas mengatur isi
+  satu modul. Paket tetap ada.
+- **Yang disimpan tetap selisih terhadap bawaan peran.** "Petugas Buku Aset" pada akun RUMAH TANGGA = nol baris
+  tersimpan, karena sama dengan bawaannya. Layar menyebut "sudah sama dengan perannya".
+
+**W9. Ganti peran tidak lagi menghapus diam-diam. (K)**
+- **Aturan tetap.** Pengaturan khusus melekat pada jabatan, jadi ganti peran tetap membersihkannya (keputusan lama).
+- **Yang berubah.** Sebelum Simpan, spanduk menyebut tiap menu khusus yang akan hilang beserta hasilnya di peran
+  baru, mis. "Pengadaan: Boleh ubah → Hanya lihat".
+- **Tawaran.** Tombol "Pasang lagi sesudah ganti peran" (bawaan TIDAK dicentang). Yang dipasang ulang hanya yang
+  berbeda dari bawaan peran baru. Ditulis di transaksi yang sama dengan ganti peran, dan dicatat di audit.
 
 ### 2.5 Email
 
@@ -505,10 +577,12 @@ Retensi insiden 1 tahun lewat `purge-retention`. Kalau baris audit yang ditunjuk
 | **1 — Betulkan yang keliru** | S1 (+ S3 di tab Status), S2, E1, E2, J3, W4, U1, P1 (kalimat), J1 tahap awal (daftar runtime §5.1 + saringan modul/tanggal) | `migration-audit-email-lebar.sql` (J3 + E2) | kecil; dua di antaranya membuat jejak hilang diam-diam |
 | **2 — Kesehatan Sistem** | K1 denyut + tab Tugas terjadwal, K2, K3, K4, K5, rel baru §3, jalur kabar §5.3 untuk temuan merah | nol | terbukti dibutuhkan pagi 2 Des; jadi fondasi cron penjaga |
 | **3 — Penjaga fase 1** | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit | butuh §5.1 (tahap 1) & denyut (tahap 2) |
+| **1b — Akses mudah diatur** | W6 (tabel orang × menu + simpan borongan), W7, W8 (tugas BBA dulu), W9 | nol (memakai `menu_user_access`) | keluhan nyata pemilik (dua akun RUMAH TANGGA); fondasi layar untuk §13 |
 | **4 — Wewenang** | W1, W2, W5 | nol | A4 memakai daftar W1; W5 memakai hasil Uji Drive |
+| **4b — Izin per menu modul lain** | §13: `aturan-menu.ts` generik + uji pemindai, lalu E-Anggaran → Renaksi → IKI → LKJIP (satu commit per modul) | nol (`menu_role_access`/`menu_user_access` sudah cukup) | butuh W6–W8 supaya hasilnya bisa diatur; lantainya dari W1 |
 | **5 — Bekukan penyimpanan** | §7.1, pintasan dari Insiden | nol | tindakan, sesudah pengenalnya ada |
 | **6 — Pelengkap** | K6, J2, R1, R2, (jeda cron) | nol | |
-| nanti | Fase 3/4, TOTP SA, uji pulihkan cadangan, satukan pengubah PDF, W3 | | butuh Nginx / keputusan |
+| nanti | Fase 3/4, TOTP SA, uji pulihkan cadangan, satukan pengubah PDF | | butuh Nginx / keputusan |
 
 Tiap tahap: uji regresi + uji mutasi, push main, dan langkah server (migrasi/cron/Task Scheduler) disebut di laporan.
 Tahap 3 menambah satu tugas Task Scheduler (`penjaga`, tiap 2 menit).
@@ -521,7 +595,8 @@ Tahap 3 menambah satu tugas Task Scheduler (`penjaga`, tiap 2 menit).
 4. **Membuka pembekuan lebih awal**: cukup satu SA + alasan (usul), atau dua orang?
 5. **Masa simpan insiden**: usul 1 tahun.
 6. **Kanal luar** (surel/WA): perlu, atau cukup lencana + lonceng? Catatan: email tidak terpasang di intranet.
-7. **W3**: E-Anggaran (atau LKJIP/IKI/Renaksi) perlu izin per menu?
+7. **W3 / §13**: pemilik sudah meminta semua modul (2 Des). Yang masih perlu: setuju daftar menu §13.2, dan Usulan
+   & Dashboard memang dibiarkan tanpa izin per menu?
 8. **W1**: cukup ditampilkan, atau ada wewenang yang ingin bisa diberikan per orang (mis. buka periode BLUD untuk
    satu staf KEUANGAN saja)?
 9. **E1**: tab Email cukup diberi spanduk, atau disembunyikan?
@@ -529,6 +604,11 @@ Tahap 3 menambah satu tugas Task Scheduler (`penjaga`, tiap 2 menit).
 11. **J1**: perlu unduh Excel jejak audit hasil saringan untuk auditor?
 12. **S3/W5**: pemeriksaan berbagi Drive cukup saat tombol Uji ditekan (usul: ya, ditambah pengingat kuning bila
     > 30 hari), atau dijalankan cron harian? Cron harian berarti satu panggilan Google per folder tiap hari.
+13. **§13 bawaan**: semua menu baru bawaannya "boleh ubah" seperti hari ini (usul), atau ada yang langsung
+    diturunkan saat dipasang? Calon: Reset E-Anggaran, Hapus dokumen LKJIP, Pengaturan Renaksi.
+14. **W8 daftar tugas BBA**: Petugas Buku Aset / Petugas Pengadaan / Perencana sudah tepat? Petugas Pengadaan perlu
+    Rencana juga (bukti dukung)?
+15. **W9**: saat ganti peran, "pasang lagi pengaturan khusus" bawaannya tidak dicentang (usul), atau dicentang?
 
 ## 11. Yang diputuskan TIDAK dikerjakan
 
@@ -559,3 +639,97 @@ Tahap 3 menambah satu tugas Task Scheduler (`penjaga`, tiap 2 menit).
 | Jendela waktu pemantau bergeser 7 jam | `audit_log.created_at` sudah WIB; tanpa `CONVERT_TZ` (§6.1) |
 | Folder Drive dibuka publik sesudah Uji terakhir | pengingat Uji > 30 hari (S3); keputusan #12 |
 | Lonceng tumpah ruah | satu per aturan per selang |
+| Modul baru per menu mengunci orang di tengah bulan | bawaan = perilaku hari ini + uji pembanding semua peran × menu (§13.1 no. 1) |
+| Route tulis lupa dipagari menu | uji pemindai folder per modul (§13.1 no. 2) |
+| Simpan borongan W6 menimpa simpanan admin lain | `FOR UPDATE` per orang + sidik jari per orang; satu basi = seluruhnya 409 |
+| Tugas W8 tertinggal saat menu modul bertambah | uji: kunci tugas ⊆ `MENU_*` + tiap menu baru wajib disebut di tugas atau ditandai sengaja tidak |
+
+## 13. Izin per menu untuk modul lain (W3)
+
+### 13.1 Aturan yang berlaku untuk semua modul
+
+1. **Nol perubahan perilaku saat dipasang.** Bawaan tiap peran = keadaan hari ini, yaitu pemegang akses modul boleh
+   mengubah semuanya. Admin yang lalu mempersempit lewat W6/W8. Ini sengaja BERBEDA dengan BBA Tahap A (yang
+   menurunkan grant jadi LIHAT): di sana pemiliknya meminta, di sini memasang kode tidak boleh tiba-tiba mengunci
+   orang di tengah bulan. Uji pembanding: `izinMenu(peran, menu)` tanpa penimpa = EDIT untuk tiap peran yang hari ini
+   bisa masuk, kecuali menu baca saja.
+2. **Pagar di route, bukan di tombol (L82).** Tiap handler tulis memanggil `tolakKecualiEdit(…, menu)` sesudah guard
+   modul dan sebelum membaca isian. Uji pemindai folder (pola `test-bba-peran` C3) gagal bila ada handler
+   POST/PUT/PATCH/DELETE di `app/api/<modul>` yang tidak memanggilnya atau tidak terdaftar sebagai pengecualian beralasan.
+3. **Ikut di semua pintu lain (L69).** Pintu itu:
+   - layar (`izinLayar…`): tombol disembunyikan atau dimatikan dengan sebab;
+   - RIMA provider modul;
+   - `/api/laporan-drive/tautan`: "Buka di Drive" mengikuti izin menu Cetak modul itu;
+   - ringkasan `/dashboard`;
+   - Tinjauan (W2) dan Excel "Siapa bisa apa" (W6).
+4. **Satu bentuk aturan.** Penyelesai generik baru `lib/akses/aturan-menu.ts` (berkas daun) menerima
+   `{ menus, tabel, bacaSaja, selaluTerbuka, bawaanTakTerdaftar, tugas }` dan memulangkan `izinMenu`/`bolehEdit`/
+   `bolehBuka`. Dengan itu `peran.ts` modul baru cukup berisi data, dan sisi server cukup satu `petaIzinModul(appKey)`.
+   BLUD/PK/BBA boleh pindah belakangan. Pindahnya harus dibuktikan dengan pembanding keluaran lama vs baru untuk
+   semua peran × menu; kalau tidak terbukti, dibiarkan.
+5. **Lantai peran tetap lantai.** Wewenang yang sengaja hanya untuk SA/ADMIN tidak bisa ditembus lewat matriks.
+   Bentuknya `editHanyaPeran`, seperti Master Pejabat PK. Contohnya `MASTER_HAPUS_ROLES` E-Anggaran dan buka FINAL
+   IKI (SA). Daftar lantai ini sama dengan W1, jadi cukup ditulis sekali.
+6. **Satu commit per modul.** Commit memuat registry, route, layar, RIMA, uji, dan CLAUDE.md. Satu modul baru selesai
+   bila semua pintunya kena.
+
+### 13.2 Usulan menu per modul
+
+Nama menu mengikuti yang tertulis di layar modul. Daftar route diambil dari `app/api/<modul>` pada 2 Des.
+
+**E-Anggaran (`new_econtrolling`)** — 27 route, paling banyak jalur tulis, jadi dikerjakan pertama.
+
+| Menu | Route tulis | Catatan |
+|---|---|---|
+| Master | `master/*` (termasuk lengkapi, rapikan, init-renaksi, asal, import) | hapus entri tetap lantai SA/ADMIN |
+| Rekening | `rekening`, `rekening/import` | menjalar ke RKO & Realisasi lewat jalur Simpan Rekening; yang menilai izinnya Rekening |
+| RKO | `ssk`, `ssk/perubahan`, `ssk/import` | Buat Perubahan ikut di sini |
+| Realisasi | `realisasi`, `realisasi/import`, `realisasi/nomen` | |
+| Tutup Bulan | `realisasi/tutup-bulan` | dipisah dari Realisasi: pemilik dulu memutuskan "= hak simpan realisasi, biar mudah"; dengan menu sendiri, bawaannya tetap sama dan admin bisa mempersempit bila perlu |
+| Pendapatan & CRR | `pendapatan/*` | |
+| Laporan & Beranda | — | baca saja |
+| Cetak | — | baca saja; menentukan "Buka di Drive" |
+| Pengaturan | `reset` | Reset & hapus versi; usul bawaan tetap EDIT (perilaku hari ini), dan disebut di keputusan #13 apakah langsung diturunkan |
+
+**Rencana Aksi (`rencana_aksi`)**
+
+| Menu | Route tulis | Catatan |
+|---|---|---|
+| Data Entry | `rencana-aksi` POST/DELETE (baris + pagu sumber) | 5 tingkat jadi SATU menu; per tingkat dinilai berlebihan |
+| Realisasi | `rencana-aksi` PATCH `quarter`, `bulan-realisasi`, `bulan-bulk`, `reset-realisasi` | route-nya sama dengan Data Entry, jadi pagarnya dipasang per `action` di dalam handler. `targets` & `jenis` dinilai dari layar pemanggilnya saat dikerjakan: menu tempat tombolnya berada yang menentukan |
+| Impor | `import` | |
+| Pagu Perubahan | `pagu-perubahan` | babak Perubahan pagu Renaksi |
+| Pengaturan | `lock`, `duplikasi` | Kunci Periode & Duplikasi Tahun |
+| Cetak | — | baca saja |
+
+`pagu-rko` hanya baca (pembanding), jadi tidak dipagari.
+
+**IKI (`iki`)**
+
+| Menu | Route tulis | Catatan |
+|---|---|---|
+| Dokumen | `iki`, `[id]`, `duplicate`, `salin-tahun`, `import-*`, `versi/restore` | |
+| Finalisasi | `[id]/finalize` POST | buka FINAL (DELETE) tetap lantai SA |
+| Templat | `templat` | |
+| Unduh | `export-log` | baca saja |
+
+**LKJIP (`lkjip`)**
+
+| Menu | Route tulis | Catatan |
+|---|---|---|
+| Dokumen | `lkjip`, `[id]`, `section`, `block`, `ganti`, `impor`, `versi`, `versi/restore` | |
+| Finalisasi | `[id]/finalize` | |
+| Hapus dokumen | `lkjip` DELETE | hari ini "hak modul, tanpa batas peran" (keputusan pemilik 6 Nov); jadi menu sendiri dengan bawaan EDIT, sehingga bisa dipersempit tanpa mengubah keputusan itu |
+| Unduh & Pratinjau | `[id]/generate`, `versi/arsip` | baca saja |
+
+**Sengaja tidak dibuat per menu:**
+- **Usulan Kebutuhan.** Aksesnya mengikuti ALUR berjenjang (sub-bidang mengusulkan → Admin menelaah → Kasubag →
+  Kabag memutus) dan lingkup sub-bidang. Izin per menu akan bertabrakan dengan alur itu: orang yang "boleh ubah
+  Telaah" tapi bukan penelaah tetap ditolak alurnya. Yang bisa dipindah ke W1 hanya wewenang seperti pagu BLUD.
+- **Dashboard.** Baca saja, dan isi tiap kartunya sudah tunduk pada izin modul asalnya.
+
+### 13.3 Urutan
+
+1. W6–W9: langsung meringankan BBA/BLUD/PK yang sudah per menu, dan menjadi layar yang dipakai modul berikutnya.
+2. Penyelesai generik `aturan-menu.ts` + uji pemindai route generik.
+3. E-Anggaran → Renaksi → IKI → LKJIP, satu commit per modul.
