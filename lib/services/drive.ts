@@ -173,6 +173,20 @@ export async function cariAtauBuatFolder(induk: string, nama: string): Promise<{
 // Hanya dipanggil cron "rapikan arsip" (lib/data/arsip-folder.ts). Tidak pernah menghapus berkas.
 
 /** Folder BARU (tanpa mencari nama): folder arsip diingat lewat kunci catatan — nama sama milik catatan lain bukan foldernya. */
+/**
+ * Berkas (bukan folder) bernama persis `nama` di `folderId`, terbaru dulu. Dipakai laporan modul untuk mengambil
+ * kembali berkas yang sempat terunggah tapi tak tercatat (konsep laporan modul §14, butir berkas yatim).
+ */
+export async function cariBerkasDiFolder(folderId: string, nama: string): Promise<string[]> {
+  const r = await getDriveClient().files.list({
+    q: `'${kutipKueriDrive(folderId)}' in parents and mimeType != '${MIME_FOLDER}' and name = '${kutipKueriDrive(nama)}' and trashed = false`,
+    orderBy: 'modifiedTime desc',
+    pageSize: 10,
+    fields: 'files(id)',
+  }, { timeout: BATAS_WAKTU_DRIVE_MS });
+  return (r.data.files ?? []).map(f => f.id).filter((x): x is string => !!x);
+}
+
 export async function buatFolderDrive(induk: string, nama: string): Promise<string> {
   const r = await getDriveClient().files.create({ requestBody: { name: nama, mimeType: MIME_FOLDER, parents: [induk] }, fields: 'id' }, { timeout: BATAS_WAKTU_DRIVE_MS });
   if (!r.data.id) throw new Error(`Drive tidak mengembalikan id folder "${nama}".`);

@@ -64,6 +64,8 @@ ok('A15 modul tersedia = BLUD, E-Anggaran, Rencana Aksi, PK, IKI, Usulan (cron);
 // ─── B. Sidik isi & lembar keterangan ────────────────────────────────────────
 console.log('\nB. Sidik isi berkas & lembar keterangan')
 const LD = await import('../lib/data/laporan-drive')
+ok('B0b versi penyusun ikut jejak modul yang berversi saja (bentuk berkas berubah → disusun ulang sekali)',
+  LD.jejakBerversi('j', 'kinerja') === 'j#p2' && LD.jejakBerversi('j', 'blud') === 'j' && LD.jejakBerversi('j', 'iki') === 'j')
 ok('B0 jejak & nama muat di kolom drive_laporan: jejak > 64 diringkas md5, nama > 255 dipotong dengan ekstensi tetap',
   LD.jejakAman('a'.repeat(64)) === 'a'.repeat(64) && LD.jejakAman('a'.repeat(65)).length === 32
   && LD.namaAman('x'.repeat(255)) === 'x'.repeat(255) && LD.namaAman(`${'x'.repeat(260)}.docx`).length === 255 && LD.namaAman(`${'x'.repeat(260)}.docx`).endsWith('.docx'))
@@ -185,7 +187,9 @@ if (c) {
     files: {
       list: async (o: { q: string }) => {
         const nama = /name = '(.+?)'/.exec(o.q)?.[1], induk = /'(.+?)' in parents/.exec(o.q)?.[1]
-        return { data: { files: [...drive].filter(([, f]) => f.jenis === 'folder' && f.name === nama && f.parent === induk).map(([id, f]) => ({ id, name: f.name })) } }
+        // `mimeType != folder` = pencarian BERKAS (berkas yatim), selain itu pencarian folder.
+        const jenis = o.q.includes('mimeType != ') ? 'berkas' : 'folder'
+        return { data: { files: [...drive].filter(([, f]) => f.jenis === jenis && f.name === nama && f.parent === induk).map(([id, f]) => ({ id, name: f.name })) } }
       },
       create: async (o: { requestBody: { name: string; mimeType?: string; parents?: string[] }; media?: { body: NodeJS.ReadableStream } }) => {
         const id = `UJILD${String(++urut).padStart(8, '0')}`
@@ -325,6 +329,21 @@ if (c) {
     ok('D10b suntingan Drive oleh akun yang sama dengan PRIMA tetap tercatat (md5 yang menentukan)',
       h5b.status === 'selesai' && h5b.luar.length === 1 && !!(await baris('blud:2060:dpa'))?.luar_pada, JSON.stringify(h5b))
 
+    // Berkas yatim (butir 4): catatan DPA hilang sesudah berkasnya terunggah (DB mati di sela unggah & catat).
+    const fDpaLama = String((await baris('blud:2060:dpa'))?.file_id)
+    await k.query("DELETE FROM drive_laporan WHERE kunci = 'blud:2060:dpa'")
+    await detik()
+    await k.query("UPDATE dpa_blud SET uraian = 'UJILD Lemari rotan' WHERE tahun_anggaran = ? AND row_id = 'UJILDr2'", [T])
+    const buatYatim = buat
+    const hY = await kirim(true)
+    ok('D10c berkas yatim diambil kembali: tidak ada salinan kembar, catatannya menunjuk berkas lama',
+      hY.status === 'selesai' && hY.dikirim.includes('BLUD: DPA BLUD 2060.xlsx') && buat === buatYatim
+      && (await baris('blud:2060:dpa'))?.file_id === fDpaLama, JSON.stringify({ hY, buat: buat - buatYatim }))
+    const folderDpa = drive.get(fDpaLama)!.parent
+    const kembar = await LD.tulisBerkasLaporan({ kunci: 'blud:2060:ujikembar', modul: 'blud', nama: 'DPA BLUD 2060.xlsx', mimeType: 'x', buffer: Buffer.from('k'), sidik: 'k', jejak: 'k', folderId: folderDpa, lama: undefined })
+    ok('D10d berkas senama yang sudah dicatat kunci LAIN tidak diambil (dua catatan tidak berbagi satu berkas)', kembar.fileId !== fDpaLama)
+    await k.query("DELETE FROM drive_laporan WHERE kunci = 'blud:2060:ujikembar'")
+
     // Jeda diam tanpa paksa.
     await detik()
     await k.query("UPDATE dpa_blud SET uraian = 'UJILD Lemari kayu' WHERE tahun_anggaran = ? AND row_id = 'UJILDr2'", [T])
@@ -451,6 +470,15 @@ if (c) {
     const sblmE = buat + timpa
     const hE2 = await kirim(true)
     ok('E7 tanpa perubahan → nol unggahan E-Anggaran', hE2.status === 'selesai' && !hE2.dikirim.some(x => x.startsWith('E-Anggaran')) && buat + timpa === sblmE)
+    // Versi penyusun dinaikkan (bentuk berkas berubah lewat kode): disusun ulang SEKALI walau data tetap; isi sama → tetap tak diunggah.
+    const SLv = await import('../lib/shared/laporan-drive')
+    const vLama = SLv.VERSI_PENYUSUN.kinerja
+    SLv.VERSI_PENYUSUN.kinerja = 99
+    const hV = await kirim(true)
+    const jV = String((await baris('kinerja:2060:rekap'))?.jejak)
+    SLv.VERSI_PENYUSUN.kinerja = vLama
+    ok('E7b versi penyusun naik → berkas E-Anggaran disusun ulang (jejak berganti), isi sama → tidak diunggah',
+      hV.status === 'selesai' && hV.tetap > 0 && jV.endsWith('#p99') && buat + timpa === sblmE, JSON.stringify({ jV, tetap: hV.status === 'selesai' && hV.tetap }))
     // Perubahan anggaran: Murni terkunci, Perubahan-1 berpagu baru → Rekap Murni & RKO Murni ikut, RKO berlaku = PERUBAHAN-1.
     await k.query("UPDATE kinerja_ssk SET locked_at = NOW() WHERE tahun = ? AND versi_tipe = 'MURNI'", [String(T)])
     await sskBaris('PERUBAHAN', 1, 15_000_000)

@@ -31,6 +31,13 @@ export const ISI_MODUL_LAPORAN: Record<ModulLaporan, string> = {
   usulan: 'Rekap usulan per tahun — SEMUA sub-bidang (bagikan hanya ke pimpinan/perencanaan)',
 };
 
+/**
+ * Versi bentuk berkas per modul — NAIKKAN bila penyusun Excel/Word modul itu berubah (kop, kolom, catatan), supaya
+ * salinan Drive ikut disusun ulang walau datanya tidak berubah (`jejakBerversi`).
+ *   kinerja 2 = kop Rekap tanpa daftar versi + "— VERSI MURNI" + catatan sumber tanpa versi (2026-12-02).
+ */
+export const VERSI_PENYUSUN: Partial<Record<ModulLaporan, number>> = { kinerja: 2 };
+
 export const JEDA_DIAM_LAPORAN_MS = 2 * 60_000;
 /** Batas per putaran: tulisan Drive (unggah/ganti nama/pindah/folder) dan waktu. Sisanya putaran berikutnya. */
 export const BATAS_LANGKAH_LAPORAN = 60;

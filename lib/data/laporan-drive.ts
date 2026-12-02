@@ -13,13 +13,13 @@ import PizZip from 'pizzip';
 import { sql, queryMany, withTransaction, type TxSql } from '@/lib/data/db';
 import { acquireBludLock } from '@/lib/data/locks';
 import { buatPenjaminJalur } from '@/lib/data/drive-folder-jalur';
-import { metadataBerkasDrive, pindahkanDrive, ubahNamaDrive, kodeGalatDrive } from '@/lib/services/drive';
+import { metadataBerkasDrive, pindahkanDrive, ubahNamaDrive, kodeGalatDrive, cariBerkasDiFolder } from '@/lib/services/drive';
 import { folderUntuk, tujuanTerkonfigurasi } from '@/lib/services/drive-tujuan';
 import { ringkasGalat, timpaDiTujuan } from '@/lib/services/drive-catatan';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import {
   MODUL_LAPORAN, MODUL_TERSEDIA, MODUL_MANUAL, LABEL_MODUL_LAPORAN, BATAS_LANGKAH_LAPORAN, BATAS_WAKTU_LAPORAN_MS, MIME_XLSX, MIME_DOCX,
-  NAMA_LEMBAR_TENTANG, putuskanLaporan, tahunBekuSebelum, kunciHilang, segmenModul, segmenDihapus, teksTentang,
+  NAMA_LEMBAR_TENTANG, VERSI_PENYUSUN, putuskanLaporan, tahunBekuSebelum, kunciHilang, segmenModul, segmenDihapus, teksTentang,
   type BerkasLaporan, type ModulLaporan, type StatusLaporan,
 } from '@/lib/shared/laporan-drive';
 import { penyediaBlud } from '@/lib/data/laporan-drive-blud';
@@ -61,6 +61,17 @@ const PANJANG_JEJAK = 64;
  */
 export function jejakAman(jejak: string): string {
   return jejak.length <= PANJANG_JEJAK ? jejak : createHash('md5').update(jejak).digest('hex');
+}
+
+/**
+ * Jejak dari DB hanya melihat DATA. Bentuk berkas yang berubah lewat kode (kop, kolom, catatan) tidak menggesernya, jadi
+ * salinan Drive tetap berformat lama sampai ada yang menyimpan — terlihat di server 2026-12-02: kop Rekap E-Anggaran baru
+ * tidak sampai ke Drive. `VERSI_PENYUSUN` modul itu ikut jejak: menaikkannya = semua berkas modul itu disusun ulang sekali
+ * (sidik isi yang memutuskan unggah). Modul tanpa versi = jejak persis seperti dulu.
+ */
+export function jejakBerversi(jejak: string, modul: ModulLaporan): string {
+  const v = VERSI_PENYUSUN[modul];
+  return v ? `${jejak}#p${v}` : jejak;
 }
 
 /** Kolom `drive_laporan.nama` = VARCHAR(255): PK = unit (≤120) + nama (≤120) + tanggal + ekstensi bisa 261. Ekstensi dipertahankan. */
@@ -134,7 +145,11 @@ export async function tulisBerkasLaporan(o: {
       try { await ubahNamaDrive(o.lama!.file_id!, o.nama); langkah++; } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
     }
   }
-  const t = await timpaDiTujuan('laporan_modul', { buffer: o.buffer, name: o.nama, mimeType: o.mimeType, fileId: hidup ? o.lama!.file_id : null, folderId: o.folderId });
+  // Berkas yatim: unggahan sebelumnya sampai ke Drive tapi catatannya gagal ditulis (DB mati/galat sesudah unggah).
+  // Tanpa ini tiap putaran berikutnya melahirkan salinan kembar. Hanya berkas yang TIDAK dicatat kunci lain yang
+  // diambil — dua catatan yang kebetulan senama tidak boleh berbagi satu berkas.
+  const yatim = hidup ? null : await ambilBerkasYatim(o.folderId, o.nama);
+  const t = await timpaDiTujuan('laporan_modul', { buffer: o.buffer, name: o.nama, mimeType: o.mimeType, fileId: hidup ? o.lama!.file_id : yatim, folderId: o.folderId });
   langkah++;
   await sql`INSERT INTO drive_laporan (kunci, modul, nama, file_id, folder_id, jejak, jejak_menunggu, sidik, md5, terkirim_pada, galat, galat_pada, dihapus_pada, luar_pada, luar_oleh)
     VALUES (${o.kunci}, ${o.modul}, ${o.nama}, ${t.fileId}, ${o.folderId}, ${o.jejak}, ${o.jejak}, ${o.sidik}, ${t.md5 ?? null}, NOW(), NULL, NULL, NULL,
@@ -144,6 +159,14 @@ export async function tulisBerkasLaporan(o: {
       galat_pada = NULL, dihapus_pada = NULL,
       luar_pada = ${luar ? sql`NOW()` : sql`luar_pada`}, luar_oleh = ${luar ? (luar.oleh ?? null) : sql`luar_oleh`}`;
   return { fileId: t.fileId, luar, langkah };
+}
+
+async function ambilBerkasYatim(folderId: string, nama: string): Promise<string | null> {
+  // Pencarian gagal = unggah berkas baru seperti dulu (paling buruk satu salinan kembar), bukan menggagalkan kiriman.
+  const ids = await cariBerkasDiFolder(folderId, nama).catch(() => [] as string[]);
+  if (ids.length === 0) return null;
+  const tercatat = new Set((await queryMany<{ file_id: string }>(sql`SELECT file_id FROM drive_laporan WHERE file_id IN (${ids})`)).map(r => r.file_id));
+  return ids.find(id => !tercatat.has(id)) ?? null;
 }
 
 export async function bacaStatusBerkas(kunci: string): Promise<StatusLaporan | undefined> {
@@ -224,7 +247,7 @@ export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = 
       if (habis()) break;
       const p = PENYEDIA_LAPORAN[modul]!;
       let daftar: BerkasLaporan[];
-      try { daftar = (await p.daftar(tahunIni)).filter(b => saringKunci(b.kunci)).map(b => ({ ...b, jejak: jejakAman(b.jejak), nama: namaAman(b.nama) })); }
+      try { daftar = (await p.daftar(tahunIni)).filter(b => saringKunci(b.kunci)).map(b => ({ ...b, jejak: jejakAman(jejakBerversi(b.jejak, modul)), nama: namaAman(b.nama) })); }
       catch (e) { h.galat.push(`${LABEL_MODUL_LAPORAN[modul]}: daftar berkas gagal dibaca — ${ringkasGalat(e)}`); continue; }
 
       for (const b of daftar) {
