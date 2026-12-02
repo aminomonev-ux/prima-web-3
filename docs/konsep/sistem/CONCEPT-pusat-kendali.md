@@ -1,7 +1,8 @@
 # Konsep — Pusat Kendali: Admin Panel yang selaras, sehat, dan berjaga
 
 > Status: **KONSEP GABUNGAN untuk dibahas (2026-12-02). Belum ada kode, belum ada tabel.** Dasar pemeriksaan: commit
-> `ec10385`.
+> `ec10385`, disesuaikan dengan `ed90cee` (11 commit sesudahnya: jam Monitor, Uji berbagi Drive, laporan modul
+> E-Anggaran/Renaksi/Usulan, tautan "Buka di Drive", `cek-migrasi` + `drive_laporan`).
 >
 > Menggabungkan dua dokumen, atas permintaan pemilik ("bisa gabungkan?"):
 > - **Penyelarasan Admin Panel** (2026-12-02): bagian Admin yang tertinggal dari modul-modul yang tumbuh sesudahnya.
@@ -59,11 +60,11 @@ Prinsip bersama yang dipakai di seluruh dokumen:
 | Aplikasi | Sakelar | `LABEL_SAKELAR` dari registry | selaras; tidak menyebut cron tetap jalan (P1) |
 | | Pemeliharaan | `app_config.pemeliharaan_jadwal` | selaras; tempat pembekuan nanti (§7) |
 | Keamanan | Sesi Aktif | `user_sessions` | selaras |
-| | Monitor | `audit_log` login 24 jam | sempit, digantikan tab Insiden (§6) |
+| | Monitor | `audit_log` login 24 jam | jamnya sudah benar sejak `97516b8` (dulu maju 7 jam); sempit, digantikan tab Insiden (§6) |
 | | Status | daftar tangan `SEC_CHECKS` | **keliru** (S1) |
 | | Jejak Audit | daftar tangan 11 jenis | **tertinggal** (J1) |
 | Sistem | Pemeriksaan | 7 aturan akses | operasional tidak ikut (K4) |
-| | Drive & Backup | `drive_health`, `drive_arsip`, `drive_laporan`, `app_config` | lengkap; BBA folder 07 belum (K6) |
+| | Drive & Backup | `drive_health`, `drive_arsip`, `drive_laporan`, `app_config` | lengkap; Uji kini memeriksa folder yang dibagikan "siapa saja yang memiliki link" (`e214a30`); hasilnya baru terlihat di tab ini saja (S3); BBA folder 07 belum (K6) |
 | | Broadcast, RIMA | `notifications`, `rima_unanswered` | selaras |
 | | Email | `app_config` + `email_log` | **tidak sesuai keadaan** (E1, E2) |
 
@@ -113,6 +114,9 @@ J = jejak audit, S = status keamanan, W = wewenang, E = email, R = retensi, U = 
   - `bba-drive`, `drive-arsip`, dan `drive-laporan` mencatat audit **hanya bila ada yang dikerjakan**. Benar untuk
     jejak audit, tapi akibatnya cron yang diam karena sehat sama dengan cron yang mati.
   - Pagi 2 Des: `drive-laporan` balas 404 (build lama). Itu hanya ketahuan dari `cron.log` di PowerShell.
+  - Sejak `4c2333f`–`7bb4dc2` tugas `drive-laporan` melayani **enam** modul (BLUD, E-Anggaran, Rencana Aksi, PK, IKI,
+    Usulan). Satu tugas mati kini berarti salinan Drive keenamnya berhenti bersamaan, dan tautan "Buka di Drive" di
+    layar modul tetap menunjuk berkas lama tanpa tanda basi.
 - **Saran.** `catatDenyut(endpoint, hasil)` di SETIAP route cron, sesudah `verifyCronSecret`, di `finally` (gagal pun
   tercatat), ke `app_config` `cron_denyut:<endpoint>` (satu kunci per cron, nol migrasi). Satu daftar `JADWAL_CRON`
   (endpoint → menit → label) di berkas daun; `JADWAL_CRON_DRIVE_MENIT` diturunkan dari situ. Tab baru **Tugas
@@ -128,12 +132,15 @@ sudah ditarik tapi belum di-build/restart". Berkas ini tidak diletakkan di `publ
 - Daftar `MIGRASI_WAJIB` (berkas → objek penanda) diperiksa sekali lewat `information_schema`, hasilnya jadi
   temuan merah.
 - Uji memastikan tiap migrasi yang ditandai WAJIB di CLAUDE.md punya entri.
-- Susulan langsung: `cek-migrasi-2026-12-01.sql` belum memeriksa `drive_laporan`.
+- ~~Susulan langsung: `cek-migrasi-2026-12-01.sql` belum memeriksa `drive_laporan`.~~ Sudah (butir 7 berkas itu).
+  Justru itu contoh masalahnya: daftar cek ditulis tangan per rilis dan tertinggal sehari. `MIGRASI_WAJIB` menggantikan
+  kebiasaan itu, bukan menambah salinan ketiga.
 
 **K4. Lencana Pemeriksaan hanya urusan akses. (K, sesudah K1–K3)** Temuan operasional masuk daftar yang sama:
 - cron (K1) dan migrasi (K3);
 - backup DB basi (`backupBasi`, sudah ada);
 - tujuan Drive gagal terakhir dan laporan modul bergalat;
+- folder Drive dibagikan "siapa saja yang memiliki link" atau Uji Drive belum pernah/lebih dari 30 hari (S3);
 - BBA ditahan > 3 hari (K6);
 - LibreOffice (K5).
 
@@ -183,6 +190,19 @@ tindakannya tetap di BBA.
 
 **S2. Warna rgba ditulis langsung di banner. (K)** Diganti token `--ap-*`.
 
+**S3. Kebocoran lewat Drive hanya terlihat sesaat sesudah Uji ditekan. (K, baru 2 Des)**
+- **Keadaan.** `periksaBerbagi` (`lib/services/drive-uji.ts`) memeriksa folder induk, folder tujuan, dan folder
+  bersusun "08 Laporan Modul". Hasilnya ikut tersimpan di `app_config` `drive_uji_terakhir` (`berbagi`), tapi hanya
+  dibaca kartu Drive & Backup.
+- **Kenapa penting sekarang.** Folder Usulan di Drive berisi usulan **semua** sub-bidang, padahal di PRIMA non-admin
+  hanya melihat sub-bidangnya sendiri. Berkas Drive tidak tunduk pada hak akses PRIMA, jadi satu folder publik = semua
+  isinya terbuka.
+- **Saran.** Tanpa memanggil Google (prinsip 2), tab Status dan Pemeriksaan membaca `drive_uji_terakhir`:
+  - `publik.length > 0` → **merah**, menyebut foldernya;
+  - `takTerbaca > 0` → kuning "periksa manual" (biasanya folder induk buatan pemilik; scope `drive.file` tidak bisa
+    membaca izinnya — diamnya bukan berarti aman);
+  - Uji belum pernah atau lebih dari 30 hari → kuning, karena berbagi bisa diubah di Drive kapan saja.
+
 ### 2.4 Wewenang & akses
 
 **W1. Wewenang khusus per peran tidak terlihat di Pusat Akses. (S)**
@@ -213,6 +233,15 @@ Master menjalar. Kalau perlu dipisah: satu `peran.ts` + satu entri `MENU_APPS`.
 
 **W4. Nama tab "Permintaan" rancu. (K)** Isinya promosi peran, sedangkan lencana Pusat Akses juga "permintaan".
 Ganti jadi "Promosi Peran" (`id` tab tetap).
+
+**W5. Tinjauan Akses tidak menyebut siapa memegang folder laporan di Drive. (K–S, baru 2 Des)**
+- **Keadaan.** Laporan enam modul kini mengalir ke Drive, dan aksesnya diatur lewat berbagi folder, di luar PRIMA.
+  `aksesFolderDrive` sudah memulangkan daftar email pemegang folder, tapi Uji hanya memakai bendera `semua`.
+- **Saran.** Uji ikut menyimpan email per folder modul. Tinjauan Akses mendapat bagian "Folder Drive" (baca saja,
+  dari hasil Uji terakhir): folder → email. Email yang tidak cocok dengan akun PRIMA mana pun, atau akun PRIMA yang
+  sudah NONAKTIF tapi masih memegang folder, ditandai. Mencabutnya tetap di Drive.
+- **Batas.** Tautan "Buka di Drive" (`/api/laporan-drive/tautan`) sudah memakai pagar modul yang sama dengan tombol
+  Unduh; Usulan khusus ADMIN. Yang tidak bisa dijaga PRIMA hanya berkasnya sendiri, dan itulah yang ditinjau di sini.
 
 ### 2.5 Email
 
@@ -339,6 +368,10 @@ Sisa rancangannya tetap:
   dua kali atau terlewat sesudah server mati semalam.
 - **Batas baris per putaran.**
 - **Satu putaran sekaligus** lewat `acquireBludLock('penjaga','pemantau')`.
+- **Jam.** `audit_log.created_at` sudah jam WIB server MySQL. Jendela waktu & aturan "di luar jam kerja" (A4) membaca
+  kolomnya apa adanya, **tanpa `CONVERT_TZ`**. Monitor lama memakainya dan tampil maju 7 jam sampai `97516b8`. Satu
+  jebakan lagi dari perbaikan yang sama: kalau kolom diformat dengan alias bernama `created_at`, `ORDER BY created_at`
+  mengurutkan teksnya ('30/11' > '01/12'); tulis `ORDER BY audit_log.created_at` atau urutkan lewat `id`.
 
 ### 6.2 Aturan (per akun pelaku)
 
@@ -469,10 +502,10 @@ Retensi insiden 1 tahun lewat `purge-retention`. Kalau baris audit yang ditunjuk
 
 | Tahap | Isi | Migrasi | Alasan urutan |
 |---|---|---|---|
-| **1 — Betulkan yang keliru** | S1, S2, E1, E2, J3, W4, U1, P1 (kalimat), `cek-migrasi` + `drive_laporan`, J1 tahap awal (daftar runtime §5.1 + saringan modul/tanggal) | `migration-audit-email-lebar.sql` (J3 + E2) | kecil; dua di antaranya membuat jejak hilang diam-diam |
+| **1 — Betulkan yang keliru** | S1 (+ S3 di tab Status), S2, E1, E2, J3, W4, U1, P1 (kalimat), J1 tahap awal (daftar runtime §5.1 + saringan modul/tanggal) | `migration-audit-email-lebar.sql` (J3 + E2) | kecil; dua di antaranya membuat jejak hilang diam-diam |
 | **2 — Kesehatan Sistem** | K1 denyut + tab Tugas terjadwal, K2, K3, K4, K5, rel baru §3, jalur kabar §5.3 untuk temuan merah | nol | terbukti dibutuhkan pagi 2 Des; jadi fondasi cron penjaga |
 | **3 — Penjaga fase 1** | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit | butuh §5.1 (tahap 1) & denyut (tahap 2) |
-| **4 — Wewenang** | W1, W2 | nol | A4 memakai daftar W1 |
+| **4 — Wewenang** | W1, W2, W5 | nol | A4 memakai daftar W1; W5 memakai hasil Uji Drive |
 | **5 — Bekukan penyimpanan** | §7.1, pintasan dari Insiden | nol | tindakan, sesudah pengenalnya ada |
 | **6 — Pelengkap** | K6, J2, R1, R2, (jeda cron) | nol | |
 | nanti | Fase 3/4, TOTP SA, uji pulihkan cadangan, satukan pengubah PDF, W3 | | butuh Nginx / keputusan |
@@ -494,6 +527,8 @@ Tahap 3 menambah satu tugas Task Scheduler (`penjaga`, tiap 2 menit).
 9. **E1**: tab Email cukup diberi spanduk, atau disembunyikan?
 10. **Jeda tugas terjadwal** di Pemeliharaan: perlu?
 11. **J1**: perlu unduh Excel jejak audit hasil saringan untuk auditor?
+12. **S3/W5**: pemeriksaan berbagi Drive cukup saat tombol Uji ditekan (usul: ya, ditambah pengingat kuning bila
+    > 30 hari), atau dijalankan cron harian? Cron harian berarti satu panggilan Google per folder tiap hari.
 
 ## 11. Yang diputuskan TIDAK dikerjakan
 
@@ -521,4 +556,6 @@ Tahap 3 menambah satu tugas Task Scheduler (`penjaga`, tiap 2 menit).
 | Akun SA dibajak mengubah ambang/menembus beku | §7.3; perubahan ambang terjejak; TOTP nanti |
 | Jenis audit baru kepanjangan | uji lebar kolom (J3) |
 | Angka ambang terbaca publik | di `app_config`, tidak di repo |
+| Jendela waktu pemantau bergeser 7 jam | `audit_log.created_at` sudah WIB; tanpa `CONVERT_TZ` (§6.1) |
+| Folder Drive dibuka publik sesudah Uji terakhir | pengingat Uji > 30 hari (S3); keputusan #12 |
 | Lonceng tumpah ruah | satu per aturan per selang |
