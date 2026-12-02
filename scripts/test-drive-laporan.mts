@@ -59,7 +59,7 @@ ok('A16 LKJIP: kalimat toast/audit menyebut salinan terkini / FINAL / gagal; gag
   && /salinan FINAL \(Word, tanpa PDF\)/.test(AT.ringkasArsip(arsip({ terkini: true, final: true, finalPdf: false, terkiniSama: false, galat: null })))
   && /sudah sama/.test(AT.ringkasArsip(arsip({ terkini: false, final: false, finalPdf: false, terkiniSama: true, galat: null })))
   && !AT.arsipLengkap(arsip({ terkini: false, final: false, finalPdf: false, terkiniSama: false, galat: 'x' })) && AT.arsipLengkap(arsip(null)))
-ok('A15 modul tersedia = BLUD, PK, IKI (cron); LKJIP manual lewat tombol', [...MODUL_TERSEDIA].sort().join() === 'blud,iki,pk' && MODUL_LAPORAN.length === 7 && [...MODUL_MANUAL].join() === 'lkjip')
+ok('A15 modul tersedia = BLUD, E-Anggaran, PK, IKI (cron); LKJIP manual lewat tombol', [...MODUL_TERSEDIA].sort().join() === 'blud,iki,kinerja,pk' && MODUL_LAPORAN.length === 7 && [...MODUL_MANUAL].join() === 'lkjip')
 
 // ─── B. Sidik isi & lembar keterangan ────────────────────────────────────────
 console.log('\nB. Sidik isi berkas & lembar keterangan')
@@ -159,7 +159,8 @@ if (c) {
     await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'lkjip:%' AND nama LIKE 'UJILD%'")
     await k.query("DELETE FROM lkjip_versi WHERE dokumen_id IN (SELECT id FROM lkjip_dokumen WHERE judul LIKE 'UJILD%')")
     await k.query("DELETE FROM lkjip_dokumen WHERE judul LIKE 'UJILD%'")
-    await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'blud:2060:%' OR nama LIKE '%UJILD%'")
+    await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'blud:2060:%' OR kunci LIKE 'kinerja:2060:%' OR nama LIKE '%UJILD%'")
+    for (const t of ['kinerja_realisasi_foto_baris', 'kinerja_realisasi_foto', 'kinerja_realisasi', 'kinerja_ssk']) await k.query(`DELETE FROM ${t} WHERE tahun = ?`, [String(T)])
     await k.query("DELETE FROM drive_arsip WHERE file_id LIKE 'UJILD%'")
     await k.query('DELETE FROM drive_folder_catatan WHERE kunci NOT IN (?)', [folderAwal.length ? folderAwal.map(f => f.kunci) : ['-']])
     await k.query('DELETE FROM app_config WHERE `key` IN (?)', [CFG])
@@ -225,7 +226,7 @@ if (c) {
     const [p1] = await k.query(`INSERT INTO pk_dokumen (tahun, tanggal_dokumen, jenis_pk, unit_pertama, nama_pertama, jabatan_pertama, unit_kedua, nama_kedua, jabatan_kedua, status, generated_file, generated_filesize, generated_at)
       VALUES ('2060', '2060-01-10', 'MURNI', 'Bidang Uji', 'UJILD Pejabat', 'Kabid', 'RS', 'Direktur', 'Direktur', 'FINAL', ?, ?, NOW())`, [docx, docx.length]) as [{ insertId: number }, unknown]
     ids.i1 = i1.insertId; ids.i2 = i2.insertId; ids.p1 = p1.insertId
-    const milikUji = (kunci: string) => kunci.startsWith('blud:2060:') || [`iki:${ids.i1}`, `iki:${ids.i2}`, `iki:${ids.i3}`, `pk:${ids.p1}`].includes(kunci)
+    const milikUji = (kunci: string) => kunci.startsWith('blud:2060:') || kunci.startsWith('kinerja:2060:') || [`iki:${ids.i1}`, `iki:${ids.i2}`, `iki:${ids.i3}`, `pk:${ids.p1}`].includes(kunci)
     const detik = () => new Promise(r => setTimeout(r, 1100)) // updated_at berbutir detik
     const kirim = (paksa: boolean, tahunIni = T) => LD.kirimLaporanModul(paksa, { tahunIni, saringKunci: milikUji })
 
@@ -398,6 +399,73 @@ if (c) {
       && Buffer.compare(drive.get(String(rT2?.file_id))!.isi!, drive.get(String(ha.word))!.isi!) === 0
       && Buffer.compare(drive.get(String(rF2?.file_id))!.isi!, drive.get(String(ha.word))!.isi!) === 0
       && (ha.pdf ? ha.laporan.finalPdf : !ha.laporan.finalPdf), JSON.stringify(ha))
+
+    // ─── E. E-Anggaran (konsep §14) ───────────────────────────────────────────
+    const KB = await import('../lib/data/kinerja-baca')
+    const LK2 = await import('../lib/data/laporan-drive-kinerja')
+    const bulanJs = (v: number[]) => JSON.stringify(Object.fromEntries(['jan','feb','mar','apr','mei','jun','jul','agu','sep','okt','nov','des'].map((m, i) => [m, v[i] ?? 0])))
+    const sskBaris = (tipe: string, seq: number, pagu: number) => k.query(`INSERT INTO kinerja_ssk (tahun, sumber, versi_tipe, versi_seq, canonical_id, uraian_ssk, uraian, program, kegiatan, subkegiatan, pagu, months, months_pct, total, total_pct, urut)
+      VALUES (?, 'GAJI', ?, ?, 'UJILDK1', 'UJILD SSK', 'UJILD Gaji pokok', 'UJILD Program', 'UJILD Kegiatan', 'UJILD Sub', ?, ?, ?, ?, 100, 1)`,
+      [String(T), tipe, seq, pagu, bulanJs(Array(12).fill(pagu / 12)), bulanJs(Array(12).fill(8.33)), pagu])
+    await sskBaris('MURNI', 0, 12_000_000)
+    await k.query(`INSERT INTO kinerja_realisasi (tahun, sumber, bulan, ssk_canonical_id, keterangan, program, kegiatan, subkegiatan, uraian_ssk, real_fisik, real_keuangan)
+      VALUES (?, 'GAJI', 1, 'UJILDK1', 'UJILD Gaji pokok', 'UJILD Program', 'UJILD Kegiatan', 'UJILD Sub', 'UJILD SSK', 1000000, 900000),
+             (?, 'GAJI', 2, 'UJILDK1', 'UJILD Gaji pokok', 'UJILD Program', 'UJILD Kegiatan', 'UJILD Sub', 'UJILD SSK', 1000000, 800000),
+             (?, 'BLUD', 3, 'UJILDK9', 'UJILD Belanja BLUD', 'UJILD Program', 'UJILD Kegiatan', 'UJILD Sub', 'UJILD SSK', 0, 500000)`, [String(T), String(T), String(T)])
+    const kunciKin = (await LK2.penyediaKinerja.daftar(T)).map(x => x.kunci).filter(milikUji).sort()
+    ok('E1 daftar E-Anggaran: Rekap, Realisasi & RKO sumber berdata — tanpa Murni selama belum ada Perubahan',
+      kunciKin.join() === 'kinerja:2060:realisasi:BLUD,kinerja:2060:realisasi:GAJI,kinerja:2060:rekap,kinerja:2060:rko:GAJI', kunciKin.join())
+    const tidakDikenal = await KB.ambilKinerjaServer('/api/kinerja/laporan?tahun=2060&sumber=GAJI')
+    ok('E2 pembaca server menolak alamat yang tidak didaftarkan (bukan diam-diam kosong)', !tidakDikenal.ok && tidakDikenal.status === 404)
+    const viaServer = await KB.ambilKinerjaServer('/api/kinerja/realisasi?tahun=2060&sumber=GAJI')
+    const langsung = await KB.bacaRealisasiKinerja('2060', 'GAJI')
+    ok('E3 pembaca server = isi route GET Realisasi (fungsi yang sama)', viaServer.ok && JSON.stringify((viaServer as { rows?: unknown }).rows) === JSON.stringify(langsung.rows) && langsung.rows.length === 2)
+    await LD.aturModul('kinerja', true)
+    const hE1 = await kirim(true)
+    const rRk = await baris('kinerja:2060:rekap'), rRl = await baris('kinerja:2060:realisasi:GAJI'), rKo = await baris('kinerja:2060:rko:GAJI')
+    ok('E4 Kirim sekarang: Rekap, Realisasi/, RKO/ di E-Anggaran/2060',
+      hE1.status === 'selesai' && jalan(String(rRk?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/Rekap E-Anggaran 2060.xlsx'
+      && jalan(String(rRl?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/Realisasi/Realisasi GAJI 2060.xlsx'
+      && jalan(String(rKo?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/RKO/RKO GAJI 2060.xlsx',
+      JSON.stringify(hE1.status === 'selesai' ? [hE1.dikirim, hE1.galat] : hE1))
+    const teksWb = async (id: unknown) => { const w = new ExcelJS.Workbook(); await w.xlsx.load(drive.get(String(id))!.isi! as unknown as ArrayBuffer)
+      return w.worksheets.filter(x => x.name !== 'Tentang berkas ini').map(x => x.getSheetValues().flat().map(v => typeof v === 'object' && v && 'result' in v ? String((v as { result: unknown }).result) : String(v ?? '')).join(' ')).join(' | ') }
+    const tRk = await teksWb(rRk?.file_id), tRl = await teksWb(rRl?.file_id), tKo = await teksWb(rKo?.file_id)
+    ok('E5 isi Rekap = penyusun Unduh Rekap: kop S/D BULAN, versi GAJI MURNI, pagu 12 jt & realisasi s.d. 1,7 jt (BLUD yatim tidak ikut)',
+      /LAPORAN PERKEMBANGAN PELAKSANAAN BELANJA — REKAP/.test(tRk) && /S\/D BULAN/.test(tRk) && /MURNI/.test(tRk) && /12000000/.test(tRk) && /1700000/.test(tRk), tRk.slice(0, 400))
+    ok('E6 isi Realisasi GAJI = Detail per bulan + lembar Data; isi RKO = RKO GAJI ber-versi di kop',
+      /LAPORAN REALISASI KINERJA GAJI/.test(tRl) && /DATA REALISASI KINERJA GAJI/.test(tRl) && /UJILD Gaji pokok/.test(tRl)
+      && /RKO GAJI/.test(tKo) && /SSK MURNI/.test(tKo) && /UJILD Gaji pokok/.test(tKo), tKo.slice(0, 300))
+    ok('E6b Realisasi GAJI hanya memuat sumbernya: Januari & Februari, tanpa Maret milik BLUD',
+      /BULAN JANUARI/.test(tRl) && /BULAN FEBRUARI/.test(tRl) && !/BULAN MARET/.test(tRl) && !/UJILD Belanja BLUD/.test(tRl))
+    const bGaji = (await LK2.penyediaKinerja.daftar(T)).find(x => x.kunci === 'kinerja:2060:realisasi:GAJI')!
+    const isiJan = await LK2.penyediaKinerja.tulis({ ...bGaji, param: 1, jejak: 'uji-jan' })
+    const tJan = 'wb' in isiJan ? isiJan.wb.worksheets.map(x => x.getSheetValues().flat().map(v => String(v ?? '')).join(' ')).join(' ') : ''
+    ok('E6c Realisasi s.d. Januari tidak memuat Februari (bulan = bulan berdata s.d. bulan rekap, aturan "ikut rekap")',
+      /BULAN JANUARI/.test(tJan) && !/BULAN FEBRUARI/.test(tJan), tJan.slice(0, 200))
+    const sblmE = buat + timpa
+    const hE2 = await kirim(true)
+    ok('E7 tanpa perubahan → nol unggahan E-Anggaran', hE2.status === 'selesai' && !hE2.dikirim.some(x => x.startsWith('E-Anggaran')) && buat + timpa === sblmE)
+    // Perubahan anggaran: Murni terkunci, Perubahan-1 berpagu baru → Rekap Murni & RKO Murni ikut, RKO berlaku = PERUBAHAN-1.
+    await k.query("UPDATE kinerja_ssk SET locked_at = NOW() WHERE tahun = ? AND versi_tipe = 'MURNI'", [String(T)])
+    await sskBaris('PERUBAHAN', 1, 15_000_000)
+    const hE3 = await kirim(true)
+    const rKoM = await baris('kinerja:2060:rko-murni:GAJI'), rRkM = await baris('kinerja:2060:rekap-murni')
+    const tKo2 = await teksWb(rKo?.file_id), tKoM = await teksWb(rKoM?.file_id), tRkM = await teksWb(rRkM?.file_id), tRk2 = await teksWb(rRk?.file_id)
+    ok('E8 sesudah Perubahan: RKO = PERUBAHAN-1 (berkas sama, tautan tetap), RKO Murni & Rekap Murni lahir',
+      hE3.status === 'selesai' && (await baris('kinerja:2060:rko:GAJI'))?.file_id === rKo?.file_id && /SSK PERUBAHAN-1/.test(tKo2) && /15000000/.test(tKo2)
+      && jalan(String(rKoM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/RKO/RKO GAJI 2060 - Murni.xlsx' && /SSK MURNI/.test(tKoM) && /12000000/.test(tKoM)
+      && jalan(String(rRkM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/Rekap E-Anggaran 2060 - Murni.xlsx' && /12000000/.test(tRkM) && /15000000/.test(tRk2),
+      JSON.stringify(hE3.status === 'selesai' ? [hE3.dikirim, hE3.galat] : hE3))
+    const pKin = tanpaKomentar(sumber('lib/data/laporan-drive-kinerja.ts')), xKin = tanpaKomentar(sumber('app/(dashboard)/kinerja/_exports.ts'))
+    ok('E9 penyusun = tombol Unduh (L78); bahan lewat muatBahanRekap + pembaca server; route GET memakai pembaca yang sama',
+      /muatBahanRekap\(String\(tahun\), pilihan, ambilKinerjaServer\)/.test(pKin) && /hitungRekap\(bh\.rows, bh\.items, sdBulan, KEDALAMAN_REKAP, LABEL_TOTAL_REKAP\)/.test(pKin)
+      && /buatWorkbookRekap\(\{/.test(pKin) && /buatWorkbookRealisasi\(\{/.test(pKin) && /buatWorkbookSsk\(\{/.test(pKin)
+      && /downloadWorkbook\(await buatWorkbookRekap\(params\)/.test(xKin) && /= await buatWorkbookRealisasi\(params\)/.test(xKin) && /downloadWorkbook\(await buatWorkbookSsk\(params\)/.test(xKin)
+      && /bacaRealisasiKinerja\(tahun, sumber,/.test(sumber('app/api/kinerja/realisasi/route.ts')) && /bacaVersiListSsk\(tahun, sumber\)/.test(sumber('app/api/kinerja/ssk/versi-list/route.ts'))
+      && /hitungRekap\(realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth, LABEL_TOTAL_REKAP\)/.test(sumber('app/(dashboard)/kinerja/_tabs/CetakTab.tsx')))
+    ok('E10 bulan rekap: tahun berjalan s.d. bulan ini, tahun lain s.d. Desember', LK2.bulanRekapKinerja(2026, 2026, 5) === 5 && LK2.bulanRekapKinerja(2025, 2026, 5) === 12 && LK2.bulanRekapKinerja(2027, 2026, 5) === 12)
+    await LD.aturModul('kinerja', false)
 
     await LD.aturModul('pk', false)
     await k.query('UPDATE pk_dokumen SET generated_at = generated_at + INTERVAL 1 SECOND WHERE id = ?', [ids.p1])

@@ -16,7 +16,7 @@ import { SUMBER_LIST, SSK_THEME, CRR_BULAN_LABELS } from '../_utils';
 import { hitungRekap, bulanTersedia, type ItemSskAktif } from '@/lib/kinerja/rekap';
 import { hitungJumlahBulan, bulanBerdata, tandaYatim, catatanYatimBulan } from '@/lib/kinerja/cetak-detail';
 import { exportRealisasiExcel, exportRealisasiPdf, exportRekapExcel, exportRekapPdf,
-  exportBundelExcel, exportBundelPdf, PENANDA_TANGAN, type BagianDetail } from '../_exports';
+  exportBundelExcel, exportBundelPdf, PENANDA_TANGAN, LABEL_TOTAL_REKAP, type BagianDetail } from '../_exports';
 import { uiTheme } from '@/lib/theme';
 import { ringkasVersiRekap, sumberTanpaVersi, versiCetak, labelVersi,
   type PilihanVersiRekap, type VersiSumberRekap } from '@/lib/kinerja/versi';
@@ -143,7 +143,7 @@ export default function CetakTab({
   const rekap = useMemo(
     () => bulanRekapPilih === 0
       ? null
-      : hitungRekap(realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth, 'RSJD Dr. Amino Gondohutomo'),
+      : hitungRekap(realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth, LABEL_TOTAL_REKAP),
     [realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth],
   );
 

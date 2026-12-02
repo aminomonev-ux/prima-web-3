@@ -26,6 +26,9 @@ import { adaTargetPerubahan, targetBerlaku, capaianPendapatan } from '@/lib/kine
 /** Teks kaki halaman tiap berkas ("PRIMA - E-ANGGARAN"). */
 export const MODUL_KINERJA = 'E-ANGGARAN';
 
+/** Label baris total Rekap — layar Cetak, tabel LKJIP tertaut, dan salinan Drive memakai yang sama. */
+export const LABEL_TOTAL_REKAP = 'RSJD Dr. Amino Gondohutomo';
+
 let _pdfPromise:  Promise<{ jsPDF: typeof import('jspdf').jsPDF; autoTable: typeof import('jspdf-autotable').default }> | null = null;
 
 export function loadPdf() {
@@ -42,12 +45,17 @@ const kop = (judul: string, periode: string | null, keterangan?: string | null):
 
 const kolom = (judul: string, jenis: JenisKolom, lebar?: number): KolomDok => ({ judul, jenis, ...(lebar ? { lebar } : {}) });
 
-/** Satu dokumen → satu lembar → unduh. */
-async function unduhSatuLembar(dok: DokTabel, namaLembar: string, berkas: string) {
+/** Satu dokumen → satu lembar. Dipisah dari unduhannya: salinan laporan modul ke Drive memakai workbook yang sama (L78). */
+async function workbookSatuLembar(dok: DokTabel, namaLembar: string) {
   const ExcelJSLib = await loadExcelJs();
   const wb = new ExcelJSLib.Workbook();
   tulisTabelExcel(wb.addWorksheet(namaLembar.slice(0, 31)), dok);
-  await downloadWorkbook(wb, berkas);
+  return wb;
+}
+
+/** Satu dokumen → satu lembar → unduh. */
+async function unduhSatuLembar(dok: DokTabel, namaLembar: string, berkas: string) {
+  await downloadWorkbook(await workbookSatuLembar(dok, namaLembar), berkas);
 }
 
 /** Satu dokumen → PDF A4 (A3 bila `lebar`) → unduh. */
@@ -65,12 +73,14 @@ export const teksBarisPdf = (dok: DokTabel): string[][] => dok.baris.map(b => do
 // ─── SSK (RKO) ────────────────────────────────────────────────────────────────
 // Judul kolom TIDAK diubah: Import RKO (lib/data/kinerja-import-rko.ts) mengenalinya.
 
-export function dokSsk(rows: SskRow[], sumber: SumberSSK, tahun: string): DokTabel {
+/** `versi` (mis. "MURNI", "PERUBAHAN-1") ditulis di baris keterangan kop — RKO Murni dan Perubahan kini sama-sama
+ *  tersimpan di Drive, dan kop tanpa versi membuat keduanya terbaca identik. Kepala tabel tetap baris 7. */
+export function dokSsk(rows: SskRow[], sumber: SumberSSK, tahun: string, versi?: string): DokTabel {
   const jumlah = (f: (r: SskRow) => number) => rows.reduce((t, r) => t + (Number(f(r)) || 0), 0);
   const paguTotal = jumlah(r => r.pagu);
   const persenDari = (rp: number) => (paguTotal ? Math.round((rp / paguTotal) * 10000) / 100 : 0);
   return {
-    kop: kop(`RKO ${sumber}`, periodeTahun(tahun)),
+    kop: kop(`RKO ${sumber}`, periodeTahun(tahun), versi ? `SSK ${versi}` : null),
     kolom: [
       kolom('No', 'nomor'), kolom('Uraian SSK', 'teks', 22), kolom('Uraian', 'uraian', 34), kolom('Pagu (Rp)', 'rupiah', 16),
       ...MONTHS_KEYS.flatMap((_, i) => [kolom(`Target ${MONTH_SHORT[i]}`, 'rupiah', 14), kolom(`% ${MONTH_SHORT[i]}`, 'persen', 8)]),
@@ -92,9 +102,14 @@ export function dokSsk(rows: SskRow[], sumber: SumberSSK, tahun: string): DokTab
   };
 }
 
-export async function exportSskExcel(params: { rows: SskRow[]; sumber: SumberSSK; tahun: string }) {
-  const { rows, sumber, tahun } = params;
-  await unduhSatuLembar(dokSsk(rows, sumber, tahun), `SSK ${sumber}`, `SSK-${sumber}-${tahun}.xlsx`);
+/** Workbook RKO — tombol Unduh RKO DAN salinan Drive (lib/data/laporan-drive-kinerja.ts). */
+export function buatWorkbookSsk(params: { rows: SskRow[]; sumber: SumberSSK; tahun: string; versi?: string }) {
+  const { rows, sumber, tahun, versi } = params;
+  return workbookSatuLembar(dokSsk(rows, sumber, tahun, versi), `SSK ${sumber}`);
+}
+
+export async function exportSskExcel(params: { rows: SskRow[]; sumber: SumberSSK; tahun: string; versi?: string }) {
+  await downloadWorkbook(await buatWorkbookSsk(params), `SSK-${params.sumber}-${params.tahun}.xlsx`);
 }
 
 /** Teks PDF baris RKO (tanpa JUMLAH) — sel persen berkoma, rupiah bertitik. */
@@ -102,9 +117,9 @@ export function barisSskPdf(rows: SskRow[]): string[][] {
   return teksBarisPdf(dokSsk(rows, 'GAJI', '')).slice(0, rows.length);
 }
 
-export async function exportSskPdf(params: { rows: SskRow[]; sumber: SumberSSK; tahun: string }) {
-  const { rows, sumber, tahun } = params;
-  await unduhPdf(dokSsk(rows, sumber, tahun), `SSK-${sumber}-${tahun}.pdf`, 'a3');
+export async function exportSskPdf(params: { rows: SskRow[]; sumber: SumberSSK; tahun: string; versi?: string }) {
+  const { rows, sumber, tahun, versi } = params;
+  await unduhPdf(dokSsk(rows, sumber, tahun, versi), `SSK-${sumber}-${tahun}.pdf`, 'a3');
 }
 
 // ─── Kop dokumen ──────────────────────────────────────────────────────────────
@@ -275,8 +290,13 @@ export function dokRekap({ baris, yatim, tahun, namaBulan, tanpaRealisasi, sumbe
   };
 }
 
+/** Workbook Rekap — tombol Unduh Rekap DAN salinan Drive. */
+export function buatWorkbookRekap(params: RekapExportParams) {
+  return workbookSatuLembar(dokRekap(params), 'Rekap');
+}
+
 export async function exportRekapExcel(params: RekapExportParams) {
-  await unduhSatuLembar(dokRekap(params), 'Rekap', namaBerkasRekap(params.pilihanVersi, params.namaBulan, params.tahun, 'xlsx'));
+  await downloadWorkbook(await buatWorkbookRekap(params), namaBerkasRekap(params.pilihanVersi, params.namaBulan, params.tahun, 'xlsx'));
 }
 
 /** Halaman rekap di PDF — dipakai unduhan satuan DAN bundel. */
@@ -463,16 +483,22 @@ export function namaBerkasRealisasi(sumber: SumberSSK, tahun: string, bulan: num
   return `Realisasi-${sumber}-${imbuhanBerkasVersiCetak(versi)}${imbuhan}${tahun}.${ekstensi}`;
 }
 
-interface RealisasiExportParams { rows: RealRow[]; sumber: SumberSSK; tahun: string; bulan?: number[]; versi: VersiCetak }
+export interface RealisasiExportParams { rows: RealRow[]; sumber: SumberSSK; tahun: string; bulan?: number[]; versi: VersiCetak }
 
-export async function exportRealisasiExcel(params: RealisasiExportParams) {
+/** Workbook Detail per sumber — tombol Unduh Detail DAN salinan Drive. `dipakai` = bulan yang benar-benar tercetak. */
+export async function buatWorkbookRealisasi(params: RealisasiExportParams) {
   const { rows, sumber, tahun, versi } = params;
   const { dipakai, baris } = lingkupBulan(rows, params.bulan);
   const ExcelJSLib = await loadExcelJs();
   const wb = new ExcelJSLib.Workbook();
   tulisSheetDetailPerBulan(wb.addWorksheet(sumber), baris, sumber, tahun, dipakai, versi.label);
   tulisSheetData(wb, baris, sumber, tahun);
-  await downloadWorkbook(wb, namaBerkasRealisasi(sumber, tahun, dipakai, 'xlsx', versi));
+  return { wb, dipakai };
+}
+
+export async function exportRealisasiExcel(params: RealisasiExportParams) {
+  const { wb, dipakai } = await buatWorkbookRealisasi(params);
+  await downloadWorkbook(wb, namaBerkasRealisasi(params.sumber, params.tahun, dipakai, 'xlsx', params.versi));
 }
 
 /**

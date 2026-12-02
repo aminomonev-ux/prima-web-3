@@ -1,0 +1,154 @@
+// lib/data/laporan-drive-kinerja.ts — penyedia laporan modul E-Anggaran ke Drive (CONCEPT-drive-laporan-modul §14).
+// Per tahun, di E-Anggaran/<tahun>/:
+//   Rekap (versi berlaku) · Rekap - Murni (bila ada sumber ber-Perubahan) · Realisasi/<sumber> · RKO/<sumber> (versi
+//   terbaru) · RKO/<sumber> - Murni (bila sumber itu ber-Perubahan).
+// Bahan dibaca `muatBahanRekap` dengan `ambilKinerjaServer` — fungsi yang SAMA dengan route GET layar — lalu dihitung
+// `hitungRekap` dan disusun `buatWorkbook*` tombol Unduh (L78). Tidak ada rumus kedua.
+import { createHash } from 'node:crypto';
+import { sql, queryMany } from '@/lib/data/db';
+import { getSskRows } from '@/lib/data/kinerja';
+import { ambilKinerjaServer, bacaVersiListSsk } from '@/lib/data/kinerja-baca';
+import { muatBahanRekap, type BahanRekap } from '@/lib/kinerja/muat-rekap';
+import { hitungRekap } from '@/lib/kinerja/rekap';
+import { bulanBerdata } from '@/lib/kinerja/cetak-detail';
+import { labelVersi, pickVersiAktif, type PilihanVersiRekap } from '@/lib/kinerja/versi';
+import { SUMBER_LIST, CRR_BULAN_LABELS } from '@/app/(dashboard)/kinerja/_utils';
+import { buatWorkbookRekap, buatWorkbookRealisasi, buatWorkbookSsk, LABEL_TOTAL_REKAP } from '@/app/(dashboard)/kinerja/_exports';
+import type { SumberSSK } from '@/app/(dashboard)/kinerja/_types';
+import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
+import { segmenTahun, tahunDisalin, type BerkasLaporan } from '@/lib/shared/laporan-drive';
+import type { IsiLaporan, PenyediaLaporan } from '@/lib/data/laporan-drive';
+
+/** Kedalaman bawaan layar Cetak → Rekap ("S/D Uraian SSK"). */
+const KEDALAMAN_REKAP = 'ssk' as const;
+
+/** Rekap & Detail: tahun berjalan s.d. bulan ini, tahun lain s.d. Desember (tahun depan = target setahun). */
+export function bulanRekapKinerja(tahun: number, tahunIni: number, bulanIni = Number(tanggalHariIniWIB().slice(5, 7))): number {
+  return tahun === tahunIni ? bulanIni : 12;
+}
+
+type Ringkas = { tahun: number; jejak: string; sumberSsk: Set<SumberSSK>; sumberReal: Set<SumberSSK>; berPerubahan: Set<SumberSSK> };
+
+/**
+ * Satu jejak per TAHUN untuk semua berkas E-Anggaran: Simpan RKO & Realisasi menulis ulang barisnya (id baru, `updated_at`
+ * baris tak berubah dipertahankan), Buat Perubahan memotret realisasi versi final. Terlalu peka itu murah — sidik isi
+ * berkas yang memutuskan unggah; terlalu tumpul = berkas basi.
+ */
+async function ringkasTahun(tahunIni: number): Promise<Ringkas[]> {
+  const rows = await queryMany<{ tahun: string; t: string; sumber: SumberSSK; vt: string | null; n: number; a: string | null; b: string | Date | null }>(sql`
+    SELECT tahun, 'ssk' AS t, sumber, CONCAT(versi_tipe, '-', versi_seq) AS vt, COUNT(*) AS n,
+           CONCAT(MAX(id), '/', SUM(is_nullified), '/', COALESCE(MAX(locked_at), '')) AS a, MAX(updated_at) AS b
+      FROM kinerja_ssk GROUP BY tahun, sumber, versi_tipe, versi_seq
+    UNION ALL SELECT tahun, 'real', sumber, NULL, COUNT(*), MAX(id), MAX(updated_at) FROM kinerja_realisasi GROUP BY tahun, sumber
+    UNION ALL SELECT tahun, 'foto', sumber, CONCAT(versi_tipe, '-', versi_seq), 1, asal, difoto_pada FROM kinerja_realisasi_foto`);
+  const per = new Map<number, typeof rows>();
+  for (const r of rows) {
+    const t = Number(r.tahun);
+    if (!Number.isInteger(t) || !tahunDisalin(t, tahunIni)) continue;
+    per.set(t, [...(per.get(t) ?? []), r]);
+  }
+  return [...per].sort((a, b) => a[0] - b[0]).map(([tahun, rs]) => ({
+    tahun,
+    jejak: createHash('md5').update(rs.map(r => `${r.t}:${r.sumber}:${r.vt ?? ''}:${r.n}:${r.a ?? ''}:${r.b instanceof Date ? r.b.getTime() : r.b ?? ''}`).sort().join('\n')).digest('hex'),
+    sumberSsk: new Set(rs.filter(r => r.t === 'ssk').map(r => r.sumber)),
+    sumberReal: new Set(rs.filter(r => r.t === 'real' && Number(r.n) > 0).map(r => r.sumber)),
+    berPerubahan: new Set(rs.filter(r => r.t === 'ssk' && r.vt?.startsWith('PERUBAHAN')).map(r => r.sumber)),
+  }));
+}
+
+/**
+ * Satu putaran menyusun Rekap + 8 Detail dari bahan yang SAMA — dimuat sekali per (tahun, pilihan, jejak). Jejak ikut kunci:
+ * data yang berubah melahirkan jejak baru, jadi tembolok tidak pernah menyajikan bahan basi untuk berkas yang jejaknya baru.
+ */
+const tembolok = new Map<string, { pada: number; bahan: Promise<BahanRekap> }>();
+const UMUR_TEMBOLOK_MS = 120_000;
+function bahan(tahun: number, pilihan: PilihanVersiRekap, jejak: string): Promise<BahanRekap> {
+  const kini = Date.now();
+  for (const [k, v] of tembolok) if (kini - v.pada > UMUR_TEMBOLOK_MS) tembolok.delete(k);
+  const kunci = `${tahun}:${pilihan}:${jejak}`;
+  const ada = tembolok.get(kunci);
+  if (ada) return ada.bahan;
+  const baru = muatBahanRekap(String(tahun), pilihan, ambilKinerjaServer);
+  tembolok.set(kunci, { pada: kini, bahan: baru });
+  baru.catch(() => tembolok.delete(kunci));
+  return baru;
+}
+
+function gagalSemua(b: BahanRekap): string | null {
+  if (b.gagal.length < SUMBER_LIST.length) return null;
+  return `E-Anggaran gagal dibaca: ${b.gagal[0]?.message ?? 'tanpa keterangan'}`;
+}
+
+export const penyediaKinerja: PenyediaLaporan = {
+  async daftar(tahunIni) {
+    const daftar: BerkasLaporan[] = [];
+    for (const t of await ringkasTahun(tahunIni)) {
+      if (t.sumberSsk.size === 0 && t.sumberReal.size === 0) continue;
+      const bln = bulanRekapKinerja(t.tahun, tahunIni);
+      // Bulan ikut jejak: awal bulan baru menggeser "s.d. bulan" walau tak ada data yang berubah.
+      const dasar = { modul: 'kinerja' as const, jenis: 'xlsx' as const, tahun: t.tahun, jejak: `${t.jejak}:${bln}`, param: bln };
+      const thn = segmenTahun('kinerja', t.tahun);
+      const folderRko = { kunci: `laporan:kinerja:${t.tahun}:rko`, nama: 'RKO' };
+      const folderReal = { kunci: `laporan:kinerja:${t.tahun}:realisasi`, nama: 'Realisasi' };
+      daftar.push({ ...dasar, kunci: `kinerja:${t.tahun}:rekap`, jalur: [thn], nama: `Rekap E-Anggaran ${t.tahun}.xlsx` });
+      if (t.berPerubahan.size > 0) daftar.push({ ...dasar, kunci: `kinerja:${t.tahun}:rekap-murni`, jalur: [thn], nama: `Rekap E-Anggaran ${t.tahun} - Murni.xlsx` });
+      for (const s of SUMBER_LIST) {
+        if (t.sumberReal.has(s)) daftar.push({ ...dasar, kunci: `kinerja:${t.tahun}:realisasi:${s}`, jalur: [thn, folderReal], nama: `Realisasi ${s} ${t.tahun}.xlsx` });
+        if (t.sumberSsk.has(s)) daftar.push({ ...dasar, kunci: `kinerja:${t.tahun}:rko:${s}`, jalur: [thn, folderRko], nama: `RKO ${s} ${t.tahun}.xlsx` });
+        if (t.berPerubahan.has(s)) daftar.push({ ...dasar, kunci: `kinerja:${t.tahun}:rko-murni:${s}`, jalur: [thn, folderRko], nama: `RKO ${s} ${t.tahun} - Murni.xlsx` });
+      }
+    }
+    return daftar;
+  },
+
+  async tulis(b): Promise<IsiLaporan> {
+    const [, tahunTeks, jenis, sumberTeks] = b.kunci.split(':');
+    const tahun = Number(tahunTeks);
+    const sdBulan = b.param ?? 12;
+    const namaBulan = CRR_BULAN_LABELS[sdBulan - 1];
+
+    if (jenis === 'rekap' || jenis === 'rekap-murni') {
+      const pilihan: PilihanVersiRekap = jenis === 'rekap' ? 'berlaku' : 'murni';
+      const bh = await bahan(tahun, pilihan, b.jejak);
+      const gagal = gagalSemua(bh);
+      if (gagal) throw new Error(gagal);
+      if (bh.items.length === 0 && bh.rows.length === 0 && bh.dinolkan.length === 0) return { lewat: 'belum ada RKO untuk pilihan versi ini' };
+      const rekap = hitungRekap(bh.rows, bh.items, sdBulan, KEDALAMAN_REKAP, LABEL_TOTAL_REKAP);
+      return {
+        wb: await buatWorkbookRekap({
+          baris: rekap.baris, yatim: rekap.yatim, tanpaRealisasi: rekap.tanpaRealisasi,
+          sumberDinolkan: bh.dinolkan, versiRekap: bh.versiRekap, pilihanVersi: pilihan, tahun: String(tahun), namaBulan,
+        }),
+        catatan: `Rekap s.d. ${namaBulan} ${tahun}, kedalaman S/D Uraian SSK — sama dengan Cetak → Rekap di PRIMA.`,
+      };
+    }
+
+    const sumber = sumberTeks as SumberSSK;
+    if (!SUMBER_LIST.includes(sumber)) throw new Error(`Sumber E-Anggaran tidak dikenal: ${b.kunci}`);
+
+    if (jenis === 'realisasi') {
+      // Detail = bagian sumber itu dari bahan Rekap versi berlaku — persis isi unduhan bundel layar Cetak.
+      const bh = await bahan(tahun, 'berlaku', b.jejak);
+      const gagal = bh.gagal.find(g => g.sumber === sumber);
+      if (gagal) throw new Error(`Realisasi ${sumber} gagal dibaca: ${gagal.message}`);
+      const rows = bh.rows.filter(r => r.sumber === sumber);
+      const bulan = bulanBerdata(rows).filter(x => x <= sdBulan);
+      if (bulan.length === 0) return { lewat: `belum ada realisasi s.d. ${namaBulan}` };
+      const v = bh.versiRekap.find(x => x.sumber === sumber);
+      const label = v?.tipe ? labelVersi(v.tipe, v.seq) : '—';
+      const { wb } = await buatWorkbookRealisasi({ rows, sumber, tahun: String(tahun), bulan, versi: { label, terbaru: true } });
+      return { wb };
+    }
+
+    if (jenis === 'rko' || jenis === 'rko-murni') {
+      const slot = await bacaVersiListSsk(String(tahun), sumber);
+      const versi = jenis === 'rko' ? pickVersiAktif(slot) : slot.find(x => x.versi_tipe === 'MURNI') ?? null;
+      if (!versi) return { lewat: jenis === 'rko' ? 'RKO belum ada' : 'tidak punya versi Murni' };
+      const rows = await getSskRows(String(tahun), sumber, versi.versi_tipe, versi.versi_seq);
+      if (rows.length === 0) return { lewat: 'RKO kosong' };
+      return { wb: await buatWorkbookSsk({ rows, sumber, tahun: String(tahun), versi: labelVersi(versi.versi_tipe, versi.versi_seq) }) };
+    }
+
+    throw new Error(`Berkas E-Anggaran tidak dikenal: ${b.kunci}`);
+  },
+};

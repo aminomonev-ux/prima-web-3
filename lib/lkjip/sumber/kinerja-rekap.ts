@@ -8,7 +8,7 @@ import { muatBahanRekap } from '@/lib/kinerja/muat-rekap';
 import { hitungRekap, type KedalamanRekap, type BarisRekap } from '@/lib/kinerja/rekap';
 import { ringkasVersiRekap, kalimatVersiLebihBaru, type PilihanVersiRekap } from '@/lib/kinerja/versi';
 import { SUMBER_LIST, CRR_BULAN_LABELS } from '@/app/(dashboard)/kinerja/_utils';
-import { REKAP_HEADER, catatanDinolkan, catatanTanpaRealisasi, catatanYatim } from '@/app/(dashboard)/kinerja/_exports';
+import { REKAP_HEADER, LABEL_TOTAL_REKAP, catatanDinolkan, catatanTanpaRealisasi, catatanYatim } from '@/app/(dashboard)/kinerja/_exports';
 import type { HasilTarik, JenisKolomSumber, KolomSumber } from '../tautan';
 import { GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
 import type { SalinanModul } from '../salinan-modul';
@@ -25,8 +25,6 @@ export const LABEL_KEDALAMAN: Record<KedalamanRekap, string> = {
   program: 'S/D Program', kegiatan: 'S/D Kegiatan', subkegiatan: 'S/D Subkegiatan',
   ssk: 'S/D Uraian SSK', full: 'Termasuk Rekening Belanja',
 };
-/** Sama dengan layar Cetak (CetakTab). */
-const LABEL_TOTAL = 'RSJD Dr. Amino Gondohutomo';
 
 /** Sejajar `REKAP_HEADER` — urutan yang sama dengan `rekapAoa`. */
 const KOLOM: { kunci: keyof BarisRekap; jenis: JenisKolomSumber }[] = [
@@ -64,7 +62,7 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
     throw new GagalTarik(pesanDitolak('E-Anggaran', g?.status, g?.message ?? ''));
   }
   const namaBulan = CRR_BULAN_LABELS[s.sdBulan - 1];
-  const rekap = hitungRekap(bahan.rows, bahan.items, s.sdBulan, s.kedalaman, LABEL_TOTAL);
+  const rekap = hitungRekap(bahan.rows, bahan.items, s.sdBulan, s.kedalaman, LABEL_TOTAL_REKAP);
   const catatan = [
     catatanDinolkan(bahan.dinolkan),
     catatanTanpaRealisasi(rekap.tanpaRealisasi, namaBulan, tahun),

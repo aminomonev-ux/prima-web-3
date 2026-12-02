@@ -143,7 +143,7 @@ cek('G16 gerbang CI benar-benar mengoper daftar DATETIME ke pemeriksa',
   kode('scripts/cek-tanggal-date.mjs').includes("periksaIsi(fs.readFileSync(f, 'utf8'), kolom, kolomJam)")
   && kode('scripts/cek-tanggal-date.mjs').includes('const kolomJam = kolomWaktu(skema).filter('))
 // Repo nyata: sepuluh tempat lama sudah lewat penolong (gerbang juga memindai seluruh repo).
-for (const f of ['lib/lkjip/data.ts', 'lib/lkjip/versi.ts', 'lib/blud/pejabat-data.ts', 'lib/blud/tutup-data.ts', 'lib/blud/tutup-kas.ts', 'lib/data/kinerja.ts', 'app/api/kinerja/ssk/versi-list/route.ts']) {
+for (const f of ['lib/lkjip/data.ts', 'lib/lkjip/versi.ts', 'lib/blud/pejabat-data.ts', 'lib/blud/tutup-data.ts', 'lib/blud/tutup-kas.ts', 'lib/data/kinerja.ts', 'app/api/kinerja/ssk/versi-list/route.ts', 'lib/data/kinerja-baca.ts']) {
   sama(`G15 ${f} bebas String(kolom DATETIME)`, periksaIsi(baca(f), kolom, kolomJam).filter((s: { kode: string }) => s.kode === 'STRING-WAKTU').length, 0)
 }
 

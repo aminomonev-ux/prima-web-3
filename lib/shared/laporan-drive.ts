@@ -14,8 +14,8 @@ export const LABEL_MODUL_LAPORAN: Record<ModulLaporan, string> = {
   blud: 'BLUD', kinerja: 'E-Anggaran', renaksi: 'Rencana Aksi', pk: 'Perjanjian Kinerja', iki: 'IKI', lkjip: 'LKJIP', usulan: 'Usulan',
 };
 
-/** Modul yang penyedianya sudah ada. Sisanya tampil di Admin sebagai "menyusul" (konsep §10 Tahap 3–5). */
-export const MODUL_TERSEDIA: ReadonlySet<ModulLaporan> = new Set<ModulLaporan>(['blud', 'pk', 'iki']);
+/** Modul yang penyedianya sudah ada. Sisanya tampil di Admin sebagai "menyusul" (konsep §10/§14). */
+export const MODUL_TERSEDIA: ReadonlySet<ModulLaporan> = new Set<ModulLaporan>(['blud', 'kinerja', 'pk', 'iki']);
 
 /** Modul yang diunggah lewat TOMBOL (bukan cron): LKJIP di Simpan Versi & Finalisasi (konsep §13). Tanpa sakelar. */
 export const MODUL_MANUAL: ReadonlySet<ModulLaporan> = new Set<ModulLaporan>(['lkjip']);
@@ -23,7 +23,7 @@ export const MODUL_MANUAL: ReadonlySet<ModulLaporan> = new Set<ModulLaporan>(['l
 /** Isi berkas — ringkas di kartu Admin. */
 export const ISI_MODUL_LAPORAN: Record<ModulLaporan, string> = {
   blud: 'DPA, DPA Perubahan, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ per bulan',
-  kinerja: 'Rekap, Detail per sumber dana, RKO',
+  kinerja: 'Rekap (berlaku & Murni), Realisasi per sumber dana, RKO per sumber (berlaku & Murni)',
   renaksi: 'Cetak gabungan, Data Entry',
   pk: 'Dokumen FINAL (Word)',
   iki: 'Tiap dokumen, Murni & Perubahan',

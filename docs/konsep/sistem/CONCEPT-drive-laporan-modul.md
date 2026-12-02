@@ -1,6 +1,6 @@
 # Konsep: Laporan semua modul otomatis di Google Drive (Excel & Word)
 
-Status: **Tahap 0, 1, 2 SELESAI** (2026-12-01): mesin + BLUD lengkap (DPA, DPA Perubahan, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ) + IKI + PK. LKJIP lewat tombol (§13). Sisa (E-Anggaran, Renaksi, Usulan) dibahas lagi — §12.
+Status: **Tahap 0, 1, 2 SELESAI** (2026-12-01): mesin + BLUD lengkap (DPA, DPA Perubahan, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ) + IKI + PK. LKJIP lewat tombol (§13). **Tahap 4 E-Anggaran SELESAI di laptop pengembang** (2026-12-02, §14), belum diuji di server. Sisa: Usulan, Rencana Aksi, tautan "Buka di Drive" — §14.
 Asal: permintaan pemilik — "semua modul berkasnya bisa ditaruh di GD seperti BBA, otomatis, Word atau Excel, PDF tidak usah, supaya data bisa diakses di mana saja karena webnya lokal".
 Kelanjutan pilihan **A. Drive saja** di `docs/konsep/sistem/CONCEPT-akses-luar-kantor.md` §2 ("BBA §5B, modul lain menyusul").
 
@@ -241,3 +241,28 @@ Tidak otomatis: berkas naik ke Drive saat **Simpan Versi** atau **Finalisasi** d
 - Gagal unggah tidak menggagalkan versi/Finalisasi; sebabnya disebut di toast & audit `LKJIP_DRIVE_ARCHIVE`.
 - Dokumen dihapus: ~~berkas di Drive dibiarkan~~ **sejak 2026-12-02** salinan "terkini"/FINAL-nya dipindah ke `LKJIP/_Dihapus` oleh route hapus (`pindahkanLaporanLkjip`, sesudah dokumennya terhapus, tidak pernah melempar; hasilnya ikut audit `LKJIP_DELETE`). Arsip versi di folder "02 LKJIP" tetap dibiarkan (kebijakan arsip LKJIP yang sudah ada).
 - Satu kunci `drive_laporan:lkjip` untuk semua salinan LKJIP (Simpan Versi, Finalisasi, hapus): dua Simpan Versi bersamaan dulu masing-masing mengunggah "terkini" baru (berkas kembar); dua dokumen setahun yang disimpan bersamaan pertama kali sama-sama membuat folder tahunnya (INSERT `drive_folder_catatan` kedua gagal); Simpan Versi yang masih berjalan saat dokumen dihapus bisa menulis ulang berkas yang sedang dipindah. Folder induk disiapkan sebelum kunci (pola `kirimLaporanModul`).
+
+## 14. Tahap 4–5 + tautan "Buka di Drive" (keputusan pemilik 2026-12-02)
+
+Pemilik memakai semua saran: urutan **E-Anggaran → Usulan → Rencana Aksi → tautan "Buka di Drive"**, dikerjakan di laptop pengembang dulu; uji di server kantor menunggu pemilik.
+
+**E-Anggaran** (`E-Anggaran/<Tahun>/`):
+
+| Berkas | Isi | Penyusun |
+|---|---|---|
+| `Rekap E-Anggaran <tahun>.xlsx` | Rekap semua sumber, versi BERLAKU, s.d. bulan berjalan (tahun lalu/depan s.d. Desember), kedalaman S/D Uraian SSK (bawaan layar Cetak) | `buatWorkbookRekap` ← `dokRekap` (tombol Unduh Rekap) |
+| `Rekap E-Anggaran <tahun> - Murni.xlsx` | sama, versi MURNI — hanya bila ada sumber yang sudah punya Perubahan (sesudah Perubahan dua-duanya dokumen sah) | idem |
+| `Realisasi/Realisasi <SUMBER> <tahun>.xlsx` | Detail per sumber: satu blok per bulan (bulan berdata s.d. bulan rekap) + lembar Data, versi berlaku | `buatWorkbookRealisasi` (tombol Unduh Detail) |
+| `RKO/RKO <SUMBER> <tahun>.xlsx` | RKO versi terbaru tiap sumber | `buatWorkbookSsk` (tombol Unduh RKO) |
+| `RKO/RKO <SUMBER> <tahun> - Murni.xlsx` | RKO MURNI bila sumber itu sudah punya Perubahan (Murni terkunci → praktis terkirim sekali) | idem |
+
+- Bahan dibaca lewat `muatBahanRekap` dengan `ambil` SERVER (`ambilKinerjaServer`, `lib/data/kinerja-baca.ts`) yang memanggil fungsi yang SAMA dengan route `GET /api/kinerja/realisasi` dan `GET /api/kinerja/ssk/versi-list` — isi kedua route pindah ke `bacaRealisasiKinerja`/`bacaVersiListSsk` (L78: satu pembaca, dua pemakai). Tidak ada rumus Rekap kedua.
+- Jejak per tahun: `kinerja_ssk`, `kinerja_realisasi`, foto realisasi versi final, tutupan bulan + bulan rekap.
+
+**Usulan** (`Usulan/<Tahun>/Rekap Usulan <tahun>.xlsx`): semua usulan tahun itu, **semua status** (kolom status ada di berkas), lembar Ringkasan + satu lembar per sub-bidang — `buatWorkbookUsulan` yang sama dengan tombol Excel. Baris "Dicetak <tanggal>" TIDAK ditulis di salinan Drive (isi sama = sidik sama; tanggal kiriman ada di riwayat Drive). Lampiran tidak ikut (tetap di 05, terbatas sub-bidang). **Folder Usulan berisi usulan SEMUA sub-bidang** — bagikan hanya ke pimpinan/perencanaan (kartu Admin menyebutnya).
+
+**Rencana Aksi** (`Rencana Aksi/<Tahun>/`): **Cetak gabungan** + **Matriks Bulanan** per tahun. Data Entry per level tidak dikirim (isinya tercakup Cetak gabungan). Penyusunnya dipindah dari berkas `'use client'` ke `lib/renaksi/`, dan tombol Unduh di layar memakai lib baru itu di commit yang sama (L69).
+
+**Tautan "Buka di Drive"** (§7): satu komponen bersama di samping tombol Unduh tiap modul, menuju BERKAS-nya (bukan folder). Tampil hanya bila (a) berkas itu sudah tercatat terkirim (`drive_laporan.file_id`, belum dipindah ke `_Dihapus`) dan (b) penanya lolos pagar yang sama dengan tombol Unduh modul itu. Akses Drive sendiri tetap milik Google: tautannya berketerangan "perlu akses folder Drive modul ini".
+
+**Pelaksanaan Tahap 4 (2026-12-02):** `lib/data/laporan-drive-kinerja.ts` + `lib/data/kinerja-baca.ts`. Kop RKO kini menyebut versi ("SSK MURNI"/"SSK PERUBAHAN-1") di baris keterangan — juga untuk tombol Unduh RKO di layar (kepala tabel tetap baris 7, Import RKO tidak terpengaruh). Label baris total Rekap satu konstanta `LABEL_TOTAL_REKAP` (layar Cetak, LKJIP tertaut, Drive). Regresi `test-drive-laporan.mts` bagian E (E1–E10), 7 uji mutasi tertangkap — satu (saringan bulan/sumber Realisasi) sempat LOLOS karena data uji cuma satu bulan satu sumber; kini ada Februari GAJI & Maret BLUD.

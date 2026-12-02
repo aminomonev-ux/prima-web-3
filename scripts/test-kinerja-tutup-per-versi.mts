@@ -58,7 +58,7 @@ ok('B5 peringatan RKO memakai tutupan versi yang disimpan', KIN.includes('bulanT
 const HIDRASI = badan(KIN, 'export async function getRealisasiHydrated')
 ok('B6 pembaca foto: tabel foto disaring versinya', HIDRASI.includes('FROM kinerja_realisasi_foto_baris')
   && HIDRASI.includes('WHERE tahun = ${tahun} AND sumber = ${sumber} AND versi_tipe = ${versiTipe} AND versi_seq = ${versiSeq}'))
-const GET = tanpaKomentar(sumber('app/api/kinerja/realisasi/route.ts'))
+const GET = tanpaKomentar(sumber('lib/data/kinerja-baca.ts'))
 ok('B7 GET: versi final → foto + 12 bulan tertutup; lainnya tutupan versinya',
   GET.includes('const final = await versiFinal(sql, tahun, sumber, v);') && GET.includes('getRealisasiHydrated(tahun, sumber, versiTipe, versiSeq, !!final?.foto)')
   && GET.includes('final ? bulanFinal(final) : daftarBulanTertutup(sql, tahun, sumber, v)'))

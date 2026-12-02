@@ -1572,11 +1572,12 @@ console.log('\n-- AB. A8: penyebut Rekap disemai dari SSK, bukan dari realisasi 
   eq('AB31 kueri item membawa kolom hierarkinya',
      (kjA8.match(/COALESCE\((program|kegiatan|subkegiatan|uraian_ssk|uraian),''\)/g) || []).length >= 5, true);
 
-  const rtA8 = bersihkanKomentar(readFileSync('app/api/kinerja/realisasi/route.ts', 'utf8'));
+  // Isi GET Realisasi pindah ke pembaca bersama (route + salinan Drive, L78).
+  const rtA8 = bersihkanKomentar(readFileSync('lib/data/kinerja-baca.ts', 'utf8'));
   // DUA cabang GET, dua-duanya. Bentuk balasan yang berbeda tergantung ada
   // tidaknya parameter versi itu jebakan yang sudah pernah menggigit (bentuk T1).
   eq('AB32 kedua cabang GET memulangkan itemSsk',
-     (rtA8.match(/ok: true, rows, itemSsk/g) || []).length, 2);
+     (rtA8.match(/return { rows(: aktif.rows)?, itemSsk/g) || []).length, 2);
 
   const shA8 = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/kinerja-client.tsx', 'utf8'));
   const mrA8 = bersihkanKomentar(readFileSync('lib/kinerja/muat-rekap.ts', 'utf8'));
@@ -2017,7 +2018,7 @@ console.log('\n-- AE. Memilih versi SSK saat mencetak Rekap --');
 
   // Cabang "versi diminta eksplisit" WAJIB ikut melaporkan `dinolkan`, kalau
   // tidak spanduk A9 diam persis saat versi yang habis dinol-kan dipilih.
-  const rtAE = bersihkanKomentar(readFileSync('app/api/kinerja/realisasi/route.ts', 'utf8'));
+  const rtAE = bersihkanKomentar(readFileSync('lib/data/kinerja-baca.ts', 'utf8'));
   ok('AE40 cabang versi-eksplisit ikut membawa bendera dinolkan',
      /versi: \{ tipe: versiTipe, seq: versiSeq, dinolkan \}/.test(rtAE));
   ok('AE41 benderanya datang dari kueri yang sama dengan itemnya, bukan kueri kedua',

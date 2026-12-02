@@ -25,6 +25,7 @@ import {
 import { penyediaBlud } from '@/lib/data/laporan-drive-blud';
 import { penyediaIki } from '@/lib/data/laporan-drive-iki';
 import { penyediaPk } from '@/lib/data/laporan-drive-pk';
+import { penyediaKinerja } from '@/lib/data/laporan-drive-kinerja';
 
 /**
  * Isi satu berkas: workbook (mesin menambah lembar "Tentang berkas ini"), buffer jadi (Word FINAL apa adanya), atau
@@ -41,6 +42,7 @@ export interface PenyediaLaporan {
 /** Modul BARU yang ikut disalin WAJIB mendaftar di sini + `MODUL_TERSEDIA`. */
 export const PENYEDIA_LAPORAN: Partial<Record<ModulLaporan, PenyediaLaporan>> = {
   blud: penyediaBlud,
+  kinerja: penyediaKinerja,
   pk: penyediaPk,
   iki: penyediaIki,
 };
