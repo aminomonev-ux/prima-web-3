@@ -118,17 +118,17 @@ const ex = tanpaKomentar(sumber('app/(dashboard)/kinerja/_exports.ts'))
 // PDF & Excel detail berbagi SATU dokumen (dokDetailBulan) — kop & catatan ditulis sekali.
 ok('B1 kop detail: kedua penulis (PDF & Excel) mengoper versi',
   (ex.match(/kopDetail\(sumber, bulan, tahun, versi\)/g) || []).length === 1
-  && (ex.match(/dokDetailBulan\(barisBulan, sumber, b, tahun, versi\)/g) || []).length === 2)
+  && (ex.match(/dokDetailBulan\(barisBulan, sumber, b, tahun, versi, ttd\)/g) || []).length === 2)
 ok('B2 catatan yatim di bawah tabel PDF DAN Excel',
   (ex.match(/catatanYatimBulan\(hitungJumlahBulan\(rows\), versi\)/g) || []).length === 1)
 ok('B3 bundel: versi tiap bagian dari bagian itu sendiri',
-  /tulisSheetDetailPerBulan\(wb\.addWorksheet\(bagian\.sumber\), baris, bagian\.sumber, params\.tahun, bagian\.bulan, bagian\.versi\)/.test(ex)
-  && /gambarDetailPdf\(doc, autoTable, baris, bagian\.sumber, params\.tahun, bagian\.bulan, true, bagian\.versi\)/.test(ex))
+  /tulisSheetDetailPerBulan\(wb\.addWorksheet\(bagian\.sumber\), baris, bagian\.sumber, params\.tahun, bagian\.bulan, bagian\.versi, params\.ttd \?\? true\)/.test(ex)
+  && /gambarDetailPdf\(doc, autoTable, baris, bagian\.sumber, params\.tahun, bagian\.bulan, true, bagian\.versi, params\.ttd \?\? true\)/.test(ex))
 const ct = tanpaKomentar(sumber('app/(dashboard)/kinerja/_tabs/CetakTab.tsx'))
 ok('B4 Cetak: pemilih versi = setter shell, TANPA Buat Perubahan',
   /<VersiPickerKinerja[\s\S]{0,200}?onChange=\{v => pilihVersi\(v\)\}/.test(ct) && !/onCreatePerubahan/.test(ct))
 ok('B5 Cetak: unduhan Detail membawa versi yang sama dengan label layar',
-  (ct.match(/versi: versiDetail \}\)/g) || []).length === 2 && /const versiLabel\s+= versiDetail\.label/.test(ct))
+  (ct.match(/versi: versiDetail, ttd: pakaiTtd \}\)/g) || []).length === 2 && /const versiLabel\s+= versiDetail\.label/.test(ct))
 ok('B6 Cetak: versi bagian bundel dari versiRekap, bukan sskVersi',
   /versiRekap\.find\(x => x\.sumber === sm\)/.test(ct) && /versi: v\?\.tipe \? labelVersi\(v\.tipe, v\.seq\)/.test(ct))
 ok('B7 Cetak: kop layar menyebut versi & catatan yatim tampil di layar', /TAHUN \{tahun\} · SSK \{versiLabel\}/.test(ct) && /catatanYatimBulan\(jml, versiLabel\)/.test(ct))

@@ -18,7 +18,7 @@ import type {
 } from './_types';
 import { MONTHS_KEYS, MONTH_SHORT, CRR_BULAN_LABELS } from './_utils';
 import type { BarisRekap, LaporanYatim } from '@/lib/kinerja/rekap';
-import { ringkasVersiRekap, namaBerkasRekap, imbuhanBerkasVersi, imbuhanBerkasVersiCetak,
+import { sumberTanpaVersi, namaBerkasRekap, imbuhanBerkasVersi, imbuhanBerkasVersiCetak,
   type VersiSumberRekap, type PilihanVersiRekap, type VersiCetak } from '@/lib/kinerja/versi';
 import { hitungJumlahBulan, bulanBerdata, tandaYatim, catatanYatimBulan } from '@/lib/kinerja/cetak-detail';
 import { adaTargetPerubahan, targetBerlaku, capaianPendapatan } from '@/lib/kinerja/pendapatan-perubahan';
@@ -128,19 +128,24 @@ export async function exportSskPdf(params: { rows: SskRow[]; sumber: SumberSSK; 
 // `kopDokPdf`) — jadi dalam satu berkas bundel halaman rekap sebentuk dgn halaman detail.
 
 /**
- * `ringkasVersi` WAJIB, tanpa nilai bawaan: bawaan `''` dulu memulangkan
- * kalimat "mengacu SSK versi aktif tiap sumber" — kalimat yang menyebut
- * ATURANNYA dan bukan versinya, jadi dua rekap yang diukur ke versi berbeda
- * terbaca identik. Begitu versinya bisa dipilih, kalimat itu bukan cuma kurang
- * informatif, ia menyesatkan — dan nilai bawaan membuatnya bisa kembali diam-
- * diam lewat pemanggil yang lupa.
+ * Baris periode kop Rekap — layar, Excel, PDF. `pilihan` WAJIB, tanpa nilai bawaan: Rekap Murni dan Rekap
+ * Berlaku pagunya beda, jadi kop Murni ditandai "VERSI MURNI" (pemanggil yang lupa = dua rekap berbeda terbaca
+ * identik). Daftar versi per sumber ("Pagu & target mengacu SSK: …") TIDAK dicetak lagi — keputusan pemilik
+ * 2026-12-02; ia tetap tampil di bilah alat layar (tidak ikut cetak).
  */
-export function kopRekap(namaBulan: string, tahun: string, ringkasVersi: string): KopDok {
-  return kop(
-    'LAPORAN PERKEMBANGAN PELAKSANAAN BELANJA — REKAP',
-    `S/D BULAN ${namaBulan.toUpperCase()} TAHUN ${tahun} — SEMUA SUMBER`,
-    ringkasVersi,
-  );
+export function periodeRekap(namaBulan: string, tahun: string, pilihan: PilihanVersiRekap): string {
+  return `S/D BULAN ${namaBulan.toUpperCase()} TAHUN ${tahun} — SEMUA SUMBER${pilihan === 'murni' ? ' — VERSI MURNI' : ''}`;
+}
+
+export function kopRekap(namaBulan: string, tahun: string, pilihan: PilihanVersiRekap): KopDok {
+  return kop('LAPORAN PERKEMBANGAN PELAKSANAAN BELANJA — REKAP', periodeRekap(namaBulan, tahun, pilihan));
+}
+
+/** Sumber yang tidak punya versi untuk pilihan ini (mis. lahir di Perubahan → tanpa Murni): tidak ikut rekap, disebut. */
+export function catatanTanpaVersi(versiRekap: VersiSumberRekap[], pilihan: PilihanVersiRekap): string | null {
+  const tanpa = sumberTanpaVersi(versiRekap);
+  if (tanpa.length === 0) return null;
+  return `Catatan: ${tanpa.join(', ')} tidak punya versi ${pilihan === 'murni' ? 'Murni' : 'berlaku'}, jadi tidak ikut dihitung di rekap ini.`;
 }
 
 /**
@@ -227,6 +232,8 @@ export interface RekapExportParams {
    * berkasnya tidak punya cara menebak kenapa sumber itu seolah tidak ada.
    */
   sumberDinolkan: string[];
+  /** Blok tanda tangan (centang "Tanda tangan" di Cetak). Tanpa isian = ikut, perilaku lama & salinan Drive. */
+  ttd?: boolean;
 }
 
 /** Catatan yatim ikut dibawa: tanpa ini, dokumen yang dibaca di luar aplikasi
@@ -268,9 +275,9 @@ export function catatanDinolkan(sumberDinolkan: string[]): string | null {
 
 /** Dokumen Rekap — SATU susunan untuk Excel DAN PDF (dipisah supaya bisa diuji tanpa DOM). */
 export function dokRekap({ baris, yatim, tahun, namaBulan, tanpaRealisasi, sumberDinolkan,
-  versiRekap, pilihanVersi }: RekapExportParams): DokTabel {
+  versiRekap, pilihanVersi, ttd = true }: RekapExportParams): DokTabel {
   return {
-    kop: kopRekap(namaBulan, tahun, ringkasVersiRekap(versiRekap, pilihanVersi)),
+    kop: kopRekap(namaBulan, tahun, pilihanVersi),
     kolom: REKAP_HEADER.map((j, i) => kolom(j, REKAP_JENIS[i], REKAP_LEBAR[i])),
     baris: baris.map(b => ({
       tingkat: tingkatRekap(b.indent), kedalaman: b.indent, tebal: b.tebal,
@@ -282,10 +289,11 @@ export function dokRekap({ baris, yatim, tahun, namaBulan, tanpaRealisasi, sumbe
     })),
     catatan: [
       catatanDinolkan(sumberDinolkan),
+      catatanTanpaVersi(versiRekap, pilihanVersi),
       catatanTanpaRealisasi(tanpaRealisasi, namaBulan, tahun),
       catatanYatim(yatim),
     ].filter((c): c is string => c !== null),
-    ttd: ttdKinerja(namaBulan, tahun),
+    ...(ttd ? { ttd: ttdKinerja(namaBulan, tahun) } : {}),
     mendatar: true,
   };
 }
@@ -414,14 +422,14 @@ export function barisBulanDetail(rows: RealRow[], angka: boolean, versi: string)
  * meniru LAYAR supaya berkasnya bisa ditandatangani dan dikirim. Dipakai Excel DAN PDF,
  * unduhan per-sumber DAN bundel.
  */
-export function dokDetailBulan(rows: RealRow[], sumber: SumberSSK, bulan: number, tahun: string, versi: string): DokTabel {
+export function dokDetailBulan(rows: RealRow[], sumber: SumberSSK, bulan: number, tahun: string, versi: string, ttd = true): DokTabel {
   const isi = barisBulanDetail(rows, true, versi);
   return {
     kop: kopDetail(sumber, bulan, tahun, versi),
     kolom: DETAIL_BULAN_HEADER.map((j, i) => kolom(j, DETAIL_BULAN_JENIS[i], DETAIL_BULAN_LEBAR[i])),
     baris: isi.map((sel, i) => (i === isi.length - 1 ? { sel, total: true } : { sel })),
     catatan: [catatanYatimBulan(hitungJumlahBulan(rows), versi)].filter((c): c is string => c !== null),
-    ttd: ttdKinerja(CRR_BULAN_LABELS[bulan - 1] ?? '', tahun),
+    ...(ttd ? { ttd: ttdKinerja(CRR_BULAN_LABELS[bulan - 1] ?? '', tahun) } : {}),
     mendatar: true,
   };
 }
@@ -430,13 +438,13 @@ export function dokDetailBulan(rows: RealRow[], sumber: SumberSSK, bulan: number
 export function gambarDetailPdf(
   doc: Dok, autoTable: AutoTable,
   rows: RealRow[], sumber: SumberSSK, tahun: string, bulanDipakai: number[],
-  halamanBaru: boolean, versi: string,
+  halamanBaru: boolean, versi: string, ttd = true,
 ) {
   let perluHalaman = halamanBaru;
   for (const b of bulanDipakai) {
     const barisBulan = rows.filter(r => r.bulan === b);
     if (barisBulan.length === 0) continue;
-    gambarTabelPdf(doc, autoTable, dokDetailBulan(barisBulan, sumber, b, tahun, versi), { halamanBaru: perluHalaman, huruf: 7 });
+    gambarTabelPdf(doc, autoTable, dokDetailBulan(barisBulan, sumber, b, tahun, versi, ttd), { halamanBaru: perluHalaman, huruf: 7 });
     perluHalaman = true;
   }
 }
@@ -451,14 +459,14 @@ type Sheet = import('exceljs').Worksheet;
  * membuat hasil cetaknya tetap satu bulan per halaman, sama dengan Print layar.
  */
 export function tulisSheetDetailPerBulan(
-  ws: Sheet, rows: RealRow[], sumber: SumberSSK, tahun: string, bulanDipakai: number[], versi: string,
+  ws: Sheet, rows: RealRow[], sumber: SumberSSK, tahun: string, bulanDipakai: number[], versi: string, ttd = true,
 ) {
   let mulai = 1;
   for (const b of bulanDipakai) {
     const barisBulan = rows.filter(r => r.bulan === b);
     if (barisBulan.length === 0) continue;
     if (mulai > 1) ws.getRow(mulai - 1).addPageBreak();
-    mulai = tulisTabelExcel(ws, dokDetailBulan(barisBulan, sumber, b, tahun, versi), { mulai }).sesudah + 1;
+    mulai = tulisTabelExcel(ws, dokDetailBulan(barisBulan, sumber, b, tahun, versi, ttd), { mulai }).sesudah + 1;
   }
 }
 
@@ -483,7 +491,7 @@ export function namaBerkasRealisasi(sumber: SumberSSK, tahun: string, bulan: num
   return `Realisasi-${sumber}-${imbuhanBerkasVersiCetak(versi)}${imbuhan}${tahun}.${ekstensi}`;
 }
 
-export interface RealisasiExportParams { rows: RealRow[]; sumber: SumberSSK; tahun: string; bulan?: number[]; versi: VersiCetak }
+export interface RealisasiExportParams { rows: RealRow[]; sumber: SumberSSK; tahun: string; bulan?: number[]; versi: VersiCetak; ttd?: boolean }
 
 /** Workbook Detail per sumber — tombol Unduh Detail DAN salinan Drive. `dipakai` = bulan yang benar-benar tercetak. */
 export async function buatWorkbookRealisasi(params: RealisasiExportParams) {
@@ -491,7 +499,7 @@ export async function buatWorkbookRealisasi(params: RealisasiExportParams) {
   const { dipakai, baris } = lingkupBulan(rows, params.bulan);
   const ExcelJSLib = await loadExcelJs();
   const wb = new ExcelJSLib.Workbook();
-  tulisSheetDetailPerBulan(wb.addWorksheet(sumber), baris, sumber, tahun, dipakai, versi.label);
+  tulisSheetDetailPerBulan(wb.addWorksheet(sumber), baris, sumber, tahun, dipakai, versi.label, params.ttd ?? true);
   tulisSheetData(wb, baris, sumber, tahun);
   return { wb, dipakai };
 }
@@ -526,7 +534,7 @@ export async function exportRealisasiPdf(params: RealisasiExportParams) {
   const { dipakai, baris } = lingkupBulan(rows, params.bulan);
   const { jsPDF, autoTable } = await loadPdf();
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
-  gambarDetailPdf(doc, autoTable, baris, sumber, tahun, dipakai, false, versi.label);
+  gambarDetailPdf(doc, autoTable, baris, sumber, tahun, dipakai, false, versi.label, params.ttd ?? true);
   kakiDokPdf(doc, MODUL_KINERJA);
   doc.save(namaBerkasRealisasi(sumber, tahun, dipakai, 'pdf', versi));
 }
@@ -752,7 +760,7 @@ export async function exportBundelExcel(params: BundelParams) {
   for (const bagian of params.detail) {
     const baris = bagian.rows.filter(r => bagian.bulan.includes(r.bulan));
     if (baris.length === 0) continue;
-    tulisSheetDetailPerBulan(wb.addWorksheet(bagian.sumber), baris, bagian.sumber, params.tahun, bagian.bulan, bagian.versi);
+    tulisSheetDetailPerBulan(wb.addWorksheet(bagian.sumber), baris, bagian.sumber, params.tahun, bagian.bulan, bagian.versi, params.ttd ?? true);
     tulisSheetData(wb, baris, bagian.sumber, params.tahun);
   }
 
@@ -769,7 +777,7 @@ export async function exportBundelPdf(params: BundelParams) {
     const baris = bagian.rows.filter(r => bagian.bulan.includes(r.bulan));
     if (baris.length === 0) continue;
     // halamanBaru = true: tiap sumber selalu mulai di halaman sendiri.
-    gambarDetailPdf(doc, autoTable, baris, bagian.sumber, params.tahun, bagian.bulan, true, bagian.versi);
+    gambarDetailPdf(doc, autoTable, baris, bagian.sumber, params.tahun, bagian.bulan, true, bagian.versi, params.ttd ?? true);
   }
 
   kakiDokPdf(doc, MODUL_KINERJA);

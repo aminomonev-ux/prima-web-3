@@ -435,8 +435,9 @@ if (c) {
     const teksWb = async (id: unknown) => { const w = new ExcelJS.Workbook(); await w.xlsx.load(drive.get(String(id))!.isi! as unknown as ArrayBuffer)
       return w.worksheets.filter(x => x.name !== 'Tentang berkas ini').map(x => x.getSheetValues().flat().map(v => typeof v === 'object' && v && 'result' in v ? String((v as { result: unknown }).result) : String(v ?? '')).join(' ')).join(' | ') }
     const tRk = await teksWb(rRk?.file_id), tRl = await teksWb(rRl?.file_id), tKo = await teksWb(rKo?.file_id)
-    ok('E5 isi Rekap = penyusun Unduh Rekap: kop S/D BULAN, versi GAJI MURNI, pagu 12 jt & realisasi s.d. 1,7 jt (BLUD yatim tidak ikut)',
-      /LAPORAN PERKEMBANGAN PELAKSANAAN BELANJA — REKAP/.test(tRk) && /S\/D BULAN/.test(tRk) && /MURNI/.test(tRk) && /12000000/.test(tRk) && /1700000/.test(tRk), tRk.slice(0, 400))
+    ok('E5 isi Rekap = penyusun Unduh Rekap: kop S/D BULAN (tanpa daftar versi, tanpa tanda Murni), pagu 12 jt & realisasi s.d. 1,7 jt (BLUD yatim tidak ikut), bertanda tangan',
+      /LAPORAN PERKEMBANGAN PELAKSANAAN BELANJA — REKAP/.test(tRk) && /S\/D BULAN/.test(tRk) && !/mengacu SSK|VERSI MURNI/.test(tRk)
+      && /12000000/.test(tRk) && /1700000/.test(tRk) && /Kabag Renbang/.test(tRk), tRk.slice(0, 400))
     ok('E6 isi Realisasi GAJI = Detail per bulan + lembar Data; isi RKO = RKO GAJI ber-versi di kop',
       /LAPORAN REALISASI KINERJA GAJI/.test(tRl) && /DATA REALISASI KINERJA GAJI/.test(tRl) && /UJILD Gaji pokok/.test(tRl)
       && /RKO GAJI/.test(tKo) && /SSK MURNI/.test(tKo) && /UJILD Gaji pokok/.test(tKo), tKo.slice(0, 300))
@@ -459,7 +460,7 @@ if (c) {
     ok('E8 sesudah Perubahan: RKO = PERUBAHAN-1 (berkas sama, tautan tetap), RKO Murni & Rekap Murni lahir',
       hE3.status === 'selesai' && (await baris('kinerja:2060:rko:GAJI'))?.file_id === rKo?.file_id && /SSK PERUBAHAN-1/.test(tKo2) && /15000000/.test(tKo2)
       && jalan(String(rKoM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/RKO/RKO GAJI 2060 - Murni.xlsx' && /SSK MURNI/.test(tKoM) && /12000000/.test(tKoM)
-      && jalan(String(rRkM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/Rekap E-Anggaran 2060 - Murni.xlsx' && /12000000/.test(tRkM) && /15000000/.test(tRk2),
+      && jalan(String(rRkM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/Rekap E-Anggaran 2060 - Murni.xlsx' && /12000000/.test(tRkM) && /— VERSI MURNI/.test(tRkM) && /15000000/.test(tRk2),
       JSON.stringify(hE3.status === 'selesai' ? [hE3.dikirim, hE3.galat] : hE3))
     // Sumber yang lahir langsung di Perubahan (tanpa Murni) tidak ditawari RKO Murni — uji server 2026-12-02: OBAT 2026
     // tercatat galat "tidak punya versi Murni" selamanya di kartu Admin.

@@ -16,7 +16,7 @@ import { SUMBER_LIST, SSK_THEME, CRR_BULAN_LABELS } from '../_utils';
 import { hitungRekap, bulanTersedia, type ItemSskAktif } from '@/lib/kinerja/rekap';
 import { hitungJumlahBulan, bulanBerdata, tandaYatim, catatanYatimBulan } from '@/lib/kinerja/cetak-detail';
 import { exportRealisasiExcel, exportRealisasiPdf, exportRekapExcel, exportRekapPdf,
-  exportBundelExcel, exportBundelPdf, PENANDA_TANGAN, LABEL_TOTAL_REKAP, type BagianDetail } from '../_exports';
+  exportBundelExcel, exportBundelPdf, PENANDA_TANGAN, LABEL_TOTAL_REKAP, periodeRekap, catatanTanpaVersi, type BagianDetail } from '../_exports';
 import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import { uiTheme } from '@/lib/theme';
 import { ringkasVersiRekap, sumberTanpaVersi, versiCetak, labelVersi,
@@ -96,6 +96,8 @@ export default function CetakTab({
   const [cetakBulan, setCetakBulan] = useState<number | 'semua'>('semua');
   const [rekapBulan, setRekapBulan] = useState<number>(0);
   const [rekapDepth, setRekapDepth] = useState<'program'|'kegiatan'|'subkegiatan'|'ssk'|'full'>('ssk');
+  // Kolom tanda tangan ikut atau tidak — satu centang untuk Rekap & Detail, layar & berkas (keputusan pemilik 2026-12-02).
+  const [pakaiTtd, setPakaiTtd] = useState(true);
   // Bundel: sumber yang ikut diunduh + cakupan bulan bagian detailnya.
   const [bundelSumber, setBundelSumber] = useState<SumberSSK[]>([]);
   const [bundelBulan,  setBundelBulan]  = useState<'ikut'|'semua'|number>('ikut');
@@ -167,7 +169,7 @@ export default function CetakTab({
 
   const paramRekap = () => ({
     baris: rekap!.baris, yatim: rekap!.yatim, tanpaRealisasi: rekap!.tanpaRealisasi,
-    sumberDinolkan, versiRekap, pilihanVersi, tahun,
+    sumberDinolkan, versiRekap, pilihanVersi, tahun, ttd: pakaiTtd,
     namaBulan: CRR_BULAN_LABELS[bulanRekapPilih-1],
   });
   // Dropdown MENGUBAH hasil dua tombol yang sudah ada — tidak menambah tombol.
@@ -219,8 +221,8 @@ export default function CetakTab({
   // berkasnya memuat bulan yang SAMA dengan tabel di layar — Print sudah begitu
   // sejak awal (ia mencetak DOM), jadi tanpa ini tiga tombol di satu bilah
   // berbeda pendapat soal bulan mana yang dimaksud.
-  const doExportRealisasiExcel = () => exportRealisasiExcel({ rows: realisasiRows, sumber: realisasiSumber, tahun, bulan: bulanTampil, versi: versiDetail });
-  const doExportRealisasiPdf   = () => exportRealisasiPdf  ({ rows: realisasiRows, sumber: realisasiSumber, tahun, bulan: bulanTampil, versi: versiDetail });
+  const doExportRealisasiExcel = () => exportRealisasiExcel({ rows: realisasiRows, sumber: realisasiSumber, tahun, bulan: bulanTampil, versi: versiDetail, ttd: pakaiTtd });
+  const doExportRealisasiPdf   = () => exportRealisasiPdf  ({ rows: realisasiRows, sumber: realisasiSumber, tahun, bulan: bulanTampil, versi: versiDetail, ttd: pakaiTtd });
 
   return (
     <div id="cetak-area" style={{ padding:'20px' }}>
@@ -360,6 +362,11 @@ export default function CetakTab({
                     </div>
                   )}
                 </div>
+                <label className="no-print" data-tooltip="Sertakan kolom tanda tangan (Mengetahui & Yang membuat) di cetakan, Excel, dan PDF"
+                  style={{ display:'inline-flex', alignItems:'center', gap:'6px', fontSize:'11px', fontWeight:600, color:cTextSub, cursor:'pointer', userSelect:'none' }}>
+                  <input type="checkbox" checked={pakaiTtd} onChange={e => setPakaiTtd(e.target.checked)} />
+                  Tanda tangan
+                </label>
                 <PrimaButton variant="purple" iconLeft={<Printer size={14} />} onClick={() => window.print()}>
                   Print
                 </PrimaButton>
@@ -406,6 +413,11 @@ export default function CetakTab({
                 ...bulanAda.map(b => ({ value: b as string | number, label: CRR_BULAN_LABELS[b-1] })),
               ]}
             />
+            <label className="no-print" data-tooltip="Sertakan kolom tanda tangan (Mengetahui & Yang membuat) di cetakan, Excel, dan PDF"
+              style={{ display:'inline-flex', alignItems:'center', gap:'6px', fontSize:'11px', fontWeight:600, color:cTextSub, cursor:'pointer', userSelect:'none' }}>
+              <input type="checkbox" checked={pakaiTtd} onChange={e => setPakaiTtd(e.target.checked)} />
+              Tanda tangan
+            </label>
             <PrimaButton variant="primary" iconLeft={<Printer size={14} />} onClick={() => window.print()}>
               Print
             </PrimaButton>
@@ -474,11 +486,8 @@ export default function CetakTab({
                 LAPORAN PERKEMBANGAN PELAKSANAAN BELANJA — REKAP
               </div>
               <div style={{ fontSize:'12px', fontWeight:600, color:cTextSubAlt, marginTop:'2px' }}>
-                S/D BULAN {CRR_BULAN_LABELS[bulanTerpilih-1].toUpperCase()} TAHUN {tahun} — SEMUA SUMBER
-              </div>
-              {/* Angka pagu tanpa keterangan versi adalah angka yang tidak bisa diperiksa. */}
-              <div style={{ fontSize:'10px', color:cTextSub, marginTop:'4px' }}>
-                {ringkasVersi}
+                {/* Satu rumusan dengan kop Excel/PDF; daftar versi per sumber tidak dicetak (ada di bilah alat). */}
+                {periodeRekap(CRR_BULAN_LABELS[bulanTerpilih-1], tahun, pilihanVersi)}
               </div>
             </div>
 
@@ -486,6 +495,13 @@ export default function CetakTab({
                 total, dan pembaca yang cuma memegang berkasnya tidak punya cara
                 menebak kenapa sumber itu seolah tidak ada. Di ATAS catatan
                 "belum ada realisasi": ini sebab, itu akibat. */}
+            {/* IKUT TERCETAK — kalimat yang sama dengan Excel & PDF. */}
+            {catatanTanpaVersi(versiRekap, pilihanVersi) && (
+              <div style={{ marginBottom:'12px', padding:'8px 12px', borderRadius:'8px', fontSize:'11px', lineHeight:1.5,
+                background: isLight?'#FEF3C7':'rgba(245,158,11,.14)', border:'1px solid #FAC775', color: isLight?'#854F0B':'#FAC775' }}>
+                {catatanTanpaVersi(versiRekap, pilihanVersi)}
+              </div>
+            )}
             {sumberDinolkan.length > 0 && (
               <div style={{ marginBottom:'12px', padding:'8px 12px', borderRadius:'8px', fontSize:'11px', lineHeight:1.5,
                 background: isLight?'#FEF3C7':'rgba(245,158,11,.14)', border:'1px solid #FAC775', color: isLight?'#854F0B':'#FAC775' }}>
@@ -666,8 +682,8 @@ export default function CetakTab({
                 )}
 
                 {/* ── Blok tanda tangan ── nama jabatan dari PENANDA_TANGAN,
-                     satu daftar yang sama dengan berkas PDF & Excel. */}
-                <div style={{ display:'flex', justifyContent:'flex-end', marginTop:'28px', gap:'60px', paddingRight:'20px' }}>
+                     satu daftar yang sama dengan berkas PDF & Excel; ikut centang "Tanda tangan". */}
+                {pakaiTtd && <div style={{ display:'flex', justifyContent:'flex-end', marginTop:'28px', gap:'60px', paddingRight:'20px' }}>
                   {PENANDA_TANGAN.map(pj => (
                   <div key={pj.jabatan} style={{ textAlign:'center', minWidth:'160px' }}>
                     <div style={{ fontSize:'11px', color:cTextSubAlt }}>
@@ -681,7 +697,7 @@ export default function CetakTab({
                     </div>
                   </div>
                   ))}
-                </div>
+                </div>}
 
               </div>
             );

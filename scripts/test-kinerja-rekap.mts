@@ -331,7 +331,7 @@ ok('P11 baris JUMLAH berkas dari lib yang sama dengan layar',
 // Gaya resmi bersama: PDF & Excel detail = SATU dokDetailBulan, jadi catatannya ditulis sekali.
 ok('P11b catatan yatim dipakai PDF dan Excel',
    (exP.match(/catatanYatimBulan\(hitungJumlahBulan\(rows\), versi\)/g) || []).length === 1
-   && (exP.match(/dokDetailBulan\(barisBulan, sumber, b, tahun, versi\)/g) || []).length === 2);
+   && (exP.match(/dokDetailBulan\(barisBulan, sumber, b, tahun, versi, ttd\)/g) || []).length === 2);
 // Diperiksa pada PEMANGGILANNYA, bukan keberadaan teksnya: melepas panggilan
 // `tandaTangan(...)` tetap meninggalkan fungsinya lengkap dengan kata-katanya,
 // dan nama rumah sakit juga muncul di kop REKAP — dua-duanya lulus tanpa menguji
@@ -658,12 +658,11 @@ const aoa = rekapAoa({ baris: hasil.baris, yatim: hasil.yatim,
 eq('N1 header berdiri tepat di bawah kop', aoa[REKAP_JUDUL_BARIS][0], 'No');
 eq('N2 jumlah kolom header sama dengan tabel layar', aoa[REKAP_JUDUL_BARIS].length, 13);
 ok('N3 kop menyebut bulan & tahun', String(aoa[2][0]).includes('JULI') && String(aoa[2][0]).includes('2026'));
-// Menyebut VERSINYA, bukan aturannya: kalimat lama "mengacu SSK versi aktif
-// tiap sumber" lulus tanpa memuat satu nomor versi pun, dan begitu versinya
-// bisa dipilih di layar Cetak, kalimat seperti itu berubah dari kurang
-// informatif menjadi menyesatkan.
-ok('N4 kop menyebut versi acuan tiap sumber',
-   String(aoa[4][0]).includes('GAJI PERUBAHAN-1') && String(aoa[4][0]).includes('BLUD MURNI'));
+// Keputusan pemilik 2026-12-02: daftar versi per sumber ("Pagu & target mengacu SSK: …") TIDAK dicetak lagi;
+// yang membedakan rekap Murni dari Berlaku = "VERSI MURNI" di baris periode (AE26).
+ok('N4 kop TIDAK memuat daftar versi per sumber; rekap berlaku tanpa tanda Murni',
+   !aoa.slice(0, REKAP_JUDUL_BARIS).flat().some(v => /mengacu SSK|GAJI PERUBAHAN-1|BLUD MURNI/.test(String(v ?? '')))
+   && !String(aoa[2][0]).includes('VERSI MURNI'));
 
 // Angka WAJIB diambil dari baris yang sudah dihitung, bukan dihitung ulang.
 const gt = aoa[REKAP_JUDUL_BARIS + 1];
@@ -1975,9 +1974,26 @@ console.log('\n-- AE. Memilih versi SSK saat mencetak Rekap --');
     versiRekap: [{ sumber: 'GAJI', tipe: 'MURNI', seq: 0 }], pilihanVersi: 'murni',
     tahun: '2040', namaBulan: 'Oktober',
   });
-  ok('AE26 kop Excel menyebut versinya', String(aoaMurni[4][0]).includes('GAJI MURNI'));
+  ok('AE26 kop Excel rekap Murni ditandai VERSI MURNI di baris periode', String(aoaMurni[2][0]).includes('— VERSI MURNI'));
   eq('AE27 jumlah baris kop tidak bergeser', REKAP_JUDUL_BARIS, 6);
   eq('AE28 header tetap tepat di bawah kop', aoaMurni[REKAP_JUDUL_BARIS][0], 'No');
+
+  // -- Centang "Tanda tangan" & sumber tanpa versi (keputusan pemilik 2026-12-02) ---
+  const XT = await import('../app/(dashboard)/kinerja/_exports');
+  const dasarTtd = { baris: rM.baris, yatim: rM.yatim, tanpaRealisasi: false, sumberDinolkan: [] as string[],
+    versiRekap: [{ sumber: 'GAJI', tipe: 'MURNI' as const, seq: 0 }, { sumber: 'OBAT', tipe: null, seq: 0 }],
+    pilihanVersi: 'murni' as const, tahun: '2040', namaBulan: 'Oktober' };
+  ok('AE28b tanda tangan ikut bawaan (Drive & tab lama), hilang bila centangnya dilepas — Rekap DAN Detail',
+     (XT.dokRekap(dasarTtd).ttd?.length ?? 0) === 2 && XT.dokRekap({ ...dasarTtd, ttd: false }).ttd === undefined
+     && (XT.dokDetailBulan([], 'GAJI', 1, '2040', 'MURNI').ttd?.length ?? 0) === 2
+     && XT.dokDetailBulan([], 'GAJI', 1, '2040', 'MURNI', false).ttd === undefined);
+  ok('AE28c sumber tanpa versi Murni disebut di catatan berkas (dulu di kop daftar versi)',
+     XT.dokRekap(dasarTtd).catatan?.some(c => /OBAT tidak punya versi Murni/.test(c)) === true
+     && XT.catatanTanpaVersi([{ sumber: 'GAJI', tipe: 'MURNI', seq: 0 }], 'murni') === null);
+  const ctTtd = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_tabs/CetakTab.tsx', 'utf8'));
+  ok('AE28d layar: satu centang mengatur Excel, PDF, bundel, Detail, dan blok tanda tangan layar',
+     /ttd: pakaiTtd,/.test(ctTtd) && (ctTtd.match(/versi: versiDetail, ttd: pakaiTtd \}\)/g) || []).length === 2
+     && /\{pakaiTtd && <div/.test(ctTtd) && (ctTtd.match(/onChange=\{e => setPakaiTtd\(e\.target\.checked\)\}/g) || []).length === 2);
 
   const exAE = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_exports.ts', 'utf8'));
   // Excel DAN PDF: dua nama berkas, dua kop -- dihitung kemunculannya supaya
@@ -1988,8 +2004,8 @@ console.log('\n-- AE. Memilih versi SSK saat mencetak Rekap --');
      (exAE.match(/namaBerkasRekap\(params\.pilihanVersi/g) || []).length, 2);
   ok('AE29b tidak ada lagi templat nama berkas rekap yang ditulis tangan',
      !/`Rekap-SemuaSumber-/.test(exAE));
-  eq('AE30 ringkasan versi masuk ke kop Excel DAN PDF',
-     (exAE.match(/ringkasVersiRekap\(versiRekap, pilihanVersi\)/g) || []).length
+  eq('AE30 pilihan versi masuk ke kop Excel DAN PDF',
+     (exAE.match(/kopRekap\(namaBulan, tahun, pilihanVersi\)/g) || []).length
      + (exAE.match(/dokRekap\(params\)/g) || []).length, 4);   // sekali di dokRekap, dipakai Excel/PDF/bundel
   ok('AE31 params versinya WAJIB, bukan opsional bernilai bawaan',
      /versiRekap: VersiSumberRekap\[\];/.test(exAE) && !/versiRekap\?: /.test(exAE));
@@ -1999,8 +2015,9 @@ console.log('\n-- AE. Memilih versi SSK saat mencetak Rekap --');
   ok('AE32 pemilihnya menawarkan dua keadaan',
      ctAE.includes("value: 'berlaku'") && ctAE.includes("value: 'murni'"));
   ok('AE33 pemilihnya tidak memegang state sendiri', !/setPilihanVersi/.test(ctAE));
-  ok('AE34 versinya tampil di bilah alat DAN di kop yang tercetak',
-     (ctAE.match(/\{ringkasVersi\}/g) || []).length === 2);
+  ok('AE34 daftar versi tampil di bilah alat saja; kop layar = periodeRekap (satu rumusan dengan berkas)',
+     (ctAE.match(/\{ringkasVersi\}/g) || []).length === 1
+     && /periodeRekap\(CRR_BULAN_LABELS\[bulanTerpilih-1\], tahun, pilihanVersi\)/.test(ctAE));
 
   const kcAE = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/kinerja-client.tsx', 'utf8'));
   ok('AE35 bawaannya "berlaku" — jawaban benar tanpa memilih apa pun',
@@ -2083,12 +2100,12 @@ console.log('\n-- AF. Perbaikan hasil audit: label tidak boleh berbohong --');
 
   // Kop rekap: satu sumber untuk teks, gaya, dan jumlah baris.
   const exAF = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_exports.ts', 'utf8'));
-  ok('AF12 ringkasan versi WAJIB dioper ke kopRekap, tanpa nilai bawaan',
-     /export function kopRekap\(namaBulan: string, tahun: string, ringkasVersi: string\)/.test(exAF));
+  ok('AF12 pilihan versi WAJIB dioper ke kopRekap, tanpa nilai bawaan',
+     /export function kopRekap\(namaBulan: string, tahun: string, pilihan: PilihanVersiRekap\)/.test(exAF));
   ok('AF13 kalimat kop lama tidak bisa kembali sebagai bawaan',
      !/'Pagu & target mengacu SSK versi aktif/.test(exAF));
   ok('AF14 kop Excel diambil dari kopRekap, tidak ditulis ulang',
-     /kop: kopRekap\(namaBulan, tahun, ringkasVersiRekap\(versiRekap, pilihanVersi\)\)/.test(exAF));
+     /kop: kopRekap\(namaBulan, tahun, pilihanVersi\)/.test(exAF));
   ok('AF15 gaya sheet tidak lagi memanggil pembuat teks dgn argumen palsu',
      !/kopRekap\('', ''\)/.test(exAF) && !/GAYA_KOP_REKAP/.test(exAF));
   // Kepala tabel di baris tetap milik gaya bersama — kop sependek/sepanjang apa pun tidak menggesernya.

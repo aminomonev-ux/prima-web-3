@@ -211,3 +211,10 @@ Nol berkas di `lib/data/kinerja.ts`, nol route, nol migrasi.
    prasyarat supaya pemilih versi bisa dipercaya.
 2. **Pemilih versi di Cetak → Rekap** — konsep ini.
 3. **Bulan berlaku** — ditunda, dibuka lagi hanya kalau gejalanya muncul (§5).
+
+## Perubahan 2026-12-02 — daftar versi tidak dicetak, centang tanda tangan (keputusan pemilik)
+
+- Kop Rekap (layar, Excel, PDF) tidak lagi memuat baris "Pagu & target mengacu SSK: …". Yang tetap membedakan dua dokumen sah: baris periode rekap Murni ditandai **"— VERSI MURNI"** (`periodeRekap`), nama berkas Murni tetap bersisipan "Murni-". Daftar versi per sumber tetap tampil di bilah alat layar (tidak ikut tercetak).
+- Sumber yang tidak punya versi untuk pilihan itu (mis. lahir langsung di Perubahan, tanpa Murni) dulu tersebut di baris versi kop; kini catatan di bawah tabel (`catatanTanpaVersi`), layar & berkas.
+- Centang **Tanda tangan** di Cetak (Rekap & Detail, layar & Excel & PDF & bundel). Bawaan tercentang — perilaku lama; salinan Drive selalu bertanda tangan.
+- Regresi: `test-kinerja-rekap` N4, AE26, AE28b–d, AE30, AE34, AF12, AF14 (ditulis ulang ke aturan baru); `test-kinerja-versi-cetak` B1/B3/B5; 2 uji mutasi tertangkap.
