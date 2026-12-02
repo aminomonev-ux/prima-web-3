@@ -1,18 +1,27 @@
 'use client';
 /* eslint-disable react-hooks/set-state-in-effect -- pola muat-awal lama, dipindah apa adanya dari admin-client.tsx */
 // app/(dashboard)/admin/_panels/TabAuditTrail.tsx
-// Dipecah dari admin-client.tsx — isinya tidak diubah, cuma dipindah.
-import { useState, useEffect, useCallback } from 'react';
+// Saringan jenis/modul dari daftar runtime `lib/security/jenis-audit.ts` (Pusat Kendali J1) —
+// dulu 11 jenis diketik tangan dari 226 yang ada.
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { fetchJson } from '@/lib/shared/api';
 import { fmtTs, type AuditRow } from './_shared';
+import { JENIS_AUDIT, MODUL_AUDIT, jenisMilikModul, nadaJenisAudit, type ModulAudit } from '@/lib/security/jenis-audit';
+
+const KELAS_NADA = { merah: 'badge-red', hijau: 'badge-green', abu: 'badge-gray', kuning: 'badge-yellow' } as const;
 
 export function TabAuditTrail() {
   const [rows,   setRows]   = useState<AuditRow[]>([]);
   const [loading,setLoad]   = useState(false);
   const [event,  setEvent]  = useState('');
+  const [modul,  setModul]  = useState<'' | ModulAudit>('');
   const [user,   setUser]   = useState('');
+  const [cari,   setCari]   = useState('');
+  const [dari,   setDari]   = useState('');
+  const [sampai, setSampai] = useState('');
+  const pilihanJenis = useMemo(() => [...(modul ? jenisMilikModul(modul) : JENIS_AUDIT)].sort(), [modul]);
   const [page,   setPage]   = useState(1);
   const [pages,  setPages]  = useState(1);
   const [total,  setTotal]  = useState(0);
@@ -21,8 +30,12 @@ export function TabAuditTrail() {
     setLoad(true);
     try {
       const p = new URLSearchParams({page:String(pg),limit:'50'});
-      if (event) p.set('event',event);
-      if (user)  p.set('username',user);
+      if (event)  p.set('event',event);
+      if (modul)  p.set('modul',modul);
+      if (user)   p.set('username',user);
+      if (cari)   p.set('q',cari);
+      if (dari)   p.set('from',dari);
+      if (sampai) p.set('to',sampai);
       const r = await fetchJson<AuditRow[]>(`/api/admin/audit-log?${p}`);
       if (r.ok && r.data) {
         const pg2 = (r as { pagination?: { page: number; totalPages: number; total: number } }).pagination;
@@ -30,15 +43,12 @@ export function TabAuditTrail() {
         if (pg2) { setPage(pg2.page); setPages(pg2.totalPages); setTotal(pg2.total); }
       }
     } finally { setLoad(false); }
-  },[event,user]);
+  },[event,modul,user,cari,dari,sampai]);
 
   useEffect(()=>{ load(1); },[load]);
 
   function eventBadge(ev:string) {
-    if (ev==='LOGIN_SUCCESS') return <span className="ap-badge badge-green">{ev}</span>;
-    if (ev==='LOGOUT')        return <span className="ap-badge badge-gray">{ev}</span>;
-    if (ev.includes('FAILED')||ev.includes('BLOCKED')||ev.includes('LOCKED')) return <span className="ap-badge badge-red">{ev}</span>;
-    return <span className="ap-badge badge-yellow">{ev}</span>;
+    return <span className={`ap-badge ${KELAS_NADA[nadaJenisAudit(ev)]}`}>{ev}</span>;
   }
 
   return (
@@ -46,11 +56,19 @@ export function TabAuditTrail() {
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12,flexWrap:'wrap',gap:8}}>
         <div className="ap-section-title" style={{margin:0}}>JEJAK AUDIT: {total} ENTRI</div>
         <div className="ap-row">
-          <select className="ap-select" value={event} onChange={e=>{setEvent(e.target.value);load(1);}}>
-            <option value="">Semua Event</option>
-            {['LOGIN_SUCCESS','LOGIN_FAILED','LOGIN_BLOCKED','ACCOUNT_LOCKED','LOGOUT','SIGNUP','PASSWORD_RESET','SESSION_EXPIRED','BROADCAST','PEMELIHARAAN_KELUAR','BRUTE_FORCE'].map(e=><option key={e} value={e}>{e}</option>)}
+          <select className="ap-select" value={modul} aria-label="Saring modul"
+            onChange={e=>{ setModul(e.target.value as '' | ModulAudit); setEvent(''); }}>
+            <option value="">Semua modul</option>
+            {MODUL_AUDIT.map(m=><option key={m.kunci} value={m.kunci}>{m.label}</option>)}
           </select>
-          <input className="ap-input" style={{width:160}} placeholder="Saring username…" value={user} onChange={e=>setUser(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')load(1);}}/>
+          <select className="ap-select" value={event} aria-label="Saring jenis peristiwa" onChange={e=>setEvent(e.target.value)}>
+            <option value="">Semua jenis ({pilihanJenis.length})</option>
+            {pilihanJenis.map(e=><option key={e} value={e}>{e}</option>)}
+          </select>
+          <input className="ap-input" style={{width:150}} type="date" aria-label="Dari tanggal" value={dari} max={sampai||undefined} onChange={e=>setDari(e.target.value)}/>
+          <input className="ap-input" style={{width:150}} type="date" aria-label="Sampai tanggal" value={sampai} min={dari||undefined} onChange={e=>setSampai(e.target.value)}/>
+          <input className="ap-input" style={{width:150}} placeholder="Saring username…" value={user} onChange={e=>setUser(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')load(1);}}/>
+          <input className="ap-input" style={{width:170}} placeholder="Cari di detail…" value={cari} onChange={e=>setCari(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')load(1);}}/>
           <PrimaButton variant="ghost" size="sm" iconLeft={<RefreshCw size={12}/>} onClick={()=>load(1)} disabled={loading} aria-label="Muat ulang jejak audit"/>
         </div>
       </div>

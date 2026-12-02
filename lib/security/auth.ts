@@ -2,7 +2,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import type { SessionPayload } from '@/types';
-import { SESSION_DURATION_HOURS, SESSION_INACTIVE_MINUTES, SESSION_ABSOLUTE_LIFETIME_HOURS } from '@/lib/constants';
+import { SESSION_DURATION_HOURS, SESSION_INACTIVE_MINUTES, SESSION_ABSOLUTE_LIFETIME_HOURS, BCRYPT_COST } from '@/lib/constants';
 import { sql } from '@/lib/data/db';
 import { KUNCI_JADWAL_KELUAR, bacaJadwal, sesiKenaKeluar } from '@/lib/security/jadwal-keluar';
 
@@ -157,6 +157,15 @@ export async function getSession(): Promise<SessionPayload | null> {
   return payload;
 }
 
+/**
+ * Pembacaan bendera `secure` cookie sesi untuk tab Status Admin (Pusat Kendali S1).
+ * `setSessionCookie` sengaja tidak disentuh (fungsi kritis); syaratnya WAJIB sama persis —
+ * dijaga scripts/test-pusat-kendali-tahap1.mts.
+ */
+export function cookieSesiSecure(): boolean {
+  return process.env.COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production';
+}
+
 // ─── Set session cookie (HTTP-only, Secure) ───────────────────────────────────
 export async function setSessionCookie(token: string): Promise<void> {
   const cookieStore = await cookies();
@@ -179,7 +188,7 @@ export async function clearSessionCookie(): Promise<void> {
 import bcrypt from 'bcryptjs';
 
 export async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 12); // cost factor 12 = aman & tidak terlalu lambat
+  return bcrypt.hash(password, BCRYPT_COST);
 }
 
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {

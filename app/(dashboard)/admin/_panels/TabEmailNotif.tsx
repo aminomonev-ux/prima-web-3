@@ -108,6 +108,16 @@ export function TabEmailNotif({ isSA }: { isSA:boolean }) {
   return (
     <div>
       <div className="ap-section-title">PENGATURAN EMAIL NOTIFIKASI</div>
+      {/* E1 (Pusat Kendali): sakelar di bawah tetap disimpan tapi tidak menggerakkan apa pun —
+          jalur kirim dibuang di edisi intranet (INTRANET-DELTA D1). Tanpa kalimat ini panel
+          berpura-pura mengirim. Log di bawah mencatat tiap email yang DILEWATI (SKIPPED_NO_PROVIDER). */}
+      <div className="ap-sk-ingat">
+        <Mail size={14}/>
+        <span>
+          <b>Pengiriman email tidak terpasang di edisi intranet.</b> Pengaturan di bawah tetap disimpan tetapi
+          tidak dipakai, dan tidak ada email yang benar-benar dikirim. Log mencatat setiap email yang dilewati.
+        </span>
+      </div>
       {!isSA && <div className="ap-sk-ingat">Hanya Super Admin yang dapat mengubah pengaturan email.</div>}
 
       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:16,alignItems:'start'}}>

@@ -209,18 +209,6 @@
    diketahui tanpa tabnya dibuka — sebelumnya tidak punya tempat sama sekali. */
 .ap-ri-lencana{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;font-family:'JetBrains Mono',monospace;background:var(--ap-warn-bg);color:var(--ap-warn-fg);border:1px solid var(--ap-warn-line);}
 .ap-tirai-rail{position:fixed;inset:0;background:var(--ap-tirai);z-index:390;border:none;}
-.ap-user{display:flex;align-items:center;gap:10px;cursor:pointer;padding:5px 14px 5px 5px;border-radius:10px;border:1px solid var(--ap-aksen-line);background:var(--ap-aksen-bg);transition:border-color .2s,background .2s;user-select:none;}
-.ap-user:hover{border-color:var(--ap-aksen-line2);background:var(--ap-aksen-bg2);}
-.ap-avatar{width:34px;height:34px;border-radius:8px;background:var(--ap-aksen-grad);color:var(--ap-on-aksen);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;font-family:var(--font-jakarta),sans-serif;}
-.ap-uname{font-size:12px;font-weight:700;color:var(--ap-fg);letter-spacing:.8px;}
-.ap-urole{font-size:9px;font-weight:700;background:var(--ap-aksen-grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:.8px;}
-.ap-chevron{transition:transform .2s;color:var(--ap-aksen);flex-shrink:0;}
-.ap-chevron.open{transform:rotate(180deg);}
-.ap-dropdown{position:absolute;top:calc(100%+10px);right:0;width:210px;background:var(--ap-elev);border:1px solid var(--ap-line);border-radius:10px;box-shadow:var(--ap-bayang);overflow:hidden;z-index:300;}
-.ap-ddi{display:flex;align-items:center;gap:9px;padding:11px 16px;font-size:12px;color:var(--ap-fg2);cursor:pointer;border:none;background:none;width:100%;text-align:left;font-family:var(--font-jakarta),sans-serif;transition:background .15s;letter-spacing:.3px;}
-.ap-ddi:hover{background:var(--ap-aksen-bg);color:var(--ap-aksen);}
-.ap-ddi.danger{color:var(--ap-bad-fg);}
-.ap-ddi.danger:hover{background:var(--ap-bad-bg);}
 /* TANPA z-index — sengaja. Nilai apa pun di sini membentuk stacking context,
    dan modal hidup DI DALAM elemen ini: z-index 500 pada .ap-modal-bg lalu hanya
    berlaku di antara sesama isi .ap-content, sehingga seluruh modal terkubur di
@@ -313,8 +301,9 @@
 .ap-sk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;}
 .ap-sk{padding:16px 18px;display:flex;flex-direction:column;gap:10px;}
 .ap-sk.anak{border-left:3px solid var(--ap-aksen-line2);margin-left:18px;}
-.ap-sk-atas{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
-.ap-sk-kiri{display:flex;flex-direction:column;gap:7px;min-width:0;}
+/* Berbaris di layar sempit: tanpa wrap, tombol keadaan (≈250px) memeras kolom kiri jadi satu kata per baris di 375px. */
+.ap-sk-atas{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.ap-sk-kiri{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1 1 200px;}
 .ap-sk-label{font-size:13px;font-weight:700;color:var(--ap-fg);}
 .ap-sk-sebab{font-size:10.5px;line-height:1.55;color:var(--ap-dim);}
 .ap-sk-teks{border-top:1px solid var(--ap-line-tipis);padding-top:10px;display:flex;flex-direction:column;gap:6px;}
@@ -524,8 +513,8 @@
   .ap-top{gap:10px;padding:0 12px;}
   .ap-clock{display:none;}
   .ap-top-kanan{flex:0 0 auto;}
-  .ap-uname,.ap-urole{display:none;}
-  .ap-user{padding:5px 8px 5px 5px;}
+  /* Lencana profil bersama (UserBadge) tanpa kelas: nama & peran disembunyikan lewat letaknya. */
+  .ap-profil > div > div:first-child > div:nth-child(2){display:none;}
   .ap-brand-title{font-size:12px;}
   /* Rel keluar dari aliran dan jadi laci. WAJIB satu blok dengan
      `grid-template-columns:minmax(0,1fr)` di atas — begitu gridnya jadi satu kolom

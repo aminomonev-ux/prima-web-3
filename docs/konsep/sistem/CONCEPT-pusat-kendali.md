@@ -402,13 +402,16 @@ jumlah, keparahan, kalimat ringkas, ke mana pergi, contoh.
 
 ### 5.1 Satu daftar jenis audit
 
-Berkas daun `lib/security/jenis-audit.ts`:
+Berkas daun `lib/security/jenis-audit.ts` (**dikerjakan Tahap 1**):
 
 ```ts
-export const JENIS_AUDIT = ['LOGIN_SUCCESS', /* … 226 … */] as const
-export type AuditEventType = typeof JENIS_AUDIT[number]
-export const modulAudit = (j: AuditEventType) => /* awalan → 'BLUD' | 'BBA' | … */
+export const JENIS_AUDIT = Object.keys(RETENSI_PERISTIWA) as AuditEventType[]
+export function modulAudit(j: string): ModulAudit | null  // awalan → 'BLUD' | 'BBA' | …
 ```
+
+Diturunkan dari `RETENSI_PERISTIWA`, bukan mengubah union `AuditEventType` jadi larik: `Record<AuditEventType, …>`
+itu sudah memaksa tiap jenis digolongkan (tsc gagal bila lupa), jadi daftarnya pasti lengkap tanpa menyentuh 157
+pemakai `writeAuditLog`. Uji C1 membandingkannya dengan anggota union.
 
 Tiga pemakai, masing-masing `Record<AuditEventType, …>`, sehingga TypeScript menolak jenis baru yang lupa
 digolongkan:
@@ -602,7 +605,7 @@ Prinsip tiap tahap:
 
 | Tahap | Isi | Migrasi / langkah server | Selesai bila | Butuh |
 |---|---|---|---|---|
-| **1 — Betulkan yang keliru** | J3 (kolom audit 64), E2 (status email), S1 + S3 (tab Status jujur, termasuk berbagi Drive), S2, E1 (spanduk), W4, U1, P1, J1 awal (daftar jenis audit runtime §5.1 + saringan modul/tanggal) | `migration-audit-email-lebar.sql` **WAJIB sebelum kode** | bootstrap Super Admin tercatat di audit; checklist Status tidak lagi hijau mati; uji lebar kolom audit di CI | — |
+| **1 — Betulkan yang keliru** ✅ 2 Des | J3 (kolom audit 64), E2 (status email), S1 + S3 (tab Status jujur, termasuk berbagi Drive), S2, E1 (spanduk), W4, U1, P1, J1 awal (daftar jenis audit runtime §5.1 + saringan modul/tanggal) | `migration-audit-email-lebar.sql` **WAJIB sebelum kode** | bootstrap Super Admin tercatat di audit; checklist Status tidak lagi hijau mati; uji lebar kolom audit di CI | — |
 | **2 — Akses mudah diatur** | W6 tabel orang × menu + simpan borongan + Excel "Siapa bisa apa", W7, W8 tugas BLUD/PK/BBA, W9, W2 (Tinjauan memuat menu khusus per orang) | nol | dua akun RUMAH TANGGA bisa dibedakan (Buku Aset vs Pengadaan) dari satu layar, dengan satu Simpan | — |
 | **3 — Kesehatan Sistem** | K1 denyut + tab Tugas terjadwal, K2, K3 `MIGRASI_WAJIB`, K4, K5, rel baru §3, jalur kabar §5.3 untuk temuan merah | nol; build ulang menulis `prima-versi.json` | cron yang mati / build lama / migrasi belum jalan tampil merah tanpa membuka PowerShell | Tahap 1 (§5.1) |
 | **4 — Izin per menu: fondasi + E-Anggaran** | `lib/akses/aturan-menu.ts` + uji pemindai route generik (§13.1), lalu E-Anggaran (9 menu §13.2) + tugasnya | nol | tiap route tulis E-Anggaran berpagar menu; uji pembanding: semua peran tetap EDIT seperti sebelumnya | Tahap 2 (layar pengaturannya) |

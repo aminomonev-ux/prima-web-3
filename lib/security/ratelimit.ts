@@ -18,11 +18,14 @@ import IORedis from 'ioredis';
 // dan kuota email dihitung dari tabel email_log — keduanya selamat dari restart
 // maupun cluster. Yang hilang saat backend jatuh ke memori cuma rem tambahan
 // per-menit, dan hitungannya kembali nol tiap PM2 restart.
-type Backend = 'upstash' | 'local' | 'none';
+export type Backend = 'upstash' | 'local' | 'none';
 const backend: Backend =
   process.env.UPSTASH_REDIS_REST_URL ? 'upstash'
   : process.env.REDIS_URL            ? 'local'
   : 'none';
+
+/** Dibaca tab Status Admin (Pusat Kendali S1) — tanpa menyentuh Redis. */
+export function backendRateLimit(): Backend { return backend; }
 
 // ── Upstash (cloud) ──────────────────────────────────────────────
 let upstash: UpstashRedis | null = null;

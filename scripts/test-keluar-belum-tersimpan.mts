@@ -82,7 +82,8 @@ const PINDAH  = "window.location.href = '/login'"
 const PASANGAN: Record<string, string> = {
   'app/(dashboard)/blud/dpa/dpa-client.tsx':               'app/(dashboard)/blud/blud-shell.tsx',
   'app/(dashboard)/blud/pergeseran/pergeseran-client.tsx': 'app/(dashboard)/blud/blud-shell.tsx',
-  'app/(dashboard)/admin/_panels/TabPusatAkses.tsx':       'app/(dashboard)/admin/admin-client.tsx',
+  // Sejak Pusat Kendali Tahap 1 (U1) kepala Admin memakai lencana profil bersama.
+  'app/(dashboard)/admin/_panels/TabPusatAkses.tsx':       'components/ui/UserBadge.tsx',
   // Lembar keputusan anggaran BBA (CONCEPT-bba-revamp-alur §3.2) — Keluar & Menu lewat lencana profil bersama.
   'app/(dashboard)/buku-besar-aset/buku-besar-aset-client.tsx': 'components/ui/UserBadge.tsx',
 }

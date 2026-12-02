@@ -151,6 +151,8 @@ export const STATUS_LABELS: Record<string, string> = {
 
 export const MAX_LOGIN_ATTEMPTS = 5;       // max gagal login sebelum lock
 export const LOCK_DURATION_MINUTES = 15;   // durasi lock (menit)
+/** Biaya bcrypt `hashPassword` — dibaca juga tab Status Admin (Pusat Kendali S1). Skrip .mjs tetap menulis 12. */
+export const BCRYPT_COST = 12;
 export const SESSION_DURATION_HOURS = 8;   // durasi session (jam)
 // SEC-W3: absolute session lifetime — keepalive refresh `exp` setiap call,
 // jadi tanpa cap absolut, stolen JWT bisa hidup selamanya. 7 hari = batas

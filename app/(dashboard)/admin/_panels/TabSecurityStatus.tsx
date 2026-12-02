@@ -1,46 +1,59 @@
 'use client';
 /* eslint-disable react-hooks/set-state-in-effect -- pola muat-awal lama, dipindah apa adanya dari admin-client.tsx */
 // app/(dashboard)/admin/_panels/TabSecurityStatus.tsx
-// Dipecah dari admin-client.tsx — isinya tidak diubah, cuma dipindah.
 import { useState, useEffect, useCallback } from 'react';
 import { Shield, RefreshCw } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { fetchJson } from '@/lib/shared/api';
 import { APP_STATUS_LABELS, type AppStatus } from './_shared';
 import { bacaKeadaan, LABEL_KEADAAN } from '@/lib/registry/apps';
+import {
+  susunStatusKeamanan, tingkatKeamanan, type BarisStatus, type FaktaHeader, type FaktaServer, type Nada, type TingkatKeamanan,
+} from '@/lib/admin/status-keamanan';
 
-// Edisi intranet mematikan Turnstile, registrasi publik, dan reset kata sandi lewat email
-// (docs/konsep/sistem/INTRANET-DELTA.md D2, D5–D7) — baris ketiganya dibuang, bukan dibiarkan centang hijau.
-// Checklist yang mengaku melindungi dengan fitur yang tidak ada lebih buruk daripada tidak ada.
-export const SEC_CHECKS = [
-  { label:'Brute-force Lock',     ok:true,  val:'5x → 15 menit' },
-  { label:'Rate Limit Login',     ok:true,  val:'10 req/60s' },
-  { label:'Password Policy',      ok:true,  val:'Min 8 + A-Z+0-9' },
-  { label:'Bcrypt Hash',          ok:true,  val:'Cost 12' },
-  { label:'JWT HS256',            ok:true,  val:'Cookie HTTP-Only' },
-  { label:'Session Timeout',      ok:true,  val:'60 menit idle' },
-  { label:'Session Tracking',     ok:true,  val:'DB + invalidate' },
-  { label:'CSP Headers',          ok:true,  val:'self + nonce' },
-  { label:'Audit Log',            ok:true,  val:'Semua event' },
-  { label:'HTTPS / HSTS',         ok:true,  val:'max-age=63072000' },
-];
+// Checklist DIHITUNG dari setelan nyata (Pusat Kendali S1): dulu 10 baris `ok: true` ditulis tangan,
+// termasuk "HTTPS / HSTS ✓" di server HTTP. Aturannya di lib/admin/status-keamanan.ts.
+const WARNA_NADA: Record<Nada, { fg: string; bg: string; line: string; tanda: string }> = {
+  ok:      { fg: 'var(--ap-ok-fg)',   bg: 'var(--ap-ok-bg)',   line: 'var(--ap-ok-line)',   tanda: '✓' },
+  waspada: { fg: 'var(--ap-warn-fg)', bg: 'var(--ap-warn-bg)', line: 'var(--ap-warn-line)', tanda: '!' },
+  bahaya:  { fg: 'var(--ap-bad-fg)',  bg: 'var(--ap-bad-bg)',  line: 'var(--ap-bad-line)',  tanda: '✗' },
+  catatan: { fg: 'var(--ap-info)',    bg: 'var(--ap-info-bg)', line: 'var(--ap-info-line)', tanda: 'i' },
+};
+const NADA_TINGKAT: Record<TingkatKeamanan, Nada> = { 'AMAN': 'ok', 'PERLU PERHATIAN': 'waspada', 'BAHAYA': 'bahaya' };
+
+/** Header dibaca dari jawaban halaman ini sendiri — bukti bahwa proxy & next.config memasangnya. */
+async function bacaHeaderHalaman(): Promise<FaktaHeader | null> {
+  try {
+    const r = await fetch(window.location.pathname, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' });
+    return {
+      csp: Boolean(r.headers.get('content-security-policy')),
+      xFrame: Boolean(r.headers.get('x-frame-options')),
+      hsts: Boolean(r.headers.get('strict-transport-security')),
+    };
+  } catch { return null; }
+}
 
 export function TabSecurityStatus() {
   const [stats,  setStats]  = useState<{users:Record<string,number>;sessions:Record<string,number>}|null>(null);
   const [appSt,  setAppSt]  = useState<AppStatus>({});
   const [loading,setLoad]   = useState(false);
+  const [fakta,  setFakta]  = useState<FaktaServer|null>(null);
+  const [header, setHeader] = useState<FaktaHeader|null>(null);
 
   const load = useCallback(async()=>{
     setLoad(true);
     try {
-      const [ss,as] = await Promise.all([
+      const [ss,as,hd] = await Promise.all([
         fetchJson('/api/admin/system-status'),
         fetchJson<AppStatus>('/api/admin/app-status'),
+        bacaHeaderHalaman(),
       ]);
       if (ss.ok) {
-        const s = ss as { users?: Record<string,number>; sessions?: Record<string,number> };
+        const s = ss as { users?: Record<string,number>; sessions?: Record<string,number>; fakta?: FaktaServer };
         if (s.users && s.sessions) setStats({ users: s.users, sessions: s.sessions });
+        if (s.fakta) setFakta(s.fakta);
       }
+      setHeader(hd);
       if (as.ok && as.data) setAppSt(as.data);
     } finally { setLoad(false); }
   },[]);
@@ -49,9 +62,11 @@ export function TabSecurityStatus() {
 
   const onlineCount  = Object.values(appSt).filter(v=>v==='online').length;
   const totalApps    = Object.keys(APP_STATUS_LABELS).length;
-  const passedChecks = SEC_CHECKS.filter(c=>c.ok).length;
-  const secLevel     = passedChecks === SEC_CHECKS.length ? 'AMAN' : passedChecks >= SEC_CHECKS.length*0.8 ? 'WASPADA' : 'BAHAYA';
-  const secColor     = secLevel==='AMAN' ? 'var(--ap-ok-fg)' : secLevel==='WASPADA' ? 'var(--ap-warn-fg)' : 'var(--ap-bad-fg)';
+  const cek: BarisStatus[] = fakta ? susunStatusKeamanan(fakta, header) : [];
+  const passedChecks = cek.filter(c=>c.nada==='ok'||c.nada==='catatan').length;
+  const secLevel: TingkatKeamanan | null = fakta ? tingkatKeamanan(cek) : null;
+  const warna    = WARNA_NADA[secLevel ? NADA_TINGKAT[secLevel] : 'catatan'];
+  const secColor = warna.fg;
 
   return (
     <div>
@@ -61,22 +76,22 @@ export function TabSecurityStatus() {
       </div>
 
       {/* Security Level Banner */}
-      <div style={{background:`rgba(${secColor==='var(--ap-ok-fg)'?'0,255,200':secColor==='var(--ap-warn-fg)'?'255,204,0':'255,68,102'},.06)`,
-        border:`1px solid ${secColor}40`,borderRadius:10,padding:'16px 24px',marginBottom:16,
+      <div style={{background:warna.bg,
+        border:`1px solid ${warna.line}`,borderRadius:10,padding:'16px 24px',marginBottom:16,
         display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:12}}>
         <div style={{display:'flex',alignItems:'center',gap:16}}>
           <div style={{width:56,height:56,borderRadius:'50%',border:`3px solid ${secColor}`,
             display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',
-            background:`${secColor}12`,boxShadow:`0 0 20px ${secColor}40`}}>
+            background:warna.bg}}>
             <Shield size={22} color={secColor}/>
           </div>
           <div>
             <div style={{fontSize:11,color:'var(--ap-dim)',letterSpacing:2,marginBottom:2}}>SECURITY LEVEL</div>
-            <div style={{fontSize:22,fontWeight:800,color:secColor,letterSpacing:3,fontFamily:"var(--font-jakarta),sans-serif"}}>{secLevel}</div>
+            <div style={{fontSize:22,fontWeight:800,color:secColor,letterSpacing:3,fontFamily:"var(--font-jakarta),sans-serif"}}>{secLevel ?? 'MEMUAT…'}</div>
           </div>
         </div>
         <div style={{display:'flex',gap:24,flexWrap:'wrap'}}>
-          {[['CHECKS PASSED',`${passedChecks}/${SEC_CHECKS.length}`,'var(--ap-ok-fg)'],
+          {[['CHECKS PASSED',fakta?`${passedChecks}/${cek.length}`:'-','var(--ap-ok-fg)'],
             ['USER AKTIF',stats?.users?.aktif??'-','var(--ap-aksen)'],
             ['SESI AKTIF',stats?.sessions?.aktif??'-','var(--ap-aksen)'],
             ['MODUL AKTIF',`${onlineCount}/${totalApps}`,'var(--ap-ok-fg)'],
@@ -94,21 +109,24 @@ export function TabSecurityStatus() {
         <div className="ap-card" style={{gridColumn:'span 2'}}>
           <div className="ap-card-title">SECURITY CHECKLIST</div>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'2px 16px'}}>
-            {SEC_CHECKS.map(({label,ok,val})=>(
-              <div key={label} style={{display:'flex',alignItems:'center',justifyContent:'space-between',
-                padding:'7px 0',borderBottom:'1px solid var(--ap-line-tipis)'}}>
-                <div style={{display:'flex',alignItems:'center',gap:8}}>
-                  <span style={{width:16,height:16,borderRadius:4,background:ok?'var(--ap-ok-bg)':'var(--ap-bad-bg)',
-                    border:`1px solid ${ok?'var(--ap-ok-line)':'var(--ap-bad-line)'}`,
-                    display:'flex',alignItems:'center',justifyContent:'center',fontSize:9,
-                    color:ok?'var(--ap-ok-fg)':'var(--ap-bad-fg)',flexShrink:0,fontWeight:700}}>
-                    {ok?'✓':'✗'}
-                  </span>
-                  <span style={{fontSize:11,color:'var(--ap-fg2)'}}>{label}</span>
+            {cek.map(({kunci,label,nada,nilai,catatan})=>{
+              const w = WARNA_NADA[nada];
+              return (
+              <div key={kunci} style={{padding:'7px 0',borderBottom:'1px solid var(--ap-line-tipis)'}}>
+                <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
+                  <div style={{display:'flex',alignItems:'center',gap:8}}>
+                    <span style={{width:16,height:16,borderRadius:4,background:w.bg,border:`1px solid ${w.line}`,
+                      display:'flex',alignItems:'center',justifyContent:'center',fontSize:9,
+                      color:w.fg,flexShrink:0,fontWeight:700}}>{w.tanda}</span>
+                    <span style={{fontSize:11,color:'var(--ap-fg2)'}}>{label}</span>
+                  </div>
+                  <span style={{fontSize:10,color:nada==='ok'?'var(--ap-dim)':w.fg,fontFamily:"'JetBrains Mono',monospace",textAlign:'right'}}>{nilai}</span>
                 </div>
-                <span style={{fontSize:10,color:'var(--ap-dim)',fontFamily:"'JetBrains Mono',monospace"}}>{val}</span>
+                {catatan && nada!=='ok' && <div style={{fontSize:10,color:'var(--ap-dim)',margin:'3px 0 0 24px'}}>{catatan}</div>}
               </div>
-            ))}
+              );
+            })}
+            {!fakta && <div style={{fontSize:11,color:'var(--ap-dim)',padding:'8px 0'}}>{loading?'Memuat…':'Status tidak terbaca. Tekan Muat ulang.'}</div>}
           </div>
         </div>
 

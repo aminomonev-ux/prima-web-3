@@ -3,7 +3,7 @@
 // Kirim pesan + jeda → semua tab PRIMA menampilkan hitung mundur, lalu sesi lain dikeluarkan server.
 // Konsep: docs/konsep/sistem/CONCEPT-pemeliharaan-keluar.md
 import { useCallback, useEffect, useState } from 'react';
-import { Wrench, LogIn, Power } from 'lucide-react';
+import { Wrench, LogIn, Power, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -128,6 +128,15 @@ export function TabPemeliharaan({ keSakelar }: { keSakelar: () => void }) {
         </span>
         <span>Tidak ikut berubah saat pemeliharaan dikirim.</span>
         <PrimaButton variant="ghost" size="sm" onClick={keSakelar}>Atur di Sakelar</PrimaButton>
+      </div>
+
+      {/* P1: keluar otomatis hanya mengenai sesi pemakai; cron memakai rahasia sendiri, bukan sesi. */}
+      <div className="ap-sk-ingat" style={{ marginBottom: 16 }}>
+        <Clock size={14} />
+        <span>
+          Tugas terjadwal (cadangan database, salinan laporan ke Drive, retensi) <b>tetap berjalan</b> selama
+          pemeliharaan, karena tidak memakai sesi login.
+        </span>
       </div>
 
       {j && tahap === 'HITUNG_MUNDUR' && (

@@ -245,7 +245,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
   id          BIGINT          NOT NULL AUTO_INCREMENT PRIMARY KEY,
   user_id     INT             DEFAULT NULL,
   username    VARCHAR(50)     DEFAULT NULL,
-  event_type  VARCHAR(30)     NOT NULL,
+  -- VARCHAR(64) sejak migration-audit-email-lebar.sql (J3): 30 menolak PROMOTION_BOOTSTRAP_SUPER_ADMIN diam-diam.
+  event_type  VARCHAR(64)     NOT NULL,
   ip_address  VARCHAR(50)     DEFAULT NULL,
   user_agent  VARCHAR(250)    DEFAULT NULL,
   detail      TEXT            DEFAULT NULL,
@@ -1207,7 +1208,7 @@ CREATE TABLE IF NOT EXISTS email_log (
   recipient   VARCHAR(255) NOT NULL,
   subject     VARCHAR(500) NOT NULL,
   event_type  VARCHAR(64)  NOT NULL,
-  status      ENUM('SENT','FAILED','SKIPPED_TOGGLE','SKIPPED_NO_CREDS') NOT NULL,
+  status      ENUM('SENT','FAILED','SKIPPED_TOGGLE','SKIPPED_NO_CREDS','SKIPPED_NO_PROVIDER') NOT NULL,
   error_msg   TEXT         NULL,
   INDEX idx_email_log_sent_at    (sent_at),
   INDEX idx_email_log_event_type (event_type),

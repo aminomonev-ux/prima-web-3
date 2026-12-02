@@ -1,15 +1,18 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Monitor, Shield, Activity, Users, Server,
-  Radio, Search, Mail, LogOut,
-  Power, ChevronDown, ShieldCheck, MessageSquareWarning, ListChecks, Menu, Stethoscope,
+  Monitor, Shield, Activity, Users,
+  Radio, Search, Mail,
+  Power, ShieldCheck, MessageSquareWarning, ListChecks, Menu, Stethoscope,
   ClipboardCheck, Wrench, HardDrive,
 } from 'lucide-react';
 import { ROLE_LABELS } from '@/lib/constants';
 import ThemeToggle from '@/components/ui/ThemeToggle';
+// U1: lencana profil bersama — Menu aplikasi, Ganti Password, Keluar, ketiganya bertanya dulu
+// (`bolehTinggalkanHalaman`). Menu pengguna buatan sendiri yang dulu di sini memindah ke /menu
+// TANPA bertanya, padahal Pusat Akses memasang pengingat belum-tersimpan.
+import UserBadge from '@/components/ui/UserBadge';
 import type { Role } from '@/types';
 import { PromotionRequestsPanel } from './_panels/PromotionRequestsPanel';
 import { RimaFeedbackPanel } from './_panels/RimaFeedbackPanel';
@@ -27,7 +30,6 @@ import { TabPemeriksaan } from './_panels/TabPemeriksaan';
 import { TabPemeliharaan } from './_panels/TabPemeliharaan';
 import { TabDriveBackup } from './_panels/TabDriveBackup';
 import { fetchJson } from '@/lib/shared/api';
-import { bolehTinggalkanHalaman, lepaskanPengingat } from '@/lib/shared/belum-tersimpan';
 import type { Temuan } from '@/lib/admin/pemeriksaan';
 // Berkas DAUN — tipe saja, tapi jalurnya tetap penting: lapisan servernya menyeret
 // mysql2 ke bundel peramban lewat satu impor NILAI (preseden Tahap 5).
@@ -42,7 +44,6 @@ type Tab = 'sessions'|'app-control'|'attack-monitor'|'pusat-akses'|'menu-access'
 
 export default function AdminClient({ userId, username, role, sessionId, themePreference }: Props) {
   void userId;
-  const router    = useRouter();
   const isSA      = role === 'SUPER_ADMIN';
   const [tab, setTab]           = useState<Tab>('pusat-akses');
   // Siapa yang sedang dibuka di Pusat Akses. Dipegang di SINI, bukan di dalam tabnya,
@@ -50,14 +51,10 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
   // disalin ke state lokal lewat efek berarti dua salinan satu fakta plus satu efek
   // yang harus menjaganya tetap sama.
   const [pilihOrang, setPilihOrang] = useState<number | null>(null);
-  const [loggingOut, setOut]    = useState(false);
-  const [dropOpen, setDrop]     = useState(false);
   // Hanya berarti di bawah 720px, tempat rel berubah jadi laci. Di lebar lain kelasnya
   // tidak dipakai CSS mana pun, jadi tidak perlu dijaga per ukuran layar.
   const [railOpen, setRail]     = useState(false);
   const [currentTheme, setCurrentTheme] = useState<'dark' | 'light'>(themePreference);
-  void currentTheme; // theme dipakai ThemeToggle setter saja, tidak untuk render.
-  const dropRef = useRef<HTMLDivElement>(null);
 
   // P10 — datanya dipegang di sini, bukan di dalam tabnya, karena lencana angka di rel
   // harus menyala tanpa tabnya pernah dibuka. Itu seluruh alasan §16.3 memindahkan
@@ -113,13 +110,6 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
     document.cookie = `prima_theme=${themePreference};path=/;max-age=31536000;SameSite=Lax`;
   }, [themePreference]);
 
-  useEffect(() => {
-    if (!dropOpen) return;
-    const h = (e: MouseEvent) => { if (dropRef.current && !dropRef.current.contains(e.target as Node)) setDrop(false); };
-    document.addEventListener('mousedown', h);
-    return () => document.removeEventListener('mousedown', h);
-  }, [dropOpen]);
-
   // Escape menutup laci. Ia menutupi seluruh layar di lebar ponsel, jadi tanpa ini
   // satu-satunya jalan keluar adalah menemukan tirainya — preseden yang sama dengan
   // modal Riwayat Simpan BLUD, yang juga baru ketahuan waktu dicoba, bukan dibaca.
@@ -130,19 +120,6 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
     return () => document.removeEventListener('keydown', h);
   }, [railOpen]);
 
-  async function handleLogout() {
-    // Ditanya SEBELUM sesinya dimatikan (pola blud-shell): Pusat Akses memasang
-    // pengingat belum-tersimpan, dan jawaban "tetap di sini" sesudah sesi mati
-    // berarti tertinggal di halaman yang Simpan-nya pasti ditolak 401.
-    if (!(await bolehTinggalkanHalaman())) return;
-    setOut(true);
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    lepaskanPengingat();
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Keluar wajib muat ulang penuh: sisa sesi ikut terbuang
-    window.location.href = '/login';
-  }
-
-  const initial   = username.charAt(0).toUpperCase();
   const roleLabel = ROLE_LABELS[role] ?? role;
 
   /**
@@ -172,7 +149,8 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
     { judul: 'Akun & Akses', items: [
       { id:'pusat-akses',    label:'Pusat Akses', icon:<Users size={15}/>, lencana: antrean.length },
       { id:'menu-access',    label:'Peran',       icon:<ListChecks size={15}/> },
-      { id:'promotion',      label:'Permintaan',  icon:<ShieldCheck size={15}/> },
+      // W4: dulu "Permintaan" — rancu dengan lencana permintaan akses di Pusat Akses. `id` tetap.
+      { id:'promotion',      label:'Promosi Peran', icon:<ShieldCheck size={15}/> },
       ...(isSA ? [{ id:'tinjauan' as Tab, label:'Tinjauan', icon:<ClipboardCheck size={15}/> }] : []),
     ]},
     { judul: 'Aplikasi', items: [
@@ -213,26 +191,8 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
         <AdminClock/>
         <div className="ap-top-kanan">
           <ThemeToggle initialTheme={themePreference} onThemeChange={setCurrentTheme} />
-          <div style={{position:'relative'}} ref={dropRef}>
-            <div className="ap-user" onClick={()=>setDrop(!dropOpen)}>
-              <div className="ap-avatar">{initial}</div>
-              <div style={{minWidth:0}}>
-                <div className="ap-uname">{username}</div>
-                <div className="ap-urole">{roleLabel.toUpperCase()}</div>
-              </div>
-              <ChevronDown size={13} className={`ap-chevron${dropOpen?' open':''}`}/>
-            </div>
-            {dropOpen && (
-              <div className="ap-dropdown">
-                <button className="ap-ddi" onClick={()=>{setDrop(false);router.push('/menu');}}>
-                  <Server size={13}/> Menu Utama
-                </button>
-                <div style={{height:1,background:'var(--ap-line)',margin:'4px 0'}}/>
-                <button className="ap-ddi danger" onClick={handleLogout} disabled={loggingOut}>
-                  <LogOut size={13}/> {loggingOut?'Keluar...':'Keluar'}
-                </button>
-              </div>
-            )}
+          <div className="ap-profil">
+            <UserBadge username={username} role={roleLabel.toUpperCase()} isLight={currentTheme === 'light'} />
           </div>
         </div>
       </header>

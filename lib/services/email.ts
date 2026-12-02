@@ -80,7 +80,10 @@ async function getConfigBool(key: string, defaultVal: boolean): Promise<boolean>
 
 // ─── Email Log (audit trail per send) ───────────────────────────────────────
 
-type EmailStatus = 'SENT' | 'FAILED' | 'SKIPPED_TOGGLE' | 'SKIPPED_NO_CREDS' | 'SKIPPED_NO_PROVIDER';
+// E2: setiap anggota WAJIB ada di ENUM `email_log.status` (docs/schema-mysql.sql) — kalau tidak,
+// INSERT ditolak lalu ditelan catch di bawah. Dijaga scripts/test-pusat-kendali-tahap1.mts.
+export const STATUS_EMAIL = ['SENT', 'FAILED', 'SKIPPED_TOGGLE', 'SKIPPED_NO_CREDS', 'SKIPPED_NO_PROVIDER'] as const;
+type EmailStatus = typeof STATUS_EMAIL[number];
 
 async function logEmail(
   recipient: string,

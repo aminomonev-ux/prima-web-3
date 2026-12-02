@@ -21,7 +21,7 @@
 //      tanpa menempel kertas. Yang ditulis di sini muncul di `/maintenance` dan di
 //      kartu `/menu` — dan hanya selama sakelarnya memang mati.
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { MessageSquare, ShieldCheck, ShieldAlert, Save, X, Lock, Power } from 'lucide-react';
+import { MessageSquare, ShieldCheck, ShieldAlert, Save, X, Lock, Power, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -132,6 +132,16 @@ export function TabAppControl({ isSA }: { isSA:boolean }) {
           bisa menyimpan. Cocok untuk tutup buku dan rekonsiliasi. <b>{LABEL_KEADAAN.maintenance}</b>:
           modul ditutup sama sekali. Super Admin tetap bisa masuk dan menyimpan dalam kedua keadaan
           ini, jadi cobalah dengan akun lain untuk memastikannya.
+        </span>
+      </div>
+
+      {/* P1 (Pusat Kendali): cron sengaja tidak tunduk sakelar — cadangan & salinan Drive
+          tetap diinginkan saat modul ditutup. Ditulis supaya tidak disangka ikut berhenti. */}
+      <div className="ap-sk-ingat">
+        <Clock size={14}/>
+        <span>
+          Tugas terjadwal (cadangan database, salinan laporan ke Drive, retensi) <b>tetap berjalan</b> walau
+          modulnya atau seluruh aplikasi dimatikan di sini.
         </span>
       </div>
 
