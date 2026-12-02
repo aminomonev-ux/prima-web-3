@@ -38,7 +38,7 @@ export const TABEL_CSS = `
   .lk-tabel-ctl { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
   .lk-tabel-ctl > button { background: rgba(255,255,255,0.05); border: 1px solid #0C447C; color: #B5D4F4; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
   .lk-tabel-ctl > button:hover:not(:disabled) { border-color: #185FA5; color: #E6F1FB; }
-  .lk-tabel-ctl > button:disabled { opacity: .4; cursor: not-allowed; }
+  .lk-tabel-ctl > button:disabled { color: rgba(181,212,244,.4); border-color: rgba(12,68,124,.45); cursor: not-allowed; }
   .lk-taut-bar { margin-top: 10px; padding: 8px 10px; border: 1px solid rgba(124,92,252,0.5); border-radius: 8px; background: rgba(124,92,252,0.10); display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; color: #B5D4F4; }
   .lk-taut-bar-info { display: flex; align-items: flex-start; gap: 6px; line-height: 1.5; }
   .lk-taut-bar-info b { color: #E6F1FB; font-weight: 700; }
@@ -46,7 +46,7 @@ export const TABEL_CSS = `
   .lk-taut-bar-aksi { display: flex; gap: 6px; flex-wrap: wrap; }
   .lk-taut-bar-aksi button { display: inline-flex; align-items: center; gap: 5px; background: rgba(255,255,255,0.05); border: 1px solid #0C447C; color: #B5D4F4; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
   .lk-taut-bar-aksi button:hover:not(:disabled) { border-color: #185FA5; color: #E6F1FB; }
-  .lk-taut-bar-aksi button:disabled { opacity: .45; cursor: not-allowed; }
+  .lk-taut-bar-aksi button:disabled { color: rgba(181,212,244,.45); border-color: rgba(12,68,124,.45); cursor: not-allowed; }
   [data-theme="light"] .lk-taut-bar { background: #EDE7FE; border-color: rgba(124,92,252,.45); color: #374151; }
   [data-theme="light"] .lk-taut-bar-info b { color: #111827; }
   [data-theme="light"] .lk-taut-bar-catatan { color: #B45309; }
@@ -54,7 +54,10 @@ export const TABEL_CSS = `
   .lk-tabel-tools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 8px; padding: 6px; background: rgba(255,255,255,0.03); border: 1px solid #0C447C; border-radius: 8px; }
   .lk-tabel-tools button { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 7px; background: rgba(255,255,255,0.05); border: 1px solid #0C447C; color: #B5D4F4; border-radius: 6px; cursor: pointer; font-size: 13px; line-height: 1; }
   .lk-tabel-tools button:hover:not(:disabled) { border-color: #185FA5; color: #E6F1FB; background: rgba(255,255,255,0.09); }
-  .lk-tabel-tools button:disabled { opacity: .38; cursor: not-allowed; }
+  /* Tombol mati dipudarkan lewat WARNA, bukan opacity: opacity < 1 membuat lapisan tumpuk sendiri, jadi tooltip ::after
+     tombol itu ikut pudar dan tertutup tombol baris berikutnya (terlihat di bilah alat yang berbaris dua). */
+  .lk-tabel-tools button:disabled { color: rgba(181,212,244,.35); border-color: rgba(12,68,124,.45); background: rgba(255,255,255,0.02); cursor: not-allowed; }
+  .lk-tabel-tools button:disabled .pw-ikon i { opacity: .35; }
   .lk-tt-sep { width: 1px; height: 20px; background: #0C447C; margin: 0 3px; }
   .lk-tabel td.lk-cell-sel { background: rgba(239,159,39,0.12); }
   .lk-tabel td.lk-cell-aktif { outline: 2px solid #EF9F27; outline-offset: -2px; }
@@ -135,7 +138,7 @@ export const TABEL_CSS = `
   .lk-cari-n { font-size: 11px; color: #85B7EB; min-width: 64px; }
   .lk-cari button { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; background: rgba(255,255,255,0.05); border: 1px solid #0C447C; color: #B5D4F4; border-radius: 6px; cursor: pointer; font-size: 12px; }
   .lk-cari button:hover:not(:disabled) { border-color: #185FA5; color: #E6F1FB; }
-  .lk-cari button:disabled { opacity: .38; cursor: not-allowed; }
+  .lk-cari button:disabled { color: rgba(181,212,244,.35); border-color: rgba(12,68,124,.45); cursor: not-allowed; }
   .lk-cari-teks { padding: 0 10px !important; }
   [data-theme="light"] .lk-tabel tr.lk-hrow td.lk-cell-sel { background: linear-gradient(rgba(124,92,252,0.12), rgba(124,92,252,0.12)), #EDEDED; }
   [data-theme="light"] .lk-tabel-scroll .lk-tabel thead th { background: #F3F4F6; }
@@ -150,6 +153,7 @@ export const TABEL_CSS = `
   [data-theme="light"] .lk-cari-in { background: #F9FAFB; border-color: rgba(0,0,0,.12); color: #0F0F12; }
   [data-theme="light"] .lk-cari-ic, [data-theme="light"] .lk-cari-n { color: #6B7280; }
   [data-theme="light"] .lk-cari button { background: #FFFFFF; border-color: rgba(0,0,0,.12); color: #374151; }
+  [data-theme="light"] .lk-cari button:disabled { color: rgba(55,65,81,.35); border-color: rgba(0,0,0,.07); }
   [data-theme="light"] .lk-rowmenu { background: #FFFFFF; border-color: rgba(0,0,0,.12); }
   [data-theme="light"] .lk-rowmenu-item { color: #374151; }
   [data-theme="light"] .lk-rowmenu-item:hover:not(.disabled) { background: rgba(124,92,252,0.12); color: #111827; }
@@ -165,9 +169,11 @@ export const TABEL_CSS = `
   [data-theme="light"] .lk-tabel input { color: #0F0F12; }
   [data-theme="light"] .lk-rownum { background: #F3F4F6; color: #6B7280; }
   [data-theme="light"] .lk-tabel-ctl > button { background: #F3F4F6; border-color: rgba(0,0,0,.12); color: #374151; }
+  [data-theme="light"] .lk-tabel-ctl > button:disabled, [data-theme="light"] .lk-taut-bar-aksi button:disabled { color: rgba(55,65,81,.4); border-color: rgba(0,0,0,.07); }
   [data-theme="light"] .lk-tabel-tools { background: #F3F4F6; border-color: rgba(0,0,0,.12); }
   [data-theme="light"] .lk-tabel-tools button { background: #FFFFFF; border-color: rgba(0,0,0,.12); color: #374151; }
   [data-theme="light"] .lk-tabel-tools button:hover:not(:disabled) { border-color: #7C5CFC; color: #111827; background: #F9FAFB; }
+  [data-theme="light"] .lk-tabel-tools button:disabled { color: rgba(55,65,81,.35); border-color: rgba(0,0,0,.07); background: #FFFFFF; }
   [data-theme="light"] .lk-tt-sep { background: rgba(0,0,0,.12); }
   [data-theme="light"] .lk-tabel td.lk-cell-sel { background: rgba(124,92,252,0.12); }
   [data-theme="light"] .lk-tabel td.lk-cell-aktif { outline-color: #7C5CFC; }

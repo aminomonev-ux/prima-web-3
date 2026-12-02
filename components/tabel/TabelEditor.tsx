@@ -41,6 +41,8 @@ import { fetchJson } from '@/lib/shared/api';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import { usePilihanSel } from './usePilihanSel';
 import { RowMenu, type RowMenuItem } from './RowMenu';
+import PilihWarna from './PilihWarna';
+import { latarGelap } from '@/lib/shared/palet-warna';
 
 /** Fitur khas blok TABEL LKJIP. Modalnya dioper pemakai (dimuat saat dibuka) — komponen bersama tidak menjangkau berkas layar LKJIP. */
 export type FiturLkjip = {
@@ -93,7 +95,6 @@ const potong = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` 
  *  dari aplikasi lain sesudahnya tidak tertukar dengan yang lama. */
 let papanInternal: { tsv: string; sel: TabelCell[][]; nilai: string[][] } | null = null;
 const simpanPapanInternal = (p: NonNullable<typeof papanInternal>) => { papanInternal = p; };
-const WARNA_HURUF: [string, string][] = [['C00000', 'Merah'], ['0070C0', 'Biru'], ['00B050', 'Hijau'], ['ED7D31', 'Oranye'], ['7F7F7F', 'Abu']];
 const angkaStatus = (n: number) => formatUmum(Math.abs(n) >= 1 ? Math.round(n * 100) / 100 : n);
 const cm = (px: number) => pxKeCm(px).toFixed(1).replace('.', ',');
 /** Garis sel di layar: 0 = tanpa garis, tebal (≥ GARIS_JUMLAH) = 2px; selain itu garis biasa dari CSS. */
@@ -1086,12 +1087,10 @@ export default function TabelEditor({
           <button aria-label="Tebal" data-tooltip="Tebal (Ctrl+B)" data-tooltip-pos="below" disabled={kunciBlok} className={origin?.b ? 'on' : undefined} onClick={() => ubahGayaHuruf('b')}><Bold size={14} /></button>
           <button aria-label="Miring" data-tooltip="Miring (Ctrl+I)" data-tooltip-pos="below" disabled={kunciBlok} className={origin?.i ? 'on' : undefined} onClick={() => ubahGayaHuruf('i')}><Italic size={14} /></button>
           <button aria-label="Garis bawah" data-tooltip="Garis bawah (Ctrl+U)" data-tooltip-pos="below" disabled={kunciBlok} className={origin?.u ? 'on' : undefined} onClick={() => ubahGayaHuruf('u')}><Underline size={14} /></button>
-          <span className="lk-tt-tip" data-tooltip="Warna huruf" data-tooltip-pos="below"><select className="lk-tt-sel" aria-label="Warna huruf" disabled={kunciBlok} value=""
-            onChange={e => { const v = e.target.value; if (!v) return; if (v === 'none') editCells(c => { delete c.fc; }); else editCells(c => { c.fc = v; }); e.currentTarget.value = ''; }}>
-            <option value="">A</option>
-            <option value="none">Otomatis</option>
-            {WARNA_HURUF.map(([hex, nama]) => <option key={hex} value={hex}>{nama}</option>)}
-          </select></span>
+          <PilihWarna jenis="huruf" tooltip="Warna huruf" nilai={origin?.fc ?? null} disabled={kunciBlok}
+            onPilih={hex => editCells(c => { if (hex) c.fc = hex; else delete c.fc; })} />
+          <PilihWarna jenis="latar" tooltip="Warna latar sel" nilai={origin?.bg ?? null} disabled={kunciBlok}
+            onPilih={hex => editCells(c => { if (hex) c.bg = hex; else delete c.bg; })} />
           <button aria-label="Kuas format" data-tooltip={kuas ? 'Kuas aktif — pilih blok tujuan (Esc membatalkan)' : 'Kuas format: salin format blok ini ke blok lain'} data-tooltip-pos="below"
             disabled={!rect && !kuas} className={kuas ? 'on' : undefined} onClick={mulaiKuas}><Paintbrush size={14} /></button>
           <button aria-label="Teks tegak" data-tooltip="Teks tegak (dibaca dari bawah ke atas) — untuk kepala kolom sempit" data-tooltip-pos="below" disabled={kunciBlok}
@@ -1128,16 +1127,6 @@ export default function TabelEditor({
             onChange={e => { const v = e.target.value; if (v === '') return; editCells(c => { c.dec = +v; }); e.currentTarget.value = ''; }}>
             <option value="">0,0</option>
             {[0, 1, 2, 3].map(d => <option key={d} value={d}>{d} des</option>)}
-          </select></span>
-          <span className="lk-tt-tip" data-tooltip="Warna latar sel" data-tooltip-pos="below"><select className="lk-tt-sel" aria-label="Warna latar sel" disabled={kunciBlok} value=""
-            onChange={e => { const v = e.target.value; if (!v) return; if (v === 'none') editCells(c => { delete c.bg; }); else editCells(c => { c.bg = v; }); e.currentTarget.value = ''; }}>
-            <option value="">Latar</option>
-            <option value="none">Tanpa</option>
-            <option value="D9D9D9">Abu</option>
-            <option value="FFF2CC">Kuning</option>
-            <option value="E2EFDA">Hijau</option>
-            <option value="DDEBF7">Biru</option>
-            <option value="FCE4E4">Merah</option>
           </select></span>
           <span className="lk-tt-sep" />
           <button aria-label="Potong" data-tooltip="Potong (Ctrl+X)" data-tooltip-pos="below" disabled={!rect} onClick={doCut}><Scissors size={14} /></button>
@@ -1246,7 +1235,7 @@ export default function TabelEditor({
                     const gaya: React.CSSProperties = {
                       textAlign: (ef.al ?? (ri < headerRows ? 'center' : align[ci]) ?? 'left'), fontWeight: ef.b ? 700 : undefined, fontSize: ef.fs ? `${ef.fs}px` : undefined,
                       fontStyle: ef.i ? 'italic' : undefined, textDecoration: ef.u ? 'underline' : undefined,
-                      color: ef.fc ? `#${ef.fc}` : ef.bg ? '#0F0F12' : undefined,
+                      color: ef.fc ? `#${ef.fc}` : ef.bg ? (latarGelap(ef.bg) ? '#FFFFFF' : '#0F0F12') : undefined,
                     };
                     return (
                       <td key={ci} data-rc={`${ri}:${ci}`} colSpan={cell.cs ?? 1} rowSpan={cell.rs ?? 1}

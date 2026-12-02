@@ -6,6 +6,7 @@
 // Dipakai editor (client), docgen (server), schemas (zod transform).
 
 import { bulatkanDesimal } from '@/lib/shared/desimal';
+import { latarGelap } from '@/lib/shared/palet-warna';
 
 export type TabelAlign = 'left' | 'center' | 'right' | 'justify';
 export type TabelVAlign = 'top' | 'middle' | 'bottom';
@@ -830,7 +831,8 @@ export function blokKeHtml(rows: TabelCell[][], k: Kotak, teks: (r: number, c: n
         cell.b ? 'font-weight:bold' : '',
         cell.i ? 'font-style:italic' : '',
         cell.u ? 'text-decoration:underline' : '',
-        cell.fc ? `color:#${cell.fc}` : '',
+        // Huruf "Otomatis" di atas latar gelap: Word menggambarnya putih, Excel tidak — jadi ditulis.
+        cell.fc ? `color:#${cell.fc}` : cell.bg && latarGelap(cell.bg) ? 'color:#FFFFFF' : '',
         cell.fs ? `font-size:${cell.fs}pt` : '',
         cell.bg ? `background:#${cell.bg}` : '',
         cell.al ? `text-align:${cell.al}` : '',
