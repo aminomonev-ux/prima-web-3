@@ -14,15 +14,16 @@
 // Yang BELUM ia lakukan, dan sengaja: menggantikan enam daftar modul hardcoded di §1.2
 // (kartu /menu, checkbox akses aplikasi, label App Control, dst.). Itu Fase 1 penuh.
 import {
-  LABEL_MENU, MENU_BACA_SAJA, MENU_BLUD, izinMenu as izinMenuBlud, type Izin, type MenuBlud,
+  LABEL_MENU, MENU_BACA_SAJA, MENU_BLUD, TUGAS_BLUD, izinMenu as izinMenuBlud, type Izin, type MenuBlud,
 } from '@/lib/blud/peran'
 import {
-  LABEL_MENU_PK, LANTAI_EDIT, MENU_BACA_SAJA_PK, MENU_PK,
+  LABEL_MENU_PK, LANTAI_EDIT, MENU_BACA_SAJA_PK, MENU_PK, TUGAS_PK,
   izinMenu as izinMenuPk, type MenuPk,
 } from '@/lib/pk/peran'
 import {
-  LABEL_MENU_BBA, MENU_BACA_SAJA_BBA, MENU_BBA, izinMenu as izinMenuBba, type MenuBba,
+  LABEL_MENU_BBA, MENU_BACA_SAJA_BBA, MENU_BBA, TUGAS_BBA, izinMenu as izinMenuBba, type MenuBba,
 } from '@/lib/bba/peran'
+import type { Tugas } from '@/lib/admin/tugas-menu'
 
 export type { Izin }
 
@@ -53,6 +54,8 @@ export type AplikasiMenu = {
    * `app_access`. SUPER_ADMIN sengaja tidak pernah bisa diatur (§4.5.4 nomor 5).
    */
   peranUtama: readonly string[]
+  /** Pusat Kendali W8 — paket izin per orang dari `peran.ts` modulnya, berkunci registry. */
+  tugas: readonly Tugas[]
 }
 
 /** `tutup-kas` → `blud.tutup_kas`. Titik memisahkan modul, garis bawah di dalam nama menu. */
@@ -86,6 +89,7 @@ export const MENU_APPS: readonly AplikasiMenu[] = [
       label: LABEL_MENU[m],
       bacaSaja: MENU_BACA_SAJA.includes(m),
     })),
+    tugas: TUGAS_BLUD.map((t) => ({ ...t, edit: t.edit.map(keyMenuBlud) })),
   },
   {
     key: 'perjanjian_kinerja',
@@ -97,6 +101,7 @@ export const MENU_APPS: readonly AplikasiMenu[] = [
       bacaSaja: MENU_BACA_SAJA_PK.includes(m),
       editHanyaPeran: LANTAI_EDIT[m],
     })),
+    tugas: TUGAS_PK.map((t) => ({ ...t, edit: t.edit.map(keyMenuPk) })),
   },
   {
     key: 'buku_besar_aset',
@@ -107,6 +112,7 @@ export const MENU_APPS: readonly AplikasiMenu[] = [
       label: LABEL_MENU_BBA[m],
       bacaSaja: MENU_BACA_SAJA_BBA.includes(m),
     })),
+    tugas: TUGAS_BBA.map((t) => ({ ...t, edit: t.edit.map(keyMenuBba) })),
   },
 ]
 

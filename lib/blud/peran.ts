@@ -105,6 +105,14 @@ const BAWAAN_TAK_TERDAFTAR: Izin = 'LIHAT'
  */
 export const MENU_BACA_SAJA: readonly MenuBlud[] = ['beranda', 'cetak', 'realisasi']
 
+/** Tugas (Pusat Kendali W8) — lihat `TUGAS_BBA` di lib/bba/peran.ts untuk aturannya. Realisasi baca-saja, jadi tak pernah di `edit`. */
+export const TUGAS_BLUD: readonly { nama: string; keterangan: string; edit: readonly MenuBlud[] }[] = [
+  { nama: 'Bendahara', keterangan: 'Buku kas, bukti setor, dan tutup kas.', edit: ['buku-kas', 'bukti-setor', 'tutup-kas'] },
+  { nama: 'Penyusun Anggaran', keterangan: 'DPA, pergeseran, dan penanggung jawab.', edit: ['dpa', 'pergeseran', 'penanggung-jawab'] },
+  { nama: 'Pengelola Master', keterangan: 'Master akun, kode besar, penanggung jawab.', edit: ['master-akun', 'kode-besar', 'penanggung-jawab'] },
+  { nama: 'Pemantau', keterangan: 'Semua menu hanya dilihat.', edit: [] },
+]
+
 /**
  * Tidak pernah bisa disembunyikan, siapa pun dan apa pun yang dicentang admin.
  * Alasannya bukan teknis melainkan pengalaman pakai: orang yang berhak masuk modul

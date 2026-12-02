@@ -273,6 +273,8 @@ export type PermintaanSimpan = {
    * perannya memang bergeser; menggeser satu izin menu bukan alasan memutus sesi.
    */
   putusSesi?: boolean
+  /** W9 — pasang lagi perkecualian lama yang berbeda dari bawaan peran baru (lihat skemanya). */
+  pasangLagiMenu?: boolean
   /**
    * P2 — tenggat per modul. Modul yang tidak disebut berarti tanpa batas waktu, jadi
    * menghilangkan sebuah kunci dari sini MENCABUT tenggatnya (bukan membiarkannya).
@@ -297,6 +299,8 @@ export type HasilSimpan = {
   /** T17 — grant mubazir yang dilepas. Tidak menutup pintu apa pun; dicatat terpisah. */
   grantDibersihkan: string[]
   izinDihapus: number
+  /** W9 — perkecualian lama yang dipasang lagi sesudah ganti peran. */
+  izinDipasangLagi: number
   modulMenuDitulis: string[]
   jangkaDitulis: number
   jangkaDihapus: number
@@ -319,7 +323,7 @@ export type HasilSimpan = {
 export async function simpanBerkasOrang(p: PermintaanSimpan): Promise<HasilSimpan> {
   const hasil: HasilSimpan = {
     peranBerubah: null, sesiDiputus: 0,
-    grantDitambah: [], grantDicabut: [], grantDibersihkan: [], izinDihapus: 0, modulMenuDitulis: [],
+    grantDitambah: [], grantDicabut: [], grantDibersihkan: [], izinDihapus: 0, izinDipasangLagi: 0, modulMenuDitulis: [],
     jangkaDitulis: 0, jangkaDihapus: 0, permintaanDisetujui: [],
   }
 
@@ -362,6 +366,11 @@ export async function simpanBerkasOrang(p: PermintaanSimpan): Promise<HasilSimpa
     for (const appKey of [...MENU_APP_KEYS].sort()) {
       await acquireBludLock(tx, 'menu_access', `${appKey}:user:${p.userId}`)
     }
+
+    // W9 — dibaca SEBELUM dihapus, lewat `tx` (baris sudah di bawah kunci menu_access di atas).
+    const khususLama = gantiPeran && p.pasangLagiMenu
+      ? (await tx`SELECT app_key, menu_key, izin FROM menu_user_access WHERE user_id = ${p.userId}` as { app_key: string; menu_key: string; izin: string }[])
+      : []
 
     if (gantiPeran) {
       await assertQuotaAvailableTx(peranBaru, tx)
@@ -417,6 +426,10 @@ export async function simpanBerkasOrang(p: PermintaanSimpan): Promise<HasilSimpa
     // permintaan untuk akses yang ternyata sudah dipunyai, atau yang jadi terbuka
     // karena perannya diganti, sama-sama sudah terjawab "ya" — dan kalau tidak ikut
     // ditutup, ia menggantung di antrean tanpa ada yang tahu jawabannya sudah ada.
+    if (khususLama.length > 0) {
+      hasil.izinDipasangLagi = await pasangLagiTx(tx, conn, p.userId, peranBaru, khususLama, terbukaBaru, p.olehUserId)
+    }
+
     hasil.permintaanDisetujui = await tutupYangSudahTerbukaTx(
       tx, { userId: p.userId, username: target.username, role: peranBaru }, terbukaBaru, p.olehUserId,
     )
@@ -443,7 +456,38 @@ export async function simpanBerkasOrang(p: PermintaanSimpan): Promise<HasilSimpa
  * transaksi dan kadang tidak adalah bentuk yang paling gampang salah dipakai, dan
  * kesalahannya senyap (kunci di transaksi pemanggil berhenti menjaga apa pun — L69-b).
  */
-async function tulisIzinOrangTx(
+/**
+ * W9 — perkecualian lama yang masih berarti di peran BARU: modulnya tetap terbuka, nilainya
+ * berbeda dari bawaan peran baru (kode + aturan peran di Admin Panel), dan sah untuknya
+ * (tidak diturunkan paksa, tidak menembus `editHanyaPeran`). Yang lain dibiarkan terhapus.
+ */
+async function pasangLagiTx(
+  tx: Penanya, conn: Parameters<typeof bulkInsert>[3], userId: number, peranBaru: string,
+  lama: { app_key: string; menu_key: string; izin: string }[], terbuka: Set<string>, olehUserId: number | null,
+): Promise<number> {
+  const aturanPeran = new Map<string, Map<string, Izin>>()
+  const baris: (string | number | null)[][] = []
+  for (const r of lama) {
+    if (!isIzin(r.izin) || !terbuka.has(r.app_key)) continue
+    const info = (aplikasiMenu(r.app_key)?.menus ?? []).find((m) => m.key === r.menu_key)
+    if (!info) continue
+    if (!aturanPeran.has(r.app_key)) {
+      const rows = await tx`SELECT menu_key, izin FROM menu_role_access WHERE app_key = ${r.app_key} AND role = ${peranBaru}` as { menu_key: string; izin: string }[]
+      aturanPeran.set(r.app_key, new Map(rows.filter((x) => isIzin(x.izin)).map((x) => [x.menu_key, x.izin as Izin])))
+    }
+    const bawaanBaru = izinMenuRegistry(r.app_key, r.menu_key, peranBaru, aturanPeran.get(r.app_key)!.get(r.menu_key) ?? null)
+    if (bawaanBaru === r.izin) continue
+    if (izinMenuRegistry(r.app_key, r.menu_key, peranBaru, r.izin) !== r.izin) continue
+    if (r.izin === 'EDIT' && info.editHanyaPeran && !info.editHanyaPeran.includes(peranBaru)) continue
+    baris.push([userId, r.app_key, r.menu_key, r.izin, olehUserId])
+  }
+  if (baris.length > 0) {
+    await bulkInsert('menu_user_access', ['user_id', 'app_key', 'menu_key', 'izin', 'updated_by'], baris, conn)
+  }
+  return baris.length
+}
+
+export async function tulisIzinOrangTx(
   tx: Penanya, conn: Parameters<typeof bulkInsert>[3],
   userId: number, appKey: string,
   peta: Record<string, Izin>, sidikJariHarap: string | undefined, olehUserId: number | null,

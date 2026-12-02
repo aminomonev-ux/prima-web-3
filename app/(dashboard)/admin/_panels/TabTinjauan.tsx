@@ -90,7 +90,7 @@ export function TabTinjauan({ onKeAkses }: { onKeAkses: (userId: number) => void
       const ExcelJS = await loadExcelJs();
       const wb = new ExcelJS.Workbook();
       const [kepala, ...isi] = tinjauanKeAoa(tampil);
-      const lebar = [18, 24, 16, 11, 13, ...MODUL_TINJAUAN.map(() => 15), 10, 14, 16];
+      const lebar = [18, 24, 16, 11, 13, ...MODUL_TINJAUAN.map(() => 15), 10, 34, 22, 14, 16];
       const stempel = tanggalHariIniWIB();
       // Gaya resmi bersama — daftar kerja, tanpa tanda tangan.
       tulisTabelExcel(wb.addWorksheet('Tinjauan Akses'), {
@@ -148,7 +148,7 @@ export function TabTinjauan({ onKeAkses }: { onKeAkses: (userId: number) => void
             <thead><tr>
               <th>ORANG</th><th>PERAN</th>
               {MODUL_TINJAUAN.map(m => <th key={m.kunci} className="ap-tj-modul">{m.label}</th>)}
-              <th>DIBERI</th><th>DITINJAU</th><th>AKSI</th>
+              <th>DIBERI</th><th>MENU KHUSUS</th><th>DITINJAU</th><th>AKSI</th>
             </tr></thead>
             <tbody>
               {tampil.map(b => (
@@ -164,6 +164,12 @@ export function TabTinjauan({ onKeAkses }: { onKeAkses: (userId: number) => void
                     </td>
                   ))}
                   <td className="mono" style={{ fontWeight: 700 }}>{b.jumlahGrant}</td>
+                  {/* W2 — perkecualian menu & akses berjangka diberikan per orang, jadi ikut ditinjau. */}
+                  <td className="ap-tj-khusus">
+                    {b.menuKhusus.length === 0 && b.berjangka.length === 0 ? <span className="ap-tj-sub">—</span> : null}
+                    {b.menuKhusus.map(t => <div key={t}>{t}</div>)}
+                    {b.berjangka.map(t => <div key={t} className="ap-tj-sub">⏱ {t}</div>)}
+                  </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {tgl(b.ditinjauPada)
                       ? <>

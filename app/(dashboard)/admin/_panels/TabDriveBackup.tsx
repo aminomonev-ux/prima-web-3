@@ -52,7 +52,7 @@ function HasilBerbagi({ b }: { b: NonNullable<HasilUji['berbagi']> }) {
       )}
       {b.takTerbaca > 0 && (
         <div style={{ fontSize: 11.5, color: 'var(--ap-dim)', marginTop: 4 }}>
-          {b.takTerbaca} folder tidak bisa diperiksa izin berbaginya oleh akun PRIMA (biasanya folder induk buatan Anda sendiri) — periksa manual di Drive.
+          {b.takTerbaca} folder tidak bisa diperiksa izin berbaginya oleh akun PRIMA (biasanya folder induk buatan Anda sendiri). Periksa manual di Drive.
         </div>
       )}
     </div>
@@ -90,16 +90,16 @@ function HasilUjiTabel({ hasil }: { hasil: HasilUji }) {
 /** Ringkasan yang ditulis `scripts/backup-db.js` tiap jalan (konsep §20). */
 /** Cron "rapikan arsip" tiap 6 menit — lampiran pindah ke satu folder per catatan (BBA, Usulan, LKJIP) di Drive terpusat. */
 function ArsipFolder({ a }: { a: StatusArsip | null }) {
-  if (!a) return <div style={{ fontSize: 12, color: 'var(--ap-dim)' }}>Belum bisa dibaca — jalankan <code>docs/migrations/migration-drive-arsip-folder.sql</code> dulu.</div>;
+  if (!a) return <div style={{ fontSize: 12, color: 'var(--ap-dim)' }}>Belum bisa dibaca. Jalankan <code>docs/migrations/migration-drive-arsip-folder.sql</code> dulu.</div>;
   return (
     <div style={{ fontSize: 12, lineHeight: 1.6 }}>
-      <div><b>{a.rapi}</b> rapi · <b>{a.menunggu}</b> menunggu{a.galat ? <> · <b style={{ color: '#E24B4A' }}>{a.galat} gagal</b></> : null}</div>
+      <div><b>{a.rapi}</b> rapi · <b>{a.menunggu}</b> menunggu{a.galat ? <> · <b style={{ color: 'var(--ap-bad-fg)' }}>{a.galat} gagal</b></> : null}</div>
       <div style={{ color: 'var(--ap-dim)' }}>
         Lampiran BBA (surat penawaran, rencana, buku aset), Usulan, dan LKJIP (gambar, arsip versi). Dirapikan cron <code>/api/cron/drive-arsip</code> tiap 6 menit
         (≤ 200 langkah / 90 detik per putaran, berkas lama ikut bertahap), hanya di mode folder induk.
         Tidak pernah menghapus berkas; berkas yang dipakai dua catatan mendapat pintasan di catatan kedua.
       </div>
-      {a.contohGalat.map((g, i) => <div key={i} style={{ color: '#E24B4A' }}>{g}</div>)}
+      {a.contohGalat.map((g, i) => <div key={i} style={{ color: 'var(--ap-bad-fg)' }}>{g}</div>)}
     </div>
   );
 }
@@ -107,7 +107,7 @@ function ArsipFolder({ a }: { a: StatusArsip | null }) {
 /** Laporan modul di Drive (CONCEPT-drive-laporan-modul §7): sakelar per modul + tautan folder untuk dibagikan per modul. */
 function LaporanModul({ l, onUbah }: { l: StatusLaporanModul | null; onUbah: (l: StatusLaporanModul) => void }) {
   const [sibuk, setSibuk] = useState<ModulLaporan | 'kirim' | null>(null);
-  if (!l) return <div style={{ fontSize: 12, color: 'var(--ap-dim)' }}>Belum bisa dibaca — jalankan <code>docs/migrations/migration-drive-laporan.sql</code> dulu.</div>;
+  if (!l) return <div style={{ fontSize: 12, color: 'var(--ap-dim)' }}>Belum bisa dibaca. Jalankan <code>docs/migrations/migration-drive-laporan.sql</code> dulu.</div>;
 
   async function atur(modul: ModulLaporan, nyala: boolean) {
     setSibuk(modul);
@@ -126,14 +126,14 @@ function LaporanModul({ l, onUbah }: { l: StatusLaporanModul | null; onUbah: (l:
       onUbah(j.laporanModul);
       const h = j.hasil;
       if (h.status === 'selesai') toast.success(ringkasKirimLaporan(h, 'tombol'));
-      else toast.warning(h.status === 'sibuk' ? 'Pengiriman lain sedang berjalan — coba lagi sebentar.'
+      else toast.warning(h.status === 'sibuk' ? 'Pengiriman lain sedang berjalan. Coba lagi sebentar.'
         : h.status === 'mati' ? 'Belum ada modul yang dinyalakan.' : 'Folder induk Drive belum diatur.');
     } finally { setSibuk(null); }
   }
 
   return (
     <div style={{ fontSize: 12, lineHeight: 1.6 }}>
-      {!l.diatur && <Banner warna="kuning">Folder induk Drive belum diatur — laporan modul hanya dikirim ke subfolder <b>08 Laporan Modul</b> di bawah folder induk.</Banner>}
+      {!l.diatur && <Banner warna="kuning">Folder induk Drive belum diatur. Laporan modul hanya dikirim ke subfolder <b>08 Laporan Modul</b> di bawah folder induk.</Banner>}
       <div className="ap-table-wrap">
         <table className="ap-table">
           <thead><tr><th>Modul</th><th>Isi</th><th>Status</th><th>Folder</th><th></th></tr></thead>
@@ -152,7 +152,7 @@ function LaporanModul({ l, onUbah }: { l: StatusLaporanModul | null; onUbah: (l:
                       {m.berkas} berkas{m.menunggu ? ` · ${m.menunggu} menunggu` : ''}{m.terakhir ? ` · terakhir ${m.terakhir}` : ''}
                     </div>
                   ) : null}
-                  {m.galat ? <div style={{ color: '#E24B4A' }}>{m.galat} gagal{m.contohGalat.length ? ` — ${m.contohGalat.join(' · ')}` : ''}</div> : null}
+                  {m.galat ? <div style={{ color: 'var(--ap-bad-fg)' }}>{m.galat} gagal{m.contohGalat.length ? `: ${m.contohGalat.join(' · ')}` : ''}</div> : null}
                   {m.luar.length ? <div style={{ color: 'var(--ap-warn-fg)' }}>Disunting di Drive lalu tertimpa: {m.luar.join(' · ')}</div> : null}
                 </td>
                 <td>{m.folder_id ? <a href={tautanFolder(m.folder_id)} target="_blank" rel="noreferrer">Buka folder {m.label}</a> : <span style={{ color: 'var(--ap-dim)' }}>belum dibuat</span>}</td>
@@ -175,10 +175,10 @@ function LaporanModul({ l, onUbah }: { l: StatusLaporanModul | null; onUbah: (l:
       </div>
       <div style={{ color: 'var(--ap-dim)', marginTop: 8 }}>
         Salinan satu arah: Excel/Word modul disalin cron <code>/api/cron/drive-laporan</code> tiap 10 menit ke <b>08 Laporan Modul/&lt;Modul&gt;/&lt;Tahun&gt;</b>,
-        hanya bila isinya berubah dan sudah diam 2 menit. Tahun lalu masih diperbarui sampai 31 Maret, sesudahnya beku. Catatan yang dihapus di PRIMA → berkasnya dipindah ke <b>_Dihapus</b>, tidak dihapus.
+        hanya bila isinya berubah dan sudah diam 2 menit. Tahun lalu masih diperbarui sampai 31 Maret, sesudahnya tidak diubah lagi. Catatan yang dihapus di PRIMA → berkasnya dipindah ke <b>_Dihapus</b>, tidak dihapus.
       </div>
       <div style={{ color: 'var(--ap-warn-fg)', marginTop: 6 }}>
-        Berkas di Drive tidak tunduk pada hak akses PRIMA. Bagikan tiap folder modul hanya ke orang yang berhak — sebagai <b>Viewer</b> bila tidak boleh menyunting.
+        Berkas di Drive tidak tunduk pada hak akses PRIMA. Bagikan tiap folder modul hanya ke orang yang berhak, sebagai <b>Viewer</b> bila tidak boleh menyunting.
         Suntingan di Drive tertimpa kiriman berikutnya.
       </div>
     </div>

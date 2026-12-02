@@ -16,6 +16,7 @@
 
 import { MODUL_APPS } from '@/lib/registry/apps'
 import { barisPintu } from '@/lib/admin/pintu-akses'
+import { aplikasiMenu, infoMenu } from '@/lib/registry/menu-apps'
 
 /** Berapa bulan sebelum sebuah tinjauan dianggap kedaluwarsa. */
 export const BULAN_TINJAUAN = 6
@@ -48,6 +49,13 @@ export type BarisTinjauan = {
   /** Berapa modul yang benar-benar DIBERIKAN — itu yang perlu diputuskan tiap tinjauan. */
   jumlahGrant: number
   kedaluwarsa: boolean
+  /**
+   * Pusat Kendali W2 — perkecualian menu per orang ("Buku Besar Aset · Pengadaan: Ubah").
+   * Diberikan per orang sama seperti grant, jadi ikut ditinjau berkala.
+   */
+  menuKhusus: string[]
+  /** Akses berjangka yang masih berlaku ("BLUD s.d. 2026-12-31"). */
+  berjangka: string[]
 }
 
 export type BarisMentah = {
@@ -55,6 +63,31 @@ export type BarisMentah = {
   last_login: string | null; app_access: unknown
   access_reviewed_at: string | null; peninjau: string | null
   kedaluwarsa: number
+  /** `app|menu|izin;…` dari `menu_user_access` (GROUP_CONCAT), null = tidak ada. */
+  menu_khusus?: string | null
+  /** `app|YYYY-MM-DD;…` dari `akses_kedaluwarsa`. */
+  jangka?: string | null
+}
+
+const LABEL_IZIN_TINJAUAN: Record<string, string> = { EDIT: 'Ubah', LIHAT: 'Lihat', TIDAK: 'Tutup' }
+
+/** `app|menu|izin;…` → "Modul · Menu: Ubah". Kunci yang sudah tak dikenal registry dilewati (sisa menu lama). */
+export function uraikanMenuKhusus(mentah: string | null | undefined): string[] {
+  if (!mentah) return []
+  return mentah.split(';').flatMap((x) => {
+    const [app, menu, izin] = x.split('|')
+    const info = infoMenu(app, menu)
+    if (!info || !LABEL_IZIN_TINJAUAN[izin]) return []
+    return [`${aplikasiMenu(app)?.label ?? app} · ${info.label}: ${LABEL_IZIN_TINJAUAN[izin]}`]
+  })
+}
+
+export function uraikanJangka(mentah: string | null | undefined): string[] {
+  if (!mentah) return []
+  return mentah.split(';').map((x) => {
+    const [app, tgl] = x.split('|')
+    return `${MODUL_TINJAUAN.find((m) => m.kunci === app)?.label ?? app} s.d. ${tgl}`
+  })
 }
 
 /**
@@ -85,6 +118,8 @@ export function susunBaris(mentah: readonly BarisMentah[]): BarisTinjauan[] {
       akses,
       jumlahGrant: akses.filter((a) => a === 'grant').length,
       kedaluwarsa: Number(u.kedaluwarsa) === 1,
+      menuKhusus: uraikanMenuKhusus(u.menu_khusus),
+      berjangka: uraikanJangka(u.jangka),
     }
   })
 }
@@ -109,7 +144,7 @@ export function tinjauanKeAoa(baris: readonly BarisTinjauan[]): (string | number
   const kepala = [
     'Username', 'Nama', 'Peran', 'Status', 'Login terakhir',
     ...MODUL_TINJAUAN.map((m) => m.label),
-    'Jumlah diberi akses', 'Ditinjau terakhir', 'Ditinjau oleh',
+    'Jumlah diberi akses', 'Menu khusus', 'Akses berjangka', 'Ditinjau terakhir', 'Ditinjau oleh',
   ]
   const isi = baris.map((b) => [
     b.username,
@@ -119,6 +154,8 @@ export function tinjauanKeAoa(baris: readonly BarisTinjauan[]): (string | number
     b.loginTerakhir ? tglSingkat(b.loginTerakhir) : 'belum pernah',
     ...b.akses.map((a) => (a ? LABEL_SUMBER[a] : '')),
     b.jumlahGrant,
+    b.menuKhusus.join('; '),
+    b.berjangka.join('; '),
     b.ditinjauPada ? tglSingkat(b.ditinjauPada) : 'belum pernah',
     b.ditinjauOleh ?? '',
   ])

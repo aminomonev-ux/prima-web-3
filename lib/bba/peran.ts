@@ -52,6 +52,19 @@ const BAWAAN_TAK_TERDAFTAR: Izin = 'LIHAT'
 export const MENU_BACA_SAJA_BBA: readonly MenuBba[] = ['cetak']
 
 /**
+ * Tugas (Pusat Kendali W8): paket izin per orang yang disusun modul ini, karena yang tahu
+ * "petugas Pengadaan juga mengurus Penawaran" adalah modulnya. Menu di `edit` = Ubah, sisanya
+ * Lihat (yang bawaannya tertutup tetap tertutup). Menu baru WAJIB ditimbang masuk tugas mana —
+ * dijaga scripts/test-pusat-kendali-tahap2.mts.
+ */
+export const TUGAS_BBA: readonly { nama: string; keterangan: string; edit: readonly MenuBba[] }[] = [
+  { nama: 'Petugas Buku Aset', keterangan: 'Mengisi register, kondisi, ruangan, dan data induk.', edit: ['aset', 'master'] },
+  { nama: 'Petugas Pengadaan', keterangan: 'Memesan, mencatat barang datang, dan penawaran rekanan.', edit: ['pengadaan', 'penawaran'] },
+  { nama: 'Perencana', keterangan: 'Menyusun rencana & referensi harga.', edit: ['rencana', 'penawaran'] },
+  { nama: 'Pemantau', keterangan: 'Semua menu hanya dilihat.', edit: [] },
+]
+
+/**
  * Halaman depan modul (`/buku-besar-aset`). Ditutup = orang yang berhak masuk modul
  * dilempar keluar dari pintunya sendiri; `izinLayarBba` melempar ke sini, jadi
  * menutupnya juga berarti lingkaran.

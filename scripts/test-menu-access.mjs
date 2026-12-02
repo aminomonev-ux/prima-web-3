@@ -48,7 +48,8 @@ const MATRIKS = {
   'realisasi':        [L, L, L, L, L],
   'tutup-kas':        [E, E, L, E, E],
   'cetak':            [L, L, L, L, L],
-  'pengaturan':       [E, E, E, E, E],
+  // PROGRAM & PERBENDAHARAAN baca saja sejak Pejabat penanda tangan BLUD (2026-11-26, pemisahan tugas K4/K5).
+  'pengaturan':       [E, E, L, E, L],
 }
 
 console.log('── 60 sel: tabel izin kosong = perilaku hari ini ──')

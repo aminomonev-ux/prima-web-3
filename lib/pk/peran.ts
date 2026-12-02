@@ -135,6 +135,16 @@ const BAWAAN_TAK_TERDAFTAR: Izin = 'LIHAT'
 export const MENU_BACA_SAJA_PK: readonly MenuPk[] = ['beranda']
 
 /**
+ * Tugas (Pusat Kendali W8) — aturannya di `TUGAS_BBA` (lib/bba/peran.ts). Master Pejabat & Unit
+ * sengaja tidak masuk: lantai SA/ADMIN (`LANTAI_EDIT`), mengubahnya dari sini tidak akan berlaku.
+ */
+export const TUGAS_PK: readonly { nama: string; keterangan: string; edit: readonly MenuPk[] }[] = [
+  { nama: 'Penyusun PK', keterangan: 'Menyusun & memfinalkan dokumen PK.', edit: ['form', 'riwayat'] },
+  { nama: 'Pengelola Master', keterangan: 'Master sasaran & program.', edit: ['sasaran', 'program'] },
+  { nama: 'Pemantau', keterangan: 'Semua menu hanya dilihat.', edit: [] },
+]
+
+/**
  * Tidak pernah bisa disembunyikan. Alasannya bukan teknis melainkan pengalaman
  * pakai: orang yang berhak masuk modul tapi dilempar keluar dari halaman depannya
  * akan mengira akunnya rusak — dan `izinLayar` melempar ke Beranda, jadi Beranda

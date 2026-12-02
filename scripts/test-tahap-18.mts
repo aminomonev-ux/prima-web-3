@@ -153,8 +153,10 @@ cek('persetujuan naik peran: detail lama utuh', baca('app/api/admin/promotion/[i
 // reset kata sandi lewat email; checklist-nya tetap mencentang ketiganya hijau.
 console.log('\nF · checklist keamanan jujur')
 
-const status = baca('app/(dashboard)/admin/_panels/TabSecurityStatus.tsx')
-const labelCek = [...status.matchAll(/\{ label:'([^']+)',\s*ok:(true|false),\s*val:'([^']*)' \}/g)].map((m) => `${m[1]}=${m[3]}`)
+// Sejak Pusat Kendali Tahap 1 (S1) checklist DIHITUNG di lib/admin/status-keamanan.ts —
+// labelnya dibaca dari sana, bukan dari larik `SEC_CHECKS` yang sudah dibuang.
+const status = baca('lib/admin/status-keamanan.ts')
+const labelCek = [...status.matchAll(/label: '([^']+)'/g)].map((m) => m[1])
 cek('checklist terbaca', labelCek.length >= 8, `${labelCek.length} baris`)
 cek('tanpa Turnstile (verifyTurnstile hanya no-op)',
   !labelCek.some((l) => /turnstile/i.test(l)) && baca('lib/security/recaptcha.ts').includes('verifyTurnstile selalu pass'))
@@ -163,7 +165,7 @@ for (const [nama, route] of [['Register', 'app/api/auth/register/route.ts'], ['R
     !labelCek.some((l) => l.includes(nama)) && baca(route).includes('status: 410'))
 }
 cek('CSP tidak lagi mengaku mengizinkan Cloudflare',
-  labelCek.includes('CSP Headers=self + nonce')
+  status.includes("'CSP nonce + X-Frame-Options'")
   && !baca('proxy.ts').split('\n').some((b) => !/^\s*\/\//.test(b) && /cloudflare/i.test(b)))
 
 // ── G · Daftar sesi ──────────────────────────────────────────────────────────

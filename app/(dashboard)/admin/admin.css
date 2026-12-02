@@ -581,3 +581,38 @@
   font-size:10.5px;color:var(--ap-dim);}
 .ap-pa-antrean-nota{padding:8px 12px;border-top:1px solid var(--ap-warn-line);
   font-size:10.5px;line-height:1.55;color:var(--ap-dim);}
+
+/* ── Pusat Kendali W6: tab Peran → Per orang (orang × menu) ─────────────────── */
+.ap-tom-mode{display:inline-flex;border:1px solid var(--ap-line);border-radius:8px;overflow:hidden;margin-bottom:14px;}
+.ap-tom-mode button{padding:6px 14px;font-size:11px;font-weight:700;letter-spacing:.5px;border:none;background:transparent;color:var(--ap-dim);cursor:pointer;}
+.ap-tom-mode button.aktif{background:var(--ap-aksen-bg);color:var(--ap-aksen);}
+.ap-tom-modul{padding:5px 12px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700;border:1px solid var(--ap-line);background:transparent;color:var(--ap-dim);}
+.ap-tom-modul.aktif{border-color:var(--ap-aksen-line);background:var(--ap-aksen-bg);color:var(--ap-fg);}
+.ap-tom-cari{display:flex;align-items:center;gap:6px;color:var(--ap-dim);}
+.ap-tom-cari .ap-input{width:220px;}
+.ap-tom th{font-size:9.5px;white-space:nowrap;}
+.ap-tom td{text-align:center;padding:6px 8px;}
+.ap-tom-tugas{max-width:170px;font-size:11px;}
+.ap-tom-sel{position:relative;min-width:56px;padding:4px 8px;border-radius:6px;font-size:10.5px;font-weight:600;cursor:pointer;border:1px solid var(--ap-line);background:transparent;opacity:.55;}
+.ap-tom-sel.khusus{opacity:1;font-weight:800;}
+.ap-tom-sel:disabled{cursor:default;}
+.ap-tom-sel.ubah{color:var(--ap-ok-fg);border-color:var(--ap-ok-line);background:var(--ap-ok-bg);}
+.ap-tom-sel.lihat{color:var(--ap-fg2);}
+.ap-tom-sel.tutup{color:var(--ap-bad-fg);border-color:var(--ap-bad-line);background:var(--ap-bad-bg);}
+.ap-tom-titik{position:absolute;top:2px;right:3px;width:5px;height:5px;border-radius:50%;background:var(--ap-aksen);}
+.ap-tom-diubah td{background:var(--ap-warn-bg);}
+.ap-tom-balik{border:1px solid var(--ap-line);background:transparent;color:var(--ap-dim);border-radius:6px;padding:4px 8px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-size:10px;white-space:nowrap;}
+.ap-tom-balik:hover{color:var(--ap-aksen);border-color:var(--ap-aksen-line);}
+
+/* ── Pusat Kendali W7/W9: berkas orang ─────────────────────────────────────── */
+.ap-pa-menu-ringkas{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--ap-fg2);padding:6px 0 10px;border-bottom:1px solid var(--ap-line-tipis);margin-bottom:6px;}
+.ap-pa-menu-ringkas .ap-select{max-width:260px;font-size:11px;}
+.ap-pa-seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--ap-line);border-radius:6px;overflow:hidden;}
+.ap-pa-seg button{padding:4px 9px;font-size:10.5px;font-weight:600;border:none;border-right:1px solid var(--ap-line);background:transparent;color:var(--ap-dim);cursor:pointer;white-space:nowrap;}
+.ap-pa-seg button:last-child{border-right:none;}
+.ap-pa-seg button.aktif{background:var(--ap-aksen-bg);color:var(--ap-aksen);font-weight:800;}
+.ap-pa-seg button.aktif.edit{background:var(--ap-ok-bg);color:var(--ap-ok-fg);}
+.ap-pa-seg button.aktif.tidak{background:var(--ap-bad-bg);color:var(--ap-bad-fg);}
+.ap-pa-seg button:disabled{cursor:default;}
+.ap-pa-hilang{margin:6px 0 0 16px;padding:0;font-size:11px;line-height:1.7;}
+.ap-tj-khusus{font-size:10.5px;line-height:1.6;min-width:180px;color:var(--ap-fg2);}

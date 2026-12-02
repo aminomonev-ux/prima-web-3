@@ -47,6 +47,10 @@ import { labelModul, umurPermintaan, type BarisAntrean } from '@/lib/admin/permi
 // Penanda kuota, opsi penuh dimatikan, dan kalimat konfirmasinya lahir dari satu tempat.
 import PilihPeran, { konfirmasiUbahPeran, segarkanStatKuota, useStatKuota } from '@/components/admin/PilihPeran';
 import { ALL_ROLES } from './_shared';
+// Pusat Kendali W7/W8/W9 — aturan sel yang SAMA dengan tabel orang × menu di tab Peran.
+import { aplikasiMenu } from '@/lib/registry/menu-apps';
+import { LABEL_IZIN } from '@/lib/admin/tugas-menu';
+import { khususUntukDisimpan, pasangTugas, pilihanSah, ringkasIzin } from '@/lib/admin/tabel-orang-menu';
 
 type Izin = 'EDIT' | 'LIHAT' | 'TIDAK';
 type Orang = {
@@ -62,12 +66,6 @@ type Jejak = {
   totalKehilangan: number; totalTerhapus: number;
 };
 
-const PILIHAN_IZIN: { nilai: '' | Izin; label: string }[] = [
-  { nilai: '',      label: 'Ikut bawaan peran' },
-  { nilai: 'EDIT',  label: 'Boleh ubah' },
-  { nilai: 'LIHAT', label: 'Hanya lihat' },
-  { nilai: 'TIDAK', label: 'Sembunyikan' },
-];
 
 const tgl = (v: string | null) => v ? new Date(v).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const waktuLengkap = (v: string) => new Date(v).toLocaleString('id-ID', {
@@ -136,6 +134,9 @@ export function TabPusatAkses(
   // kotaknya sudah terisi, bukan kosong menunggu admin mengarang kalimat kedua untuk
   // keputusan yang alasannya sudah ada di depan matanya.
   const [alasanSiap, setAlasanSiap] = useState<string | null>(null);
+  // W9 — pasang lagi perkecualian lama yang masih berbeda dari bawaan peran baru. Bawaan mati.
+  const [pasangLagi, setPasangLagi] = useState(false);
+  const [bawaanBaru, setBawaanBaru] = useState<Record<string, Record<string, Izin>>>({});
   /**
    * Permintaan yang sedang "dibawa" ke form seseorang.
    *
@@ -166,6 +167,8 @@ export function TabPusatAkses(
     setBerkas(j.data);
     setDraRole(j.data.user.role);
     setDraMenu(Object.fromEntries(j.data.menu.map(m => [m.appKey, { ...m.orang }])));
+    setPasangLagi(false);
+    setBawaanBaru({});
     setDraJangka({ ...j.data.jangka });
     setJangkaBuka({});
     setAsalPaket(null);
@@ -261,6 +264,19 @@ export function TabPusatAkses(
   // konteks, bukan cuma memindahkan sasaran simpan (L78b): bagian menunya dikunci dan
   // draf-nya dikosongkan, supaya tidak ada yang menyunting sesuatu yang akan dibuang.
   const peranBerubah = Boolean(berkas) && draRole !== berkas!.user.role;
+
+  // W9 — bawaan peran BARU (kode + aturan peran di Admin Panel) untuk modul yang punya
+  // perkecualian, supaya spanduk bisa menyebut "Pengadaan: Ubah → Lihat", bukan sekadar "dihapus".
+  const modulKhusus = useMemo(() => (berkas?.menu ?? []).filter(m => Object.keys(m.orang).length > 0).map(m => m.appKey), [berkas]);
+  useEffect(() => {
+    if (!peranBerubah || modulKhusus.length === 0) return;
+    let batal = false;
+    void Promise.all(modulKhusus.map(async app => {
+      const j = await fetchJson(`/api/admin/menu-access?appKey=${app}&role=${encodeURIComponent(draRole)}`) as { ok: boolean; efektif?: Record<string, Izin> };
+      return [app, j.ok && j.efektif ? j.efektif : {}] as const;
+    })).then(hasil => { if (!batal) setBawaanBaru(Object.fromEntries(hasil)); });
+    return () => { batal = true; };
+  }, [peranBerubah, draRole, modulKhusus]);
 
   const pintuDraf = useMemo(
     () => berkas ? barisPintu(draRole, draGrant) : [],
@@ -416,6 +432,7 @@ export function TabPusatAkses(
         role: draRole,
         role_awal: berkas.user.role,
         putus_sesi: putusSesi,
+        pasang_lagi_menu: peranBerubah && pasangLagi,
         app_access: grantKirim,
         // Disaring dengan fungsi yang SAMA dengan yang dipakai server sesudah
         // menyimpan grant-nya. Layar yang menyaring dengan aturannya sendiri cepat
@@ -434,7 +451,7 @@ export function TabPusatAkses(
       }),
     }) as {
       ok: boolean; message?: string; code?: string;
-      data?: { izinDihapus: number; permintaanDisetujui: { appKey: string }[] };
+      data?: { izinDihapus: number; izinDipasangLagi?: number; permintaanDisetujui: { appKey: string }[] };
     };
     setSibuk(false);
     if (!j.ok) {
@@ -445,6 +462,7 @@ export function TabPusatAkses(
     const terjawab = j.data?.permintaanDisetujui ?? [];
     toast.success('Tersimpan.'
       + (j.data?.izinDihapus ? ` ${j.data.izinDihapus} pengaturan menu khusus ikut dihapus.` : '')
+      + (j.data?.izinDipasangLagi ? ` ${j.data.izinDipasangLagi} dipasang lagi untuk peran baru.` : '')
       // Disebutkan, bukan didiamkan: permintaan yang ikut tertutup mengirim notifikasi
       // ke orangnya, dan admin harus tahu apa yang barusan ia kabarkan atas namanya.
       + (terjawab.length ? ` ${terjawab.length} permintaan terjawab (${terjawab.map(q => labelModul(q.appKey)).join(', ')}).` : ''));
@@ -713,16 +731,35 @@ export function TabPusatAkses(
               sibuk={sibuk} onSelesai={() => void muatBerkas(u.id)}
             />
 
-            {peranBerubah && (
-              <div className="ap-sk-ingat">
-                <ShieldAlert size={14}/>
-                <span>
-                  Peran akan diubah {ROLE_LABELS[u.role] ?? u.role} → {ROLE_LABELS[draRole] ?? draRole}.
-                  Semua pengaturan menu khususnya ikut dihapus, karena pengaturan itu diberikan
-                  untuk jabatan tertentu, bukan untuk orangnya. Atur ulang setelah tersimpan.
-                </span>
-              </div>
-            )}
+            {peranBerubah && (() => {
+              // W9 — sebut tiap perkecualian yang akan hilang beserta nasibnya di peran baru.
+              const hilang = (berkas.menu ?? []).flatMap(m => Object.entries(m.orang).map(([k, v]) => {
+                const label = m.menus.find(x => x.key === k)?.label ?? k;
+                const baru = bawaanBaru[m.appKey]?.[k];
+                return { kunci: `${m.appKey}:${k}`, teks: `${m.label} · ${label}: ${LABEL_IZIN[v]}`, baru, sama: baru === v };
+              }));
+              return (
+                <div className="ap-sk-ingat">
+                  <ShieldAlert size={14}/>
+                  <span>
+                    Peran akan diubah {ROLE_LABELS[u.role] ?? u.role} → {ROLE_LABELS[draRole] ?? draRole}.
+                    {hilang.length === 0
+                      ? ' Orang ini tidak punya pengaturan menu khusus.'
+                      : <> Pengaturan menu khusus diberikan untuk jabatan, jadi ikut dihapus:
+                        <ul className="ap-pa-hilang">
+                          {hilang.map(h => (
+                            <li key={h.kunci}>{h.teks}{h.baru ? <> → peran baru: <b>{LABEL_IZIN[h.baru]}</b>{h.sama ? ' (sudah sama)' : ''}</> : null}</li>
+                          ))}
+                        </ul>
+                        <label className="ap-pa-arsip" style={{ marginTop: 6 }}>
+                          <input type="checkbox" checked={pasangLagi} onChange={e => setPasangLagi(e.target.checked)}/>
+                          Pasang lagi sesudah ganti peran (hanya yang masih berbeda dari bawaan peran baru)
+                        </label>
+                      </>}
+                  </span>
+                </div>
+              );
+            })()}
 
             <div className="ap-pa-baris-judul">
               <div className="ap-section-title" style={{ margin: 0, border: 'none', padding: 0 }}>AKSES MODUL</div>
@@ -769,7 +806,8 @@ export function TabPusatAkses(
             <div className="ap-pa-pintu">
               {pintuDraf.map(b => {
                 const blok = berkas.menu.find(m => m.appKey === b.kunci);
-                const terbuka = buka[b.kunci];
+                // W7 — daftar menu modul yang terbuka langsung tampil; dulu tersembunyi di balik "N MENU".
+                const terbuka = buka[b.kunci] ?? true;
                 return (
                   <div key={b.kunci} className={`ap-pa-row${b.terbuka ? ' buka' : ''}`}>
                     <label className="ap-pa-cek">
@@ -839,45 +877,68 @@ export function TabPusatAkses(
                       })()}
                     </div>
                     {b.punyaMenu && b.terbuka && blok && (
-                      <button className="ap-btn ap-btn-cyan" type="button" onClick={() => setBuka(p => ({ ...p, [b.kunci]: !p[b.kunci] }))}>
+                      <button className="ap-btn ap-btn-cyan" type="button" onClick={() => setBuka(p => ({ ...p, [b.kunci]: !(p[b.kunci] ?? true) }))}>
                         {terbuka ? <ChevronDown size={12}/> : <ChevronRight size={12}/>}
-                        {blok.menus.length} MENU
+                        {terbuka ? 'SEMBUNYIKAN MENU' : `${blok.menus.length} MENU`}
                         {Object.keys(draMenu[b.kunci] ?? {}).length > 0 && ` · ${Object.keys(draMenu[b.kunci] ?? {}).length} KHUSUS`}
                       </button>
                     )}
-                    {b.punyaMenu && b.terbuka && blok && terbuka && (
+                    {b.punyaMenu && b.terbuka && blok && terbuka && (() => {
+                      // W7 — efektif DRAF: perkecualian di layar, kalau tidak ada = bawaan peran.
+                      const draf = draMenu[b.kunci] ?? {};
+                      const efektif = Object.fromEntries(blok.menus.map(m => [m.key, draf[m.key] ?? blok.bawaanPeran[m.key] ?? 'LIHAT'])) as Record<string, Izin>;
+                      const tugas = aplikasiMenu(b.kunci)?.tugas ?? [];
+                      return (
                       <div className="ap-pa-menu">
                         {peranBerubah && (
                           <div className="ap-pa-catatan"><Info size={13}/> Dikunci sampai perubahan peran tersimpan.</div>
                         )}
+                        <div className="ap-pa-menu-ringkas">
+                          <span>{ringkasIzin(blok.menus, efektif, draf)}</span>
+                          {tugas.length > 0 && (
+                            <select className="ap-select" value="" disabled={peranBerubah || sibuk} aria-label={`Pasang tugas ${b.label}`}
+                              onChange={e => {
+                                const t = tugas.find(x => x.nama === e.target.value);
+                                if (!t) return;
+                                const isi = pasangTugas(b.kunci, draRole, t, blok.menus, blok.bawaanPeran);
+                                setDraMenu(prev => ({ ...prev, [b.kunci]: khususUntukDisimpan(isi, blok.bawaanPeran) }));
+                              }}>
+                              <option value="">Pasang tugas…</option>
+                              {tugas.map(t => <option key={t.nama} value={t.nama}>{t.nama}: {t.keterangan}</option>)}
+                            </select>
+                          )}
+                        </div>
                         {blok.menus.map(m => {
-                          const nilai = (draMenu[b.kunci] ?? {})[m.key] ?? '';
+                          const nilai: '' | Izin = (draf[m.key] as Izin | undefined) ?? '';
                           const bawaan = blok.bawaanPeran[m.key] ?? 'LIHAT';
-                          const editMati = Boolean(m.editHanyaPeran && !m.editHanyaPeran.includes(draRole));
+                          const sah = pilihanSah(b.kunci, m.key, draRole);
                           return (
                             <div key={m.key} className="ap-pa-menu-row">
                               <div className="ap-pa-menu-nama">
                                 {m.label}
                                 {m.bacaSaja && <span className="ap-badge badge-gray">BACA SAJA</span>}
                               </div>
-                              <select
-                                className="ap-select" value={nilai} disabled={peranBerubah || sibuk}
-                                onChange={e => geserMenu(b.kunci, m.key, e.target.value as '' | Izin)}
-                              >
-                                {PILIHAN_IZIN.map(o => (
-                                  <option
-                                    key={o.nilai} value={o.nilai}
-                                    disabled={o.nilai === 'EDIT' && (m.bacaSaja || editMati)}
-                                  >
-                                    {o.nilai === '' ? `${o.label} (${bawaan})` : o.label}
-                                  </option>
+                              {/* Segmen, bukan dropdown: hasilnya terbaca tanpa dibuka. Pilihan yang akan
+                                  diturunkan paksa untuk peran ini tidak ditawarkan (pilihanSah). */}
+                              <div className="ap-pa-seg" role="group" aria-label={`Izin ${m.label}`}>
+                                <button type="button" className={nilai === '' ? 'aktif' : ''} disabled={peranBerubah || sibuk}
+                                  onClick={() => geserMenu(b.kunci, m.key, '')}>
+                                  Ikut peran: {LABEL_IZIN[bawaan]}
+                                </button>
+                                {/* Nilai yang sama dengan bawaan tidak diberi tombol sendiri: memilihnya = "Ikut peran". */}
+                                {sah.filter(v => v !== bawaan).map(v => (
+                                  <button key={v} type="button" className={`${nilai === v ? 'aktif ' : ''}${v.toLowerCase()}`}
+                                    disabled={peranBerubah || sibuk} onClick={() => geserMenu(b.kunci, m.key, v)}>
+                                    {LABEL_IZIN[v]}
+                                  </button>
                                 ))}
-                              </select>
+                              </div>
                             </div>
                           );
                         })}
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 );
               })}

@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, message: `${LABEL_MODUL_LAPORAN[b.modul]} diunggah lewat tombolnya sendiri (Simpan Versi / Finalisasi), tanpa sakelar.` }, { status: 400 });
     }
     if (b.nyala && !MODUL_TERSEDIA.has(b.modul)) {
-      return NextResponse.json({ ok: false, message: `${LABEL_MODUL_LAPORAN[b.modul]} belum bisa disalin ke Drive — penyedianya menyusul.` }, { status: 400 });
+      return NextResponse.json({ ok: false, message: `${LABEL_MODUL_LAPORAN[b.modul]} belum bisa disalin ke Drive. Penyedianya menyusul.` }, { status: 400 });
     }
     await aturModul(b.modul, b.nyala);
     await writeAuditLog({

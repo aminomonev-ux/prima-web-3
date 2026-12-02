@@ -238,6 +238,12 @@ export const PusatAksesSimpanSchema = z.object({
    * tetap Nonaktifkan akun — sesi yang diputus bisa login lagi semenit kemudian.
    */
   putus_sesi: z.boolean().default(false),
+  /**
+   * Pusat Kendali W9 — saat peran diganti, pasang lagi perkecualian menu lama yang masih
+   * BERBEDA dari bawaan peran baru (dan sah untuknya). Bawaan `false`: aturan "perkecualian
+   * melekat pada jabatan" tetap berlaku kecuali admin sengaja memintanya.
+   */
+  pasang_lagi_menu: z.boolean().default(false),
   menu:       z.record(z.string(), z.record(z.string(), IzinMenuEnum)).default({}),
   versi:      z.record(z.string(), z.string()).default({}),
   /**

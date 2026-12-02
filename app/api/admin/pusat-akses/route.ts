@@ -194,6 +194,7 @@ export async function PUT(req: NextRequest) {
       role: b.role,
       roleAwal: b.role_awal,
       putusSesi: b.putus_sesi,
+      pasangLagiMenu: b.pasang_lagi_menu,
       appAccess: b.app_access,
       menu: b.menu,
       versi: b.versi,
@@ -217,7 +218,8 @@ export async function PUT(req: NextRequest) {
       await writeAuditLog({
         ...jejak, eventType: 'ROLE_CHANGE',
         detail: `user id=${b.user_id}: ${hasil.peranBerubah.dari} → ${hasil.peranBerubah.ke}`
-          + (hasil.izinDihapus ? ` [${hasil.izinDihapus} perkecualian menu dihapus]` : '') + sebab,
+          + (hasil.izinDihapus ? ` [${hasil.izinDihapus} perkecualian menu dihapus]` : '')
+          + (hasil.izinDipasangLagi ? ` [${hasil.izinDipasangLagi} dipasang lagi untuk peran baru]` : '') + sebab,
       })
     }
     if (hasil.grantDitambah.length) {

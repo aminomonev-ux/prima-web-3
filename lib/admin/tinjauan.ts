@@ -36,7 +36,11 @@ export async function daftarTinjauan(): Promise<BarisTinjauan[]> {
     SELECT u.id, u.username, u.nama_lengkap, u.role, u.status, u.last_login, u.app_access,
            u.access_reviewed_at, p.username AS peninjau,
            (u.access_reviewed_at IS NULL
-            OR u.access_reviewed_at < NOW() - INTERVAL ${sqlInt(BULAN_TINJAUAN)} MONTH) AS kedaluwarsa
+            OR u.access_reviewed_at < NOW() - INTERVAL ${sqlInt(BULAN_TINJAUAN)} MONTH) AS kedaluwarsa,
+           (SELECT GROUP_CONCAT(CONCAT(m.app_key, '|', m.menu_key, '|', m.izin) ORDER BY m.app_key, m.menu_key SEPARATOR ';')
+              FROM menu_user_access m WHERE m.user_id = u.id) AS menu_khusus,
+           (SELECT GROUP_CONCAT(CONCAT(k.app_key, '|', DATE_FORMAT(k.berakhir_pada, '%Y-%m-%d')) ORDER BY k.berakhir_pada SEPARATOR ';')
+              FROM akses_kedaluwarsa k WHERE k.user_id = u.id AND k.berakhir_pada >= CURDATE()) AS jangka
     FROM users u
     LEFT JOIN users p ON p.id = u.access_reviewed_by
     WHERE u.deleted_at IS NULL

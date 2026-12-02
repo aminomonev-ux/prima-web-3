@@ -82,3 +82,30 @@ export const MenuAccessBodySchema = z.discriminatedUnion('scope', [
 ])
 
 export type MenuAccessBody = z.infer<typeof MenuAccessBodySchema>
+
+/**
+ * Pusat Kendali W6 — simpan borongan tabel orang × menu. Tiap orang membawa peta UTUH
+ * perkecualiannya di modul itu + sidik jari + peran yang dilihat layar. Batas 200 orang
+ * per simpanan: satu transaksi mengunci semua barisnya.
+ */
+export const BoronganBodySchema = z.object({
+  appKey: AppKeyEnum,
+  perubahan: z.array(z.object({
+    userId:   z.number().int().positive(),
+    roleAwal: z.string().min(1).max(40),
+    izin:     PetaIzinSchema,
+    versi:    SidikJariSchema,
+  })).min(1).max(200),
+}).superRefine((v, ctx) => {
+  const sah = KEY_SAH_PER_APP.get(v.appKey)
+  const lihat = new Set<number>()
+  v.perubahan.forEach((p, i) => {
+    if (lihat.has(p.userId)) ctx.addIssue({ code: 'custom', path: ['perubahan', i, 'userId'], message: 'Orang yang sama disebut dua kali' })
+    lihat.add(p.userId)
+    for (const k of Object.keys(p.izin)) {
+      if (!sah?.has(k)) ctx.addIssue({ code: 'custom', path: ['perubahan', i, 'izin', k], message: `Menu "${k}" bukan milik modul ${v.appKey}` })
+    }
+  })
+})
+
+export type BoronganBody = z.infer<typeof BoronganBodySchema>

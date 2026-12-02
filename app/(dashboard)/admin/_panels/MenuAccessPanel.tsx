@@ -20,6 +20,7 @@ import { MENU_APPS } from '@/lib/registry/menu-apps';
 // dan pagar sungguhannya; yang ditampilkan di sini cuma pembacaannya untuk satu peran.
 import { barisPintu } from '@/lib/admin/pintu-akses';
 import { useStatKuota } from '@/components/admin/PilihPeran';
+import { TabelOrangModul } from './TabelOrangModul';
 
 type Izin = 'EDIT' | 'LIHAT' | 'TIDAK';
 type MenuInfo = {
@@ -361,7 +362,25 @@ function PintuPeran({ role, jumlahUser }: { role: string; jumlahUser: number | n
  * Tab matriks per peran. SUPER_ADMIN tidak muncul di pilihan — barisnya dikunci supaya
  * tidak ada yang bisa mencabut akses dirinya sendiri lalu terkurung di luar.
  */
+/**
+ * Pusat Kendali W6: dua cara melihat aturan yang sama. "Per peran" mengatur semua pemegang
+ * peran sekaligus; "Per orang" menampilkan orang × menu satu modul, supaya dua akun berperan
+ * sama tapi bertugas beda (mis. dua RUMAH TANGGA: Buku Aset vs Pengadaan) diatur berdampingan.
+ */
 export function MenuAccessRoleTab({ isSA }: { isSA: boolean }) {
+  const [mode, setMode] = useState<'peran' | 'orang'>('orang');
+  return (
+    <div>
+      <div className="ap-tom-mode" role="tablist" aria-label="Cara mengatur">
+        <button type="button" role="tab" aria-selected={mode === 'orang'} className={mode === 'orang' ? 'aktif' : ''} onClick={() => setMode('orang')}>Per orang</button>
+        <button type="button" role="tab" aria-selected={mode === 'peran'} className={mode === 'peran' ? 'aktif' : ''} onClick={() => setMode('peran')}>Per peran</button>
+      </div>
+      {mode === 'orang' ? <TabelOrangModul isSA={isSA}/> : <AturanPeran isSA={isSA}/>}
+    </div>
+  );
+}
+
+function AturanPeran({ isSA }: { isSA: boolean }) {
   const [appKey, setAppKey] = useState(MENU_APPS[0].key);
   const aplikasi = MENU_APPS.find(a => a.key === appKey) ?? MENU_APPS[0];
   const GRUP = grupPeran(aplikasi.peranUtama);

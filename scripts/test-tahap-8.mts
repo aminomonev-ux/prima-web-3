@@ -87,8 +87,9 @@ console.log('\nB · ekspor Excel')
 const aoa = tinjauanKeAoa([
   susunBaris([orang({ id: 7, username: 'sari', app_access: ['blud'], access_reviewed_at: '2026-03-01T00:00:00Z', peninjau: 'admin.it' })])[0],
 ])
-cek('kepala kolom = identitas + tiap modul + tiga kolom penutup',
-  aoa[0].length === 5 + MODUL_TINJAUAN.length + 3, `${aoa[0].length} kolom`)
+// Pusat Kendali W2 (2026-12-02): + "Menu khusus" & "Akses berjangka" — lima kolom penutup.
+cek('kepala kolom = identitas + tiap modul + lima kolom penutup',
+  aoa[0].length === 5 + MODUL_TINJAUAN.length + 5, `${aoa[0].length} kolom`)
 cek('tiap baris data selebar kepalanya', aoa[1].length === aoa[0].length)
 // Angka yang dilampirkan ke auditor wajib sama dengan yang di layar — pengekspor
 // MENERIMA baris yang sudah dihitung, tidak menghitung ulang.
