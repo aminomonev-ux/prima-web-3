@@ -145,7 +145,7 @@ function LaporanModul({ l, onUbah }: { l: StatusLaporanModul | null; onUbah: (l:
       </div>
       <div style={{ color: 'var(--ap-dim)', marginTop: 8 }}>
         Salinan satu arah: Excel/Word modul disalin cron <code>/api/cron/drive-laporan</code> tiap 10 menit ke <b>08 Laporan Modul/&lt;Modul&gt;/&lt;Tahun&gt;</b>,
-        hanya bila isinya berubah dan sudah diam 2 menit. Tahun lalu dikirim sekali. Catatan yang dihapus di PRIMA → berkasnya dipindah ke <b>_Dihapus</b>, tidak dihapus.
+        hanya bila isinya berubah dan sudah diam 2 menit. Tahun lalu masih diperbarui sampai 31 Maret, sesudahnya beku. Catatan yang dihapus di PRIMA → berkasnya dipindah ke <b>_Dihapus</b>, tidak dihapus.
       </div>
       <div style={{ color: 'var(--ap-warn-fg)', marginTop: 6 }}>
         Berkas di Drive tidak tunduk pada hak akses PRIMA. Bagikan tiap folder modul hanya ke orang yang berhak — sebagai <b>Viewer</b> bila tidak boleh menyunting.

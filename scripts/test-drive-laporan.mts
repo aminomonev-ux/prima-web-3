@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import mysql from 'mysql2/promise'
 import PizZip from 'pizzip'
 import {
-  putuskanLaporan, kunciHilang, tahunDisalin, teksTentang, ringkasKirimLaporan, MODUL_TERSEDIA, MODUL_MANUAL, MODUL_LAPORAN, JEDA_DIAM_LAPORAN_MS,
+  putuskanLaporan, tahunBekuSebelum, kunciHilang, tahunDisalin, teksTentang, ringkasKirimLaporan, MODUL_TERSEDIA, MODUL_MANUAL, MODUL_LAPORAN, JEDA_DIAM_LAPORAN_MS,
   type BerkasLaporan, type StatusLaporan,
 } from '../lib/shared/laporan-drive'
 
@@ -39,6 +39,10 @@ ok('A7 paksa (Kirim sekarang) melompati jeda, TIDAK melompati jejak sama', putus
 ok('A8 tahun lalu yang sudah terkirim → lewati walau berubah & dipaksa (keputusan pemilik butir 2)',
   putuskanLaporan(st(), b({ tahun: 2025 }), T0, 2026, true).aksi === 'lewati')
 ok('A9 tahun lalu yang BELUM pernah terkirim → tetap dikirim sekali', putuskanLaporan(st({ file_id: null }), b({ tahun: 2025 }), T0, 2026, true).aksi === 'kirim')
+ok('A9b tahun beku: s.d. 31 Maret tahun lalu masih diperbarui, 1 April beku',
+  tahunBekuSebelum('2027-01-01') === 2026 && tahunBekuSebelum('2027-03-31') === 2026 && tahunBekuSebelum('2027-04-01') === 2027
+  && tahunBekuSebelum('2026-12-31') === 2026 && putuskanLaporan(st(), b({ tahun: 2026 }), T0, tahunBekuSebelum('2027-02-10'), true).aksi === 'kirim'
+  && putuskanLaporan(st(), b({ tahun: 2026 }), T0, tahunBekuSebelum('2027-04-01'), true).aksi === 'lewati')
 ok('A10 berkas yang dipindah ke _Dihapus lalu muncul lagi = berkas baru', putuskanLaporan(st({ jejak: 'J2', dihapus_pada: '2026-01-01 00:00:00' }), b(), T0, 2026, true).aksi === 'kirim')
 ok('A11 tahun disalin: 2020 s.d. tahun depan — kotak pasir uji 2060+ tidak pernah ikut',
   tahunDisalin(2020, 2026) && tahunDisalin(2027, 2026) && !tahunDisalin(2028, 2026) && !tahunDisalin(2019, 2026) && !tahunDisalin(2099, 2026))
@@ -60,6 +64,9 @@ ok('A15 modul tersedia = BLUD, PK, IKI (cron); LKJIP manual lewat tombol', [...M
 // ─── B. Sidik isi & lembar keterangan ────────────────────────────────────────
 console.log('\nB. Sidik isi berkas & lembar keterangan')
 const LD = await import('../lib/data/laporan-drive')
+ok('B0 jejak & nama muat di kolom drive_laporan: jejak > 64 diringkas md5, nama > 255 dipotong dengan ekstensi tetap',
+  LD.jejakAman('a'.repeat(64)) === 'a'.repeat(64) && LD.jejakAman('a'.repeat(65)).length === 32
+  && LD.namaAman('x'.repeat(255)) === 'x'.repeat(255) && LD.namaAman(`${'x'.repeat(260)}.docx`).length === 255 && LD.namaAman(`${'x'.repeat(260)}.docx`).endsWith('.docx'))
 const { buatWorkbookDpa } = await import('../lib/blud/export/dpa-dokumen')
 const baris = (uraian: string) => ([
   { row_id: 'r1', parent_id: null, tipe_baris: 'MASTER', kode_rekening: '5.2', uraian: 'BELANJA MODAL', vol: null, satuan: null, harga: null, jumlah: 10_000_000, urutan: 1, anggaran_key: 'k1' },
@@ -145,6 +152,7 @@ if (c) {
   const ids: Record<string, number> = {}
   const bersih = async () => {
     await k.query('DELETE FROM dpa_blud WHERE tahun_anggaran = ?', [T])
+    await k.query("DELETE FROM dpa_blud WHERE tahun_anggaran = ? AND row_id LIKE 'UJILD%'", [T - 1])
     await k.query('DELETE FROM blud_pejabat WHERE tahun_anggaran = ?', [T])
     await k.query("DELETE FROM iki_dokumen WHERE nama LIKE 'UJILD%'")
     await k.query("DELETE FROM pk_dokumen WHERE nama_pertama LIKE 'UJILD%'")
@@ -205,6 +213,9 @@ if (c) {
       (?, '2060-01-05', '5.2', 'BELANJA MODAL', NULL, NULL, NULL, 10000000, 'MASTER', 'UJILDr1', 'UJILDk1', NULL, 1),
       (?, '2060-01-05', '5.2.0.2.9.9.05.01.0004.0001', 'UJILD Lemari arsip', 2, 'Unit', 5000000, 10000000, 'CHILD', 'UJILDr2', 'UJILDk2', 'UJILDr1', 2)`, [T, T])
     await k.query("UPDATE dpa_blud SET penanggung_jawab = 'Kabid Uji' WHERE tahun_anggaran = ? AND row_id = 'UJILDr1'", [T])
+    // Tahun lalu berisi: jejak Rekap PJ = jejak tahun ini + jejak tahun lalu (65 huruf > kolom 64) — uji server 2026-12-02.
+    await k.query(`INSERT INTO dpa_blud (tahun_anggaran, versi_tanggal, kode_rekening, uraian, vol, satuan, harga, jumlah, tipe_baris, row_id, anggaran_key, parent_id, urutan)
+      VALUES (?, '2059-01-05', '5.2', 'BELANJA MODAL', NULL, NULL, NULL, 5000000, 'MASTER', 'UJILDr0', 'UJILDk0', NULL, 1)`, [T - 1])
     const [i1] = await k.query("INSERT INTO iki_dokumen (tahun, varian, jenis, nama, nip, jabatan) VALUES ('2060', 'STANDAR', 'MURNI', 'UJILD Satu', '1990', 'Kepala Uji')") as [{ insertId: number }, unknown]
     const [r1] = await k.query("INSERT INTO iki_rhk (dokumen_id, no_urut, rhk_intervensi, rhk, indikator, target_tahunan) VALUES (?, 1, 'RHK atasan', 'RHK uji', 'Indikator uji', '100')", [i1.insertId]) as [{ insertId: number }, unknown]
     await k.query('INSERT INTO iki_rhk_triwulan (rhk_id, triwulan, target_tw) VALUES (?,1,25),(?,2,50),(?,3,75),(?,4,100)', [r1.insertId, r1.insertId, r1.insertId, r1.insertId])
@@ -214,7 +225,7 @@ if (c) {
     const [p1] = await k.query(`INSERT INTO pk_dokumen (tahun, tanggal_dokumen, jenis_pk, unit_pertama, nama_pertama, jabatan_pertama, unit_kedua, nama_kedua, jabatan_kedua, status, generated_file, generated_filesize, generated_at)
       VALUES ('2060', '2060-01-10', 'MURNI', 'Bidang Uji', 'UJILD Pejabat', 'Kabid', 'RS', 'Direktur', 'Direktur', 'FINAL', ?, ?, NOW())`, [docx, docx.length]) as [{ insertId: number }, unknown]
     ids.i1 = i1.insertId; ids.i2 = i2.insertId; ids.p1 = p1.insertId
-    const milikUji = (kunci: string) => kunci.startsWith('blud:2060:') || [`iki:${ids.i1}`, `iki:${ids.i2}`, `pk:${ids.p1}`].includes(kunci)
+    const milikUji = (kunci: string) => kunci.startsWith('blud:2060:') || [`iki:${ids.i1}`, `iki:${ids.i2}`, `iki:${ids.i3}`, `pk:${ids.p1}`].includes(kunci)
     const detik = () => new Promise(r => setTimeout(r, 1100)) // updated_at berbutir detik
     const kirim = (paksa: boolean, tahunIni = T) => LD.kirimLaporanModul(paksa, { tahunIni, saringKunci: milikUji })
 
@@ -234,6 +245,9 @@ if (c) {
     ok('D5 IKI tanpa RHK: tidak diunggah, galat disebut, tidak dicoba lagi sampai berubah', !rIki2?.file_id && /belum bisa dicetak/.test(String(rIki2?.galat)) && rIki2?.jejak === rIki2?.jejak_menunggu
       && h2.status === 'selesai' && h2.dikirim.length === 5, h2.status === 'selesai' ? h2.dikirim.join(' | ') : h2.status)
     const rRekap = await baris('blud:2060:rekap-pj-dpa'), rReal = await baris('blud:2060:realisasi-pj')
+    ok('D5a semua jejak muat di kolom (≤ 64) — Rekap PJ ber-tahun-lalu tercatat tanpa galat',
+      (await LB.penyediaBlud.daftar(T)).some(x => x.jejak.length > 64) && h2.status === 'selesai' && !h2.galat.some(g => /jejak|Rekap PJ/.test(g))
+      && String(rRekap?.jejak ?? '').length <= 64 && !!rRekap?.file_id, JSON.stringify(h2.status === 'selesai' ? h2.galat : h2))
     ok('D5b Rekap PJ DPA & Realisasi per PJ ikut ke BLUD/2060',
       jalan(String(rRekap?.file_id)) === 'PRIMA/08 Laporan Modul/BLUD/2060/Rekap PJ DPA BLUD 2060.xlsx'
       && jalan(String(rReal?.file_id)) === 'PRIMA/08 Laporan Modul/BLUD/2060/Realisasi per PJ BLUD 2060.xlsx' && rReal?.jejak !== rRekap?.jejak)
@@ -247,9 +261,28 @@ if (c) {
     const dpaDrive = await bacaDpa(drive.get(String(rDpa?.file_id))!.isi!)
     ok('D6 berkas DPA di Drive bisa diimpor balik (baris & total terbaca)', dpaDrive.baris.length === 2 && dpaDrive.total === 10_000_000, JSON.stringify(dpaDrive))
 
-    const sebelum = buat + timpa
+    let sebelum = buat + timpa
     const h3 = await kirim(true)
     ok('D7 tanpa perubahan: nol unggahan (jejak sama → tidak disusun)', h3.status === 'selesai' && h3.dikirim.length === 0 && buat + timpa === sebelum)
+    // Dokumen setengah jadi yang berganti nama: dicatat sekali, putaran berikutnya TIDAK menyusunnya ulang (dulu tiap putaran + audit).
+    await k.query("UPDATE iki_dokumen SET jabatan = 'Kasie Uji Ubah' WHERE id = ?", [ids.i2])
+    const h3a = await kirim(true), h3b = await kirim(true)
+    ok('D7b "belum bisa disusun" lalu berganti nama → disebut sekali, tidak diulang tiap putaran',
+      h3a.status === 'selesai' && h3a.galat.some(g => /Kasie Uji Ubah/.test(g)) && h3b.status === 'selesai' && !h3b.galat.some(g => /Kasie Uji Ubah/.test(g))
+      && /Kasie Uji Ubah/.test(String((await baris(`iki:${ids.i2}`))?.nama)), JSON.stringify([h3a, h3b]))
+    // Sudah terkirim, lalu jadi setengah jadi DAN berganti nama → berkas Drive ikut berganti nama (nama DB = nama Drive).
+    const [i3] = await k.query("INSERT INTO iki_dokumen (tahun, varian, jenis, nama, nip, jabatan) VALUES ('2060', 'STANDAR', 'MURNI', 'UJILD Tiga', '1992', 'Staf Uji')") as [{ insertId: number }, unknown]
+    ids.i3 = i3.insertId
+    const [r3] = await k.query("INSERT INTO iki_rhk (dokumen_id, no_urut, rhk_intervensi, rhk, indikator, target_tahunan) VALUES (?, 1, 'RHK atasan', 'RHK tiga', 'Indikator tiga', '100')", [i3.insertId]) as [{ insertId: number }, unknown]
+    await k.query('INSERT INTO iki_rhk_triwulan (rhk_id, triwulan, target_tw) VALUES (?,1,25),(?,2,50),(?,3,75),(?,4,100)', [r3.insertId, r3.insertId, r3.insertId, r3.insertId])
+    await kirim(true)
+    const fI3 = String((await baris(`iki:${ids.i3}`))?.file_id)
+    await k.query('DELETE FROM iki_rhk WHERE dokumen_id = ?', [ids.i3])
+    await k.query("UPDATE iki_dokumen SET jabatan = 'Staf Uji Ubah' WHERE id = ?", [ids.i3])
+    await kirim(true)
+    ok('D7c terkirim lalu setengah jadi + berganti nama → berkas Drive ikut berganti nama',
+      jalan(fI3) === 'PRIMA/08 Laporan Modul/IKI/2060/Murni/Staf Uji Ubah - UJILD Tiga.xlsx' && (await baris(`iki:${ids.i3}`))?.nama === 'Staf Uji Ubah - UJILD Tiga.xlsx', jalan(fI3))
+    sebelum = buat + timpa
 
     // Bendahara hanya tercetak di SPJ: jejak tahun BLUD bergeser, isi DPA/Rekap PJ/Realisasi tetap.
     await k.query("INSERT INTO blud_pejabat (tahun_anggaran, jabatan, nama) VALUES (?, 'BENDAHARA', 'UJILD Bendahara')", [T])
@@ -271,6 +304,14 @@ if (c) {
     const s1 = await LD.statusLaporanModul()
     const sBlud = s1.modul.find(m => m.modul === 'blud')!
     ok('D10 status Admin: folder modul untuk dibagikan + catatan tertimpa', !!sBlud.folder_id && jalan(sBlud.folder_id!) === 'PRIMA/08 Laporan Modul/BLUD' && sBlud.luar.length === 1 && sBlud.nyala)
+    // Disunting dengan akun Google yang SAMA dengan PRIMA (lastModifyingUser.me = true) → tetap suntingan luar.
+    await k.query("UPDATE drive_laporan SET luar_pada = NULL, luar_oleh = NULL WHERE kunci = 'blud:2060:dpa'")
+    fDpa.isi = Buffer.concat([fDpa.isi!, Buffer.from('y')]); fDpa.md5 = md5(fDpa.isi); fDpa.olehKami = true
+    await detik()
+    await k.query("UPDATE dpa_blud SET uraian = 'UJILD Lemari plastik' WHERE tahun_anggaran = ? AND row_id = 'UJILDr2'", [T])
+    const h5b = await kirim(true)
+    ok('D10b suntingan Drive oleh akun yang sama dengan PRIMA tetap tercatat (md5 yang menentukan)',
+      h5b.status === 'selesai' && h5b.luar.length === 1 && !!(await baris('blud:2060:dpa'))?.luar_pada, JSON.stringify(h5b))
 
     // Jeda diam tanpa paksa.
     await detik()
@@ -281,11 +322,14 @@ if (c) {
     ok('D11 cron: perubahan baru ditunda, menunggu diam 2 menit, lalu terkirim', h6.status === 'selesai' && h6.dikirim.length === 0 && h7.status === 'selesai' && h7.dikirim.length === 0
       && h8.status === 'selesai' && h8.dikirim.length === 2, h8.status === 'selesai' ? h8.dikirim.join(' | ') : '')
 
-    // Tahun lalu sekali.
+    // Tahun lalu: masih diperbarui s.d. 31 Maret (bekuSebelum = tahun lalu), sesudahnya beku.
     await detik()
     await k.query("UPDATE dpa_blud SET uraian = 'UJILD Lemari baja' WHERE tahun_anggaran = ? AND row_id = 'UJILDr2'", [T])
     const h9 = await kirim(true, T + 1)
-    ok('D12 tahun lalu yang sudah terkirim tidak dikirim lagi', h9.status === 'selesai' && h9.dikirim.length === 0)
+    ok('D12 tahun lalu yang sudah terkirim tidak dikirim lagi sesudah 31 Maret', h9.status === 'selesai' && h9.dikirim.length === 0)
+    const h9b = await LD.kirimLaporanModul(true, { tahunIni: T + 1, bekuSebelum: tahunBekuSebelum(`${T + 1}-02-15`), saringKunci: milikUji })
+    ok('D12b Januari–Maret: tahun lalu yang berubah masih dikirim', h9b.status === 'selesai' && h9b.dikirim.some(x => x === 'BLUD: DPA BLUD 2060.xlsx'),
+      h9b.status === 'selesai' ? h9b.dikirim.join(' | ') : h9b.status)
 
     // Catatan dihapus di PRIMA → berkas dipindah ke _Dihapus.
     await k.query('DELETE FROM iki_dokumen WHERE id = ?', [ids.i1])

@@ -19,7 +19,7 @@ import { ringkasGalat, timpaDiTujuan } from '@/lib/services/drive-catatan';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import {
   MODUL_LAPORAN, MODUL_TERSEDIA, MODUL_MANUAL, LABEL_MODUL_LAPORAN, BATAS_LANGKAH_LAPORAN, BATAS_WAKTU_LAPORAN_MS, MIME_XLSX, MIME_DOCX,
-  NAMA_LEMBAR_TENTANG, putuskanLaporan, kunciHilang, segmenModul, segmenDihapus, teksTentang,
+  NAMA_LEMBAR_TENTANG, putuskanLaporan, tahunBekuSebelum, kunciHilang, segmenModul, segmenDihapus, teksTentang,
   type BerkasLaporan, type ModulLaporan, type StatusLaporan,
 } from '@/lib/shared/laporan-drive';
 import { penyediaBlud } from '@/lib/data/laporan-drive-blud';
@@ -44,6 +44,27 @@ export const PENYEDIA_LAPORAN: Partial<Record<ModulLaporan, PenyediaLaporan>> = 
   pk: penyediaPk,
   iki: penyediaIki,
 };
+
+/** Kolom `drive_laporan.jejak`/`jejak_menunggu` = VARCHAR(64). */
+const PANJANG_JEJAK = 64;
+
+/**
+ * Jejak penyedia boleh panjang (mis. Rekap PJ = jejak tahun ini + tahun lalu = 65 huruf); yang dicatat diringkas jadi md5
+ * di SATU tempat untuk semua penyedia. Uji server 2026-12-02: jejak 65 huruf menolak INSERT SESUDAH berkas terunggah,
+ * jadi tiap putaran melahirkan salinan kembar di Drive.
+ */
+export function jejakAman(jejak: string): string {
+  return jejak.length <= PANJANG_JEJAK ? jejak : createHash('md5').update(jejak).digest('hex');
+}
+
+/** Kolom `drive_laporan.nama` = VARCHAR(255): PK = unit (≤120) + nama (≤120) + tanggal + ekstensi bisa 261. Ekstensi dipertahankan. */
+const PANJANG_NAMA = 255;
+export function namaAman(nama: string): string {
+  if (nama.length <= PANJANG_NAMA) return nama;
+  const titik = nama.lastIndexOf('.');
+  const ext = titik > 0 && nama.length - titik <= 6 ? nama.slice(titik) : '';
+  return nama.slice(0, PANJANG_NAMA - ext.length).trimEnd() + ext;
+}
 
 // ─── Sidik isi berkas ────────────────────────────────────────────────────────
 
@@ -99,7 +120,9 @@ export async function tulisBerkasLaporan(o: {
     try {
       const m = await metadataBerkasDrive(o.lama!.file_id!);
       const [lama] = await queryMany<{ md5: string | null }>(sql`SELECT md5 FROM drive_laporan WHERE kunci = ${o.kunci}`);
-      if (!m.trashed && lama?.md5 && m.md5 && m.md5 !== lama.md5 && m.olehKami === false) luar = { oleh: m.oleh };
+      // md5 saja yang menentukan (pola BBA `periksaLuar`): Drive akun PRIMA sering = akun yang dipakai orang kantor
+      // menyunting, jadi `lastModifyingUser.me` true pun bisa suntingan tangan. Siapa penyuntingnya hanya disebut.
+      if (!m.trashed && lama?.md5 && m.md5 && m.md5 !== lama.md5) luar = { oleh: m.oleh };
     } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
     if (o.lama!.nama !== o.nama) {
       try { await ubahNamaDrive(o.lama!.file_id!, o.nama); langkah++; } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
@@ -166,8 +189,9 @@ export type HasilKirimLaporan =
   | { status: 'belum-diatur' } | { status: 'mati' } | { status: 'sibuk' }
   | { status: 'selesai'; dikirim: string[]; tetap: number; dipindah: string[]; galat: string[]; luar: string[]; sisa: boolean };
 
-/** `tahunIni`/`saringKunci` hanya untuk uji (kotak pasir) — pemanggil aplikasi tidak mengirimnya. */
-export interface OpsiKirimLaporan { batas?: number; batasWaktuMs?: number; tahunIni?: number; saringKunci?: (kunci: string) => boolean }
+/** `tahunIni`/`bekuSebelum`/`saringKunci` hanya untuk uji (kotak pasir) — pemanggil aplikasi tidak mengirimnya.
+ *  `bekuSebelum` tanpa isian = `tahunIni` bila dioper uji, selain itu `tahunBekuSebelum(hari ini WIB)`. */
+export interface OpsiKirimLaporan { batas?: number; batasWaktuMs?: number; tahunIni?: number; bekuSebelum?: number; saringKunci?: (kunci: string) => boolean }
 
 export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = {}): Promise<HasilKirimLaporan> {
   const mulai = Date.now();
@@ -183,7 +207,9 @@ export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = 
   return withTransaction(async ({ tx }) => {
     if (!(await kunciPengirim(tx))) return { status: 'sibuk' } as const;
     const status = new Map([...(await bacaStatus())].filter(([k]) => saringKunci(k)));
-    const tahunIni = opsi.tahunIni ?? Number(tanggalHariIniWIB().slice(0, 4));
+    const hariIni = tanggalHariIniWIB();
+    const tahunIni = opsi.tahunIni ?? Number(hariIni.slice(0, 4));
+    const bekuSebelum = opsi.bekuSebelum ?? opsi.tahunIni ?? tahunBekuSebelum(hariIni);
     const h = { langkah: 0, dikirim: [] as string[], tetap: 0, dipindah: [] as string[], galat: [] as string[], luar: [] as string[] };
     const habis = () => h.langkah >= batas || Date.now() - mulai > batasWaktuMs;
     const pastikan = await buatPenjaminJalur({ habis, langkah: () => { h.langkah++; } });
@@ -192,13 +218,13 @@ export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = 
       if (habis()) break;
       const p = PENYEDIA_LAPORAN[modul]!;
       let daftar: BerkasLaporan[];
-      try { daftar = (await p.daftar(tahunIni)).filter(b => saringKunci(b.kunci)); }
+      try { daftar = (await p.daftar(tahunIni)).filter(b => saringKunci(b.kunci)).map(b => ({ ...b, jejak: jejakAman(b.jejak), nama: namaAman(b.nama) })); }
       catch (e) { h.galat.push(`${LABEL_MODUL_LAPORAN[modul]}: daftar berkas gagal dibaca — ${ringkasGalat(e)}`); continue; }
 
       for (const b of daftar) {
         if (habis()) break;
         const r = status.get(b.kunci);
-        const putusan = putuskanLaporan(r, b, Date.now(), tahunIni, paksa);
+        const putusan = putuskanLaporan(r, b, Date.now(), bekuSebelum, paksa);
         if (putusan.aksi === 'lewati') continue;
         if (putusan.aksi === 'tunda') {
           if (putusan.catat) {
@@ -212,8 +238,13 @@ export async function kirimLaporanModul(paksa = false, opsi: OpsiKirimLaporan = 
         try {
           const isi = await p.tulis(b);
           if ('lewat' in isi) {
+            // Nama ikut dicatat (berkas yang sudah ada diganti namanya dulu) — kalau tidak, nama lama ≠ nama baru membuat
+            // `putuskanLaporan` menyusun ulang dokumen setengah jadi tiap putaran, dan tiap putaran menulis audit.
+            if (r?.file_id && !r.dihapus_pada && r.nama !== b.nama) {
+              try { await ubahNamaDrive(r.file_id, b.nama); h.langkah++; } catch (e) { if (kodeGalatDrive(e) !== 404) throw e; }
+            }
             await sql`INSERT INTO drive_laporan (kunci, modul, nama, jejak, jejak_menunggu, galat, galat_pada) VALUES (${b.kunci}, ${modul}, ${b.nama}, ${b.jejak}, ${b.jejak}, ${isi.lewat.slice(0, 500)}, NOW())
-              ON DUPLICATE KEY UPDATE jejak = VALUES(jejak), jejak_menunggu = VALUES(jejak_menunggu), galat = VALUES(galat), galat_pada = NOW()`;
+              ON DUPLICATE KEY UPDATE nama = VALUES(nama), jejak = VALUES(jejak), jejak_menunggu = VALUES(jejak_menunggu), galat = VALUES(galat), galat_pada = NOW()`;
             h.galat.push(`${b.nama}: ${isi.lewat}`);
             continue;
           }
