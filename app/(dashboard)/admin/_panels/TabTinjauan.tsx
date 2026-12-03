@@ -29,6 +29,7 @@ import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import {
   MODUL_TINJAUAN, tinjauanKeAoa, type BarisTinjauan,
 } from '@/lib/admin/tinjauan-baris';
+import type { FolderDriveTinjauan, TandaPemegang } from '@/lib/admin/folder-drive-tinjauan';
 
 const tgl = (v: string | null) => v
   ? new Date(v).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -42,15 +43,17 @@ export function TabTinjauan({ onKeAkses }: { onKeAkses: (userId: number) => void
   const [bulan, setBulan]   = useState(6);
   const [sibuk, setSibuk]   = useState(false);
   const [belumSaja, setBelumSaja] = useState(true);
+  const [folderDrive, setFolderDrive] = useState<FolderDriveTinjauan | null>(null);
 
   const muat = useCallback(async () => {
     setSibuk(true);
     const j = await fetchJson('/api/admin/tinjauan') as
-      { ok: boolean; data?: BarisTinjauan[]; bulan?: number; message?: string };
+      { ok: boolean; data?: BarisTinjauan[]; bulan?: number; folderDrive?: FolderDriveTinjauan; message?: string };
     setSibuk(false);
     if (!j.ok || !j.data) { toast.error(j.message ?? 'Gagal memuat daftar tinjauan.'); return; }
     setBaris(j.data);
     if (j.bulan) setBulan(j.bulan);
+    setFolderDrive(j.folderDrive ?? null);
   }, []);
 
   /* eslint-disable-next-line react-hooks/set-state-in-effect -- pemuatan awal; pola yang dipakai seluruh panel di folder ini. */
@@ -198,6 +201,71 @@ export function TabTinjauan({ onKeAkses }: { onKeAkses: (userId: number) => void
             </tbody>
           </table>
         </div>
+      )}
+
+      {folderDrive && <BagianFolderDrive data={folderDrive} />}
+    </div>
+  );
+}
+
+const LABEL_TANDA: Record<Exclude<TandaPemegang, null>, { teks: string; kelas: string }> = {
+  'akun-drive': { teks: 'AKUN DRIVE PRIMA', kelas: 'badge-gray' },
+  asing:        { teks: 'BUKAN AKUN PRIMA', kelas: 'badge-yellow' },
+  nonaktif:     { teks: 'AKUN TIDAK AKTIF', kelas: 'badge-red' },
+  diarsipkan:   { teks: 'AKUN DIARSIPKAN', kelas: 'badge-red' },
+};
+
+/**
+ * W5 — siapa memegang folder laporan di Drive. Hanya dibaca dari Uji Drive terakhir: berkas di Drive tidak
+ * tunduk pada hak akses PRIMA, jadi yang bisa dikerjakan di sini hanya melihat. Mencabutnya di Drive.
+ */
+function BagianFolderDrive({ data }: { data: FolderDriveTinjauan }) {
+  return (
+    <div className="ap-tj-drive">
+      <div className="ap-section-title" style={{ margin: 0, border: 'none', padding: 0 }}>FOLDER DRIVE</div>
+      <div className="ap-pa-catatan">
+        <span>
+          {data.waktu
+            ? <>Dari Uji Drive <b>{data.waktu}</b>. </>
+            : <>Drive belum pernah diuji. </>}
+          Berbagi folder diatur di Google Drive, bukan di PRIMA, jadi mencabutnya juga di sana. Jalankan Uji lagi
+          di tab Drive &amp; Backup supaya daftar ini terbaru.
+        </span>
+      </div>
+      {!data.adaData ? (
+        <div className="ap-tj-sub">
+          {data.waktu ? 'Uji terakhir dibuat sebelum email pemegang folder ikut dicatat. ' : ''}
+          Jalankan Uji di tab Drive &amp; Backup untuk mengisi daftar ini.
+        </div>
+      ) : (
+        <>
+          <div className="ap-tj-sub">
+            {data.folder.length} folder terbaca
+            {data.takTerbaca > 0 && ` · ${data.takTerbaca} folder tidak bisa dibaca izinnya, periksa langsung di Drive`}
+            {` · ${data.jumlahAsing} email bukan akun PRIMA · ${data.jumlahNonaktif} akun tidak aktif atau diarsipkan`}
+          </div>
+          <div className="ap-table-wrap">
+            <table className="ap-table">
+              <thead><tr><th>FOLDER</th><th>PEMEGANG</th></tr></thead>
+              <tbody>
+                {data.folder.map(f => (
+                  <tr key={f.folderId}>
+                    <td style={{ minWidth: 200 }}>{f.nama}</td>
+                    <td>
+                      {f.pemegang.length === 0 ? <span className="ap-tj-sub">—</span> : f.pemegang.map(p => (
+                        <div key={p.email} className="ap-tj-pemegang">
+                          <span className="mono">{p.email}</span>
+                          {p.akun && <span className="ap-tj-sub">{p.akun.username}</span>}
+                          {p.tanda && <span className={`ap-badge ${LABEL_TANDA[p.tanda].kelas}`}>{LABEL_TANDA[p.tanda].teks}</span>}
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );

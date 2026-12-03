@@ -15,7 +15,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getSession } from '@/lib/security/auth'
 import { writeAuditLog } from '@/lib/security/auditlog'
-import { BULAN_TINJAUAN, daftarTinjauan, tandaiDitinjau } from '@/lib/admin/tinjauan'
+import { BULAN_TINJAUAN, daftarTinjauan, folderDriveTinjauan, tandaiDitinjau } from '@/lib/admin/tinjauan'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,7 +35,8 @@ export async function GET() {
     // `bulan` ikut dipulangkan, bukan diketik di layar: ambang "kedaluwarsa" dipakai
     // SQL untuk menyaring DAN oleh layar untuk menjelaskan penyaringnya. Dua angka di
     // dua tempat akan berbeda pada hari salah satunya disunting.
-    return NextResponse.json({ ok: true, data: await daftarTinjauan(), bulan: BULAN_TINJAUAN })
+    const [data, folderDrive] = await Promise.all([daftarTinjauan(), folderDriveTinjauan()])
+    return NextResponse.json({ ok: true, data, bulan: BULAN_TINJAUAN, folderDrive })
   } catch (error) {
     console.error('[Tinjauan GET Error]', error)
     return NextResponse.json({ ok: false, message: 'Terjadi kesalahan server.' }, { status: 500 })

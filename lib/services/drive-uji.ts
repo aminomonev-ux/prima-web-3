@@ -37,7 +37,11 @@ export interface HasilUji {
  * tautannya. `takTerbaca` = izinnya tidak bisa dibaca akun PRIMA (folder buatan pemilik, scope drive.file) — disebut,
  * supaya diamnya tidak dibaca "aman".
  */
-export interface PeriksaBerbagi { diperiksa: number; takTerbaca: number; publik: { nama: string; folderId: string }[] }
+export interface PeriksaBerbagi {
+  diperiksa: number; takTerbaca: number; publik: { nama: string; folderId: string }[]
+  /** W5 Pusat Kendali — email pemegang tiap folder yang izinnya terbaca. Tidak ada di hasil uji sebelum 3 Des 2026. */
+  pemegang?: { nama: string; folderId: string; email: string[] }[]
+}
 
 /** Batas folder yang diperiksa per uji (satu panggilan Google per folder). */
 const BATAS_PERIKSA_BERBAGI = 80;
@@ -54,12 +58,13 @@ async function periksaBerbagi(induk: string | null, tujuan: HasilUjiTujuan[]): P
     return ['08 Laporan Modul', ...ruas.slice(1).map((_, i) => namaKunci.get(ruas.slice(0, i + 2).join(':')) ?? ruas[i + 1])].join(' › ');
   };
   for (const f of laporan) if (!calon.has(f.folder_id)) calon.set(f.folder_id, jalurNama(f.kunci));
-  const h: PeriksaBerbagi = { diperiksa: 0, takTerbaca: 0, publik: [] };
+  const h: PeriksaBerbagi = { diperiksa: 0, takTerbaca: 0, publik: [], pemegang: [] };
   for (const [folderId, nama] of [...calon].slice(0, BATAS_PERIKSA_BERBAGI)) {
     h.diperiksa++;
     const a = await aksesFolderDrive(folderId);
-    if (!a) h.takTerbaca++;
-    else if (a.semua) h.publik.push({ nama, folderId });
+    if (!a) { h.takTerbaca++; continue; }
+    if (a.semua) h.publik.push({ nama, folderId });
+    h.pemegang!.push({ nama, folderId, email: [...new Set(a.email)].sort() });
   }
   return h;
 }

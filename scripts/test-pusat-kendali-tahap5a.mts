@@ -61,7 +61,8 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
     && JSON.stringify(pilihanSah('rencana_aksi', keyMenuRenaksi('pengaturan'), 'PROGRAM')) === JSON.stringify(['LIHAT', 'TIDAK']))
   cek('B4 punyaMenu Renaksi true', (MODUL_APPS_DATA as readonly { kunci: string; punyaMenu: boolean }[]).find((m) => m.kunci === 'rencana_aksi')?.punyaMenu === true)
   const ma = kode('app/api/admin/menu-access/route.ts')
-  cek('B5 baris terkunci menyebut Pengaturan & Reset Realisasi', ma.includes('appKey === APP_RENAKSI') && ma.includes("'Reset Realisasi indikator'"))
+  // Sejak Tahap 6 baris terkunci diturunkan dari WEWENANG_KHUSUS (W1).
+  cek('B5 baris terkunci menyebut Pengaturan & Reset Realisasi', ma.includes('wewenangModul(appKey)') && kode('lib/akses/wewenang-khusus.ts').includes("app: APP_RENAKSI, aksi: 'Reset Realisasi indikator', peran: PERAN_ADMIN_RENAKSI,"))
 }
 
 // ── C. Route ─────────────────────────────────────────────────────────────────

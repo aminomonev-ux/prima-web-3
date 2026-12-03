@@ -25,7 +25,7 @@ import { toast } from 'sonner';
 import {
   Search, Save, RotateCcw, ChevronDown, ChevronRight, KeyRound, Power, LogOut,
   Archive, Trash2, UserPlus, PackageOpen, PackagePlus, ShieldAlert, Info, Unlock, X,
-  History, CalendarClock, Inbox, Check, Hourglass,
+  History, CalendarClock, Inbox, Check, Hourglass, ShieldCheck,
 } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
@@ -943,6 +943,26 @@ export function TabPusatAkses(
                 );
               })}
             </div>
+
+            {/* W1 — wewenang yang melekat pada PERAN, di luar izin menu. Tidak bisa diatur di sini:
+                daftarnya ditulis di kode (lib/akses/wewenang-khusus.ts). */}
+            {berkas.wewenang.length > 0 && (
+              <div className="ap-pa-wewenang">
+                <div className="ap-section-title" style={{ margin: 0, border: 'none', padding: 0 }}>WEWENANG KHUSUS</div>
+                <div className="ap-pa-wewenang-sebab">
+                  Karena perannya {ROLE_LABELS[u.role] ?? u.role}, orang ini juga boleh:
+                  {draRole !== u.role && ' (dihitung dari peran yang tersimpan; peran baru membawa daftarnya sendiri sesudah Simpan)'}
+                </div>
+                <ul>
+                  {berkas.wewenang.map(w => (
+                    <li key={w.kunci} className={w.berlaku ? '' : 'mati'}>
+                      <ShieldCheck size={12} style={{ flexShrink: 0 }}/>
+                      <span><b>{w.modul}</b> · {w.aksi}{!w.berlaku && ' (berlaku kalau aksesnya ke modul ini dibuka)'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="ap-pa-garis">
               <div className="ap-pa-baris-judul">

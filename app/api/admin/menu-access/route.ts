@@ -24,19 +24,14 @@ import {
   MENU_APP_KEYS, aplikasiMenu, infoMenu, izinMenuRegistry, type Izin,
 } from '@/lib/registry/menu-apps'
 import {
-  APP_BLUD, APP_IKI, APP_KINERJA, APP_PK, APP_RENAKSI, APP_USULAN, IzinBerubahError, getIzinOrang, getIzinPeran, sidikJariIzin,
+  APP_BLUD, APP_USULAN, IzinBerubahError, getIzinOrang, getIzinPeran, sidikJariIzin,
   simpanIzinOrang, simpanIzinPeran,
 } from '@/lib/data/menu-access'
-import { LANTAI_EDIT, LABEL_MENU_PK, type MenuPk } from '@/lib/pk/peran'
-import { PERAN_PENGATURAN_KINERJA } from '@/lib/kinerja/peran'
-import { PERAN_ADMIN_RENAKSI } from '@/lib/renaksi/peran'
 import { LABEL_MENU_USULAN, PERAN_MENU_USULAN } from '@/lib/usulan/peran'
-import { MASTER_HAPUS_ROLES } from '@/lib/data/kinerja-schemas'
+import { wewenangModul, wewenangPeran } from '@/lib/akses/wewenang-khusus'
 import { MenuAccessBodySchema } from '@/lib/data/menu-access-schemas'
 import { checkRateLimit, getClientIp } from '@/lib/security/ratelimit'
-import { PERAN_PEMBATAL_FINAL, RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_SECONDS } from '@/lib/constants'
-import { BLUD_HAPUS_VERSI_ROLES } from '@/lib/blud/schemas'
-import { BLUD_BUKA_PERIODE_ROLES } from '@/lib/blud/realisasi-schemas'
+import { RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_SECONDS } from '@/lib/constants'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,42 +50,15 @@ function daftarMenu(appKey: string) {
  * alih-alih mengira fiturnya lupa dibuat.
  */
 function aksiTerkunci(appKey: string) {
-  if (appKey === APP_BLUD) {
-    return [
-      { label: 'Hapus versi DPA / Pergeseran', peran: [...BLUD_HAPUS_VERSI_ROLES] },
-      { label: 'Buka kembali periode yang sudah ditutup', peran: [...BLUD_BUKA_PERIODE_ROLES] },
-    ]
-  }
-  if (appKey === APP_PK) {
-    // Pasangan dari `editHanyaPeran` di registry: sel EDIT-nya mati, dan baris ini
-    // yang menjelaskan kenapa. Satu tanpa yang lain menyisakan saklar mati tanpa sebab.
-    return (Object.keys(LANTAI_EDIT) as MenuPk[]).map((m) => ({
-      label: `Ubah ${LABEL_MENU_PK[m]}`,
-      peran: [...(LANTAI_EDIT[m] ?? [])],
-    }))
-  }
-  if (appKey === APP_KINERJA) {
-    return [
-      { label: 'Ubah Pengaturan (Reset & hapus versi)', peran: [...PERAN_PENGATURAN_KINERJA] },
-      { label: 'Hapus entri Master Rekening', peran: [...MASTER_HAPUS_ROLES] },
-    ]
-  }
-  if (appKey === APP_RENAKSI) {
-    return [
-      { label: 'Ubah Pengaturan (Kunci Periode & Duplikasi Tahun)', peran: [...PERAN_ADMIN_RENAKSI] },
-      { label: 'Reset Realisasi indikator', peran: [...PERAN_ADMIN_RENAKSI] },
-    ]
-  }
+  // Satu sumber dengan berkas orang (W1): `WEWENANG_KHUSUS` mengimpor konstanta asalnya.
+  const khusus = wewenangModul(appKey).map((w) => ({ label: w.aksi, peran: w.peran }))
   if (appKey === APP_USULAN) {
     // Langkah alur hanya bisa dipersempit: peran lain tidak ditawari sama sekali (`hanyaUntukPeran`).
-    return (['pengajuan', 'bidang', 'telaah', 'verifikasi', 'hapus', 'kelola-user'] as const).map((m) => ({
+    return [...khusus, ...(['pengajuan', 'bidang', 'telaah', 'verifikasi', 'hapus', 'kelola-user'] as const).map((m) => ({
       label: `Menu ${LABEL_MENU_USULAN[m]}`, peran: [...PERAN_MENU_USULAN[m]],
-    }))
+    }))]
   }
-  if (appKey === APP_IKI) {
-    return [{ label: 'Buka FINAL & hapus dokumen FINAL', peran: [...PERAN_PEMBATAL_FINAL] }]
-  }
-  return []
+  return khusus
 }
 
 function keluarkan(peta: Map<string, Izin>) {
@@ -176,6 +144,7 @@ export async function GET(req: NextRequest) {
       efektif,
       jumlahUser: Number(jumlah?.n ?? 0),
       terkunci: aksiTerkunci(appKey),
+      wewenangPeran: wewenangPeran(role),
     })
   } catch (err) {
     console.error('[API /admin/menu-access GET]', err)

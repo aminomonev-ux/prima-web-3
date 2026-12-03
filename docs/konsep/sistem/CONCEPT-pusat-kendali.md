@@ -226,6 +226,10 @@ tindakannya tetap di BBA.
   tab Peran.
 - **Uji pemindai.** Gagal bila ada `export const *_ROLES` / `PERAN_*` yang belum terdaftar.
 - Aturan pemantau A4 (§6.2) memakai daftar ini untuk menandai perubahan peran yang membuka wewenang khusus.
+- **Dipasang 3 Des (Tahap 6b).** `lib/akses/wewenang-khusus.ts` (server saja, bukan daun: `PERAN_TEMBUS_SAKELAR`
+  tinggal di guard.ts). 13 entri; baris terkunci Admin Panel kini turunan daftar ini, jadi BBA ikut punya barisnya.
+  Yang sengaja bukan wewenang khusus (struktur peran, tangga promosi, `PERAN_PENGUBAH_PAGU` yang sejak Tahap 5b jadi
+  menu Pagu BLUD, bawaan menu E-Anggaran/PK, langkah alur Usulan) tertulis beralasan di uji pemindai.
 
 **W2. Tinjauan Akses tidak meninjau izin menu per orang. (K–S)** Pengadaan BBA dan (sejak 1 Des) Ubah Penawaran
 diberikan per orang, tapi `MODUL_TINJAUAN` hanya pintu modul. Saran: kolom "Perkecualian menu" + akses berjangka
@@ -246,6 +250,8 @@ Ganti jadi "Promosi Peran" (`id` tab tetap).
   sudah NONAKTIF tapi masih memegang folder, ditandai. Mencabutnya tetap di Drive.
 - **Batas.** Tautan "Buka di Drive" (`/api/laporan-drive/tautan`) sudah memakai pagar modul yang sama dengan tombol
   Unduh; Usulan khusus ADMIN. Yang tidak bisa dijaga PRIMA hanya berkasnya sendiri, dan itulah yang ditinjau di sini.
+- **Dipasang 3 Des (Tahap 6b).** Uji menyimpan email pemegang per folder terbaca; bagian Folder Drive di Tinjauan
+  (layar saja, belum ikut Excel tinjauan). Email akun Drive PRIMA sendiri diberi tanda sendiri, bukan "bukan akun".
 
 **W6–W9 berlaku untuk SEMUA modul**, bukan BBA saja (penegasan pemilik, 2 Des). Ketiganya dibangun di atas
 `MENU_APPS`, jadi modul apa pun yang terdaftar di sana otomatis ikut: hari ini BLUD, PK, BBA; sesudah §13 seluruh
@@ -653,7 +659,7 @@ Prinsip tiap tahap:
 | **3 — Kesehatan Sistem** ✅ 3 Des | K1 denyut + tab Tugas terjadwal, K2, K3 `MIGRASI_WAJIB`, K4, K5, rel baru §3, jalur kabar §5.3 untuk temuan merah | nol; build ulang menulis `prima-versi.json` | cron yang mati / build lama / migrasi belum jalan tampil merah tanpa membuka PowerShell | Tahap 1 (§5.1) |
 | **4 — Izin per menu: fondasi + E-Anggaran** ✅ 3 Des | `lib/akses/aturan-menu.ts` + uji pemindai route generik (§13.1), lalu E-Anggaran (9 menu §13.2) + tugasnya | nol | tiap route tulis E-Anggaran berpagar menu; uji pembanding: semua peran tetap EDIT seperti sebelumnya | Tahap 2 (layar pengaturannya) |
 | **5 — Izin per menu: modul lain** | 5a Renaksi ✅ 3 Des · 5b Usulan ✅ 3 Des (panel alur berlantai peran) · 5c IKI ✅ 3 Des · 5d LKJIP ✅ 3 Des — tiap modul satu commit & satu pemasangan, membawa tugas W8-nya | nol | sama seperti Tahap 4, per modul | Tahap 4 |
-| **6 — Wewenang & Dashboard** | W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |
+| **6 — Wewenang & Dashboard** | 6a Dashboard per kartu ✅ 3 Des · 6b W1 + W5 ✅ 3 Des — W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |
 | **7 — Penjaga fase 1** | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
 | **8 — Bekukan penyimpanan** | §7.1, pintasan dari Insiden | nol | tulis 503 `MODUL_BACA_SAJA`, baca/cetak tetap jalan, kembali sendiri saat tenggat | Tahap 7 |
 | **9 — Pelengkap** | K6, J2, J1 Excel, R1, R2, jeda tugas terjadwal | nol | | — |

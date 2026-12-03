@@ -49,6 +49,8 @@ interface DataRole extends DataUmum {
   role: string;
   bawaanKode: Record<string, Izin>;
   jumlahUser: number;
+  /** W1 — wewenang khusus peran ini di SEMUA modul (`WEWENANG_KHUSUS`). */
+  wewenangPeran?: { kunci: string; aksi: string; modul: string }[];
 }
 type Data = DataUser | DataRole;
 
@@ -308,7 +310,9 @@ function selisih(nilai: Record<string, Izin>, bawaan: Record<string, Izin>) {
  * di berkas ini sejak awal dan harus tetap terbaca — layar yang menawarkan saklar di
  * sini akan membuat orang mengira sudah membuka pintu untuk satu peran penuh.
  */
-function PintuPeran({ role, jumlahUser }: { role: string; jumlahUser: number | null }) {
+function PintuPeran({ role, jumlahUser, wewenang }: {
+  role: string; jumlahUser: number | null; wewenang: { kunci: string; aksi: string; modul: string }[] | null;
+}) {
   const stat = useStatKuota().find(s => s.role === role);
   const pintu = barisPintu(role, null);
   const otomatis = pintu.filter(p => p.terbuka);
@@ -353,6 +357,20 @@ function PintuPeran({ role, jumlahUser }: { role: string; jumlahUser: number | n
             mengatur izin <b>di dalam</b> modul, bukan akses masuk ke modulnya.
           </div>
         </>
+      )}
+
+      {wewenang && wewenang.length > 0 && (
+        <div style={{ marginTop: 11, paddingTop: 10, borderTop: '1px solid var(--ma-line)' }}>
+          <div style={{ fontSize: 10.5, color: 'var(--ma-dim)', marginBottom: 6 }}>
+            Wewenang khusus peran ini, ditetapkan di kode dan tidak diatur di sini:
+          </div>
+          {wewenang.map(w => (
+            <div key={w.kunci} style={{ fontSize: 11, color: 'var(--ma-fg)', display: 'flex', alignItems: 'center', gap: 6, lineHeight: 1.7 }}>
+              <ShieldCheck size={11} style={{ flexShrink: 0 }} />
+              <span><b>{w.modul}</b> · {w.aksi}</span>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -417,7 +435,8 @@ function AturanPeran({ isSA }: { isSA: boolean }) {
 
   return (
     <div style={{ maxWidth: 620 }}>
-      <PintuPeran role={roleAktif} jumlahUser={data?.scope === 'role' ? data.jumlahUser : null} />
+      <PintuPeran role={roleAktif} jumlahUser={data?.scope === 'role' ? data.jumlahUser : null}
+        wewenang={data?.scope === 'role' ? data.wewenangPeran ?? [] : null} />
 
       {/* Kalimat ini sempat menunjuk "tombol MENU di tab User Management" — tab yang
           dimatikan Tahap 5. Menyebut tombol yang tidak ada lagi menyuruh orang mencari

@@ -37,6 +37,7 @@ import { tutupYangSudahTerbukaTx, type PermintaanDitutup } from '@/lib/admin/per
 import { assertQuotaAvailableTx } from '@/lib/security/promotion'
 import { putusSesiPengguna } from '@/lib/security/sesi'
 import { RETENSI_AUDIT } from '@/lib/security/retensi-audit'
+import { wewenangPeran } from '@/lib/akses/wewenang-khusus'
 
 // Aturan pintunya + bentuk berkasnya tinggal di `pintu-akses.ts` — berkas DAUN tanpa
 // satu pun impor server. Berkas ini yang membaca DB, jadi ia TIDAK BOLEH jadi tempat
@@ -99,6 +100,7 @@ export async function berkasOrang(userId: number): Promise<BerkasOrang | null> {
     menu: blokMentah as BlokMenu[],
     appAccess,
     jangka,
+    wewenang: wewenangPeran(u.role, terbuka),
   }
 }
 

@@ -447,6 +447,12 @@
 /* Garis waktu satu orang (Tahap 7 · P8). Daftar bernomor waktu, terbaru di atas —
    yang dicari orang hampir selalu "apa yang paling belakangan terjadi". */
 .ap-pa-garis{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--ap-line);padding-top:13px;}
+/* W1 — wewenang khusus karena peran: dibaca, tidak diatur. Yang modulnya tertutup bagi orang itu dipudarkan lewat warna (bukan opacity). */
+.ap-pa-wewenang{display:flex;flex-direction:column;gap:7px;border-top:1px solid var(--ap-line);padding-top:13px;}
+.ap-pa-wewenang-sebab{font-size:11px;color:var(--ap-dim);}
+.ap-pa-wewenang ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;}
+.ap-pa-wewenang li{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ap-fg);}
+.ap-pa-wewenang li.mati{color:var(--ap-dim);}
 .ap-pa-peristiwa{list-style:none;display:flex;flex-direction:column;gap:2px;max-height:320px;overflow-y:auto;padding-right:2px;}
 .ap-pa-peristiwa li{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:7px;}
 .ap-pa-peristiwa li:nth-child(odd){background:var(--ap-aksen-bg);}
@@ -616,6 +622,10 @@
 .ap-pa-seg button:disabled{cursor:default;}
 .ap-pa-hilang{margin:6px 0 0 16px;padding:0;font-size:11px;line-height:1.7;}
 .ap-tj-khusus{font-size:10.5px;line-height:1.6;min-width:180px;color:var(--ap-fg2);}
+/* W5 — pemegang folder Drive (dari Uji Drive terakhir). */
+.ap-tj-drive{display:flex;flex-direction:column;gap:9px;margin-top:22px;border-top:1px solid var(--ap-line);padding-top:14px;}
+.ap-tj-pemegang{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px;line-height:1.9;color:var(--ap-fg);}
+.ap-tj-pemegang .ap-tj-sub{margin-top:0;}
 
 /* Pusat Kendali Tahap 3 — tab Tugas terjadwal (K1). */
 .ap-tt-tabel td{vertical-align:top;}

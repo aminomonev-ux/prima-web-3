@@ -15,6 +15,8 @@
 
 import { sql, sqlInt, withTransaction } from '@/lib/data/db'
 import { BULAN_TINJAUAN, susunBaris, type BarisTinjauan, type BarisMentah } from '@/lib/admin/tinjauan-baris'
+import { tinjauFolderDrive, type FolderDriveTinjauan } from '@/lib/admin/folder-drive-tinjauan'
+import { KUNCI_UJI_TERAKHIR } from '@/lib/services/drive-uji'
 
 export {
   BULAN_TINJAUAN, MODUL_TINJAUAN, susunBaris, tinjauanKeAoa,
@@ -75,3 +77,18 @@ export async function tandaiDitinjau(userId: number, olehUserId: number): Promis
   return ada
 }
 
+
+/**
+ * W5 — pemegang folder laporan di Drive, dari hasil Uji Drive TERAKHIR (tidak memanggil Google).
+ * Akun yang diarsipkan ikut dibaca supaya emailnya dikenali sebagai "diarsipkan", bukan "asing".
+ */
+export async function folderDriveTinjauan(): Promise<FolderDriveTinjauan> {
+  let uji: Parameters<typeof tinjauFolderDrive>[0] = null
+  try {
+    const r = await sql`SELECT value FROM app_config WHERE \`key\` = ${KUNCI_UJI_TERAKHIR} LIMIT 1` as { value?: unknown }[]
+    if (r[0]?.value) uji = JSON.parse(String(r[0].value))
+  } catch { uji = null }
+  const akun = await sql`SELECT email, username, status, (deleted_at IS NOT NULL) AS diarsipkan FROM users` as
+    { email: string | null; username: string; status: string; diarsipkan: number }[]
+  return tinjauFolderDrive(uji, akun.map((a) => ({ ...a, diarsipkan: Number(a.diarsipkan) === 1 })))
+}

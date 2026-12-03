@@ -15,6 +15,7 @@
 // Aturan aksesnya sendiri TIDAK ditulis ulang di sini — ia memanggil `bolehMasukModul`
 // yang sama dengan pagar sungguhannya. Yang ditambahkan cuma kalimat sebabnya.
 
+import type { WewenangTampil } from '@/lib/akses/wewenang-khusus'
 import { ROLE_LABELS } from '@/lib/constants'
 import { MODUL_APPS, bolehMasukModul, type Modul } from '@/lib/registry/apps'
 import type { Izin, InfoMenu } from '@/lib/registry/menu-apps'
@@ -154,4 +155,6 @@ export type BerkasOrang = {
    * inilah yang menentukan kalimat "12 hari lagi" di layar.
    */
   jangka: Record<string, { berakhir: string; alasan: string }>
+  /** W1 — wewenang khusus karena perannya (dari `WEWENANG_KHUSUS`), dihitung server. */
+  wewenang: WewenangTampil[]
 }
