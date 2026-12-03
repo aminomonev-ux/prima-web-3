@@ -32,7 +32,11 @@ const SENGAJA_TANPA_TUGAS: Record<string, string> = {
 }
 for (const app of MENU_APPS) {
   const kunci = new Set(app.menus.map((m) => m.key))
-  cek(`A1 ${app.key}: punya tugas + Pemantau`, app.tugas.length >= 2 && app.tugas.some((t) => t.nama === 'Pemantau' && t.edit.length === 0))
+  // Modul yang SEMUA menunya baca saja (Dashboard: menu = kartu) tidak punya apa pun untuk "ditugaskan".
+  const semuaBaca = app.menus.every((m) => m.bacaSaja)
+  cek(`A1 ${app.key}: punya tugas + Pemantau (atau semua menu baca saja tanpa tugas)`, semuaBaca
+    ? app.tugas.length === 0
+    : app.tugas.length >= 2 && app.tugas.some((t) => t.nama === 'Pemantau' && t.edit.length === 0))
   const asing = app.tugas.flatMap((t) => t.edit.filter((k) => !kunci.has(k)))
   cek(`A2 ${app.key}: kunci tugas ⊆ menu modul (asing: ${asing.join(', ') || '-'})`, asing.length === 0)
   const bacaSaja = app.tugas.flatMap((t) => t.edit.filter((k) => app.menus.find((m) => m.key === k)?.bacaSaja))

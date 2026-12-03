@@ -3,6 +3,7 @@ import { requireAccess } from '@/lib/security/guard';
 import { isDashboardRole, dashboardRateLimit, DashboardQuerySchema } from '@/lib/data/dashboard-schemas';
 import { getModuleDetail, isDashModule } from '@/lib/data/dashboard';
 import { dashboardMati } from '../_guard';
+import { petaKartuDashboard } from '@/lib/dashboard/kartu-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,10 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ modul: stri
 
   const { modul } = await ctx.params;
   if (!isDashModule(modul)) return NextResponse.json({ ok: false, message: 'Modul tidak dikenal' }, { status: 404 });
+  // Rincian = tabel yang lebih rinci dari kartunya: aturan kartu yang SAMA (keputusan #7).
+  if (!(await petaKartuDashboard(g.session.userId, g.session.role))[modul]) {
+    return NextResponse.json({ ok: false, code: 'KARTU_TERTUTUP', message: 'Kartu ini tidak dibuka untuk akun Anda.' }, { status: 403 });
+  }
 
   const { searchParams } = new URL(req.url);
   const parsed = DashboardQuerySchema.safeParse({ tahun: searchParams.get('tahun') ?? undefined });

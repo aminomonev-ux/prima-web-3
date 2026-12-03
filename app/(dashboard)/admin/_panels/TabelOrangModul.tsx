@@ -202,11 +202,13 @@ export function TabelOrangModul({ isSA }: { isSA: boolean }) {
                       </div>
                     </td>
                     <td style={{ textAlign: 'left' }}>
+                      {data.tugas.length === 0 ? <span style={{ color: 'var(--ap-dim)' }}>—</span> : (
                       <select className="ap-select ap-tom-tugas" value="" disabled={!isSA} aria-label={`Pasang tugas untuk ${o.username}`}
                         onChange={e => pakaiTugas(o, e.target.value)}>
                         <option value="">{cocok ? `✓ ${cocok}` : 'Pasang tugas…'}</option>
                         {data.tugas.map(t => <option key={t.nama} value={t.nama}>{t.nama}: {t.keterangan}</option>)}
                       </select>
+                      )}
                     </td>
                     {data.menus.map(m => {
                       const v = d[m.key] ?? 'LIHAT';

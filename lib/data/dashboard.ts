@@ -3,6 +3,7 @@
 // Reuse data-layer existing tiap modul (jangan re-query mentah yang sudah ada
 // fungsinya). Audiens = role verif/admin → angka agregat penuh (lihat CONCEPT).
 
+import { KARTU_DASHBOARD, isKartuDashboard, type KartuDashboard, type PetaKartu } from '@/lib/dashboard/kartu';
 import { sql } from '@/lib/data/db';
 import { getKinerjaKpi, getLaporanSemua, versiAktifKinerja } from './kinerja';
 import { labelVersi } from '@/lib/kinerja/versi';
@@ -86,12 +87,13 @@ export interface RealisasiKinerjaSummary {
   per_level: RealisasiLevelStat[];
 }
 
+/** `null` = kartu tertutup untuk orang ini (Pusat Kendali §13.2 keputusan #7) — angkanya tidak dihitung sama sekali. */
 export interface DashboardSummary {
-  usulan: UsulanSummary;
-  eanggaran: EanggaranSummary;
-  blud: BludSummary;
-  renaksi: RenaksiSummary;
-  realisasiKinerja: RealisasiKinerjaSummary;
+  usulan: UsulanSummary | null;
+  eanggaran: EanggaranSummary | null;
+  blud: BludSummary | null;
+  renaksi: RenaksiSummary | null;
+  realisasiKinerja: RealisasiKinerjaSummary | null;
 }
 
 const RA_LEVELS: RaLevel[] = ['tujuan', 'sasaran', 'program', 'kegiatan', 'sub-kegiatan'];
@@ -286,26 +288,37 @@ async function getRenaksiAndRealisasi(tahun: number): Promise<{ renaksi: Renaksi
   };
 }
 
+/**
+ * `kartu` WAJIB: tanpa peta kartu orangnya, ringkasan tidak boleh dihitung (menghitung lalu menyembunyikan tetap
+ * mengirim angkanya ke peramban — pola `bolehSerapanBlud`). Bahannya dari `opsiRingkasanDashboard`.
+ */
 export async function getDashboardSummary(
   tahun: string,
-  opsi?: { bolehSerapanBlud?: boolean },
+  opsi: { kartu: PetaKartu; bolehSerapanBlud: boolean },
 ): Promise<DashboardSummary> {
+  const { kartu } = opsi;
+  const perluRa = kartu.renaksi || kartu['realisasi-kinerja'];
   const [usulan, eanggaran, blud, ra] = await Promise.all([
-    getUsulanSummary(tahun),
-    getEanggaranSummary(tahun),
-    getBludSummary(Number(tahun), opsi?.bolehSerapanBlud === true),
-    getRenaksiAndRealisasi(Number(tahun)),
+    kartu.usulan ? getUsulanSummary(tahun) : null,
+    kartu.eanggaran ? getEanggaranSummary(tahun) : null,
+    kartu.blud ? getBludSummary(Number(tahun), opsi.bolehSerapanBlud) : null,
+    perluRa ? getRenaksiAndRealisasi(Number(tahun)) : null,
   ]);
-  return { usulan, eanggaran, blud, renaksi: ra.renaksi, realisasiKinerja: ra.realisasiKinerja };
+  return {
+    usulan, eanggaran, blud,
+    renaksi: kartu.renaksi ? ra?.renaksi ?? null : null,
+    realisasiKinerja: kartu['realisasi-kinerja'] ? ra?.realisasiKinerja ?? null : null,
+  };
 }
 
 // ═══ DETAIL per-modul (drill-down DI DALAM app Dashboard — bukan navigasi ke modul) ═══
 // Tetap READ-ONLY & dijaga isDashboardRole yang sama. Tabel = rekap agregat per kategori.
 
-export const DASH_MODULES = ['usulan', 'eanggaran', 'blud', 'renaksi', 'realisasi-kinerja'] as const;
-export type DashModule = typeof DASH_MODULES[number];
+/** = KARTU_DASHBOARD (`lib/dashboard/kartu.ts`) — satu daftar untuk halaman rincian DAN izin kartu. */
+export const DASH_MODULES = KARTU_DASHBOARD;
+export type DashModule = KartuDashboard;
 export function isDashModule(v: string | null | undefined): v is DashModule {
-  return v != null && (DASH_MODULES as readonly string[]).includes(v);
+  return isKartuDashboard(v);
 }
 
 export interface PieDatum { name: string; value: number }

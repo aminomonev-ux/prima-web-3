@@ -23,6 +23,7 @@ export const APP_RENAKSI = 'rencana_aksi'
 export const APP_USULAN = 'usulan_aset'
 export const APP_IKI = 'iki'
 export const APP_LKJIP = 'lkjip'
+export const APP_DASHBOARD = 'dashboard'
 
 const IZIN_SAH: readonly Izin[] = ['EDIT', 'LIHAT', 'TIDAK']
 

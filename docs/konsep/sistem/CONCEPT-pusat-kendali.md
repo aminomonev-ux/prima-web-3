@@ -894,6 +894,11 @@ Kinerja), pilihan hanya Lihat/Tutup.
   - Halaman rincian `/dashboard/[modul]` memakai aturan yang sama, karena isinya tabel rekap yang lebih rinci.
   - Fungsi penentunya satu, `kartuDashboardTerbuka(peta Dashboard, peta izin modul)`, dipakai route ringkasan DAN
     route rincian, diuji per modul × keadaan (tanpa akses / LIHAT / ditutup di modul / ditutup di Dashboard).
+  - **Dipasang 3 Des (Tahap 6a).** Menu modul pasangan tiap kartu (`MENU_MODUL_KARTU`, `lib/dashboard/kartu.ts`):
+    Usulan → Rekap, E-Anggaran → Laporan, BLUD → DPA (serapan tetap ikut Realisasi), Renaksi → Cetak, Realisasi
+    Kinerja → Realisasi Renaksi. "Sengaja ditutup" dibaca dari penimpa TERSIMPAN (peran/orang = TIDAK), bukan izin
+    terhitung — bawaan "tidak punya akses" justru yang tidak boleh menutup kartu. Laporan E-Anggaran & Realisasi
+    Renaksi pintu modulnya (Admin Panel tak menawarkan Tutup), jadi dua kartu itu hanya bisa ditutup di menu Dashboard.
 
 ### 13.3 Urutan
 

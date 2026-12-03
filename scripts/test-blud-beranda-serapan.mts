@@ -247,11 +247,14 @@ cek('Serapan /dashboard memakai fungsi yang sama dengan Beranda',
   'kalau disalin, cepat atau lambat keduanya berbeda pendapat (L78)')
 cek('Pagu acuan realisasi disebut versinya, terpisah dari total_pagu DPA',
   /pagu_versi/.test(dash) && /pagu_sumber/.test(dash))
+// Sejak Pusat Kendali Tahap 6 bahannya dihitung SATU penolong (`opsiRingkasanDashboard`) — route DAN halaman.
+const kartuSrv = baca('lib/dashboard/kartu-server.ts')
 cek('Route memeriksa izin BLUD, bukan cuma isDashboardRole',
-  /petaIzinBlud\(g\.session\.userId, g\.session\.role\)/.test(route))
-cek('Route memeriksa sakelar realisasi', /app_status_blud_realisasi/.test(route))
+  /opsiRingkasanDashboard\(g\.session\.userId, g\.session\.role\)/.test(route) && /petaIzinBlud\(userId, role\)/.test(kartuSrv))
+cek('Route memeriksa sakelar realisasi', /app_status_blud_realisasi/.test(kartuSrv))
 cek('Serapan diteruskan sebagai izin, bukan dihitung tanpa syarat',
-  /bolehSerapanBlud/.test(route) && /opsi\?\.bolehSerapanBlud === true/.test(dash))
+  /bolehSerapanBlud: kartu\.blud && peta\['realisasi'\] !== 'TIDAK' && !realisasiMati/.test(kartuSrv)
+  && /getBludSummary\(Number\(tahun\), opsi\.bolehSerapanBlud\)/.test(dash))
 
 console.log(`\n${lulus} pemeriksaan LULUS · ${gagal} GAGAL`)
 process.exit(gagal > 0 ? 1 : 0)

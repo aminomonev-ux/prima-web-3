@@ -38,6 +38,9 @@ import {
 import {
   ATURAN_LKJIP, MENU_LKJIP, TUGAS_LKJIP, type MenuLkjip,
 } from '@/lib/lkjip/izin-menu'
+import {
+  ATURAN_DASHBOARD, KARTU_DASHBOARD, type KartuDashboard,
+} from '@/lib/dashboard/kartu'
 import type { Tugas } from '@/lib/admin/tugas-menu'
 
 export type { Izin }
@@ -117,6 +120,11 @@ export function keyMenuIki(menu: MenuIki): string {
 /** `unduh` → `lkjip.unduh` — awalan = key `app_access` LKJIP. */
 export function keyMenuLkjip(menu: MenuLkjip): string {
   return `lkjip.${menu.replace(/-/g, '_')}`
+}
+
+/** `realisasi-kinerja` → `dashboard.realisasi_kinerja` — awalan = key `app_access` Dashboard. */
+export function keyKartuDashboard(kartu: KartuDashboard): string {
+  return `dashboard.${kartu.replace(/-/g, '_')}`
 }
 
 export const MENU_APPS: readonly AplikasiMenu[] = [
@@ -214,6 +222,18 @@ export const MENU_APPS: readonly AplikasiMenu[] = [
     })),
     tugas: TUGAS_LKJIP.map((t) => ({ ...t, edit: t.edit.map(keyMenuLkjip) })),
   },
+  {
+    // Menu = kartu, baca saja (Lihat/Tutup). Tanpa tugas: tidak ada yang bisa "diubah" di sini.
+    key: 'dashboard',
+    label: 'Dashboard',
+    peranUtama: ['ADMIN_KASUBAG', 'ADMIN_KABAG'],
+    menus: KARTU_DASHBOARD.map((k) => ({
+      key: keyKartuDashboard(k),
+      label: ATURAN_DASHBOARD.aturan.label[k],
+      bacaSaja: true,
+    })),
+    tugas: [],
+  },
 ]
 
 export const MENU_APP_KEYS = MENU_APPS.map((a) => a.key) as readonly string[]
@@ -249,6 +269,7 @@ const PENYELESAI = new Map<string, PenyelesaiIzin>([
   ...MENU_USULAN.map((m) => [keyMenuUsulan(m), (role: string, p: Izin | null) => ATURAN_USULAN.izinMenu(role, m, p)] as const),
   ...MENU_IKI.map((m) => [keyMenuIki(m), (role: string, p: Izin | null) => ATURAN_IKI.izinMenu(role, m, p)] as const),
   ...MENU_LKJIP.map((m) => [keyMenuLkjip(m), (role: string, p: Izin | null) => ATURAN_LKJIP.izinMenu(role, m, p)] as const),
+  ...KARTU_DASHBOARD.map((k) => [keyKartuDashboard(k), (role: string, p: Izin | null) => ATURAN_DASHBOARD.izinMenu(role, k, p)] as const),
 ])
 
 export function izinMenuRegistry(

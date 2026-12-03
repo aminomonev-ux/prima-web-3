@@ -77,11 +77,11 @@ export default function DashboardClient({ username, role, themePreference, initi
   const open = (href: string) => router.push(href);
 
   const navItems = [
-    { icon: <FileText size={18} />,       label: 'Usulan',    onClick: () => open('/dashboard/usulan') },
-    { icon: <BarChart3 size={18} />,      label: 'Anggaran',  onClick: () => open('/dashboard/eanggaran') },
-    { icon: <Building2 size={18} />,      label: 'BLUD',      onClick: () => open('/dashboard/blud') },
-    { icon: <ClipboardList size={18} />,  label: 'Renaksi',   onClick: () => open('/dashboard/renaksi') },
-    { icon: <Target size={18} />,         label: 'Realisasi', onClick: () => open('/dashboard/realisasi-kinerja') },
+    ...(data.usulan ? [{ icon: <FileText size={18} />,       label: 'Usulan',    onClick: () => open('/dashboard/usulan') }] : []),
+    ...(data.eanggaran ? [{ icon: <BarChart3 size={18} />,   label: 'Anggaran',  onClick: () => open('/dashboard/eanggaran') }] : []),
+    ...(data.blud ? [{ icon: <Building2 size={18} />,        label: 'BLUD',      onClick: () => open('/dashboard/blud') }] : []),
+    ...(data.renaksi ? [{ icon: <ClipboardList size={18} />, label: 'Renaksi',   onClick: () => open('/dashboard/renaksi') }] : []),
+    ...(data.realisasiKinerja ? [{ icon: <Target size={18} />, label: 'Realisasi', onClick: () => open('/dashboard/realisasi-kinerja') }] : []),
   ];
 
   const u  = data.usulan;
@@ -90,10 +90,11 @@ export default function DashboardClient({ username, role, themePreference, initi
   const rn = data.renaksi;
   const rk = data.realisasiKinerja;
 
-  const usulanChart = u.chartBidang.map(b => ({ name: b.sub_bidang, value: b.cnt }));
-  const eaChart     = ea.pagu_per_sumber.map(s => ({ name: s.sumber, value: s.pagu }));
-  const renaksiChart = rn.per_level.map(p => ({ name: RA_LEVEL_SHORT[p.level] ?? p.level, value: p.count }));
-  const realChart    = rk.per_level.map(p => ({ name: RA_LEVEL_SHORT[p.level] ?? p.level, value: p.pct }));
+  const usulanChart = u?.chartBidang.map(b => ({ name: b.sub_bidang, value: b.cnt })) ?? [];
+  const eaChart     = ea?.pagu_per_sumber.map(s => ({ name: s.sumber, value: s.pagu })) ?? [];
+  const renaksiChart = rn?.per_level.map(p => ({ name: RA_LEVEL_SHORT[p.level] ?? p.level, value: p.count })) ?? [];
+  const realChart    = rk?.per_level.map(p => ({ name: RA_LEVEL_SHORT[p.level] ?? p.level, value: p.pct })) ?? [];
+  const adaKartu = !!(u || ea || bl || rn || rk);
 
   return (
     <>
@@ -224,8 +225,12 @@ export default function DashboardClient({ username, role, themePreference, initi
             </div>
           </div>
 
+          {!adaKartu && (
+            <p className="dash-caption fade-up">Tidak ada kartu yang dibuka untuk akun Anda. Hubungi Admin kalau memang perlu melihatnya.</p>
+          )}
           <div className="dash-grid">
             {/* ── Usulan ── */}
+            {u && (
             <div className="widget fade-up" style={{ '--wc': '#EF9F27' } as React.CSSProperties}>
               <div className="widget-head">
                 <div className="widget-ico"><FileText size={20} /></div>
@@ -252,8 +257,10 @@ export default function DashboardClient({ username, role, themePreference, initi
                 <PrimaButton variant="warning" size="sm" iconRight={<ArrowRight size={14} />} onClick={() => open('/dashboard/usulan')}>Lihat Detail</PrimaButton>
               </div>
             </div>
+            )}
 
             {/* ── E-Anggaran ── */}
+            {ea && (
             <div className="widget fade-up" style={{ '--wc': '#378ADD' } as React.CSSProperties}>
               <div className="widget-head">
                 <div className="widget-ico"><BarChart3 size={20} /></div>
@@ -286,8 +293,10 @@ export default function DashboardClient({ username, role, themePreference, initi
                 <PrimaButton variant="success" size="sm" iconRight={<ArrowRight size={14} />} onClick={() => open('/dashboard/eanggaran')}>Lihat Detail</PrimaButton>
               </div>
             </div>
+            )}
 
             {/* ── BLUD ── */}
+            {bl && (
             <div className="widget fade-up" style={{ '--wc': '#1D9E75' } as React.CSSProperties}>
               <div className="widget-head">
                 <div className="widget-ico"><Building2 size={20} /></div>
@@ -332,8 +341,10 @@ export default function DashboardClient({ username, role, themePreference, initi
                 <PrimaButton variant="success" size="sm" iconRight={<ArrowRight size={14} />} onClick={() => open('/dashboard/blud')}>Lihat Detail</PrimaButton>
               </div>
             </div>
+            )}
 
             {/* ── Renaksi ── */}
+            {rn && (
             <div className="widget fade-up" style={{ '--wc': '#7C5CFC' } as React.CSSProperties}>
               <div className="widget-head">
                 <div className="widget-ico"><ClipboardList size={20} /></div>
@@ -356,8 +367,10 @@ export default function DashboardClient({ username, role, themePreference, initi
                 <PrimaButton variant="purple" size="sm" iconRight={<ArrowRight size={14} />} onClick={() => open('/dashboard/renaksi')}>Lihat Detail</PrimaButton>
               </div>
             </div>
+            )}
 
             {/* ── Realisasi Kinerja ── */}
+            {rk && (
             <div className="widget fade-up" style={{ '--wc': '#1D9E75', gridColumn: '1 / -1' } as React.CSSProperties}>
               <div className="widget-head">
                 <div className="widget-ico"><Target size={20} /></div>
@@ -386,6 +399,7 @@ export default function DashboardClient({ username, role, themePreference, initi
                 <PrimaButton variant="success" size="sm" iconRight={<ArrowRight size={14} />} onClick={() => open('/dashboard/realisasi-kinerja')}>Lihat Detail</PrimaButton>
               </div>
             </div>
+            )}
           </div>
         </main>
 

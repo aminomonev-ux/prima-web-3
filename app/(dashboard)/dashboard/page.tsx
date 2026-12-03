@@ -6,6 +6,7 @@ import { isDashboardRole } from '@/lib/data/dashboard-schemas';
 import { modulSedangMati } from '@/lib/security/guard';
 import { urlPemeliharaan } from '@/lib/registry/apps';
 import { getDashboardSummary } from '@/lib/data/dashboard';
+import { opsiRingkasanDashboard } from '@/lib/dashboard/kartu-server';
 import DashboardClient from './dashboard-client';
 
 export const dynamic = 'force-dynamic';
@@ -32,7 +33,7 @@ export default async function DashboardPage() {
   }
 
   const tahun = String(new Date().getFullYear());
-  const initialData = await getDashboardSummary(tahun);
+  const initialData = await getDashboardSummary(tahun, await opsiRingkasanDashboard(Number(userId), role));
   const themePreference = (row?.theme_preference ?? 'dark') as 'dark' | 'light';
 
   return (

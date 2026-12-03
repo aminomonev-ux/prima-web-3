@@ -6,6 +6,7 @@ import { isDashboardRole } from '@/lib/data/dashboard-schemas';
 import { modulSedangMati } from '@/lib/security/guard';
 import { urlPemeliharaan } from '@/lib/registry/apps';
 import { getModuleDetail, isDashModule } from '@/lib/data/dashboard';
+import { petaKartuDashboard } from '@/lib/dashboard/kartu-server';
 import DashboardDetailClient from './detail-client';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +34,9 @@ export default async function DashboardDetailPage({ params }: { params: Promise<
   if (await modulSedangMati(['app_status_dashboard'], { role })) {
     redirect(urlPemeliharaan('app_status_dashboard'));
   }
+
+  // Kartu tertutup = rinciannya juga (keputusan #7); DIPERIKSA sebelum getModuleDetail menghitung apa pun.
+  if (!(await petaKartuDashboard(Number(userId), role))[modul]) redirect('/dashboard');
 
   const tahun = String(new Date().getFullYear());
   const payload = await getModuleDetail(modul, tahun);
