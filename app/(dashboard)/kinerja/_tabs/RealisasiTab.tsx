@@ -56,6 +56,8 @@ interface Props {
   sskRows: SskRow[];   // untuk initRealisasiFromSSK
   tahun: string;
   canEdit: boolean;
+  /** Menu Tutup Bulan (izin sendiri, Pusat Kendali §13.2) — bawaannya sama dengan Realisasi. */
+  bolehTutup: boolean;
   loadingData: boolean;
   saving: boolean;
   setSaving: React.Dispatch<React.SetStateAction<boolean>>;
@@ -84,7 +86,7 @@ interface Props {
 
 export default function RealisasiTab({
   realisasiSumber, setRealisasiSumber, realisasiBulan, setRealisasiBulan,
-  realisasiRows, setRealisasiRows, sskRows, tahun, canEdit, loadingData, saving, setSaving,
+  realisasiRows, setRealisasiRows, sskRows, tahun, canEdit, bolehTutup, loadingData, saving, setSaving,
   isLight = false, sskVersi, pilihVersi, realVersion, setRealVersion, refetchReal,
   realDasar, setRealDasar, bandingReal, realTertutup, setRealTertutup, versiFinal, ambilRealisasi,
   autoOpenImport = false, onImportConsumed,
@@ -746,7 +748,7 @@ export default function RealisasiTab({
             {infoTutupIni && <> oleh {infoTutupIni.ditutup_oleh ?? 'pengguna yang sudah dihapus'}, {fmtStempel(infoTutupIni.ditutup_pada)}</>}.
             {' '}Angkanya tidak bisa diubah — buka dulu bulan ini kalau memang perlu dikoreksi.
           </span>
-          {canEdit && (
+          {bolehTutup && (
             <Tip label={alasanBuka ?? `Angka ${namaBulanIni} bisa diubah lagi lewat Simpan`}>
               <PrimaButton menulis variant="warning" iconLeft={<LockOpen size={14} />}
                 onClick={() => tutupAtauBuka('BUKA')} disabled={!!alasanBuka}>
@@ -755,7 +757,7 @@ export default function RealisasiTab({
             </Tip>
           )}
         </div>
-      ) : canEdit && (
+      ) : bolehTutup && (
         <div className="kn-tutup">
           <span>
             {tertutupSet.size > 0

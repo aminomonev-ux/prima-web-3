@@ -23,6 +23,9 @@ import {
 import {
   LABEL_MENU_BBA, MENU_BACA_SAJA_BBA, MENU_BBA, TUGAS_BBA, izinMenu as izinMenuBba, type MenuBba,
 } from '@/lib/bba/peran'
+import {
+  ATURAN_KINERJA, MENU_KINERJA, TUGAS_KINERJA, type MenuKinerja,
+} from '@/lib/kinerja/peran'
 import type { Tugas } from '@/lib/admin/tugas-menu'
 
 export type { Izin }
@@ -79,6 +82,11 @@ export function keyMenuBba(menu: MenuBba): string {
   return `buku_besar_aset.${menu}`
 }
 
+/** `tutup-bulan` → `new_econtrolling.tutup_bulan` — awalan = key `app_access` E-Anggaran (bukan alamat `/kinerja`). */
+export function keyMenuKinerja(menu: MenuKinerja): string {
+  return `new_econtrolling.${menu.replace(/-/g, '_')}`
+}
+
 export const MENU_APPS: readonly AplikasiMenu[] = [
   {
     key: 'blud',
@@ -114,6 +122,18 @@ export const MENU_APPS: readonly AplikasiMenu[] = [
     })),
     tugas: TUGAS_BBA.map((t) => ({ ...t, edit: t.edit.map(keyMenuBba) })),
   },
+  {
+    key: 'new_econtrolling',
+    label: 'E-Anggaran',
+    peranUtama: ['ADMIN', 'PROGRAM', 'KEUANGAN', 'RENBANG'],
+    menus: MENU_KINERJA.map((m) => ({
+      key: keyMenuKinerja(m),
+      label: ATURAN_KINERJA.aturan.label[m],
+      bacaSaja: (ATURAN_KINERJA.aturan.bacaSaja ?? []).includes(m),
+      editHanyaPeran: ATURAN_KINERJA.aturan.editHanyaPeran?.[m],
+    })),
+    tugas: TUGAS_KINERJA.map((t) => ({ ...t, edit: t.edit.map(keyMenuKinerja) })),
+  },
 ]
 
 export const MENU_APP_KEYS = MENU_APPS.map((a) => a.key) as readonly string[]
@@ -144,6 +164,7 @@ const PENYELESAI = new Map<string, PenyelesaiIzin>([
   ...MENU_BLUD.map((m) => [keyMenuBlud(m), (role: string, p: Izin | null) => izinMenuBlud(role, m, p)] as const),
   ...MENU_PK.map((m) => [keyMenuPk(m), (role: string, p: Izin | null) => izinMenuPk(role, m, p)] as const),
   ...MENU_BBA.map((m) => [keyMenuBba(m), (role: string, p: Izin | null) => izinMenuBba(role, m, p)] as const),
+  ...MENU_KINERJA.map((m) => [keyMenuKinerja(m), (role: string, p: Izin | null) => ATURAN_KINERJA.izinMenu(role, m, p)] as const),
 ])
 
 export function izinMenuRegistry(

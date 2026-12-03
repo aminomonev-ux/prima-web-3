@@ -3,11 +3,10 @@
 // (renderSidebar inline closure trace ke pendingMasterRef via guardPending).
 // L21 (split god component): refs tetap di parent, di-akses via prop callback.
 
-import type { Role } from '@/types';
 import type { KTab, SumberSSK } from '../_types';
 import { SUMBER_LIST, SSK_THEME, TAHUN_OPTIONS } from '../_utils';
 import Tip from '@/components/ui/Tip';
-import { bolehBatalkanFinal } from '@/lib/constants';
+import type { PetaIzinKinerja } from '@/lib/kinerja/peran';
 import {
   LayoutDashboard, Database, ClipboardList, FileText,
   ClipboardCheck, Printer,
@@ -105,7 +104,6 @@ function DropdownToggle({ icon, label, open, onClick, color = '#EF9F27', active 
 }
 
 interface Props {
-  role: Role;
   isLight: boolean;
   tahun: string;
   activeTab: KTab;
@@ -123,13 +121,16 @@ interface Props {
   onSetRealOpen: (v: boolean | ((p: boolean) => boolean)) => void;
   /** Jumlah perubahan Rencana Aksi yang belum diterapkan ke Master. */
   angkaMaster?: number;
+  /** Menu bertanda Tutup tidak digambar (Pusat Kendali §13.2). Laporan & Beranda selalu terbuka. */
+  izin: PetaIzinKinerja;
 }
 
 export default function Sidebar({
-  role, isLight, tahun, activeTab, activeSumber, realisasiSumber,
+  isLight, tahun, activeTab, activeSumber, realisasiSumber,
   sidebarOpen, sidebarHidden, rkoOpen, realOpen,
-  onTahunChange, onNav, onSetSidebarOpen, onToggleSidebar, onSetRkoOpen, onSetRealOpen, angkaMaster = 0,
+  onTahunChange, onNav, onSetSidebarOpen, onToggleSidebar, onSetRkoOpen, onSetRealOpen, angkaMaster = 0, izin,
 }: Props) {
+  const buka = (m: keyof PetaIzinKinerja) => izin[m] !== 'TIDAK';
   return (
     <aside style={{
       background:'rgba(4,44,83,.97)', borderRight:'1px solid #0C447C',
@@ -179,13 +180,13 @@ export default function Sidebar({
         <SectionLabel>Laporan</SectionLabel>
         <SidebarItem icon={BarChart3} label="Laporan Konsolidasi" onClick={() => onNav('laporan')} active={activeTab==='laporan'} color="#6366f1" isLight={isLight} />
 
-        <SectionLabel>Rekening</SectionLabel>
-        <SidebarItem icon={Database}      label="Master Rekening" onClick={() => onNav('master')}   active={activeTab==='master'}   color="#06b6d4" isLight={isLight} dataRima="kinerja.sidebar-master"
-          angka={angkaMaster} angkaLabel={`${angkaMaster} perubahan Rencana Aksi belum diterapkan`} />
-        <SidebarItem icon={ClipboardList} label="Rekening"        onClick={() => onNav('rekening')} active={activeTab==='rekening'} color="#8b5cf6" isLight={isLight} />
+        {(buka('master') || buka('rekening')) && <SectionLabel>Rekening</SectionLabel>}
+        {buka('master') && <SidebarItem icon={Database}      label="Master Rekening" onClick={() => onNav('master')}   active={activeTab==='master'}   color="#06b6d4" isLight={isLight} dataRima="kinerja.sidebar-master"
+          angka={angkaMaster} angkaLabel={`${angkaMaster} perubahan Rencana Aksi belum diterapkan`} />}
+        {buka('rekening') && <SidebarItem icon={ClipboardList} label="Rekening"        onClick={() => onNav('rekening')} active={activeTab==='rekening'} color="#8b5cf6" isLight={isLight} />}
 
-        <SectionLabel>RKO</SectionLabel>
-        <div className="kinerja-dropdown-group">
+        {buka('rko') && <SectionLabel>RKO</SectionLabel>}
+        {buka('rko') && <div className="kinerja-dropdown-group">
           <span data-rima="kinerja.sidebar-rko"><DropdownToggle icon={FileText} label="RKO" open={rkoOpen}
             onClick={() => { onSetRkoOpen(p => !p); onSetRealOpen(false); }} color="#f97316" active={activeTab==='ssk'} isLight={isLight} /></span>
 
@@ -209,10 +210,10 @@ export default function Sidebar({
               })}
             </div>
           )}
-        </div>
+        </div>}
 
-        <SectionLabel>Realisasi dan Cetak</SectionLabel>
-        <div className="kinerja-dropdown-group">
+        {(buka('realisasi') || buka('cetak')) && <SectionLabel>Realisasi dan Cetak</SectionLabel>}
+        {buka('realisasi') && <div className="kinerja-dropdown-group">
           <span data-rima="kinerja.sidebar-realisasi"><DropdownToggle icon={ClipboardCheck} label="Realisasi" open={realOpen}
             onClick={() => { onSetRealOpen(p => !p); onSetRkoOpen(false); }} color="#16a34a"
             active={activeTab==='realisasi'||activeTab==='cetak'} isLight={isLight} /></span>
@@ -237,14 +238,14 @@ export default function Sidebar({
               })}
             </div>
           )}
-        </div>
+        </div>}
 
-        <SidebarItem icon={Printer} label="Cetak Realisasi" onClick={() => onNav('cetak')} active={activeTab==='cetak'} color="#0891b2" isLight={isLight} />
+        {buka('cetak') && <SidebarItem icon={Printer} label="Cetak Realisasi" onClick={() => onNav('cetak')} active={activeTab==='cetak'} color="#0891b2" isLight={isLight} />}
 
-        <SectionLabel>Pendapatan</SectionLabel>
-        <SidebarItem icon={LineChart} label="Pendapatan & CRR" onClick={() => onNav('pend-crr')} active={activeTab==='pend-crr'} color="#ec4899" isLight={isLight} />
+        {buka('pendapatan') && <SectionLabel>Pendapatan</SectionLabel>}
+        {buka('pendapatan') && <SidebarItem icon={LineChart} label="Pendapatan & CRR" onClick={() => onNav('pend-crr')} active={activeTab==='pend-crr'} color="#ec4899" isLight={isLight} />}
 
-        {bolehBatalkanFinal(role) && (
+        {buka('pengaturan') && (
           <>
             <SectionLabel>Sistem</SectionLabel>
             <SidebarItem icon={Settings} label="Pengaturan" onClick={() => onNav('pengaturan')} active={activeTab==='pengaturan'} color="#E24B4A" isLight={isLight} />

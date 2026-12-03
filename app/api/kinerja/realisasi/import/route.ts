@@ -5,7 +5,7 @@ import { isKinerjaRole, kinerjaRateLimit, TahunSchema, SaveMapBodySchema } from 
 import { sql, withTransaction } from '@/lib/data/db';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { buildRealisasiImport } from '@/lib/data/kinerja-import-match';
-import { kinerjaMati } from '../../_guard';
+import { kinerjaMati, tolakKecualiEdit } from '../../_guard';
 
 // IK-4 (Import Realisasi belanja): READ-ONLY match + save-peta. Penulisan
 // real_keuangan tetap lewat PUT /api/kinerja/realisasi (Model A'/G33). Guard sama
@@ -32,6 +32,7 @@ export async function POST(req: NextRequest) {
   const mati = await kinerjaMati(session.role); if (mati) return mati;
   if (!(await hasAppAccess(session.userId, session.role, isKinerjaRole)))
     return NextResponse.json({ ok: false, message: 'Akses ditolak' }, { status: 403 });
+  const tolakMenu = await tolakKecualiEdit(session, 'realisasi'); if (tolakMenu) return tolakMenu;
 
   const ct = req.headers.get('content-type') ?? '';
 

@@ -24,10 +24,12 @@ import {
   MENU_APP_KEYS, aplikasiMenu, infoMenu, izinMenuRegistry, type Izin,
 } from '@/lib/registry/menu-apps'
 import {
-  APP_BLUD, APP_PK, IzinBerubahError, getIzinOrang, getIzinPeran, sidikJariIzin,
+  APP_BLUD, APP_KINERJA, APP_PK, IzinBerubahError, getIzinOrang, getIzinPeran, sidikJariIzin,
   simpanIzinOrang, simpanIzinPeran,
 } from '@/lib/data/menu-access'
 import { LANTAI_EDIT, LABEL_MENU_PK, type MenuPk } from '@/lib/pk/peran'
+import { PERAN_PENGATURAN_KINERJA } from '@/lib/kinerja/peran'
+import { MASTER_HAPUS_ROLES } from '@/lib/data/kinerja-schemas'
 import { MenuAccessBodySchema } from '@/lib/data/menu-access-schemas'
 import { checkRateLimit, getClientIp } from '@/lib/security/ratelimit'
 import { RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_SECONDS } from '@/lib/constants'
@@ -64,6 +66,12 @@ function aksiTerkunci(appKey: string) {
       label: `Ubah ${LABEL_MENU_PK[m]}`,
       peran: [...(LANTAI_EDIT[m] ?? [])],
     }))
+  }
+  if (appKey === APP_KINERJA) {
+    return [
+      { label: 'Ubah Pengaturan (Reset & hapus versi)', peran: [...PERAN_PENGATURAN_KINERJA] },
+      { label: 'Hapus entri Master Rekening', peran: [...MASTER_HAPUS_ROLES] },
+    ]
   }
   return []
 }

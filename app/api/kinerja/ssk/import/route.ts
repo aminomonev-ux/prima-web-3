@@ -14,7 +14,7 @@ import { isKinerjaRole, kinerjaRateLimit, PetaRkoSchema } from '@/lib/data/kiner
 import type { PetaRko } from '@/lib/kinerja/gabung-rko';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { parseRkoImport } from '@/lib/data/kinerja-import-rko';
-import { kinerjaMati } from '../../_guard';
+import { kinerjaMati, tolakKecualiEdit } from '../../_guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,6 +39,7 @@ export async function POST(req: NextRequest) {
   const mati = await kinerjaMati(session.role); if (mati) return mati;
   if (!(await hasAppAccess(session.userId, session.role, isKinerjaRole)))
     return NextResponse.json({ ok: false, message: 'Akses ditolak' }, { status: 403 });
+  const tolakMenu = await tolakKecualiEdit(session, 'rko'); if (tolakMenu) return tolakMenu;
 
   const limited = await kinerjaRateLimit(session.userId, 'rko-import', 20);
   if (limited) return limited;

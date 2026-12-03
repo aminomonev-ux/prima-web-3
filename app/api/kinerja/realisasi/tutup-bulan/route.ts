@@ -13,7 +13,7 @@ import { isKinerjaRole, kinerjaRateLimit, TutupBulanBodySchema } from '@/lib/dat
 import { tutupBulanRealisasi, bukaBulanRealisasi, KinerjaAturanTutupError } from '@/lib/kinerja/tutup-bulan-data';
 import { NAMA_BULAN } from '@/lib/kinerja/banding-realisasi';
 import { labelVersi } from '@/lib/kinerja/versi';
-import { kinerjaMati } from '../../_guard';
+import { kinerjaMati, tolakKecualiEdit } from '../../_guard';
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
   // T1: sakelar maintenance — 503 kalau modul dimatikan admin (SUPER_ADMIN tembus).
   const mati = await kinerjaMati(session.role); if (mati) return mati;
   if (!(await hasAppAccess(session.userId, session.role, isKinerjaRole))) return NextResponse.json({ ok: false, message: 'Akses ditolak' }, { status: 403 });
+  const tolakMenu = await tolakKecualiEdit(session, 'tutup-bulan'); if (tolakMenu) return tolakMenu;
   const limited = await kinerjaRateLimit(session.userId, 'tutup-bulan', 20); if (limited) return limited;
 
   const raw = await req.json().catch(() => null);

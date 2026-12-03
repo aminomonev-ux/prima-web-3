@@ -5,7 +5,7 @@ import { writeAuditLog } from '@/lib/security/auditlog';
 import type { RealRow } from '@/lib/data/kinerja';
 import { isKinerjaRole, kinerjaRateLimit, KinerjaQuerySchema, RealisasiBodySchema, jejakPulihkan } from '@/lib/data/kinerja-schemas';
 import { hasAppAccess } from '@/lib/security/guard';
-import { kinerjaMati } from '../_guard';
+import { kinerjaMati, tolakKecualiEdit } from '../_guard';
 import { kalimatRingkasan } from '@/lib/kinerja/banding-realisasi';
 import { KinerjaBulanTertutupError } from '@/lib/kinerja/tutup-bulan';
 import { bacaRealisasiKinerja } from '@/lib/data/kinerja-baca';
@@ -44,6 +44,7 @@ export async function PUT(req: NextRequest) {
   // T1: sakelar maintenance — 503 kalau modul dimatikan admin (SUPER_ADMIN tembus).
   const mati = await kinerjaMati(session.role); if (mati) return mati;
   if (!(await hasAppAccess(session.userId, session.role, isKinerjaRole))) return NextResponse.json({ ok: false, message: 'Akses ditolak' }, { status: 403 });
+  const tolakMenu = await tolakKecualiEdit(session, 'realisasi'); if (tolakMenu) return tolakMenu;
   const limited = await kinerjaRateLimit(session.userId, 'save-realisasi', 30); if (limited) return limited;
 
   // C-SEC-2 (Tahap 12): Zod validation untuk body

@@ -14,6 +14,11 @@
 // menyusul sebagai pekerjaan tersendiri, dengan pemeriksaan per-route.
 
 import { modulMati } from '@/lib/security/guard';
+import { NextResponse } from 'next/server';
+import { petaIzinKinerja } from '@/lib/kinerja/izin-server';
+import { bolehEdit, LABEL_MENU_KINERJA, type MenuKinerja } from '@/lib/kinerja/peran';
+import { APP_KINERJA, getPetaPenimpa } from '@/lib/data/menu-access';
+import { keyMenuKinerja } from '@/lib/registry/menu-apps';
 
 export const FLAG_KINERJA = 'app_status_new_econtrolling';
 
@@ -33,4 +38,33 @@ export const FLAG_KINERJA = 'app_status_new_econtrolling';
  */
 export function kinerjaMati(role?: string) {
   return modulMati([FLAG_KINERJA], { role });
+}
+
+// ─── Izin per menu (Pusat Kendali W3, §13.2) ─────────────────────────────────
+// Lapis KEDUA, sesudah `kinerjaMati` + `hasAppAccess`: di dalam modul, menu ini boleh diubah?
+// Dipanggil di SETIAP handler tulis sebelum membaca isian — tombol mati di layar hanya cerminnya (L82).
+// Uji pemindai `test-pusat-kendali-tahap4` gagal bila ada handler tulis di folder ini yang tidak memanggilnya.
+
+
+type Sesi = { userId: number; role: string };
+
+/** `null` = boleh. Beberapa menu = cukup salah satu EDIT. 403 menyebut menunya — "Akses ditolak" polos membuat orang mengira akunnya rusak. */
+export async function tolakKecualiEdit(s: Sesi, ...menus: MenuKinerja[]): Promise<NextResponse | null> {
+  const penimpa = await getPetaPenimpa(s.userId, s.role, APP_KINERJA);
+  if (menus.some((m) => bolehEdit(s.role, m, penimpa.get(keyMenuKinerja(m)) ?? null))) return null;
+  const nama = menus.map((m) => LABEL_MENU_KINERJA[m]).join(' atau ');
+  return NextResponse.json({
+    ok: false, code: 'MENU_BACA_SAJA',
+    message: `Izin Anda di menu ${nama} hanya melihat, jadi perubahan tidak disimpan. Hubungi Admin kalau memang perlu mengubahnya.`,
+  }, { status: 403 });
+}
+
+/** Endpoint BACA milik satu layar saja: menu itu harus terbuka (bukan TIDAK). */
+export async function tolakKecualiLihat(s: Sesi, ...menus: MenuKinerja[]): Promise<NextResponse | null> {
+  const peta = await petaIzinKinerja(s.userId, s.role);
+  if (menus.some((m) => peta[m] !== 'TIDAK')) return null;
+  return NextResponse.json({
+    ok: false, code: 'MENU_TERTUTUP',
+    message: `Menu ${menus.map((m) => LABEL_MENU_KINERJA[m]).join(' atau ')} tidak dibuka untuk akun Anda.`,
+  }, { status: 403 });
 }

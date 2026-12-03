@@ -8,7 +8,7 @@ import { lengkapiMasterDariData } from '@/lib/data/kinerja-master-ubah';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { isKinerjaRole, kinerjaRateLimit, MasterTahunAksiBodySchema } from '@/lib/data/kinerja-schemas';
 import { hasAppAccess } from '@/lib/security/guard';
-import { kinerjaMati } from '../../_guard';
+import { kinerjaMati, tolakKecualiEdit } from '../../_guard';
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -16,6 +16,7 @@ export async function POST(req: NextRequest) {
   // T1: sakelar maintenance — 503 kalau modul dimatikan admin (SUPER_ADMIN tembus).
   const mati = await kinerjaMati(session.role); if (mati) return mati;
   if (!(await hasAppAccess(session.userId, session.role, isKinerjaRole))) return NextResponse.json({ ok: false, message: 'Akses ditolak' }, { status: 403 });
+  const tolakMenu = await tolakKecualiEdit(session, 'master'); if (tolakMenu) return tolakMenu;
 
   const raw = await req.json().catch(() => null);
   const parsed = MasterTahunAksiBodySchema.safeParse(raw);

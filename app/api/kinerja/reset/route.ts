@@ -13,9 +13,10 @@ import { z } from 'zod';
 import { getSession } from '@/lib/security/auth';
 import { sql, withTransaction } from '@/lib/data/db';
 import { writeAuditLog } from '@/lib/security/auditlog';
-import { kinerjaRateLimit, TahunSchema, SumberSchema, VersiTipeSchema, VersiSeqSchema } from '@/lib/data/kinerja-schemas';
+import { isKinerjaRole, kinerjaRateLimit, TahunSchema, SumberSchema, VersiTipeSchema, VersiSeqSchema } from '@/lib/data/kinerja-schemas';
 import { pickVersiAktif } from '@/lib/kinerja/versi';
-import { kinerjaMati } from '../_guard';
+import { kinerjaMati, tolakKecualiEdit, tolakKecualiLihat } from '../_guard';
+import { hasAppAccess } from '@/lib/security/guard';
 import { bolehBatalkanFinal } from '@/lib/constants';
 import { acquireBludLock } from '@/lib/data/locks';
 import { REALISASI_LOCK_ENTITY, realisasiLockKey, samaVersi } from '@/lib/kinerja/tutup-bulan';
@@ -50,6 +51,7 @@ export async function POST(req: NextRequest) {
   if (!bolehBatalkanFinal(session.role)) {
     return NextResponse.json({ ok: false, message: 'Akses ditolak. Hanya Admin yang boleh reset data.' }, { status: 403 });
   }
+  const tolakMenu = await tolakKecualiEdit(session, 'pengaturan'); if (tolakMenu) return tolakMenu;
   // SDL-M14: low budget untuk destructive op (5/menit).
   const limited = await kinerjaRateLimit(session.userId, 'reset', 5); if (limited) return limited;
 
@@ -192,9 +194,12 @@ export async function GET(req: NextRequest) {
   if (!session) return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 401 });
   // T1: sakelar maintenance — 503 kalau modul dimatikan admin (SUPER_ADMIN tembus).
   const mati = await kinerjaMati(session.role); if (mati) return mati;
-  if (!bolehBatalkanFinal(session.role)) {
+  // Pratinjau tab Pengaturan: bawaan hanya SA/ADMIN (lib/kinerja/peran.ts `tertutupKecuali`), tapi Admin Panel boleh
+  // membukanya LIHAT untuk orang lain — Reset-nya sendiri (POST) tetap lantai SA/ADMIN.
+  if (!(await hasAppAccess(session.userId, session.role, isKinerjaRole))) {
     return NextResponse.json({ ok: false, message: 'Akses ditolak' }, { status: 403 });
   }
+  const tolakMenu = await tolakKecualiLihat(session, 'pengaturan'); if (tolakMenu) return tolakMenu;
 
   const { searchParams } = new URL(req.url);
   const tahun  = TahunSchema.safeParse(searchParams.get('tahun') ?? undefined);

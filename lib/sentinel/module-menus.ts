@@ -8,6 +8,7 @@
 import type { Role } from '@/types'
 import { BIDANG_ROLES, SUBBIDANG_ROLES } from '@/lib/constants'
 import { bolehUbahPagu } from '@/lib/shared/pagu-blud'
+import { bolehBuka as bolehBukaKinerja } from '@/lib/kinerja/peran'
 
 const isBidang = (r: Role | null) => !!r && (BIDANG_ROLES as readonly string[]).includes(r)
 const isSub    = (r: Role | null) => !!r && (SUBBIDANG_ROLES as readonly string[]).includes(r)
@@ -39,8 +40,8 @@ export function moduleMenusFor(moduleId: string, role: Role | null): string[] {
       return usulanPanels(role).map(p => USULAN_LABEL[p] ?? p)
     case 'blud': // blud-shell.tsx TILES (tanpa gating role)
       return ['Beranda', 'Master Akun', 'Kode Besar', 'Penanggung Jawab', 'DPA BLUD', 'Pergeseran DPA', 'Cetak', 'Pengaturan']
-    case 'new_econtrolling': // kinerja Sidebar.tsx — "Pengaturan" khusus SUPER_ADMIN
-      return ['Beranda', 'Laporan Konsolidasi', 'Master Rekening', 'Rekening', 'RKO', 'Realisasi', 'Cetak Realisasi', 'Pendapatan & CRR', ...(role === 'SUPER_ADMIN' ? ['Pengaturan'] : [])]
+    case 'new_econtrolling': // kinerja Sidebar.tsx — bawaan per peran (lib/kinerja/peran.ts); perkecualian per orang tidak terbaca di sini, sama seperti BLUD/BBA
+      return ['Beranda', 'Laporan Konsolidasi', 'Master Rekening', 'Rekening', 'RKO', 'Realisasi', 'Cetak Realisasi', 'Pendapatan & CRR', ...(role && bolehBukaKinerja(role, 'pengaturan') ? ['Pengaturan'] : [])]
     case 'perjanjian_kinerja': // pk-shell.tsx TILES
       return ['Beranda', 'Master Sasaran', 'Master Program', 'Form PK', 'Riwayat', 'Master Pejabat', 'Master Unit']
     case 'rencana_aksi': // rencana-aksi Sidebar.tsx (Indikator + Data Entry)

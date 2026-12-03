@@ -35,42 +35,47 @@ import type { VersiFinal } from '@/lib/kinerja/foto-realisasi';
 import Sidebar from './_components/Sidebar';
 import { useBandingRenaksi, SpandukRenaksi, PerbaruiRenaksiModal } from '@/components/kinerja/PerbaruiRenaksi';
 import Topbar from './_components/Topbar';
-import { bolehBatalkanFinal } from '@/lib/constants';
+import { bolehEdit as bolehEditKinerja, menuTab, type MenuKinerja, type PetaIzinKinerja } from '@/lib/kinerja/peran';
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 interface Props { userId: number; role: Role; username: string; themePreference: 'dark' | 'light';
   /** P5 — keterangan pembekuan, diselesaikan di page.tsx. */
-  beku: InfoBeku; }
+  beku: InfoBeku;
+  /** Izin per menu (Pusat Kendali §13.2), diselesaikan di page.tsx — route memakai aturan yang sama. */
+  izin: PetaIzinKinerja; }
 
-export default function KinerjaClient({ userId, role, username, themePreference, beku }: Props) {
+export default function KinerjaClient({ userId, role, username, themePreference, beku, izin }: Props) {
   void userId;
 
   const tahunDefault = new Date().getFullYear().toString();
   const [tahun,       setTahun]       = useState(tahunDefault);
   const [activeTab,   setActiveTab]   = useState<KTab>('dashboard');
+  const tabTerbuka = useCallback((tab: string) => { const m = menuTab(tab); return !!m && izin[m] !== 'TIDAK'; }, [izin]);
+  /** Lantai `editHanyaPeran` ikut dinilai — tombol & route tidak boleh berbeda pendapat (L82). */
+  const ubah = useCallback((m: MenuKinerja) => bolehEditKinerja(role, m, izin[m]), [role, izin]);
   // IK-2: Rima pemicu Import — chip link /kinerja?import=pendapatan → buka tab
   // Pendapatan & CRR + minta tab membuka modal Import sekali (Model A′).
   const searchParams = useSearchParams();
   const wantImportPend = searchParams.get('import') === 'pendapatan';
   const [autoImportPend, setAutoImportPend] = useState(false);
   useEffect(() => {
-    if (wantImportPend) { setActiveTab('pend-crr'); setAutoImportPend(true); }
-  }, [wantImportPend]);
+    if (wantImportPend && tabTerbuka('pend-crr')) { setActiveTab('pend-crr'); setAutoImportPend(true); }
+  }, [wantImportPend, tabTerbuka]);
   const consumeImportPend = useCallback(() => setAutoImportPend(false), []);
   // IK-4 #5: chip Rima /kinerja?import=realisasi → buka tab Realisasi + modal Import.
   const wantImportReal = searchParams.get('import') === 'realisasi';
   const [autoImportReal, setAutoImportReal] = useState(false);
   useEffect(() => {
-    if (wantImportReal) { setActiveTab('realisasi'); setAutoImportReal(true); }
-  }, [wantImportReal]);
+    if (wantImportReal && tabTerbuka('realisasi')) { setActiveTab('realisasi'); setAutoImportReal(true); }
+  }, [wantImportReal, tabTerbuka]);
   const consumeImportReal = useCallback(() => setAutoImportReal(false), []);
   // IK-3: chip Rima "Buka Pendapatan & CRR" → /kinerja?tab=pend-crr (buka tab, tanpa modal).
   const tabParam = searchParams.get('tab');
   useEffect(() => {
     const valid: KTab[] = ['dashboard','master','rekening','ssk','realisasi','cetak','pend-crr','laporan','pengaturan'];
-    if (tabParam && (valid as string[]).includes(tabParam)) setActiveTab(tabParam as KTab);
-  }, [tabParam]);
+    if (tabParam && (valid as string[]).includes(tabParam) && tabTerbuka(tabParam)) setActiveTab(tabParam as KTab);
+  }, [tabParam, tabTerbuka]);
   const [activeSumber,setActiveSumber]= useState<SumberSSK>('GAJI');
   // O2: masterTipe state dipindah ke _tabs/MasterTab (panel-lokal).
   const [masterSumber,setMasterSumber]= useState<SumberSSK>('GAJI'); // eslint-disable-line @typescript-eslint/no-unused-vars
@@ -277,7 +282,6 @@ export default function KinerjaClient({ userId, role, username, themePreference,
     window.location.href = '/login';
   }, []);
 
-  const canEdit = ['SUPER_ADMIN','ADMIN','ADMIN_KASUBAG','ADMIN_KABAG','RENBANG','PROGRAM','KEUANGAN'].includes(role);
 
   // Rencana Aksi berubah? (docs/konsep/renaksi/CONCEPT-renaksi-terhubung.md §5.4) — spanduk di Master &
   // Rekening, angka di sidebar. Dialog dibuka lewat guardPending: sesudah diterapkan, layar
@@ -555,6 +559,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
   // ─── Render: Sidebar ────────────────────────────────────────────────────────
 
   const nav = useCallback((tab: KTab, sub?: SumberSSK, realSub?: SumberSSK) => {
+    if (!tabTerbuka(tab)) return;
     guardPending(() => {
       setActiveTab(tab);
       if (sub) setActiveSumber(sub);
@@ -563,7 +568,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
       if (tab !== 'ssk') setRkoOpen(false);
       if (tab !== 'realisasi' && tab !== 'cetak') setRealOpen(false);
     });
-  }, [guardPending]);
+  }, [guardPending, tabTerbuka]);
 
   // Pergantian di DALAM tab yang memuat ulang lalu menimpa layar — lewat penjaga yang sama.
   const gantiSumberRealisasi = useCallback((s: SumberSSK) => guardPending(() => setRealisasiSumber(s)), [guardPending]);
@@ -757,7 +762,6 @@ export default function KinerjaClient({ userId, role, username, themePreference,
         )}
 
         <Sidebar
-          role={role}
           isLight={isLight}
           tahun={tahun}
           activeTab={activeTab}
@@ -774,6 +778,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
           onSetRkoOpen={setRkoOpen}
           onSetRealOpen={setRealOpen}
           angkaMaster={banding.jumlah}
+          izin={izin}
         />
 
         <main className={`kinerja-main-wrap${sidebarHidden?' full':''}`} style={{ flex:1, display:'flex', flexDirection:'column', overflow:'hidden', minWidth:0 }}>
@@ -811,7 +816,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
                 tahun={tahun}
                 hasil={banding.hasil}
                 isLight={isLight}
-                canEdit={canEdit}
+                canEdit={ubah('master')}
                 onTutup={() => setPerbaruiBuka(false)}
                 onSelesai={() => {
                   setPerbaruiBuka(false);
@@ -826,7 +831,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
               <Suspense fallback={<div style={{ padding:'40px', textAlign:'center', color:'#85B7EB' }}>Memuat...</div>}>
                 <MasterTab
                   tahun={tahun}
-                  canEdit={canEdit}
+                  canEdit={ubah('master')}
                   masterOpts={masterOpts}
                   showConfirm={showConfirm}
                   onPendingChange={handleMasterPendingChange}
@@ -845,7 +850,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
                   setActiveSumber={setActiveSumber}
                   masterOpts={masterOpts}
                   tahun={tahun}
-                  canEdit={canEdit}
+                  canEdit={ubah('rekening')}
                   loadingData={loadingData}
                   saving={saving}
                   setSaving={setSaving}
@@ -863,7 +868,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
                   setActiveSumber={gantiSumberRko}
                   rekeningRows={rekeningRows}
                   tahun={tahun}
-                  canEdit={canEdit}
+                  canEdit={ubah('rko')}
                   loadingData={loadingData}
                   saving={saving}
                   setSaving={setSaving}
@@ -892,7 +897,8 @@ export default function KinerjaClient({ userId, role, username, themePreference,
                   setRealisasiRows={setRealisasiRows}
                   sskRows={sskRows}
                   tahun={tahun}
-                  canEdit={canEdit}
+                  canEdit={ubah('realisasi')}
+                  bolehTutup={ubah('tutup-bulan')}
                   loadingData={loadingData}
                   saving={saving}
                   setSaving={setSaving}
@@ -937,7 +943,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
             )}
             {activeTab === 'pend-crr'   && (
               <Suspense fallback={<div style={{ padding:'40px', textAlign:'center', color:'#85B7EB' }}>Memuat...</div>}>
-                <PendapatanCrrTab tahun={tahun} canEdit={canEdit} isLight={isLight} autoOpenImport={autoImportPend} onImportConsumed={consumeImportPend} />
+                <PendapatanCrrTab tahun={tahun} canEdit={ubah('pendapatan')} isLight={isLight} autoOpenImport={autoImportPend} onImportConsumed={consumeImportPend} />
               </Suspense>
             )}
             {activeTab === 'laporan'    && (
@@ -947,7 +953,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
             )}
             {activeTab === 'pengaturan' && (
               <Suspense fallback={<div style={{ padding:'40px', textAlign:'center', color:'#85B7EB' }}>Memuat...</div>}>
-                <PengaturanTab tahun={tahun} isLight={isLight} isSuperAdmin={bolehBatalkanFinal(role)} />
+                <PengaturanTab tahun={tahun} isLight={isLight} bolehLihat={tabTerbuka('pengaturan')} bolehUbah={ubah('pengaturan')} />
               </Suspense>
             )}
           </section>

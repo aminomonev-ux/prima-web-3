@@ -8,7 +8,7 @@ import {
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { isKinerjaRole, kinerjaRateLimit, MasterUpdateBodySchema, bolehHapusMaster } from '@/lib/data/kinerja-schemas';
 import { hasAppAccess } from '@/lib/security/guard';
-import { kinerjaMati } from '../../_guard';
+import { kinerjaMati, tolakKecualiEdit } from '../../_guard';
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
@@ -16,6 +16,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   // T1: sakelar maintenance — 503 kalau modul dimatikan admin (SUPER_ADMIN tembus).
   const mati = await kinerjaMati(session.role); if (mati) return mati;
   if (!(await hasAppAccess(session.userId, session.role, isKinerjaRole))) return NextResponse.json({ ok: false, message: 'Akses ditolak' }, { status: 403 });
+  const tolakMenu = await tolakKecualiEdit(session, 'master'); if (tolakMenu) return tolakMenu;
   const limited = await kinerjaRateLimit(session.userId, 'update-master', 30); if (limited) return limited;
 
   // C-BUG-2 (Tahap 12): safeInt guard untuk NaN. /api/.../abc → 400, bukan silent fail.
@@ -76,6 +77,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!bolehHapusMaster(session.role)) {
     return NextResponse.json({ ok: false, message: 'Hanya SUPER_ADMIN/ADMIN yang dapat menghapus master' }, { status: 403 });
   }
+  const tolakMenu = await tolakKecualiEdit(session, 'master'); if (tolakMenu) return tolakMenu;
   const limited = await kinerjaRateLimit(session.userId, 'delete-master', 10); if (limited) return limited;
 
   // C-BUG-2 (Tahap 12): safeInt guard

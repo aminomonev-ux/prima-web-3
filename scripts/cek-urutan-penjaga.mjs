@@ -14,7 +14,7 @@ import { potongHandler } from './_potong-handler.mjs'
 
 const TULIS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 // Titik pertama yang tidak boleh mendahului penjaga sakelar.
-const TITIK_SESUDAH = ['bolehEditMenu(', 'bolehInput(', 'withTransaction(', 'sql`', 'execWrite(']
+const TITIK_SESUDAH = ['bolehEditMenu(', 'tolakKecualiEdit(', 'bolehInput(', 'withTransaction(', 'sql`', 'execWrite(']
 
 function cariRoute(dir) {
   const out = []

@@ -649,7 +649,7 @@ Prinsip tiap tahap:
 | **1 — Betulkan yang keliru** ✅ 2 Des | J3 (kolom audit 64), E2 (status email), S1 + S3 (tab Status jujur, termasuk berbagi Drive), S2, E1 (spanduk), W4, U1, P1, J1 awal (daftar jenis audit runtime §5.1 + saringan modul/tanggal) | `migration-audit-email-lebar.sql` **WAJIB sebelum kode** | bootstrap Super Admin tercatat di audit; checklist Status tidak lagi hijau mati; uji lebar kolom audit di CI | — |
 | **2 — Akses mudah diatur** ✅ 2 Des | W6 tabel orang × menu + simpan borongan + Excel "Siapa bisa apa", W7, W8 tugas BLUD/PK/BBA, W9, W2 (Tinjauan memuat menu khusus per orang) | nol | dua akun RUMAH TANGGA bisa dibedakan (Buku Aset vs Pengadaan) dari satu layar, dengan satu Simpan | — |
 | **3 — Kesehatan Sistem** ✅ 3 Des | K1 denyut + tab Tugas terjadwal, K2, K3 `MIGRASI_WAJIB`, K4, K5, rel baru §3, jalur kabar §5.3 untuk temuan merah | nol; build ulang menulis `prima-versi.json` | cron yang mati / build lama / migrasi belum jalan tampil merah tanpa membuka PowerShell | Tahap 1 (§5.1) |
-| **4 — Izin per menu: fondasi + E-Anggaran** | `lib/akses/aturan-menu.ts` + uji pemindai route generik (§13.1), lalu E-Anggaran (9 menu §13.2) + tugasnya | nol | tiap route tulis E-Anggaran berpagar menu; uji pembanding: semua peran tetap EDIT seperti sebelumnya | Tahap 2 (layar pengaturannya) |
+| **4 — Izin per menu: fondasi + E-Anggaran** ✅ 3 Des | `lib/akses/aturan-menu.ts` + uji pemindai route generik (§13.1), lalu E-Anggaran (9 menu §13.2) + tugasnya | nol | tiap route tulis E-Anggaran berpagar menu; uji pembanding: semua peran tetap EDIT seperti sebelumnya | Tahap 2 (layar pengaturannya) |
 | **5 — Izin per menu: modul lain** | 5a Renaksi · 5b Usulan (panel alur berlantai peran) · 5c IKI · 5d LKJIP — tiap modul satu commit & satu pemasangan, membawa tugas W8-nya | nol | sama seperti Tahap 4, per modul | Tahap 4 |
 | **6 — Wewenang & Dashboard** | W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |
 | **7 — Penjaga fase 1** | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
@@ -769,6 +769,16 @@ Nama menu mengikuti yang tertulis di layar modul. Daftar route diambil dari `app
 | Laporan & Beranda | — | baca saja |
 | Cetak | — | baca saja; menentukan "Buka di Drive" |
 | Pengaturan | `reset` | Reset & hapus versi; bawaan tetap EDIT (perilaku hari ini, keputusan #13) |
+
+**Dikerjakan 3 Des (Tahap 4)** — `lib/akses/aturan-menu.ts`, `lib/kinerja/peran.ts`, pemindai `scripts/_pagar-menu.mjs`.
+- **Temuan saat memetakan "perilaku hari ini":** layar (`canEdit`) menampilkan Simpan hanya untuk 7 peran bawaan modul,
+  sedangkan API menerima tulisan dari siapa pun yang lolos `hasAppAccess` — termasuk akun ber-grant di luar 7 peran
+  itu. Pemilik memilih mengikuti layar: peran tak terdaftar = Lihat (celah API tertutup; Ubah bisa dibuka per orang).
+- **Pengaturan** = tertutup bawaan untuk peran di luar SA/ADMIN dan Ubah berlantai SA/ADMIN (hari ini tab & route
+  `reset` hanya untuk mereka). Admin boleh membukanya Lihat per orang: pratinjau Reset ikut izin Lihat.
+- **Laporan & Beranda** tidak bisa ditutup (pintu modul, pola Rencana BBA). Karena itu endpoint BACA E-Anggaran
+  tetap di tingkat modul — datanya juga tampil di Laporan — kecuali pratinjau Reset.
+- Tugas sesuai draf W8 (keputusan #14, disetujui 3 Des): Operator Realisasi · Penyusun RKO · Pemantau.
 
 **Rencana Aksi (`rencana_aksi`)**
 

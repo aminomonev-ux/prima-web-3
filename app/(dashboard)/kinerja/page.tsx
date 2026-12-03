@@ -8,6 +8,7 @@ import { hasAppAccess, modulSedangMati } from '@/lib/security/guard';
 import { urlPemeliharaan } from '@/lib/registry/apps';
 import { bekuLayarModul } from '@/lib/security/penjaga-layar';
 import { KunciTulisProvider } from '@/components/ui/KunciTulis';
+import { petaIzinKinerja } from '@/lib/kinerja/izin-server';
 import type { Role } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -32,11 +33,13 @@ export default async function KinerjaPage() {
   // P5 — spanduk BEKU. Dibaca SESUDAH `modulSedangMati` di atas: kalau modulnya mati
   // halaman ini tidak pernah dirender, jadi membacanya lebih dulu cuma kueri terbuang.
   const beku = await bekuLayarModul('new_econtrolling');
+  // Izin per menu (Pusat Kendali §13.2) — aturan yang sama dengan pagar route `app/api/kinerja/_guard.ts`.
+  const izin = await petaIzinKinerja(Number(userId), role);
 
   const row = await queryOne<{ theme_preference: string }>(
     sql`SELECT theme_preference FROM users WHERE id = ${Number(userId)} LIMIT 1`
   );
   const themePreference = (row?.theme_preference ?? 'dark') as 'dark' | 'light';
 
-  return <KunciTulisProvider beku={beku}><KinerjaClient userId={Number(userId)} role={role} username={username} themePreference={themePreference} beku={beku} /></KunciTulisProvider>;
+  return <KunciTulisProvider beku={beku}><KinerjaClient userId={Number(userId)} role={role} username={username} themePreference={themePreference} beku={beku} izin={izin} /></KunciTulisProvider>;
 }

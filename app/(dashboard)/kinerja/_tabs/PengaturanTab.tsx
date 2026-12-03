@@ -17,7 +17,10 @@ import { uiTheme } from '@/lib/theme';
 interface Props {
   tahun:    string;
   isLight?: boolean;
-  isSuperAdmin: boolean;
+  /** Menu Pengaturan terbuka (Pusat Kendali §13.2; bawaan hanya SA/ADMIN). */
+  bolehLihat: boolean;
+  /** Reset sungguhan: lantai SA/ADMIN + izin menu Ubah — sama dengan route `reset` POST. */
+  bolehUbah: boolean;
 }
 
 type Scope = 'ssk' | 'realisasi' | 'both';
@@ -31,7 +34,7 @@ interface Preview {
 
 type VersiTarget = 'ALL' | string; // 'ALL' atau 'MURNI:0' / 'PERUBAHAN:1'
 
-export default function PengaturanTab({ tahun, isLight = false, isSuperAdmin }: Props) {
+export default function PengaturanTab({ tahun, isLight = false, bolehLihat, bolehUbah }: Props) {
   const [sumber,       setSumber]       = useState<SumberSSK>('GAJI');
   const [scope,        setScope]        = useState<Scope>('both');
   const [versiTarget,  setVersiTarget]  = useState<VersiTarget>('ALL');
@@ -63,10 +66,10 @@ export default function PengaturanTab({ tahun, isLight = false, isSuperAdmin }: 
     // Defer ke microtask supaya setState tidak sync di effect body.
     queueMicrotask(() => {
       setVersiTarget('ALL'); // reset versi target setiap ganti sumber
-      if (isSuperAdmin) fetchPreview();
+      if (bolehLihat) fetchPreview();
     });
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
-  }, [tahun, sumber, isSuperAdmin]);
+  }, [tahun, sumber, bolehLihat]);
 
   async function doReset() {
     if (confirmText !== 'RESET') { toast.error('Ketik "RESET" untuk konfirmasi'); return; }
@@ -121,7 +124,7 @@ export default function PengaturanTab({ tahun, isLight = false, isSuperAdmin }: 
       .sort((a, b) => a.key.localeCompare(b.key));
   })();
 
-  if (!isSuperAdmin) {
+  if (!bolehLihat) {
     return (
       <div style={{ padding: '40px', textAlign: 'center' }}>
         <div style={{ background: cDangerBg, border: `1.5px solid ${cDangerBor}`, borderRadius: '12px', padding: '24px', maxWidth: '440px', margin: '0 auto' }}>
@@ -130,8 +133,8 @@ export default function PengaturanTab({ tahun, isLight = false, isSuperAdmin }: 
             Akses Dibatasi
           </div>
           <div style={{ fontSize: '12px', color: cTextSub, lineHeight: 1.7 }}>
-            Halaman Pengaturan hanya bisa diakses oleh role <strong style={{ color: cTextPrimary }}>SUPER_ADMIN</strong>.
-            Hubungi administrator kalau butuh akses ke fitur reset data.
+            Menu Pengaturan tidak dibuka untuk akun Anda. Reset data hanya bisa dilakukan
+            <strong style={{ color: cTextPrimary }}> Super Admin atau Admin</strong>.
           </div>
         </div>
       </div>
@@ -283,11 +286,12 @@ export default function PengaturanTab({ tahun, isLight = false, isSuperAdmin }: 
           </div>
 
           <Tip label={
-              !preview ? 'Memuat preview...'
+              !bolehUbah ? 'Izin Anda di menu Pengaturan hanya melihat. Reset hanya untuk Super Admin atau Admin dengan izin ubah.'
+              : !preview ? 'Memuat preview...'
               : itemsAfftected === 0 ? `Tidak ada baris untuk dihapus (${scopeLabel} · ${versiLabel} = 0 baris). Pilih scope/versi lain yang punya data.`
               : `Reset ${itemsAfftected} baris (${scopeLabel} · ${versiLabel})`
             }><PrimaButton variant="danger" size="lg" iconLeft={<DeleteIcon size={16} />}
-            onClick={() => setShowConfirm(true)} disabled={!preview || itemsAfftected === 0}
+            onClick={() => setShowConfirm(true)} disabled={!bolehUbah || !preview || itemsAfftected === 0}
             style={{ width: '100%', justifyContent: 'center' }}>
             <span>
               Reset {scopeLabel} · {versiLabel} — {sumber} {tahun}

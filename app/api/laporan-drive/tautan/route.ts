@@ -20,6 +20,8 @@ import { guard as guardLkjip } from '@/app/api/lkjip/_guard';
 import { pkMati, bolehBukaMenu as bolehBukaPk } from '@/app/api/perjanjian-kinerja/_guard';
 import { usulanMati } from '@/app/api/usulan/_guard';
 import type { MenuBlud } from '@/lib/blud/peran';
+import type { MenuKinerja } from '@/lib/kinerja/peran';
+import { petaIzinKinerja } from '@/lib/kinerja/izin-server';
 
 const KueriSchema = z.object({
   kunci: z.string().max(4000).transform(s => [...new Set(s.split(',').map(x => x.trim()).filter(Boolean))])
@@ -35,6 +37,11 @@ function menuBlud(jenis: string): { menu: MenuBlud[]; realisasi: boolean } {
   return { menu: ['cetak'], realisasi: false };
 }
 
+/** Menu E-Anggaran yang memegang tombol Unduh tiap jenis berkas (`kinerja:<tahun>:<jenis>[:sumber]`). */
+function menuKinerja(jenis: string): MenuKinerja {
+  return jenis.startsWith('rko') ? 'rko' : 'cetak';
+}
+
 async function bolehKunci(s: Sesi, modul: ModulLaporan, kunci: string): Promise<boolean> {
   switch (modul) {
     case 'blud': {
@@ -43,8 +50,10 @@ async function bolehKunci(s: Sesi, modul: ModulLaporan, kunci: string): Promise<
       if (await bludMati(s.role, realisasi ? 'realisasi' : undefined)) return false;
       return bolehLihatBlud(s.userId, s.role, menu);
     }
-    case 'kinerja':
-      return !(await kinerjaMati(s.role)) && hasAppAccess(s.userId, s.role, isKinerjaRole);
+    case 'kinerja': {
+      if (await kinerjaMati(s.role) || !(await hasAppAccess(s.userId, s.role, isKinerjaRole))) return false;
+      return (await petaIzinKinerja(s.userId, s.role))[menuKinerja(kunci.split(':')[2] ?? '')] !== 'TIDAK';
+    }
     case 'renaksi': return (await guardRenaksi()).ok;
     case 'iki':     return (await guardIki()).ok;
     case 'lkjip':   return (await guardLkjip()).ok;
@@ -66,7 +75,9 @@ export async function GET(req: NextRequest) {
   for (const k of q.data.kunci) {
     const modul = k.split(':')[0] as ModulLaporan;
     if (!(MODUL_LAPORAN as readonly string[]).includes(modul)) continue;
-    const kelompok = modul === 'blud' ? `blud:${menuBlud(k.split(':')[2] ?? '').menu.join('+')}` : modul;
+    const jenis = k.split(':')[2] ?? '';
+    const kelompok = modul === 'blud' ? `blud:${menuBlud(jenis).menu.join('+')}`
+      : modul === 'kinerja' ? `kinerja:${menuKinerja(jenis)}` : modul;
     if (!putusan.has(kelompok)) putusan.set(kelompok, bolehKunci(session, modul, k));
     if (await putusan.get(kelompok)) diizinkan.push(k);
   }

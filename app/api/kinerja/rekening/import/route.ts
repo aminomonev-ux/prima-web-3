@@ -12,7 +12,7 @@ import { hasAppAccess } from '@/lib/security/guard';
 import { isKinerjaRole, kinerjaRateLimit } from '@/lib/data/kinerja-schemas';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { parseRekeningImport } from '@/lib/data/kinerja-import-rekening';
-import { kinerjaMati } from '../../_guard';
+import { kinerjaMati, tolakKecualiEdit } from '../../_guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,6 +37,7 @@ export async function POST(req: NextRequest) {
   const mati = await kinerjaMati(session.role); if (mati) return mati;
   if (!(await hasAppAccess(session.userId, session.role, isKinerjaRole)))
     return NextResponse.json({ ok: false, message: 'Akses ditolak' }, { status: 403 });
+  const tolakMenu = await tolakKecualiEdit(session, 'rekening'); if (tolakMenu) return tolakMenu;
 
   const limited = await kinerjaRateLimit(session.userId, 'rekening-import', 20);
   if (limited) return limited;

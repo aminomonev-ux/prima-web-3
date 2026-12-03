@@ -3,7 +3,7 @@ import { getSession } from '@/lib/security/auth';
 import { hasAppAccess } from '@/lib/security/guard';
 import { isKinerjaRole, kinerjaRateLimit } from '@/lib/data/kinerja-schemas';
 import { parsePendapatanBuffer } from '@/lib/data/kinerja-import';
-import { kinerjaMati } from '../../_guard';
+import { kinerjaMati, tolakKecualiEdit } from '../../_guard';
 
 // IK-1 (Import Pendapatan bulanan): POST file Excel → baris realisasi per bulan.
 // READ-ONLY (parse saja, tidak menulis DB) — penulisan tetap lewat PUT
@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
   const mati = await kinerjaMati(session.role); if (mati) return mati;
   if (!(await hasAppAccess(session.userId, session.role, isKinerjaRole)))
     return NextResponse.json({ ok: false, message: 'Akses ditolak' }, { status: 403 });
+  const tolakMenu = await tolakKecualiEdit(session, 'pendapatan'); if (tolakMenu) return tolakMenu;
   const limited = await kinerjaRateLimit(session.userId, 'import-pendapatan', 20);
   if (limited) return limited;
 
