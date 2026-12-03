@@ -7,7 +7,7 @@ import {
   getDokumen, saveDokumen,
   IkiVersionConflictError, IkiFinalError, IkiNotFoundError, IkiVarianTerkunciError,
 } from '@/lib/data/iki';
-import { guard } from '../_guard';
+import { guard, tolakKecualiEdit } from '../_guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +32,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'save', 30);
   if (limited) return limited;
 

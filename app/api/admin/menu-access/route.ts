@@ -24,7 +24,7 @@ import {
   MENU_APP_KEYS, aplikasiMenu, infoMenu, izinMenuRegistry, type Izin,
 } from '@/lib/registry/menu-apps'
 import {
-  APP_BLUD, APP_KINERJA, APP_PK, APP_RENAKSI, APP_USULAN, IzinBerubahError, getIzinOrang, getIzinPeran, sidikJariIzin,
+  APP_BLUD, APP_IKI, APP_KINERJA, APP_PK, APP_RENAKSI, APP_USULAN, IzinBerubahError, getIzinOrang, getIzinPeran, sidikJariIzin,
   simpanIzinOrang, simpanIzinPeran,
 } from '@/lib/data/menu-access'
 import { LANTAI_EDIT, LABEL_MENU_PK, type MenuPk } from '@/lib/pk/peran'
@@ -34,7 +34,7 @@ import { LABEL_MENU_USULAN, PERAN_MENU_USULAN } from '@/lib/usulan/peran'
 import { MASTER_HAPUS_ROLES } from '@/lib/data/kinerja-schemas'
 import { MenuAccessBodySchema } from '@/lib/data/menu-access-schemas'
 import { checkRateLimit, getClientIp } from '@/lib/security/ratelimit'
-import { RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_SECONDS } from '@/lib/constants'
+import { PERAN_PEMBATAL_FINAL, RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_SECONDS } from '@/lib/constants'
 import { BLUD_HAPUS_VERSI_ROLES } from '@/lib/blud/schemas'
 import { BLUD_BUKA_PERIODE_ROLES } from '@/lib/blud/realisasi-schemas'
 
@@ -86,6 +86,9 @@ function aksiTerkunci(appKey: string) {
     return (['pengajuan', 'bidang', 'telaah', 'verifikasi', 'hapus', 'kelola-user'] as const).map((m) => ({
       label: `Menu ${LABEL_MENU_USULAN[m]}`, peran: [...PERAN_MENU_USULAN[m]],
     }))
+  }
+  if (appKey === APP_IKI) {
+    return [{ label: 'Buka FINAL & hapus dokumen FINAL', peran: [...PERAN_PEMBATAL_FINAL] }]
   }
   return []
 }

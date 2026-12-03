@@ -44,6 +44,8 @@ import LencanaRenaksi from '@/components/renaksi/LencanaRenaksi';
 import { SpandukSelaras, DialogSelaras, type BagianSelaras } from '@/components/renaksi/SelarasRenaksi';
 import { fetchJson } from '@/lib/shared/api';
 import BukaDiDrive from '@/components/drive/BukaDiDrive';
+import { KunciMenu } from '@/components/ui/KunciTulis';
+import { bolehEdit, sebabLihatIki, type MenuIki, type PetaIzinIki } from '@/lib/iki/izin-menu';
 
 interface Props {
   username: string;
@@ -52,6 +54,8 @@ interface Props {
   initialDoc: IkiDokumen;
   /** P5 — keterangan pembekuan, diselesaikan di page.tsx. */
   beku: InfoBeku;
+  /** Izin per menu (Pusat Kendali §13.2) — diselesaikan di page.tsx dengan aturan yang sama dengan route. */
+  izin: PetaIzinIki;
 }
 
 /** Panel Peran kolom di editor tabel bersama (docs/konsep/iki/CONCEPT-iki-custom.md §11). */
@@ -70,7 +74,9 @@ type VersiRow = {
   created_at: string;
 };
 
-export default function EditorClient({ username, role, themePreference, initialDoc, beku }: Props) {
+export default function EditorClient({ username, role, themePreference, initialDoc, beku, izin }: Props) {
+  const ubah = (m: MenuIki) => bolehEdit(role, m, izin[m]);
+  const bolehUnduh = izin.unduh !== 'TIDAK';
   const router = useRouter();
   const [theme, setTheme] = useState<'dark' | 'light'>(themePreference);
   const isLight = theme === 'light';
@@ -500,8 +506,8 @@ export default function EditorClient({ username, role, themePreference, initialD
         {readOnly && (
           <div className="iki-final-banner">
             <Lock size={15} /> Dokumen FINAL — hanya baca.
-            {bolehBatalkanFinal(role) && (
-              <PrimaButton variant="warning" size="sm" iconLeft={<Unlock size={14} />} onClick={handleUnfinalize} disabled={busy}>Buka Kembali</PrimaButton>
+            {bolehBatalkanFinal(role) && ubah('finalisasi') && (
+              <PrimaButton variant="warning" size="sm" menulis iconLeft={<Unlock size={14} />} onClick={handleUnfinalize} disabled={busy}>Buka Kembali</PrimaButton>
             )}
           </div>
         )}
@@ -651,8 +657,10 @@ export default function EditorClient({ username, role, themePreference, initialD
                     <option value="DIREKTUR">Seperti DIREKTUR (satu blok)</option>
                   </select>
                 </label>
-                <PrimaButton variant="ghost" size="sm" iconLeft={<LayoutTemplate size={15} />}
-                  onClick={() => setModalTemplat({ nama: '', bawaIsi: false, menyimpan: false })}>Simpan sebagai templat</PrimaButton>
+                <KunciMenu boleh={ubah('templat')} sebab={sebabLihatIki('templat')}>
+                  <PrimaButton variant="ghost" size="sm" menulis iconLeft={<LayoutTemplate size={15} />}
+                    onClick={() => setModalTemplat({ nama: '', bawaIsi: false, menyimpan: false })}>Simpan sebagai templat</PrimaButton>
+                </KunciMenu>
                 {!readOnly && (
                   <PrimaButton variant="success" size="sm" iconLeft={<Import size={15} />} onClick={() => setShowImport(true)} disabled={!adaPeranIsi}
                     data-tooltip={adaPeranIsi ? undefined : 'Tandai dulu kolom mana yang berisi RHK, indikator, atau target — panel "Peran kolom" di bawah tabel'}>
@@ -822,17 +830,23 @@ export default function EditorClient({ username, role, themePreference, initialD
         {/* ── Aksi bawah ── */}
         <div className="iki-actions-bar">
           <div className="iki-actions-left">
-            <PrimaButton variant="success" size="sm" iconLeft={<FileText size={15} />} onClick={() => handleExport('pdf')} disabled={busy}>Unduh PDF</PrimaButton>
-            <PrimaButton variant="success" size="sm" iconLeft={<FileSpreadsheet size={15} />} onClick={() => handleExport('xlsx')} disabled={busy}>Unduh Excel</PrimaButton>
-            <BukaDiDrive kunci={`iki:${doc.id}`} />
+            {bolehUnduh && <>
+              <PrimaButton variant="success" size="sm" iconLeft={<FileText size={15} />} onClick={() => handleExport('pdf')} disabled={busy}>Unduh PDF</PrimaButton>
+              <PrimaButton variant="success" size="sm" iconLeft={<FileSpreadsheet size={15} />} onClick={() => handleExport('xlsx')} disabled={busy}>Unduh Excel</PrimaButton>
+              <BukaDiDrive kunci={`iki:${doc.id}`} />
+            </>}
             <PrimaButton variant="ghost" size="sm" iconLeft={<History size={15} />} onClick={openRiwayat} disabled={busy}>Riwayat</PrimaButton>
           </div>
           {!readOnly && (
             <div className="iki-actions-right">
-              <PrimaButton menulis variant="warning" size="sm" iconLeft={<Lock size={15} />} onClick={handleFinalize} disabled={busy}>Finalisasi</PrimaButton>
-              <PrimaButton menulis variant="primary" iconLeft={<Save size={16} />} onClick={() => handleSave()} disabled={busy || !dirty}>
-                {busy ? 'Menyimpan…' : dirty ? 'Simpan' : 'Tersimpan'}
-              </PrimaButton>
+              <KunciMenu boleh={ubah('finalisasi')} sebab={sebabLihatIki('finalisasi')}>
+                <PrimaButton menulis variant="warning" size="sm" iconLeft={<Lock size={15} />} onClick={handleFinalize} disabled={busy}>Finalisasi</PrimaButton>
+              </KunciMenu>
+              <KunciMenu boleh={ubah('dokumen')} sebab={sebabLihatIki('dokumen')}>
+                <PrimaButton menulis variant="primary" iconLeft={<Save size={16} />} onClick={() => handleSave()} disabled={busy || !dirty}>
+                  {busy ? 'Menyimpan…' : dirty ? 'Simpan' : 'Tersimpan'}
+                </PrimaButton>
+              </KunciMenu>
             </div>
           )}
         </div>
@@ -842,10 +856,10 @@ export default function EditorClient({ username, role, themePreference, initialD
         nav={[
           { icon: <ClipboardCheck size={17} />, label: 'Daftar IKI', onClick: () => router.push(`/iki?tahun=${doc.tahun}`) },
         ]}
-        actions={[
+        actions={bolehUnduh ? [
           { icon: <Download size={17} />, label: 'PDF', onClick: () => void handleExport('pdf') },
           { icon: <FileSpreadsheet size={17} />, label: 'Excel', onClick: () => void handleExport('xlsx') },
-        ]}
+        ] : []}
       />
 
       {showImport && !readOnly && (
@@ -904,9 +918,11 @@ export default function EditorClient({ username, role, themePreference, initialD
             </label>
             <div className="iki-modal-actions">
               <PrimaButton variant="ghost" size="sm" onClick={() => setModalTemplat(null)} disabled={modalTemplat.menyimpan}>Batal</PrimaButton>
-              <PrimaButton variant="purple" size="sm" menulis onClick={() => void simpanTemplat()} disabled={modalTemplat.menyimpan}>
-                {modalTemplat.menyimpan ? 'Menyimpan…' : 'Simpan Templat'}
-              </PrimaButton>
+              <KunciMenu boleh={ubah('templat')} sebab={sebabLihatIki('templat')}>
+                <PrimaButton variant="purple" size="sm" menulis onClick={() => void simpanTemplat()} disabled={modalTemplat.menyimpan}>
+                  {modalTemplat.menyimpan ? 'Menyimpan…' : 'Simpan Templat'}
+                </PrimaButton>
+              </KunciMenu>
             </div>
           </div>
         </div>
@@ -933,7 +949,9 @@ export default function EditorClient({ username, role, themePreference, initialD
                     </div>
                   </div>
                   {!readOnly && (
-                    <PrimaButton variant="warning" size="sm" onClick={() => handleRestore(v)} disabled={busy}>Pulihkan</PrimaButton>
+                    <KunciMenu boleh={ubah('dokumen')} sebab={sebabLihatIki('dokumen')}>
+                      <PrimaButton variant="warning" size="sm" menulis onClick={() => handleRestore(v)} disabled={busy}>Pulihkan</PrimaButton>
+                    </KunciMenu>
                   )}
                 </div>
               ))

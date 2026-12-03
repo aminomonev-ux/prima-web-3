@@ -10,7 +10,8 @@ import { confirmDialog, pilihDialog } from '@/components/ui/ConfirmDialog';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import UserBadge from '@/components/ui/UserBadge';
 import FloatingDock from '@/components/ui/FloatingDock';
-import { useKunciTulis } from '@/components/ui/KunciTulis';
+import { KunciMenu, useKunciTulis } from '@/components/ui/KunciTulis';
+import { bolehEdit, sebabLihatIki, type MenuIki, type PetaIzinIki } from '@/lib/iki/izin-menu';
 import { stripGolongan } from '@/lib/iki/layout';
 import { susunPohon, ringkasPohon, saringPohon, dokumenZip, jalurZip, type BarisPohon, type JenisIki } from '@/lib/iki/beranda';
 import ImportIkiModal from './ImportIkiModal';
@@ -31,6 +32,8 @@ interface Props {
   /** `?tahun=` — supaya Kembali dari editor pulang ke tahun yang sama. */
   tahunAwal: string | null;
   tahunSekarang: string;
+  /** Izin per menu (Pusat Kendali §13.2) — diselesaikan di page.tsx dengan aturan yang sama dengan route. */
+  izin: PetaIzinIki;
 }
 
 type BentukAwal = 'STANDAR' | 'DIREKTUR' | 'KOSONG';
@@ -40,9 +43,14 @@ const labelJenis = (j: JenisIki) => (j === 'PERUBAHAN' ? 'Perubahan' : 'Murni');
 const MAX_ZIP = 100;
 const SIBUK_SEMUA = '*semua*';
 
-export default function IkiClient({ username, role, themePreference, initialRows, beku, tahunAwal, tahunSekarang }: Props) {
+export default function IkiClient({ username, role, themePreference, initialRows, beku, tahunAwal, tahunSekarang, izin }: Props) {
   const router = useRouter();
-  const kunciTulis = useKunciTulis();
+  const ubah = (m: MenuIki) => bolehEdit(role, m, izin[m]);
+  const bolehUnduh = izin.unduh !== 'TIDAK';
+  const kunciLuar = useKunciTulis();
+  // Tombol pohon tombol biasa (bukan PrimaButton `menulis`): sebab menu Dokumen Lihat ikut lewat `tolakBeku`.
+  const kunciTulis = kunciLuar.dikunci || ubah('dokumen') ? kunciLuar : { dikunci: true, sebab: sebabLihatIki('dokumen') };
+  const bolehKelolaTemplat = ubah('templat') && !kunciLuar.dikunci;
   const [theme, setTheme] = useState<'dark' | 'light'>(themePreference);
   const isLight = theme === 'light';
   const [rows, setRows] = useState<IkiListRow[]>(initialRows);
@@ -477,6 +485,7 @@ export default function IkiClient({ username, role, themePreference, initialRows
   ].join(' · ');
 
   return (
+    <KunciMenu boleh={ubah('dokumen')} sebab={sebabLihatIki('dokumen')}>
     <div className={`iki-list-body${isLight ? ' light' : ''}`}>
       <style>{LIST_CSS}</style>
 
@@ -499,7 +508,7 @@ export default function IkiClient({ username, role, themePreference, initialRows
             {docsTahun.length > 0 && !selectMode && (
               <PrimaButton variant="ghost" iconLeft={<CheckSquare size={16} />} onClick={() => setSelectMode(true)}>Pilih</PrimaButton>
             )}
-            {docsTahun.length > 0 && (
+            {docsTahun.length > 0 && bolehUnduh && (
               <PrimaButton variant="success" iconLeft={<FolderDown size={16} />} onClick={() => setShowZip(true)}>
                 {selected.size > 0 ? `Unduh Zip (${selected.size})` : 'Unduh Zip'}
               </PrimaButton>
@@ -545,10 +554,12 @@ export default function IkiClient({ username, role, themePreference, initialRows
                 <button className="iki-sellink" onClick={() => setSelected(new Set(docsTampil.map(r => r.id)))}>Pilih semua ({docsTampil.length})</button>
                 <button className="iki-sellink" onClick={() => setSelected(new Set())}>Kosongkan</button>
                 <span className="iki-sel-spacer" />
-                <PrimaButton variant="success" size="sm" iconLeft={<FolderDown size={15} />}
-                  disabled={selected.size === 0 || bulkBusy} onClick={() => setShowZip(true)}>
-                  Unduh Zip ({selected.size})
-                </PrimaButton>
+                {bolehUnduh && (
+                  <PrimaButton variant="success" size="sm" iconLeft={<FolderDown size={15} />}
+                    disabled={selected.size === 0 || bulkBusy} onClick={() => setShowZip(true)}>
+                    Unduh Zip ({selected.size})
+                  </PrimaButton>
+                )}
                 <PrimaButton variant="danger" size="sm" menulis iconLeft={<Trash2 size={15} />}
                   disabled={selected.size === 0 || bulkBusy} onClick={handleBulkDelete}>
                   {bulkBusy ? 'Menghapus…' : `Hapus (${selected.size})`}
@@ -689,7 +700,7 @@ export default function IkiClient({ username, role, themePreference, initialRows
                   {templat === null && <option disabled>Memuat templat tersimpan…</option>}
                   {(templat ?? []).map(t => <option key={t.id} value={t.id}>{t.nama} — {t.ncol} kolom</option>)}
                 </select>
-                {templatTerpilih && (gantiNamaTemplat === null ? (
+                {templatTerpilih && bolehKelolaTemplat && (gantiNamaTemplat === null ? (
                   <span className="iki-tpl-kelola">
                     <button type="button" onClick={() => setGantiNamaTemplat(templatTerpilih.nama)}>Ganti nama</button>
                     <button type="button" className="bahaya" onClick={() => void hapusTemplatTerpilih()}>Hapus templat</button>
@@ -833,6 +844,7 @@ export default function IkiClient({ username, role, themePreference, initialRows
         </div>
       )}
     </div>
+    </KunciMenu>
   );
 }
 

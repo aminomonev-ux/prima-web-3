@@ -7,7 +7,7 @@ import {
   finalizeDokumen, unfinalizeDokumen, snapshotVersi,
   IkiVersionConflictError, IkiNotFoundError,
 } from '@/lib/data/iki';
-import { guard } from '../../_guard';
+import { guard, tolakKecualiEdit } from '../../_guard';
 import { bolehBatalkanFinal } from '@/lib/constants';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +15,8 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'finalisasi');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'finalize', 20);
   if (limited) return limited;
 
@@ -52,6 +54,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (!bolehBatalkanFinal(g.session.role)) {
     return NextResponse.json({ ok: false, message: 'Hanya Admin yang bisa membuka dokumen FINAL.' }, { status: 403 });
   }
+  const tolakMenu = await tolakKecualiEdit(g.session, 'finalisasi');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'unfinalize', 10);
   if (limited) return limited;
 

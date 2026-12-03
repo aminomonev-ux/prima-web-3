@@ -4,7 +4,7 @@ import { safeInt } from '@/lib/data/db';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { CreateDokumenSchema, TahunSchema, BulkDeleteSchema, ikiRateLimit } from '@/lib/data/iki-schemas';
 import { listDokumen, createDokumen, deleteDokumen, bulkDeleteDokumen, IkiFinalError, IkiNotFoundError, IkiTemplatTidakAdaError } from '@/lib/data/iki';
-import { guard } from './_guard';
+import { guard, tolakKecualiEdit } from './_guard';
 import { bolehBatalkanFinal } from '@/lib/constants';
 
 export const dynamic = 'force-dynamic';
@@ -34,6 +34,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'create', 20);
   if (limited) return limited;
 
@@ -66,6 +68,8 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'delete', 20);
   if (limited) return limited;
 

@@ -4,13 +4,15 @@ import { safeInt } from '@/lib/data/db';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { ikiRateLimit } from '@/lib/data/iki-schemas';
 import { restoreVersi, IkiFinalError, IkiNotFoundError, IkiVersionConflictError } from '@/lib/data/iki';
-import { guard } from '../../../../_guard';
+import { guard, tolakKecualiEdit } from '../../../../_guard';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string; versiId: string }> }) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'restore-versi', 10);
   if (limited) return limited;
 

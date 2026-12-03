@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { ikiRateLimit, ImportExcelOverridesSchema } from '@/lib/data/iki-schemas';
 import { parseIkiExcel, type ImportColOverrides } from '@/lib/iki/import-excel';
-import { guard } from '../_guard';
+import { guard, tolakKecualiEdit } from '../_guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,6 +28,8 @@ async function sniffMime(buf: Buffer): Promise<string | null> {
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
 
   const limited = await ikiRateLimit(g.session.userId, 'import-excel', 10);
   if (limited) return limited;

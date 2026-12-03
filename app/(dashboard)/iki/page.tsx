@@ -8,6 +8,7 @@ import IkiClient from './iki-client';
 import type { IkiListRow } from './_lib/types';
 import { bekuLayarModul } from '@/lib/security/penjaga-layar';
 import { KunciTulisProvider } from '@/components/ui/KunciTulis';
+import { petaIzinIki } from '@/lib/iki/izin-server';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,7 @@ export default async function IkiPage({ searchParams }: { searchParams: Promise<
   if (!isIkiRole(role, row?.app_access ?? null)) redirect('/menu');
 
   const beku = await bekuLayarModul('iki');
+  const izin = await petaIzinIki(Number(userId), role);
   const initial = await listDokumen();
   const themePreference = (row?.theme_preference ?? 'dark') as 'dark' | 'light';
   const { tahun } = await searchParams;
@@ -39,6 +41,7 @@ export default async function IkiPage({ searchParams }: { searchParams: Promise<
         themePreference={themePreference}
         initialRows={initial as IkiListRow[]}
         beku={beku}
+        izin={izin}
         tahunAwal={/^\d{4}$/.test(tahun ?? '') ? tahun! : null}
         // Tahun berjalan dari server (WIB), bukan `new Date()` di komponen: peramban dan
         // server bisa beda tahun di malam pergantian tahun → hydration mismatch.

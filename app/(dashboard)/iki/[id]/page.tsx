@@ -8,6 +8,7 @@ import EditorClient from './editor-client';
 import type { IkiDokumen } from '../_lib/types';
 import { bekuLayarModul } from '@/lib/security/penjaga-layar';
 import { KunciTulisProvider } from '@/components/ui/KunciTulis';
+import { petaIzinIki } from '@/lib/iki/izin-server';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -33,6 +34,7 @@ export default async function IkiEditorPage({ params }: { params: Promise<{ id: 
   // Editor ikut dapat spanduknya: DI SINILAH orang menyimpan. Layar daftar saja
   // berarti yang paling butuh tahu justru yang tidak diberi tahu (L69).
   const beku = await bekuLayarModul('iki');
+  const izin = await petaIzinIki(Number(userId), role);
   const themePreference = (row?.theme_preference ?? 'dark') as 'dark' | 'light';
 
   return (
@@ -43,6 +45,7 @@ export default async function IkiEditorPage({ params }: { params: Promise<{ id: 
         themePreference={themePreference}
         initialDoc={doc as unknown as IkiDokumen}
         beku={beku}
+        izin={izin}
       />
     </KunciTulisProvider>
   );

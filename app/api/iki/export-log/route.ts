@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { ikiRateLimit } from '@/lib/data/iki-schemas';
-import { guard } from '../_guard';
+import { guard, tolakKecualiLihat } from '../_guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +21,8 @@ const BodySchema = z.object({
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiLihat(g.session, 'unduh');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'export-log', 30);
   if (limited) return limited;
 

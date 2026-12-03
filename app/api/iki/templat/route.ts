@@ -9,7 +9,7 @@ import {
   listTemplat, buatTemplat, ubahNamaTemplat, hapusTemplat,
   IkiTemplatTidakAdaError, IkiTemplatNamaDipakaiError,
 } from '@/lib/data/iki';
-import { guard } from '../_guard';
+import { guard, tolakKecualiEdit } from '../_guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +35,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'templat');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'templat-tulis', 20);
   if (limited) return limited;
 
@@ -60,6 +62,8 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'templat');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'templat-tulis', 20);
   if (limited) return limited;
 
@@ -85,6 +89,8 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'templat');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'templat-tulis', 20);
   if (limited) return limited;
 

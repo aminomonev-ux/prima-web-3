@@ -24,6 +24,7 @@ import type { MenuBlud } from '@/lib/blud/peran';
 import type { MenuKinerja } from '@/lib/kinerja/peran';
 import { petaIzinKinerja } from '@/lib/kinerja/izin-server';
 import { petaIzinRenaksi } from '@/lib/renaksi/izin-server';
+import { petaIzinIki } from '@/lib/iki/izin-server';
 
 const KueriSchema = z.object({
   kunci: z.string().max(4000).transform(s => [...new Set(s.split(',').map(x => x.trim()).filter(Boolean))])
@@ -62,7 +63,11 @@ async function bolehKunci(s: Sesi, modul: ModulLaporan, kunci: string): Promise<
       if (!g.ok) return false;
       return (kunci.split(':')[2] ?? '') !== 'cetak' || (await petaIzinRenaksi(s.userId, s.role)).cetak !== 'TIDAK';
     }
-    case 'iki':     return (await guardIki()).ok;
+    case 'iki': {
+      // Tombol "Buka di Drive" IKI duduk di samping Unduh PDF/Excel — ikut menu Unduh.
+      const g = await guardIki();
+      return g.ok && (await petaIzinIki(s.userId, s.role)).unduh !== 'TIDAK';
+    }
     case 'lkjip':   return (await guardLkjip()).ok;
     case 'pk':      return !(await pkMati(s.role)) && bolehBukaPk(s.userId, s.role, 'riwayat');
     // Rekap Usulan di Drive berisi SEMUA sub-bidang; layar non-admin hanya mengunduh sub-bidangnya sendiri.

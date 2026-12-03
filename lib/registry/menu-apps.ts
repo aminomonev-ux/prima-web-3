@@ -32,6 +32,9 @@ import {
 import {
   ATURAN_USULAN, MENU_USULAN, TUGAS_USULAN, type MenuUsulan,
 } from '@/lib/usulan/peran'
+import {
+  ATURAN_IKI, MENU_IKI, TUGAS_IKI, type MenuIki,
+} from '@/lib/iki/izin-menu'
 import type { Tugas } from '@/lib/admin/tugas-menu'
 
 export type { Izin }
@@ -101,6 +104,11 @@ export function keyMenuRenaksi(menu: MenuRenaksi): string {
 /** `batas-waktu` → `usulan_aset.batas_waktu` — awalan = key `app_access` Usulan. */
 export function keyMenuUsulan(menu: MenuUsulan): string {
   return `usulan_aset.${menu.replace(/-/g, '_')}`
+}
+
+/** `finalisasi` → `iki.finalisasi` — awalan = key `app_access` IKI. */
+export function keyMenuIki(menu: MenuIki): string {
+  return `iki.${menu.replace(/-/g, '_')}`
 }
 
 export const MENU_APPS: readonly AplikasiMenu[] = [
@@ -174,6 +182,18 @@ export const MENU_APPS: readonly AplikasiMenu[] = [
     })),
     tugas: TUGAS_USULAN.map((t) => ({ ...t, edit: t.edit.map(keyMenuUsulan) })),
   },
+  {
+    key: 'iki',
+    label: 'IKI',
+    peranUtama: ['ADMIN'],
+    menus: MENU_IKI.map((m) => ({
+      key: keyMenuIki(m),
+      label: ATURAN_IKI.aturan.label[m],
+      bacaSaja: (ATURAN_IKI.aturan.bacaSaja ?? []).includes(m),
+      editHanyaPeran: ATURAN_IKI.aturan.editHanyaPeran?.[m],
+    })),
+    tugas: TUGAS_IKI.map((t) => ({ ...t, edit: t.edit.map(keyMenuIki) })),
+  },
 ]
 
 export const MENU_APP_KEYS = MENU_APPS.map((a) => a.key) as readonly string[]
@@ -207,6 +227,7 @@ const PENYELESAI = new Map<string, PenyelesaiIzin>([
   ...MENU_KINERJA.map((m) => [keyMenuKinerja(m), (role: string, p: Izin | null) => ATURAN_KINERJA.izinMenu(role, m, p)] as const),
   ...MENU_RENAKSI.map((m) => [keyMenuRenaksi(m), (role: string, p: Izin | null) => ATURAN_RENAKSI.izinMenu(role, m, p)] as const),
   ...MENU_USULAN.map((m) => [keyMenuUsulan(m), (role: string, p: Izin | null) => ATURAN_USULAN.izinMenu(role, m, p)] as const),
+  ...MENU_IKI.map((m) => [keyMenuIki(m), (role: string, p: Izin | null) => ATURAN_IKI.izinMenu(role, m, p)] as const),
 ])
 
 export function izinMenuRegistry(

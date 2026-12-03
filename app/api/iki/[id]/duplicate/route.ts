@@ -4,13 +4,15 @@ import { safeInt } from '@/lib/data/db';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { DuplicateSchema, ikiRateLimit } from '@/lib/data/iki-schemas';
 import { duplicateDokumen, galatDuplikatDikenal, IkiNotFoundError } from '@/lib/data/iki';
-import { guard } from '../../_guard';
+import { guard, tolakKecualiEdit } from '../../_guard';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await ikiRateLimit(g.session.userId, 'duplicate', 10);
   if (limited) return limited;
 
