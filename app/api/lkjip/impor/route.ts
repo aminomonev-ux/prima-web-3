@@ -16,7 +16,7 @@ import {
 import { tujuanTerkonfigurasi } from '@/lib/services/drive-tujuan';
 import { unggahKeTujuan } from '@/lib/services/drive-catatan';
 import { bulkInsert } from '@/lib/data/db';
-import { guard } from '../_guard';
+import { guard, tolakKecualiEdit } from '../_guard';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs'; // googleapis + node:crypto
@@ -86,6 +86,8 @@ async function unggahGambar(hasil: HasilImporWord, sidik: string, userId: number
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const form = await req.formData().catch(() => null);
   if (!form) return tolak('Data tidak terbaca.');
   const langkah = form.get('step') === 'buat' ? 'buat' : 'pratinjau';

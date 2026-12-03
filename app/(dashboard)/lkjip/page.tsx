@@ -7,6 +7,7 @@ import { listDokumen } from '@/lib/lkjip/data';
 import LkjipClient from './lkjip-client';
 import { bekuLayarModul } from '@/lib/security/penjaga-layar';
 import { KunciTulisProvider } from '@/components/ui/KunciTulis';
+import { petaIzinLkjip } from '@/lib/lkjip/izin-server';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -25,6 +26,7 @@ export default async function LkjipPage() {
   if (!isLkjipRole(role, row?.app_access ?? null)) redirect('/menu');
 
   const beku = await bekuLayarModul('lkjip');
+  const izin = await petaIzinLkjip(Number(userId), role);
   const initial = await listDokumen({ page: 1, limit: 50 });
   const themePreference = (row?.theme_preference ?? 'dark') as 'dark' | 'light';
 
@@ -36,6 +38,7 @@ export default async function LkjipPage() {
         themePreference={themePreference}
         initialRows={initial.rows}
         beku={beku}
+        izin={izin}
       />
     </KunciTulisProvider>
   );

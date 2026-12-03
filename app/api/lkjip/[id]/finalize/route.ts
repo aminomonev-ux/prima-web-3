@@ -8,7 +8,7 @@ import {
 } from '@/lib/lkjip/data';
 import { saveVersi } from '@/lib/lkjip/versi';
 import { arsipkanDanCatat, LABEL_VERSI_FINAL } from '@/lib/lkjip/arsip-versi';
-import { guard } from '../../_guard';
+import { guard, tolakKecualiEdit } from '../../_guard';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs'; // googleapis & LibreOffice butuh Node runtime
@@ -16,6 +16,8 @@ export const runtime = 'nodejs'; // googleapis & LibreOffice butuh Node runtime
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'finalisasi');
+  if (tolakMenu) return tolakMenu;
   const limited = await lkjipRateLimit(g.session.userId, 'finalize', 20); if (limited) return limited;
   const id = safeInt((await params).id, 0);
   if (id <= 0) return NextResponse.json({ ok: false, msg: 'ID tidak valid' }, { status: 400 });

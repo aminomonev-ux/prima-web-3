@@ -21,6 +21,7 @@ export const PAGAR_MENU = {
     kecuali: { 'export POST': 'unduhan Excel (baca saja) — POST karena daftar id di badan; tetap dicakup pagar peran & sub-bidang di route' },
   },
   new_econtrolling: { dir: 'app/api/kinerja', penanda: ['tolakKecualiEdit('], kecuali: {} },
+  lkjip: { dir: 'app/api/lkjip', penanda: ['tolakKecualiEdit('], kecuali: {} },
   iki: {
     dir: 'app/api/iki', penanda: ['tolakKecualiEdit('],
     kecuali: { 'export-log POST': 'hanya mencatat audit unduhan (berkasnya disusun di peramban) — menu Unduh baca saja; tolakKecualiLihat dipasang' },

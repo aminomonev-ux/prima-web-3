@@ -595,9 +595,9 @@ if (c) {
       Object.keys(tautan).join() === 'renaksi:2060:cetak' && tautan['renaksi:2060:cetak'].url === `https://drive.google.com/file/d/${rC?.file_id}/view`
       && !!tautan['renaksi:2060:cetak'].terkirim && (await LT.bacaTautanLaporan([])) !== null, JSON.stringify(tautan))
     const rute = tanpaKomentar(sumber('app/api/laporan-drive/tautan/route.ts'))
-    ok('H2 pagar per modul = pagar Unduh + sakelar: BLUD per menu, PK menu Riwayat, E-Anggaran menu RKO/Cetak, Usulan admin + Telaah/Verifikasi, IKI menu Unduh; tanpa panggilan Google',
+    ok('H2 pagar per modul = pagar Unduh + sakelar: BLUD per menu, PK menu Riwayat, E-Anggaran menu RKO/Cetak, Usulan admin + Telaah/Verifikasi, IKI & LKJIP menu Unduh; tanpa panggilan Google',
       rute.includes("return (kunci.split(':')[2] ?? '') !== 'cetak' || (await petaIzinRenaksi(s.userId, s.role)).cetak !== 'TIDAK';") && rute.includes("return g.ok && (await petaIzinIki(s.userId, s.role)).unduh !== 'TIDAK';")
-      && rute.includes("case 'lkjip':   return (await guardLkjip()).ok;") && rute.includes("if (await kinerjaMati(s.role) || !(await hasAppAccess(s.userId, s.role, isKinerjaRole))) return false;")
+      && rute.includes("return g.ok && (await petaIzinLkjip(s.userId, s.role)).unduh !== 'TIDAK';") && rute.includes("if (await kinerjaMati(s.role) || !(await hasAppAccess(s.userId, s.role, isKinerjaRole))) return false;")
       && rute.includes("(await petaIzinKinerja(s.userId, s.role))[menuKinerja(kunci.split(':')[2] ?? '')] !== 'TIDAK'")
       && rute.includes("!(await pkMati(s.role)) && bolehBukaPk(s.userId, s.role, 'riwayat')")
       && rute.includes("if (await usulanMati(s.role) || !(ADMIN_ROLES as readonly string[]).includes(s.role)) return false;")

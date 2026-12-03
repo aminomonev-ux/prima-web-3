@@ -25,6 +25,7 @@ import type { MenuKinerja } from '@/lib/kinerja/peran';
 import { petaIzinKinerja } from '@/lib/kinerja/izin-server';
 import { petaIzinRenaksi } from '@/lib/renaksi/izin-server';
 import { petaIzinIki } from '@/lib/iki/izin-server';
+import { petaIzinLkjip } from '@/lib/lkjip/izin-server';
 
 const KueriSchema = z.object({
   kunci: z.string().max(4000).transform(s => [...new Set(s.split(',').map(x => x.trim()).filter(Boolean))])
@@ -68,7 +69,11 @@ async function bolehKunci(s: Sesi, modul: ModulLaporan, kunci: string): Promise<
       const g = await guardIki();
       return g.ok && (await petaIzinIki(s.userId, s.role)).unduh !== 'TIDAK';
     }
-    case 'lkjip':   return (await guardLkjip()).ok;
+    case 'lkjip': {
+      // Salinan Drive LKJIP = Word/PDF hasil Simpan Versi & Finalisasi — ikut menu Unduh & Pratinjau.
+      const g = await guardLkjip();
+      return g.ok && (await petaIzinLkjip(s.userId, s.role)).unduh !== 'TIDAK';
+    }
     case 'pk':      return !(await pkMati(s.role)) && bolehBukaPk(s.userId, s.role, 'riwayat');
     // Rekap Usulan di Drive berisi SEMUA sub-bidang; layar non-admin hanya mengunduh sub-bidangnya sendiri.
     // Tombolnya hidup di Semua Usulan (Telaah Admin) & Data Usulan (Verifikasi) — salah satunya harus terbuka.

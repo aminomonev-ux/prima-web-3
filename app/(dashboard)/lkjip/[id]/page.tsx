@@ -7,6 +7,7 @@ import { getDokumenDetail } from '@/lib/lkjip/data';
 import EditorClient from './editor-client';
 import { bekuLayarModul } from '@/lib/security/penjaga-layar';
 import { KunciTulisProvider } from '@/components/ui/KunciTulis';
+import { petaIzinLkjip } from '@/lib/lkjip/izin-server';
 import { pdfTersedia } from '@/lib/lkjip/pdf';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +32,7 @@ export default async function LkjipEditorPage({ params }: { params: Promise<{ id
   if (!detail) notFound();
 
   const beku = await bekuLayarModul('lkjip');
+  const izin = await petaIzinLkjip(Number(userId), role);
   const themePreference = (row?.theme_preference ?? 'dark') as 'dark' | 'light';
 
   return (
@@ -41,6 +43,7 @@ export default async function LkjipEditorPage({ params }: { params: Promise<{ id
         themePreference={themePreference}
         initialDetail={detail}
         beku={beku}
+        izin={izin}
         pdfTersedia={pdfTersedia()}
       />
     </KunciTulisProvider>

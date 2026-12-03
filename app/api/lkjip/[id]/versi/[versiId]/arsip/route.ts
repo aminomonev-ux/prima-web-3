@@ -7,7 +7,7 @@ import { writeAuditLog } from '@/lib/security/auditlog';
 import { getDriveClient, kodeGalatDrive } from '@/lib/services/drive';
 import { arsipVersi } from '@/lib/lkjip/versi';
 import { MIME_DOCX, MIME_PDF } from '@/lib/lkjip/arsip-versi';
-import { guard } from '../../../../_guard';
+import { guard, tolakKecualiLihat } from '../../../../_guard';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -15,6 +15,8 @@ export const runtime = 'nodejs';
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string; versiId: string }> }) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiLihat(g.session, 'unduh');
+  if (tolakMenu) return tolakMenu;
   const p = await params;
   const id = safeInt(p.id, 0), versiId = safeInt(p.versiId, 0);
   const jenis = req.nextUrl.searchParams.get('jenis');

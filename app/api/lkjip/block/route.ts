@@ -8,7 +8,7 @@ import {
   addBlock, updateBlock, reorderBlocks, deleteBlock,
   LkjipNotFoundError, LkjipFinalError,
 } from '@/lib/lkjip/data';
-import { guard } from '../_guard';
+import { guard, tolakKecualiEdit } from '../_guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +22,8 @@ function mapErr(err: unknown): NextResponse | null {
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await lkjipRateLimit(g.session.userId, 'block-add', 120); if (limited) return limited;
   const raw = await req.json().catch(() => null);
   const parsed = BlockCreateSchema.safeParse(raw);
@@ -39,6 +41,8 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await lkjipRateLimit(g.session.userId, 'block-edit', 180); if (limited) return limited;
   const raw = await req.json().catch(() => null) as { action?: string } | null;
   try {
@@ -66,6 +70,8 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await lkjipRateLimit(g.session.userId, 'block-del', 120); if (limited) return limited;
   const { searchParams } = new URL(req.url);
   const parsed = BlockDeleteSchema.safeParse({ id: searchParams.get('id') ?? undefined });

@@ -18,6 +18,8 @@ import SpandukBeku from '@/components/ui/SpandukBeku';
 import type { InfoBeku } from '@/lib/security/beku';
 import ImporWordModal from './ImporWordModal';
 import BukaDiDrive from '@/components/drive/BukaDiDrive';
+import { KunciMenu } from '@/components/ui/KunciTulis';
+import { bolehEdit, sebabLihatLkjip, type MenuLkjip, type PetaIzinLkjip } from '@/lib/lkjip/izin-menu';
 
 interface Props {
   username: string;
@@ -26,9 +28,13 @@ interface Props {
   initialRows: LkjipDokumen[];
   /** P5 — keterangan pembekuan, diselesaikan di page.tsx. */
   beku: InfoBeku;
+  /** Izin per menu (Pusat Kendali §13.2) — diselesaikan di page.tsx dengan aturan yang sama dengan route. */
+  izin: PetaIzinLkjip;
 }
 
-export default function LkjipClient({ username, role, themePreference, initialRows, beku }: Props) {
+export default function LkjipClient({ username, role, themePreference, initialRows, beku, izin }: Props) {
+  const ubah = (m: MenuLkjip) => bolehEdit(role, m, izin[m]);
+  const bolehUnduh = izin.unduh !== 'TIDAK';
   const router = useRouter();
   const [theme, setTheme] = useState<'dark' | 'light'>(themePreference);
   const isLight = theme === 'light';
@@ -126,10 +132,12 @@ export default function LkjipClient({ username, role, themePreference, initialRo
             <p className="lk-sub">Penyusun laporan kinerja tahunan · {rows.length} dokumen</p>
           </div>
           <div className="lk-head-aksi">
-            <PrimaButton variant="ghost" iconLeft={<FileUp size={16} />} onClick={() => setShowImpor(true)}>Impor dari Word</PrimaButton>
-            <span data-rima="lkjip.list-buat" style={{ display: 'inline-flex' }}>
-              <PrimaButton variant="purple" iconLeft={<Plus size={16} />} onClick={() => setShowCreate(true)}>Buat E-LKJIP</PrimaButton>
-            </span>
+            <KunciMenu boleh={ubah('dokumen')} sebab={sebabLihatLkjip('dokumen')}>
+              <PrimaButton variant="ghost" menulis iconLeft={<FileUp size={16} />} onClick={() => setShowImpor(true)}>Impor dari Word</PrimaButton>
+              <span data-rima="lkjip.list-buat" style={{ display: 'inline-flex' }}>
+                <PrimaButton variant="purple" menulis iconLeft={<Plus size={16} />} onClick={() => setShowCreate(true)}>Buat E-LKJIP</PrimaButton>
+              </span>
+            </KunciMenu>
           </div>
         </div>
 
@@ -146,12 +154,14 @@ export default function LkjipClient({ username, role, themePreference, initialRo
                 <div className="lk-card-judul">{d.judul}</div>
                 <div className="lk-card-meta">{d.canonical_id}</div>
                 <div className="lk-card-actions" onClick={e => e.stopPropagation()}>
-                  <DownloadButton variant="word" label="Word" size="sm" data-tooltip="Unduh Word" data-tooltip-pos="above" onClick={() => window.open(`/api/lkjip/${d.id}/generate`, '_blank')} />
-                  {/* Salinan Drive dari Simpan Versi (terkini) / Finalisasi (FINAL), konsep §13. */}
-                  <BukaDiDrive kunci={`lkjip:${d.id}:${d.status === 'FINAL' ? 'final' : 'terkini'}`} label="Drive" />
-                  <button className="lk-act danger"
+                  {bolehUnduh && <>
+                    <DownloadButton variant="word" label="Word" size="sm" data-tooltip="Unduh Word" data-tooltip-pos="above" onClick={() => window.open(`/api/lkjip/${d.id}/generate`, '_blank')} />
+                    {/* Salinan Drive dari Simpan Versi (terkini) / Finalisasi (FINAL), konsep §13. */}
+                    <BukaDiDrive kunci={`lkjip:${d.id}:${d.status === 'FINAL' ? 'final' : 'terkini'}`} label="Drive" />
+                  </>}
+                  {ubah('hapus') && <button className="lk-act danger"
                     data-tooltip={d.status === 'FINAL' ? 'Hapus dokumen FINAL — wajib menulis alasan' : 'Hapus dokumen'} data-tooltip-pos="above"
-                    onClick={() => handleDelete(d)}><DeleteIcon size={15} /></button>
+                    onClick={() => handleDelete(d)}><DeleteIcon size={15} /></button>}
                 </div>
               </div>
             ))}
@@ -164,8 +174,10 @@ export default function LkjipClient({ username, role, themePreference, initialRo
           { icon: <BookText size={17} />, label: 'E-LKJIP', onClick: () => {}, current: true },
         ]}
         actions={[
-          { icon: <Plus size={17} />, label: 'Buat', onClick: () => setShowCreate(true) },
-          { icon: <FileUp size={17} />, label: 'Impor Word', onClick: () => setShowImpor(true) },
+          ...(ubah('dokumen') ? [
+            { icon: <Plus size={17} />, label: 'Buat', onClick: () => setShowCreate(true) },
+            { icon: <FileUp size={17} />, label: 'Impor Word', onClick: () => setShowImpor(true) },
+          ] : []),
           { icon: <RefreshCw size={17} />, label: 'Muat Ulang', onClick: () => void load() },
         ]}
       />
@@ -198,7 +210,7 @@ export default function LkjipClient({ username, role, themePreference, initialRo
               : 'Dokumen dibuat kosong tanpa bab — Anda susun seluruh kerangka sendiri.'}</p>
             <div className="lk-modal-actions">
               <PrimaButton variant="ghost" size="sm" onClick={() => setShowCreate(false)} disabled={busy}>Batal</PrimaButton>
-              <PrimaButton variant="purple" size="sm" onClick={handleCreate} disabled={busy}>{busy ? 'Membuat…' : 'Buat'}</PrimaButton>
+              <PrimaButton variant="purple" size="sm" menulis onClick={handleCreate} disabled={busy}>{busy ? 'Membuat…' : 'Buat'}</PrimaButton>
             </div>
           </div>
         </div>

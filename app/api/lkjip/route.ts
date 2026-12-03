@@ -3,7 +3,7 @@ import { writeAuditLog } from '@/lib/security/auditlog';
 import { DokumenQuerySchema, DokumenCreateSchema, DokumenDeleteSchema, lkjipRateLimit } from '@/lib/lkjip/schemas';
 import { listDokumen, createDokumen, hapusDokumen } from '@/lib/lkjip/data';
 import { pindahkanLaporanLkjip } from '@/lib/data/laporan-drive-lkjip';
-import { guard } from './_guard';
+import { guard, tolakKecualiEdit } from './_guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +26,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await lkjipRateLimit(g.session.userId, 'doc-create', 20); if (limited) return limited;
   const raw = await req.json().catch(() => null);
   const parsed = DokumenCreateSchema.safeParse(raw);
@@ -38,6 +40,8 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'hapus');
+  if (tolakMenu) return tolakMenu;
   const limited = await lkjipRateLimit(g.session.userId, 'doc-delete', 20); if (limited) return limited;
   const { searchParams } = new URL(req.url);
   // Alasan lewat badan permintaan, bukan alamat: alamat ikut tercatat di log Nginx/PM2, dan isinya kalimat bebas.

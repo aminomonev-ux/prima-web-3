@@ -35,6 +35,9 @@ import {
 import {
   ATURAN_IKI, MENU_IKI, TUGAS_IKI, type MenuIki,
 } from '@/lib/iki/izin-menu'
+import {
+  ATURAN_LKJIP, MENU_LKJIP, TUGAS_LKJIP, type MenuLkjip,
+} from '@/lib/lkjip/izin-menu'
 import type { Tugas } from '@/lib/admin/tugas-menu'
 
 export type { Izin }
@@ -109,6 +112,11 @@ export function keyMenuUsulan(menu: MenuUsulan): string {
 /** `finalisasi` → `iki.finalisasi` — awalan = key `app_access` IKI. */
 export function keyMenuIki(menu: MenuIki): string {
   return `iki.${menu.replace(/-/g, '_')}`
+}
+
+/** `unduh` → `lkjip.unduh` — awalan = key `app_access` LKJIP. */
+export function keyMenuLkjip(menu: MenuLkjip): string {
+  return `lkjip.${menu.replace(/-/g, '_')}`
 }
 
 export const MENU_APPS: readonly AplikasiMenu[] = [
@@ -194,6 +202,18 @@ export const MENU_APPS: readonly AplikasiMenu[] = [
     })),
     tugas: TUGAS_IKI.map((t) => ({ ...t, edit: t.edit.map(keyMenuIki) })),
   },
+  {
+    key: 'lkjip',
+    label: 'E-LKJIP',
+    peranUtama: ['ADMIN'],
+    menus: MENU_LKJIP.map((m) => ({
+      key: keyMenuLkjip(m),
+      label: ATURAN_LKJIP.aturan.label[m],
+      bacaSaja: (ATURAN_LKJIP.aturan.bacaSaja ?? []).includes(m),
+      editHanyaPeran: ATURAN_LKJIP.aturan.editHanyaPeran?.[m],
+    })),
+    tugas: TUGAS_LKJIP.map((t) => ({ ...t, edit: t.edit.map(keyMenuLkjip) })),
+  },
 ]
 
 export const MENU_APP_KEYS = MENU_APPS.map((a) => a.key) as readonly string[]
@@ -228,6 +248,7 @@ const PENYELESAI = new Map<string, PenyelesaiIzin>([
   ...MENU_RENAKSI.map((m) => [keyMenuRenaksi(m), (role: string, p: Izin | null) => ATURAN_RENAKSI.izinMenu(role, m, p)] as const),
   ...MENU_USULAN.map((m) => [keyMenuUsulan(m), (role: string, p: Izin | null) => ATURAN_USULAN.izinMenu(role, m, p)] as const),
   ...MENU_IKI.map((m) => [keyMenuIki(m), (role: string, p: Izin | null) => ATURAN_IKI.izinMenu(role, m, p)] as const),
+  ...MENU_LKJIP.map((m) => [keyMenuLkjip(m), (role: string, p: Izin | null) => ATURAN_LKJIP.izinMenu(role, m, p)] as const),
 ])
 
 export function izinMenuRegistry(

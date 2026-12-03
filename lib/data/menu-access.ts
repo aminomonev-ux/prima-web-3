@@ -22,6 +22,7 @@ export const APP_KINERJA = 'new_econtrolling'
 export const APP_RENAKSI = 'rencana_aksi'
 export const APP_USULAN = 'usulan_aset'
 export const APP_IKI = 'iki'
+export const APP_LKJIP = 'lkjip'
 
 const IZIN_SAH: readonly Izin[] = ['EDIT', 'LIHAT', 'TIDAK']
 

@@ -4,7 +4,7 @@ import { writeAuditLog } from '@/lib/security/auditlog';
 import { lkjipRateLimit } from '@/lib/lkjip/schemas';
 import { generateLkjipDocx } from '@/lib/lkjip/docgen';
 import { ubahKePdf, hitungHalaman, hurufTerpasang, PdfTidakTersediaError, PdfSibukError, PdfBatasWaktuError, PdfDibatalkanError } from '@/lib/lkjip/pdf';
-import { guard } from '../../_guard';
+import { guard, tolakKecualiLihat } from '../../_guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +16,8 @@ const KEPALA_UMUM = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Opti
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiLihat(g.session, 'unduh');
+  if (tolakMenu) return tolakMenu;
   const pdf = req.nextUrl.searchParams.get('format') === 'pdf';
   const tampil = pdf && req.nextUrl.searchParams.get('tampil') === '1';
   // Kunci batas laju PDF sendiri: membuka pratinjau berkali-kali tidak menghabiskan jatah unduh Word.

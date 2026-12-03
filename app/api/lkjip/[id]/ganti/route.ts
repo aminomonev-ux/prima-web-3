@@ -7,13 +7,15 @@ import { GantiTeksSchema, lkjipRateLimit } from '@/lib/lkjip/schemas';
 import { gantiTeksDokumen, getDokumenDetail, LkjipFinalError, LkjipNotFoundError } from '@/lib/lkjip/data';
 import { saveVersi } from '@/lib/lkjip/versi';
 import { GantiTerlaluPanjangError, gantiDiDokumen } from '@/lib/lkjip/cari-ganti';
-import { guard } from '../../_guard';
+import { guard, tolakKecualiEdit } from '../../_guard';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await lkjipRateLimit(g.session.userId, 'ganti-teks', 60); if (limited) return limited;
   const id = safeInt((await params).id, 0);
   if (id <= 0) return NextResponse.json({ ok: false, msg: 'ID tidak valid' }, { status: 400 });

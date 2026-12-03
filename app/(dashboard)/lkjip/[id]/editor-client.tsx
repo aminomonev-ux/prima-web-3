@@ -23,6 +23,7 @@ import { confirmDialog, pilihDialog } from '@/components/ui/ConfirmDialog';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import UserBadge from '@/components/ui/UserBadge';
 import FloatingDock from '@/components/ui/FloatingDock';
+import { bolehEdit, sebabLihatLkjip, type MenuLkjip, type PetaIzinLkjip } from '@/lib/lkjip/izin-menu';
 import type { LkjipDetail } from '@/lib/lkjip/data';
 import { nomorObjek, sebutObjek, daftarObjekRujukan, type SectionNode, type BlockNode, type NomorObjek, type ObjekRujukan } from '@/lib/lkjip/numbering';
 import type { VersiMeta } from '@/lib/lkjip/versi';
@@ -74,6 +75,8 @@ interface Props {
   beku: InfoBeku;
   /** LibreOffice terpasang di server → Pratinjau & Unduh PDF hidup. */
   pdfTersedia: boolean;
+  /** Izin per menu (Pusat Kendali §13.2) — diselesaikan di page.tsx dengan aturan yang sama dengan route. */
+  izin: PetaIzinLkjip;
 }
 
 const KALIMAT_PDF_MATI = 'LibreOffice belum terpasang di server, jadi Pratinjau dan PDF belum tersedia. Word tetap bisa diunduh.';
@@ -110,7 +113,9 @@ function fmtDate(s: string): string {
   return `${d.getDate()} ${bln[d.getMonth()]} ${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export default function EditorClient({ initialDetail, username, role, themePreference, beku, pdfTersedia }: Props) {
+export default function EditorClient({ initialDetail, username, role, themePreference, beku, pdfTersedia, izin }: Props) {
+  const ubah = (m: MenuLkjip) => bolehEdit(role, m, izin[m]);
+  const bolehUnduh = izin.unduh !== 'TIDAK';
   const router = useRouter();
   const [theme, setTheme] = useState<'dark' | 'light'>(themePreference);
   const isLight = theme === 'light';
@@ -128,7 +133,11 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
   const [panduanOpen, setPanduanOpen] = useState(false);
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; f: FlatNode } | null>(null);
 
-  const readOnly = detail.status === 'FINAL';
+  const final = detail.status === 'FINAL';
+  // Menu Dokumen Lihat = mode baca yang sama dengan FINAL: semua alat sunting (kerangka, blok, Simpan Versi,
+  // Pengaturan, Pulihkan) sudah bergantung pada satu bendera ini, jadi tidak ada tombol tulis yang terlewat.
+  const sebabBaca = final ? null : ubah('dokumen') ? null : sebabLihatLkjip('dokumen');
+  const readOnly = final || sebabBaca !== null;
   const flat = useMemo(() => flatten(detail.tree), [detail.tree]);
   // Nomor Tabel/Gambar/Grafik = fungsi yang sama dengan cache field SEQ di Word (§12.4).
   const nomorBlok = useMemo(() => nomorObjek(detail.tree, detail.style_config.nomorPerBab), [detail.tree, detail.style_config.nomorPerBab]);
@@ -366,7 +375,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
   }
 
   async function restoreVersi(v: VersiMeta) {
-    if (readOnly) { toast.error('Dokumen final tidak bisa dipulihkan.'); return; }
+    if (readOnly) { toast.error(sebabBaca ?? 'Dokumen final tidak bisa dipulihkan.'); return; }
     if (!(await confirmDialog({ title: 'Pulihkan versi', message: `Pulihkan ke Versi ${v.versi_no}? Seluruh isi editor saat ini akan DIGANTI dengan snapshot versi ini.`, variant: 'warning', confirmLabel: 'Pulihkan' }))) return;
     const ok = await call(`/api/lkjip/${detail.id}/versi/${v.id}/restore`, 'POST', { expected_version: detail.version });
     if (ok) { setHistoryOpen(false); setSelectedId(null); await refresh(); toast.success(`Dipulihkan ke versi ${v.versi_no}`); }
@@ -511,12 +520,20 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
     { icon: <FileText size={17} />, label: 'Unduh PDF', mati: pdfMati, onClick: () => void bolehPakaiTersimpan().then(async ok => { if (ok) (await import('./PratinjauPdf')).unduhPdf(detail.id); }) },
   ];
 
+  const aksiUnduh = bolehUnduh ? [
+    ...aksiPdf,
+    { icon: <Download size={17} />, label: 'Unduh Word', onClick: () => window.open(`/api/lkjip/${detail.id}/generate`, '_blank') },
+  ] : [];
+  // Finalisasi menu sendiri: tetap ditawarkan pada DRAFT walau Dokumen hanya Lihat; mati dengan sebab bila Lihat.
+  const aksiFinal = final ? [] : [
+    { icon: <CheckCircle2 size={17} />, label: 'Finalisasi', mati: ubah('finalisasi') ? undefined : sebabLihatLkjip('finalisasi'), onClick: () => void finalize() },
+  ];
   const dockActions = readOnly
     ? [
-        ...aksiPdf,
-        { icon: <Download size={17} />, label: 'Unduh Word', onClick: () => window.open(`/api/lkjip/${detail.id}/generate`, '_blank') },
+        ...aksiUnduh,
         { icon: <History size={17} />, label: 'Riwayat', onClick: () => void openHistory() },
         { icon: <Search size={17} />, label: 'Cari', onClick: () => setCariBuka(true) },
+        ...aksiFinal,
         { icon: <HelpCircle size={17} />, label: 'Panduan', onClick: () => setPanduanOpen(true) },
       ]
     : [
@@ -525,9 +542,8 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
         ...(semuaTertaut.length ? [{ icon: <RefreshCw size={17} />, label: jumlahBerubah ? `Periksa Data Modul (${jumlahBerubah})` : 'Periksa Data Modul', onClick: () => void bukaPeriksa() }] : []),
         { icon: <Search size={17} />, label: 'Cari & Ganti', onClick: () => setCariBuka(true) },
         { icon: <Settings size={17} />, label: 'Pengaturan', onClick: () => { setStyleForm(detail.style_config); setStyleModal(true); } },
-        ...aksiPdf,
-        { icon: <Download size={17} />, label: 'Unduh Word', onClick: () => window.open(`/api/lkjip/${detail.id}/generate`, '_blank') },
-        { icon: <CheckCircle2 size={17} />, label: 'Finalisasi', onClick: () => void finalize() },
+        ...aksiUnduh,
+        ...aksiFinal,
         { icon: <HelpCircle size={17} />, label: 'Panduan', onClick: () => setPanduanOpen(true) },
       ];
 
@@ -539,7 +555,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
       <header className="lk-ed-top">
         <div className="lk-ed-title">
           <BookText size={17} /> <span className="lk-ed-judul">{detail.judul}</span>
-          <span className={`lk-badge ${readOnly ? 'final' : 'draft'}`}>{detail.status}</span>
+          <span className={`lk-badge ${final ? 'final' : 'draft'}`}>{detail.status}</span>
         </div>
         <div className="lk-ed-topright">
           <ThemeToggle initialTheme={themePreference} onThemeChange={setTheme} />
@@ -552,6 +568,9 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
           baru dibuka. `flexShrink` 0 supaya tidak diperas oleh kisi yang `flex:1`. */}
       {beku.beku && (
         <div style={{ flexShrink: 0, padding: '12px 18px 0' }}><SpandukBeku {...beku}/></div>
+      )}
+      {sebabBaca && (
+        <div className="lk-izin-baca" role="status">{sebabBaca} Dokumen dibuka dalam mode baca; hubungi Admin kalau perlu menyunting.</div>
       )}
 
       <div className="lk-ed-grid">
@@ -908,10 +927,10 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
                     </div>
                     <div className="lk-versi-acts">
                       {/* Lewat route arsip LKJIP, bukan /api/upload/download: arsip tak tercatat di uploaded_files (konsep kertas-margin-arsip-pdf B.1). */}
-                      {v.drive_file_id && (
+                      {v.drive_file_id && bolehUnduh && (
                         <button className="lk-vact" data-tooltip="Unduh arsip Word" data-tooltip-pos="above" aria-label="Unduh arsip Word" onClick={() => window.open(`/api/lkjip/${detail.id}/versi/${v.id}/arsip?jenis=word`, '_blank')}><DownloadIcon size={14} /></button>
                       )}
-                      {v.pdf_file_id && (
+                      {v.pdf_file_id && bolehUnduh && (
                         <button className="lk-vact" data-tooltip="Buka arsip PDF" data-tooltip-pos="above" aria-label="Buka arsip PDF" onClick={() => window.open(`/api/lkjip/${detail.id}/versi/${v.id}/arsip?jenis=pdf`, '_blank')}><FileText size={14} /></button>
                       )}
                       {!readOnly && (
@@ -1525,6 +1544,7 @@ function kpTextToHtml(t: string): string {
 
 const ED_CSS = `
   .lk-ed-body { min-height: 100vh; background: #020F1C; color: #E6F1FB; font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; display: flex; flex-direction: column; }
+  .lk-izin-baca { flex-shrink: 0; margin: 12px 18px 0; padding: 9px 14px; border-left: 3px solid #BA7517; border-radius: 6px; background: rgba(186,117,23,.12); color: #FAC775; font-size: 13px; }
   .lk-ed-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 18px; min-height: 56px; background: rgba(4,44,83,0.92); backdrop-filter: blur(16px); border-bottom: 1px solid #0C447C; }
   .lk-ed-title { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; min-width: 0; }
   .lk-ed-judul { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 48vw; }
@@ -1784,6 +1804,7 @@ ${TABEL_CSS}
   /* ════ LIGHT THEME ════ */
   [data-theme="light"] .lk-ed-body { background: #F5F5F7; color: #0F0F12; }
   [data-theme="light"] .lk-ed-top { background: rgba(255,255,255,0.92); border-bottom-color: rgba(0,0,0,.1); box-shadow: 0 2px 12px rgba(15,15,18,.06); }
+  [data-theme="light"] .lk-izin-baca { color: #854F0B; background: rgba(186,117,23,.08); }
   [data-theme="light"] .lk-tree { background: #FFFFFF; border-right-color: rgba(0,0,0,.1); }
   [data-theme="light"] .lk-tree-head { color: #6B7280; border-bottom-color: rgba(0,0,0,.1); }
   [data-theme="light"] .lk-node:hover { background: rgba(0,0,0,0.04); }

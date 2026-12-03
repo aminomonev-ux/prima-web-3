@@ -4,13 +4,15 @@ import { writeAuditLog } from '@/lib/security/auditlog';
 import { VersiRestoreSchema, lkjipRateLimit } from '@/lib/lkjip/schemas';
 import { restoreVersi } from '@/lib/lkjip/versi';
 import { LkjipNotFoundError, LkjipFinalError, LkjipVersionConflictError } from '@/lib/lkjip/data';
-import { guard } from '../../../../_guard';
+import { guard, tolakKecualiEdit } from '../../../../_guard';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string; versiId: string }> }) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await lkjipRateLimit(g.session.userId, 'versi-restore', 20); if (limited) return limited;
   const p = await params;
   const dokumenId = safeInt(p.id, 0);

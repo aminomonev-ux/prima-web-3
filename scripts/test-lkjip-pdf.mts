@@ -201,7 +201,7 @@ ok('D5b sinyal batal permintaan diteruskan, 499 tanpa audit', /signal: req\.sign
 ok('D6 guard() paling dulu', route.indexOf('await guard()') > 0 && route.indexOf('await guard()') < route.indexOf('lkjipRateLimit('))
 ok('D7 jenis audit terdaftar & digolongkan retensi', baca('lib/security/auditlog.ts').includes(`'LKJIP_PRATINJAU'`) && /LKJIP_PRATINJAU: S/.test(baca('lib/security/retensi-audit.ts')))
 const ed = buangKomentar(baca('app/(dashboard)/lkjip/[id]/editor-client.tsx'))
-ok('D8 dock: Pratinjau & Unduh PDF di dokumen DRAFT dan FINAL', (ed.match(/\.\.\.aksiPdf,/g) ?? []).length === 2)
+ok('D8 dock: Pratinjau & Unduh PDF di dokumen DRAFT dan FINAL (lewat aksiUnduh — ikut menu Unduh & Pratinjau)', (ed.match(/\.\.\.aksiPdf,/g) ?? []).length === 1 && /const aksiUnduh = bolehUnduh \? \[\s*\.\.\.aksiPdf,/.test(ed) && (ed.match(/\.\.\.aksiUnduh,/g) ?? []).length === 2)
 ok('D9 blok belum disimpan ditanyakan sebelum pratinjau/PDF', /async function bolehPakaiTersimpan\(\)[\s\S]{0,200}if \(!pdfTersedia\)[\s\S]{0,200}kotorRef\.current\.size/.test(ed) && (ed.match(/bolehPakaiTersimpan\(\)\.then/g) ?? []).length === 2)
 ok('D9b LibreOffice belum terpasang → kedua tombol PDF mati DENGAN alasan', /const pdfMati = pdfTersedia \? undefined : KALIMAT_PDF_MATI/.test(ed) && (ed.match(/mati: pdfMati,/g) ?? []).length === 2)
 const dock = buangKomentar(baca('components/ui/FloatingDock.tsx'))

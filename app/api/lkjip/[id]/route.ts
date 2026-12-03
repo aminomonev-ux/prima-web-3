@@ -6,7 +6,7 @@ import {
   getDokumenDetail, updateDokumenHeader,
   LkjipVersionConflictError, LkjipNotFoundError, LkjipFinalError,
 } from '@/lib/lkjip/data';
-import { guard } from '../_guard';
+import { guard, tolakKecualiEdit } from '../_guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +23,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'dokumen');
+  if (tolakMenu) return tolakMenu;
   const limited = await lkjipRateLimit(g.session.userId, 'doc-header', 60); if (limited) return limited;
   const id = safeInt((await params).id, 0);
   if (id <= 0) return NextResponse.json({ ok: false, msg: 'ID tidak valid' }, { status: 400 });
