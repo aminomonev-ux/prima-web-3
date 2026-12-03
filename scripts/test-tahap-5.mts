@@ -19,6 +19,7 @@
 
 import fs from 'node:fs'
 import { barisPintu, grantYangBerarti } from '../lib/admin/pintu-akses'
+import { ringkasPerModul, teksPerModul } from '../lib/admin/ringkas-jejak'
 
 let lulus = 0
 let gagal = 0
@@ -233,6 +234,24 @@ cek('nama tabel/kolom disaring bentuknya sebelum masuk kueri',
   lib.includes('if (!IDENTIFIER.test(k.tabel) || !IDENTIFIER.test(k.kolom)) return null'))
 cek('layar menampilkan angkanya, bukan peringatan umum',
   panel.includes('jj.totalKehilangan > 0') && panel.includes('baris akan kehilangan pemiliknya'))
+{
+  // Contoh dari layar nyata (2026-12-03): 20 baris tabel.kolom, 547 baris.
+  const contoh = [
+    { tabel: 'bba_barang', kolom: 'created_by', jumlah: 3 }, { tabel: 'bba_penawaran', kolom: 'created_by', jumlah: 7 },
+    { tabel: 'blud_riwayat_simpan', kolom: 'disimpan_oleh', jumlah: 152 }, { tabel: 'rekap_pk', kolom: 'saved_by', jumlah: 2 },
+    { tabel: 'kinerja_ssk', kolom: 'updated_by', jumlah: 46 }, { tabel: 'rencana_aksi', kolom: 'created_by', jumlah: 94 },
+    { tabel: 'tabel_asing', kolom: 'x', jumlah: 500 }, { tabel: 'iki_dokumen', kolom: 'created_by', jumlah: 20 },
+  ]
+  const r = ringkasPerModul(contoh)
+  cek('jejak diringkas per modul: rekap_pk ikut BLUD', r.find((x) => x.modul === 'BLUD')?.jumlah === 154)
+  cek('jejak per modul: total tidak berubah', r.reduce((a, x) => a + x.jumlah, 0) === 824)
+  cek('jejak per modul: terbesar dulu, "lainnya" paling akhir walau terbesar',
+    r[0].modul === 'BLUD' && r[r.length - 1].modul === 'lainnya')
+  cek('jejak per modul: satu baris, angka bertitik', !teksPerModul([{ tabel: 'blud_x', kolom: 'a', jumlah: 1200 }]).includes('\n')
+    && teksPerModul([{ tabel: 'blud_x', kolom: 'a', jumlah: 1200 }]) === 'BLUD 1.200')
+  cek('layar memakai ringkasan per modul, bukan daftar tabel.kolom',
+    panel.includes('teksPerModul(jj.kehilanganPemilik)') && !panel.includes('${r.tabel}.${r.kolom}'))
+}
 
 // ── G · P1 · Paket Akses ─────────────────────────────────────────────────────
 console.log('\nG · paket akses')

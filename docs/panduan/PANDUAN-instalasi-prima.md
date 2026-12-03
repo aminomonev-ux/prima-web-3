@@ -806,7 +806,7 @@ dicabut, cadangan BLUD berhenti. **Tanpa satu pesan galat pun.**
 | `/api/cron/promotion-expire` | membatalkan permintaan promosi kedaluwarsa | tiap jam |
 | `/api/cron/purge-retention` | menghapus data lewat masa simpan (UU PDP) | harian 08:40 |
 | `/api/cron/akses-kedaluwarsa` | mencabut akses berjangka yang habis + pengingat ≤ 3 hari | harian 08:30 |
-| `/api/cron/blud-cadangan-json` | mencadangkan foto simpanan BLUD ke Drive | harian 17:00 |
+| `/api/cron/blud-cadangan-json` | mencadangkan foto simpanan BLUD ke Drive | harian 12:00 (sejak 2026-12-03; dulu 17:00, laptop server sudah mati di jam itu) |
 | `/api/cron/bba-drive` | salinan laporan Buku Besar Aset (Rencana s.d. Pengadaan per tahun + KIB) ke folder "07 Laporan Buku Besar Aset"; hanya yang berubah & sudah diam 2 menit — paling lambat ± 4 menit di belakang aplikasi | tiap 2 menit (sejak 2026-12-01; dulu 5 = ± 7 menit) |
 | `/api/cron/drive-arsip` | merapikan lampiran (surat penawaran, rencana, buku aset) ke satu folder per catatan di Drive terpusat; ≤ 200 langkah / 90 detik per putaran, tidak pernah menghapus berkas. Butuh `migration-drive-arsip-folder.sql` | tiap 6 menit |
 | `/api/cron/drive-laporan` | menyalin Excel/Word modul (BLUD: DPA, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ; E-Anggaran: Rekap, Realisasi & RKO per sumber; Rencana Aksi: Cetak gabungan & Matriks Bulanan; IKI; PK; Usulan: Rekap per tahun) ke "08 Laporan Modul" di Drive terpusat, hanya modul yang dinyalakan di Admin Panel → Drive & Backup; satu arah, hanya bila isinya berubah. **SATU tugas untuk semua modul** — modul baru tidak butuh tugas terjadwal baru, cukup dinyalakan sakelarnya. Butuh `migration-drive-laporan.sql` | tiap 10 menit |
@@ -843,7 +843,8 @@ tugas tiap-15-menit tercatat jalan sekali lalu diam 90 menit, sementara Task Sch
 melaporkan jadwal berikutnya dengan wajar; yang membongkarnya `cron.log`.
 
 1. **`-StartWhenAvailable`** — jadwal terlewat dijalankan begitu laptop hidup.
-2. **Jam kerja** (08:30, 17:00), bukan dini hari.
+2. **Jam kerja** (08:30, 12:00), bukan dini hari dan bukan sore: laptop server dimatikan
+   sekitar jam 15.00, jadi jadwal sore baru jalan keesokan paginya lewat `-StartWhenAvailable`.
 3. **`-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries`**.
 
 Pelajarannya melampaui baterai: **jangan percaya `LastRunTime` sendirian — selalu sediakan
@@ -875,7 +876,7 @@ function Pasang-CronPrima {
 
 Pasang-CronPrima 'PRIMA - akses kedaluwarsa' 'akses-kedaluwarsa'  (New-ScheduledTaskTrigger -Daily -At 08:30)
 Pasang-CronPrima 'PRIMA - purge retention'   'purge-retention'    (New-ScheduledTaskTrigger -Daily -At 08:40)
-Pasang-CronPrima 'PRIMA - cadangan BLUD'     'blud-cadangan-json' (New-ScheduledTaskTrigger -Daily -At 17:00)
+Pasang-CronPrima 'PRIMA - cadangan BLUD'     'blud-cadangan-json' (New-ScheduledTaskTrigger -Daily -At 12:00)
 Pasang-CronPrima 'PRIMA - promotion complete' 'promotion-complete' `
   (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 3650))
 Pasang-CronPrima 'PRIMA - promotion expire' 'promotion-expire' `

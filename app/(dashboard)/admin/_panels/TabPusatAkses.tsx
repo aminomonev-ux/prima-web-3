@@ -50,6 +50,7 @@ import { ALL_ROLES } from './_shared';
 // Pusat Kendali W7/W8/W9 — aturan sel yang SAMA dengan tabel orang × menu di tab Peran.
 import { aplikasiMenu } from '@/lib/registry/menu-apps';
 import { LABEL_IZIN } from '@/lib/admin/tugas-menu';
+import { teksPerModul } from '@/lib/admin/ringkas-jejak';
 import { khususUntukDisimpan, pasangTugas, pilihanSah, ringkasIzin } from '@/lib/admin/tabel-orang-menu';
 
 type Izin = 'EDIT' | 'LIHAT' | 'TIDAK';
@@ -505,13 +506,16 @@ export function TabPusatAkses(
       const j = await fetchJson(`/api/admin/pusat-akses?userId=${u.id}&jejak=1`) as { ok: boolean; data?: Jejak };
       setSibuk(false);
       const jj = j.data;
+      // Diringkas per modul, bukan per `tabel.kolom`: 20 baris nama kolom membuat dialognya
+      // lebih panjang dari layar dan tombolnya terdorong ke bawah, padahal yang perlu
+      // diputuskan cuma modul mana yang kehilangan penulisnya.
       const rincian = jj && jj.totalKehilangan > 0
-        ? `\n\n${jj.totalKehilangan} baris akan kehilangan pemiliknya:\n`
-          + jj.kehilanganPemilik.map(r => `  · ${r.tabel}.${r.kolom}: ${r.jumlah}`).join('\n')
+        ? `\n\n${jj.totalKehilangan.toLocaleString('id-ID')} baris akan kehilangan pemiliknya:\n`
+          + teksPerModul(jj.kehilanganPemilik)
         : '\n\nTidak ada satu pun baris yang kehilangan pemiliknya.';
       const ikut = jj && jj.totalTerhapus > 0
-        ? `\n\n${jj.totalTerhapus} baris IKUT TERHAPUS bersama akunnya:\n`
-          + jj.ikutTerhapus.map(r => `  · ${r.tabel}.${r.kolom}: ${r.jumlah}`).join('\n')
+        ? `\n\n${jj.totalTerhapus.toLocaleString('id-ID')} baris IKUT TERHAPUS bersama akunnya: `
+          + teksPerModul(jj.ikutTerhapus)
         : '';
       const ya = await confirmDialog({
         title: `Hapus permanen ${u.username}?`,

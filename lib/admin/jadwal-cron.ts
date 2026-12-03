@@ -14,7 +14,7 @@ export const JADWAL_CRON = [
   { endpoint: 'promotion-expire',   label: 'Membatalkan promosi kedaluwarsa', tiapMenit: 60 },
   { endpoint: 'akses-kedaluwarsa',  label: 'Mencabut akses berjangka yang habis', harian: '08:30' },
   { endpoint: 'purge-retention',    label: 'Membersihkan data lewat masa simpan', harian: '08:40' },
-  { endpoint: 'blud-cadangan-json', label: 'Cadangan JSON BLUD ke Drive', harian: '17:00' },
+  { endpoint: 'blud-cadangan-json', label: 'Cadangan JSON BLUD ke Drive', harian: '12:00' },
   { endpoint: 'bba-drive',          label: 'Laporan Buku Besar Aset ke Drive', tiapMenit: 2 },
   { endpoint: 'drive-arsip',        label: 'Merapikan arsip lampiran di Drive', tiapMenit: 6 },
   { endpoint: 'drive-laporan',      label: 'Laporan modul ke Drive', tiapMenit: 10 },

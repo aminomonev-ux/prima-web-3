@@ -398,7 +398,7 @@ satu aturan pantau (A1a/A1b).
 | Tugas | Jadwal | Terakhir | Hasil | Keadaan |
 |---|---|---|---|---|
 | Laporan modul ke Drive | tiap 10 menit | 07:46 | 3 dikirim | hijau |
-| Cadangan JSON BLUD | harian 17.00 | kemarin 17:01 | 2 berkas | hijau |
+| Cadangan JSON BLUD | harian 12.00 | kemarin 12:01 | 2 berkas | hijau |
 | … | | | | |
 
 Aturan warna:
