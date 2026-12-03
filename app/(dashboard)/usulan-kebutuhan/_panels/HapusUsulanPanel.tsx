@@ -9,6 +9,7 @@ import { RefreshCw, X, AlertCircle, CheckCircle2 } from 'lucide-react';
 import DeleteIcon from '@/components/ui/DeleteIcon';
 import { SUBBIDANG_ROLES } from '@/lib/constants';
 import PrimaButton from '@/components/ui/PrimaButton';
+import { useKunciTulis } from '@/components/ui/KunciTulis';
 import Tip from '@/components/ui/Tip';
 import type { UsulanHeader } from '../_types';
 import { fmtRp, fmtTgl } from '../_types';
@@ -39,6 +40,7 @@ export function HapusUsulanPanel({
   hapusAllLoading, hapusAllProgress, doHapus, doHapusSemua,
   isLight = false,
 }: Props) {
+  const kunci = useKunciTulis();
   const [hapusConfirm, setHapusConfirm] = useState<UsulanHeader | null>(null);
   const [hapusKonfirmText, setHapusKonfirmText] = useState('');
   const [hapusAllConfirm, setHapusAllConfirm] = useState(false);
@@ -69,7 +71,7 @@ export function HapusUsulanPanel({
         <input className="filter-input" placeholder="Cari no. usulan atau pengusul..." value={filterSearch}
           onChange={e => onSearchChange(e.target.value)} style={{flex:1,minWidth:180}}/>
         <PrimaButton variant="ghost" size="sm" iconLeft={<RefreshCw size={13}/>} onClick={() => setPage(1)} disabled={loading}>Refresh</PrimaButton>
-        <Tip label="Hapus semua usulan sesuai filter aktif"><PrimaButton variant="danger" size="sm" iconLeft={<DeleteIcon size={13}/>}
+        <Tip label="Hapus semua usulan sesuai filter aktif"><PrimaButton menulis variant="danger" size="sm" iconLeft={<DeleteIcon size={13}/>}
           onClick={() => { setHapusErr(''); setHapusOk(''); setHapusAllText(''); setHapusAllConfirm(true); }}
           disabled={loading || hapusAllLoading || total === 0}>
           Hapus Semua{total > 0 ? ` (${total})` : ''}
@@ -101,11 +103,11 @@ export function HapusUsulanPanel({
                   <td style={{whiteSpace:'nowrap',color:isLight?'#374151':'inherit'}}>{fmtRp(u.total_nilai)}</td>
                   <td><StatusBadgesCell u={u}/></td>
                   <td>
-                    <button className="btn btn-danger btn-sm" onClick={() => {
+                    {!kunci.dikunci && <button className="btn btn-danger btn-sm" onClick={() => {
                       setHapusErr(''); setHapusOk(''); setHapusKonfirmText(''); setHapusConfirm(u);
                     }}>
                       <DeleteIcon size={12}/> Hapus
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               );
@@ -141,7 +143,7 @@ export function HapusUsulanPanel({
             </div>
             <div className="modal-footer">
               <PrimaButton variant="ghost" onClick={() => { setHapusConfirm(null); setHapusKonfirmText(''); }}>Batal</PrimaButton>
-              <PrimaButton variant="danger" iconLeft={<DeleteIcon size={13}/>}
+              <PrimaButton menulis variant="danger" iconLeft={<DeleteIcon size={13}/>}
                 disabled={hapusKonfirmText !== 'HAPUS'} onClick={handleConfirmHapus}>
                 Hapus Permanen
               </PrimaButton>
@@ -189,7 +191,7 @@ export function HapusUsulanPanel({
             </div>
             <div className="modal-footer">
               <PrimaButton variant="ghost" onClick={() => { setHapusAllConfirm(false); setHapusAllText(''); }} disabled={hapusAllLoading}>Batal</PrimaButton>
-              <PrimaButton variant="danger" iconLeft={<DeleteIcon size={13}/>}
+              <PrimaButton menulis variant="danger" iconLeft={<DeleteIcon size={13}/>}
                 disabled={hapusAllText !== 'HAPUS SEMUA' || hapusAllLoading} onClick={handleConfirmHapusSemua}>
                 {hapusAllLoading ? 'Menghapus...' : `Hapus Semua (${total})`}
               </PrimaButton>

@@ -5,7 +5,7 @@ import { checkRateLimit } from '@/lib/security/ratelimit';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { updateHeaderStats } from '@/lib/data/usulan';
 import { addNotif, NOTIF_KABAG } from '@/lib/services/notifications';
-import { usulanMati } from '../_guard';
+import { usulanMati, tolakKecualiEdit } from '../_guard';
 
 // Putusan massal Kasubag/Kabag.
 //
@@ -101,6 +101,7 @@ export async function PUT(req: NextRequest) {
     if (!isKasubag && !isKabag && !isSuperAdmin)
       return NextResponse.json({ ok: false, message: 'Akses ditolak.' }, { status: 403 });
 
+    const tolakMenu = await tolakKecualiEdit(session, 'verifikasi'); if (tolakMenu) return tolakMenu;
     const rl = await checkRateLimit(`bulk_put:${session.userId}`, 5, 60);
     if (!rl.allowed) return NextResponse.json({ ok: false, message: 'Terlalu banyak permintaan. Coba lagi dalam 1 menit.' }, { status: 429 });
 

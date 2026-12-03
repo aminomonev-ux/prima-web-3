@@ -441,6 +441,7 @@ export function DetailModal({
           {data && isOwner && data.items.some((i: UsulanItem) => i.status === 'REVISI_BIDANG') && (
             <div style={{ marginRight: 'auto' }}>
               <PrimaButton
+                menulis
                 variant="warning"
                 iconLeft={<Send size={13} />}
                 onClick={() => {

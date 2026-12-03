@@ -7,7 +7,7 @@ import { checkRateLimit } from '@/lib/security/ratelimit';
 import { updateHeaderStats } from '@/lib/data/usulan';
 import { addNotif } from '@/lib/services/notifications';
 import { writeAuditLog } from '@/lib/security/auditlog';
-import { usulanMati } from '../../_guard';
+import { usulanMati, tolakKecualiEdit } from '../../_guard';
 
 const decisionSchema = z.object({
   item_id:       z.number(),
@@ -31,6 +31,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const canTelaah = session.role === 'ADMIN' || session.role === 'SUPER_ADMIN';
     if (!canTelaah) return NextResponse.json({ ok: false, message: 'Hanya Admin yang dapat menelaah usulan.' }, { status: 403 });
     // SDL-M16: workflow mutation = 10/menit per user.
+    const tolakMenu = await tolakKecualiEdit(session, 'telaah'); if (tolakMenu) return tolakMenu;
     const rl = await checkRateLimit(`usulan_telaah:${session.userId}`, 10, 60);
     if (!rl.allowed) {
       return NextResponse.json({ ok: false, message: `Terlalu cepat. Coba lagi dalam ${rl.resetIn} detik.` }, { status: 429, headers: { 'Retry-After': String(rl.resetIn) } });

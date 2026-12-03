@@ -4,11 +4,12 @@
 
 import { z } from 'zod';
 import { StrongPasswordSchema } from './auth-schemas';
-import { ADMIN_ROLES, BIDANG_ROLES, SUBBIDANG_ROLES } from '@/lib/constants';
+import { BIDANG_ROLES, SUBBIDANG_ROLES } from '@/lib/constants';
 import { KUNCI_GRANT } from '@/lib/registry/apps';
 import { MAKS_ALASAN, MIN_ALASAN } from '@/lib/admin/permintaan-baris';
 import { tanggalSah } from '@/lib/admin/berjangka-baris';
 import { POLA_KUNCI_PAGU_BLUD, PERAN_PENGUBAH_PAGU } from '@/lib/shared/pagu-blud';
+import { PERAN_MENU_USULAN } from '@/lib/usulan/peran';
 
 // ─── Role enum ──────────────────────────────────────────────────────────────
 
@@ -145,19 +146,25 @@ const TanggalAtauKosong = z.string().refine(v => v === '' || tanggalSah(v), 'Tan
 const NominalRupiah = z.string().regex(/^\d{1,15}$/, 'Pagu harus angka rupiah bulat, tanpa titik atau koma.');
 const EmailAtauKosong = z.string().max(254).refine(v => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Alamat email tidak sah.');
 
-/** `peran` = siapa yang boleh MENULIS kunci ini. */
-export type AturanConfig = { nilai: z.ZodType<string>; peran: readonly string[] };
+/**
+ * `peran` = siapa yang boleh MENULIS kunci ini. Kunci ber-`menuUsulan` (Pusat Kendali Tahap 5b) dinilai lewat izin
+ * menu Usulan — `peran`-nya hanya BAWAAN menu itu, Admin bisa membukanya per orang.
+ */
+export type AturanConfig = { nilai: z.ZodType<string>; peran: readonly string[]; menuUsulan?: 'pagu' | 'batas-waktu' };
 
 // Layar Email menulis "Hanya Super Admin yang dapat mengubah pengaturan email" — pagarnya
 // harus di API juga, bukan cuma tombol yang dimatikan (L82).
 const HANYA_SUPER_ADMIN: readonly string[] = ['SUPER_ADMIN'];
 const EMAIL_SAKELAR: AturanConfig = { nilai: NilaiBenarSalah, peran: HANYA_SUPER_ADMIN };
 
+// Batas Waktu dulu `ADMIN_ROLES` (Kasubag/Kabag ikut) padahal panelnya hanya SA/ADMIN — pemilik memilih ikut layar.
+const BATAS: Pick<AturanConfig, 'peran' | 'menuUsulan'> = { peran: PERAN_MENU_USULAN['batas-waktu'], menuUsulan: 'batas-waktu' };
+
 const ATURAN_CONFIG: Record<string, AturanConfig> = {
-  batas_mulai:   { nilai: TanggalAtauKosong, peran: ADMIN_ROLES },
-  batas_selesai: { nilai: TanggalAtauKosong, peran: ADMIN_ROLES },
-  batas_pesan:   { nilai: z.string().max(500, 'Pesan maksimal 500 karakter.'), peran: ADMIN_ROLES },
-  batas_aktif:   { nilai: NilaiBenarSalah, peran: ADMIN_ROLES },
+  batas_mulai:   { nilai: TanggalAtauKosong, ...BATAS },
+  batas_selesai: { nilai: TanggalAtauKosong, ...BATAS },
+  batas_pesan:   { nilai: z.string().max(500, 'Pesan maksimal 500 karakter.'), ...BATAS },
+  batas_aktif:   { nilai: NilaiBenarSalah, ...BATAS },
   email_notif_enabled:               EMAIL_SAKELAR,
   email_notif_usulan_baru:           EMAIL_SAKELAR,
   email_notif_disetujui:             EMAIL_SAKELAR,
@@ -178,13 +185,9 @@ const ATURAN_CONFIG: Record<string, AturanConfig> = {
  * Pagu BLUD per tahun anggaran (B5): `pagu_blud_{tahun}`, diubah oleh `PERAN_PENGUBAH_PAGU`.
  */
 export function aturanConfig(key: string): AturanConfig | null {
-  if (POLA_KUNCI_PAGU_BLUD.test(key)) return { nilai: NominalRupiah, peran: PERAN_PENGUBAH_PAGU };
+  if (POLA_KUNCI_PAGU_BLUD.test(key)) return { nilai: NominalRupiah, peran: PERAN_PENGUBAH_PAGU, menuUsulan: 'pagu' };
   return Object.prototype.hasOwnProperty.call(ATURAN_CONFIG, key) ? ATURAN_CONFIG[key] : null;
 }
-
-/** Siapa pun yang boleh menulis SALAH SATU kunci config — penyaring awal `POST /api/config`. */
-export const bolehTulisConfig = (role: string): boolean =>
-  (ADMIN_ROLES as readonly string[]).includes(role) || PERAN_PENGUBAH_PAGU.includes(role);
 
 /** Key yang aman dilihat oleh non-admin (deadline pengajuan, info publik dalam org). */
 export const PUBLIC_CONFIG_KEYS: ReadonlySet<string> = new Set([

@@ -9,7 +9,8 @@ import { generateNoUsulan, updateHeaderStats, jendelaPengajuanTerbuka } from '@/
 import { ItemUsulanSchema, JenisUsulanSchema, QtyUsulanSchema, HargaUsulanSchema } from '@/lib/data/usulan-schemas';
 import { PESAN_JENDELA_TUTUP } from '@/lib/shared/jendela-pengajuan';
 import { addNotif, bidangRoleOf, notifBidang } from '@/lib/services/notifications';
-import { usulanMati } from '../_guard';
+import { usulanMati, tolakKecualiEdit } from '../_guard';
+import { PERAN_MENU_USULAN } from '@/lib/usulan/peran';
 
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -79,6 +80,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const mati = await usulanMati(session.role);
     if (mati) return mati;
     // SDL-M16: workflow mutation PATCH (ajukan/cancel/update_draft) = 20/menit per user.
+    const tolakMenu = await tolakKecualiEdit(session, 'pengajuan'); if (tolakMenu) return tolakMenu;
     const rl = await checkRateLimit(`usulan_patch:${session.userId}`, 20, 60);
     if (!rl.allowed) {
       return NextResponse.json({ ok: false, message: `Terlalu cepat. Coba lagi dalam ${rl.resetIn} detik.` }, { status: 429, headers: { 'Retry-After': String(rl.resetIn) } });
@@ -362,13 +364,16 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     // BUG-W2: NaN guard
     const usulanId = safeInt(id, 0);
     if (!usulanId) return NextResponse.json({ ok: false, message: 'ID usulan tidak valid.' }, { status: 400 });
-    const isAdmin  = (ADMIN_ROLES as readonly string[]).includes(session.role);
-
     const rows = await sql`SELECT created_by, status_ringkas FROM usulan_headers WHERE id = ${usulanId} LIMIT 1`;
     if (!rows.length) return NextResponse.json({ ok: false, message: 'Usulan tidak ditemukan.' }, { status: 404 });
 
+    // Draft milik sendiri = langkah Pengajuan; selain itu = menu Hapus Usulan (khusus SA/ADMIN — Kasubag/Kabag dulu
+    // lolos lewat `ADMIN_ROLES` padahal tidak punya panelnya; Pusat Kendali Tahap 5b mengikuti layar).
     const h = rows[0] as Record<string, unknown>;
-    if (!isAdmin && (h.created_by !== session.userId || h.status_ringkas !== 'DRAFT')) {
+    const draftSendiri = h.created_by === session.userId && h.status_ringkas === 'DRAFT';
+    const tolakMenu = await tolakKecualiEdit(session, draftSendiri ? 'pengajuan' : 'hapus');
+    if (tolakMenu) {
+      if (draftSendiri || PERAN_MENU_USULAN.hapus.includes(session.role as never)) return tolakMenu;
       return NextResponse.json({ ok: false, message: 'Tidak dapat menghapus usulan ini.' }, { status: 403 });
     }
 

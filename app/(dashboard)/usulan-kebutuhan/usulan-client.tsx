@@ -57,6 +57,8 @@ import type { Panel } from './_types';
 import SpandukBeku from '@/components/ui/SpandukBeku';
 import type { InfoBeku } from '@/lib/security/beku';
 import { getPanels } from './_utils';
+import { KunciMenu } from '@/components/ui/KunciTulis';
+import { LABEL_MENU_USULAN, MENU_PANEL_USULAN, type MenuUsulan, type PetaIzinUsulan } from '@/lib/usulan/peran';
 import { exportExcel, exportPrint } from './_exports';
 import { fetchJson } from '@/lib/shared/api';
 import { usePaginatedList } from '@/lib/shared/hooks';
@@ -79,6 +81,8 @@ async function swrFetcher<T>(url: string): Promise<T> {
 
 
 interface Props { userId: number; role: Role; username: string; themePreference: 'dark' | 'light';
+  /** Pusat Kendali Tahap 5b — izin menu, diselesaikan di page.tsx (`petaIzinUsulan`). */
+  izin: PetaIzinUsulan;
   /** P5 — keterangan pembekuan, diselesaikan di page.tsx. */
   beku: InfoBeku; }
 
@@ -88,7 +92,7 @@ interface Props { userId: number; role: Role; username: string; themePreference:
 // (fmtRp/fmtTgl/fmtNum/parseNum) sekarang di-import dari ./_types
 // (sumber di sibling _types.ts level dengan _modals/ & future _panels/).
 
-export default function UsulanClient({ userId, role, username, themePreference, beku }: Props) {
+export default function UsulanClient({ userId, role, username, themePreference, beku, izin }: Props) {
   const router = useRouter();
   const [panel, setPanel]         = useState<Panel>('dashboard');
   const [sidebarOpen, setSidebar] = useState(false);
@@ -127,7 +131,10 @@ export default function UsulanClient({ userId, role, username, themePreference, 
   const [notifOpen,  setNotifOpen]  = useState(false);
   const [notifList,  setNotifList]  = useState<NotifRow[]>([]);
   const [notifUnread, setNotifUnread] = useState(0);
-  const panels    = getPanels(role);
+  const panels    = getPanels(role, izin);
+  const ubahMenu  = (m: MenuUsulan) => izin[m] === 'EDIT';
+  const sebabLihat = (m: MenuUsulan) => `Izin Anda di menu ${LABEL_MENU_USULAN[m]} hanya melihat.`;
+  const menuPanel = MENU_PANEL_USULAN[panel];
   const roleLabel = ROLE_LABELS[role] ?? role;
   const initial   = username.charAt(0).toUpperCase();
   const isAdmin   = role === 'ADMIN' || role === 'SUPER_ADMIN';
@@ -1753,6 +1760,7 @@ export default function UsulanClient({ userId, role, username, themePreference, 
           </header>
 
           <div className="ua-content">
+          <KunciMenu boleh={menuPanel ? ubahMenu(menuPanel) : true} sebab={menuPanel ? sebabLihat(menuPanel) : ''}>
             <SpandukBeku {...beku}/>
 
             {/* ════ DASHBOARD ════ */}
@@ -2052,6 +2060,7 @@ export default function UsulanClient({ userId, role, username, themePreference, 
               />
             )}
 
+          </KunciMenu>
           </div>{/* /ua-content */}
         </div>{/* /ua-main */}
       </div>{/* /ua-body */}
@@ -2059,6 +2068,7 @@ export default function UsulanClient({ userId, role, username, themePreference, 
       {/* ══════════════════════════════════════════════════
           MODAL: DETAIL USULAN
       ══════════════════════════════════════════════════ */}
+      <KunciMenu boleh={ubahMenu('pengajuan')} sebab={sebabLihat('pengajuan')}>
       <DetailModal
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
@@ -2074,11 +2084,13 @@ export default function UsulanClient({ userId, role, username, themePreference, 
         setConfirmDlg={setConfirmDlg}
         isLight={isLight}
       />
+      </KunciMenu>
 
       {/* ══════════════════════════════════════════════════
           MODAL: TELAAH (Admin) — extracted PERF-C2 Tahap 4
       ══════════════════════════════════════════════════ */}
       {telaahHeader && (
+        <KunciMenu boleh={ubahMenu('telaah')} sebab={sebabLihat('telaah')}>
         <TelaahModal
           header={telaahHeader}
           onClose={() => setTelaahHeader(null)}
@@ -2088,12 +2100,14 @@ export default function UsulanClient({ userId, role, username, themePreference, 
             fetchKPI(true);
           }}
         />
+        </KunciMenu>
       )}
 
       {/* ══════════════════════════════════════════════════
           MODAL: PUTUSAN (Kasubag/Kabag) — extracted PERF-C2 Tahap 5
       ══════════════════════════════════════════════════ */}
       {putusanHeader && (
+        <KunciMenu boleh={ubahMenu('verifikasi')} sebab={sebabLihat('verifikasi')}>
         <PutusanModal
           header={putusanHeader}
           role={role}
@@ -2105,6 +2119,7 @@ export default function UsulanClient({ userId, role, username, themePreference, 
           }}
           showToast={showToast}
         />
+        </KunciMenu>
       )}
 
       {/* ══════════════════════════════════════════════════
@@ -2126,6 +2141,7 @@ export default function UsulanClient({ userId, role, username, themePreference, 
           MODAL: BIDANG REVIEW — extracted PERF-C2 Tahap 7
       ══════════════════════════════════════════════════ */}
       {bidangRevHeader && (
+        <KunciMenu boleh={ubahMenu('bidang')} sebab={sebabLihat('bidang')}>
         <BidangReviewModal
           header={bidangRevHeader}
           onClose={() => setBidangRevHeader(null)}
@@ -2136,6 +2152,7 @@ export default function UsulanClient({ userId, role, username, themePreference, 
             showToast(msg, false);
           }}
         />
+        </KunciMenu>
       )}
 
       {/* ══ CONFIRM DIALOG ══ */}

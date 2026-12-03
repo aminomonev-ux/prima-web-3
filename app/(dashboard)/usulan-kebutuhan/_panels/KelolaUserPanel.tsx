@@ -14,6 +14,8 @@
 
 import { RefreshCw, ExternalLink } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
+import { useKunciTulis } from '@/components/ui/KunciTulis';
+import { ROLE_LABELS } from '@/lib/constants';
 import PilihPeran, { konfirmasiUbahPeran, masihProbation, useStatKuota } from '@/components/admin/PilihPeran';
 import type { UserRow } from '../_types';
 import { Pagination } from '../_utils';
@@ -44,6 +46,7 @@ export function KelolaUserPanel({
   isSA = false, isLight = false,
 }: Props) {
   const statKuota = useStatKuota();
+  const kunci = useKunciTulis();
 
   async function gantiPeran(u: UserRow, peranBaru: string) {
     if (!peranBaru || peranBaru === u.role) return;
@@ -106,8 +109,8 @@ export function KelolaUserPanel({
                 <td style={{fontSize:12,color:isLight?'#374151':'#B5D4F4'}}>{u.nama_lengkap || '-'}</td>
                 <td style={{fontSize:11,color:isLight?'#6B7280':'#85B7EB'}}>{u.email}</td>
                 <td>
-                  {u.role === 'SUPER_ADMIN' ? (
-                    <span style={{fontSize:11,fontWeight:700,color:isLight?'#6D28D9':'#A78BFA',background:isLight?'rgba(124,92,252,.10)':'rgba(124,92,252,.15)',padding:'3px 10px',borderRadius:99}}>Super Admin</span>
+                  {u.role === 'SUPER_ADMIN' || kunci.dikunci ? (
+                    <span style={{fontSize:11,fontWeight:700,color:isLight?'#6D28D9':'#A78BFA',background:isLight?'rgba(124,92,252,.10)':'rgba(124,92,252,.15)',padding:'3px 10px',borderRadius:99}}>{ROLE_LABELS[u.role] ?? u.role}</span>
                   ) : (
                     <PilihPeran
                       style={{border:isLight?'1px solid rgba(0,0,0,.15)':'1px solid #0C447C',borderRadius:6,padding:'3px 6px',fontSize:11,color:isLight?'#0F0F12':'#E6F1FB',background:isLight?'#FFFFFF':'#042C53',cursor:'pointer',outline:'none',maxWidth:200}}

@@ -4,9 +4,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
-import { BIDANG_ROLES, SUBBIDANG_ROLES, SATUAN_OPTIONS } from '@/lib/constants';
+import { SATUAN_OPTIONS } from '@/lib/constants';
 import { safeRandomUUID } from '@/lib/shared/uuid';
-import { statusPagu, bolehUbahPagu } from '@/lib/shared/pagu-blud';
+import { statusPagu } from '@/lib/shared/pagu-blud';
+import { panelUsulan, type PetaIzinUsulan } from '@/lib/usulan/peran';
 import type { Role } from '@/types';
 import {
   STATUS_BADGE, STATUS_GROUPS, fmtRp,
@@ -41,16 +42,9 @@ export function newItem(): ItemForm {
   };
 }
 
-export function getPanels(role: Role): Panel[] {
-  const isBidang    = (BIDANG_ROLES as readonly string[]).includes(role);
-  const isSubBidang = (SUBBIDANG_ROLES as readonly string[]).includes(role);
-  if (role === 'SUPER_ADMIN') return ['dashboard','buat','milik','tracking','semua','data-admin','rekap','antrian','data-usulan','rekap-verif','bidang-antrian','bidang-data','kelola-user','batas-waktu','set-pagu','hapus-usulan'];
-  if (role === 'ADMIN')       return ['dashboard','semua','data-admin','rekap','kelola-user','batas-waktu','set-pagu','hapus-usulan'];
-  if (role === 'ADMIN_KASUBAG' || role === 'ADMIN_KABAG') return ['dashboard','antrian','data-usulan','rekap-verif'];
-  if (isBidang)    return ['dashboard','bidang-antrian','bidang-data'];
-  // Pagu BLUD diubah SUPER_ADMIN, ADMIN, dan PROGRAM (keputusan 30 Sep, `PERAN_PENGUBAH_PAGU`).
-  if (isSubBidang) return bolehUbahPagu(role) ? ['dashboard','buat','milik','tracking','set-pagu'] : ['dashboard','buat','milik','tracking'];
-  return ['dashboard'];
+/** Panel sidebar = `panelUsulan` (satu aturan untuk layar & RIMA, `lib/usulan/peran.ts`). */
+export function getPanels(role: Role, izin: PetaIzinUsulan): Panel[] {
+  return panelUsulan(role, izin);
 }
 
 // ─── Components (React.memo for stable refs) ────────────────────────────────

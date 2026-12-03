@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql, sqlInt, safeInt, escapeLike, withTransaction, execWrite, queryOne } from '@/lib/data/db';
 import { getSession, hashPassword } from '@/lib/security/auth';
+import { tolakKecualiEdit } from '@/app/api/usulan/_guard';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { AdminUsersPatchBodySchema, AdminUserCreateBodySchema } from '@/lib/data/admin-schemas';
 import { assertQuotaAvailableTx, QuotaFullError } from '@/lib/security/promotion';
@@ -161,6 +162,12 @@ export async function PATCH(req: NextRequest) {
         { ok: false, message: 'Hanya Super Admin yang boleh melakukan tindakan ini.' },
         { status: 403 },
       );
+    }
+    // ADMIN mengubah peran hanya dari panel Kelola User Usulan, jadi izinnya ikut menu itu (Pusat Kendali Tahap 5b).
+    // SUPER_ADMIN tidak — ia juga memakai Admin Panel, dan menu modul tidak pernah mengatur SUPER_ADMIN.
+    if (session.role !== 'SUPER_ADMIN') {
+      const tolakMenu = await tolakKecualiEdit(session, 'kelola-user');
+      if (tolakMenu) return tolakMenu;
     }
 
     const target = await sql`SELECT role, status, probationary_until FROM users WHERE id = ${id} LIMIT 1`;

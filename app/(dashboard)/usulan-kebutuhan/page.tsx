@@ -7,6 +7,7 @@ import { modulSedangMati } from '@/lib/security/guard';
 import { urlPemeliharaan } from '@/lib/registry/apps';
 import { bekuLayarModul } from '@/lib/security/penjaga-layar';
 import { KunciTulisProvider } from '@/components/ui/KunciTulis';
+import { petaIzinUsulan } from '@/lib/usulan/izin-server';
 import type { Role } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -29,11 +30,12 @@ export default async function UsulanKebutuhanPage() {
   }
 
   const beku = await bekuLayarModul('usulan_aset');
+  const izin = await petaIzinUsulan(Number(userId), role);
 
   const row = await queryOne<{ theme_preference: string }>(
     sql`SELECT theme_preference FROM users WHERE id = ${Number(userId)} LIMIT 1`
   );
   const themePreference = (row?.theme_preference ?? 'dark') as 'dark' | 'light';
 
-  return <KunciTulisProvider beku={beku}><UsulanClient userId={Number(userId)} role={role} username={username} themePreference={themePreference} beku={beku} /></KunciTulisProvider>;
+  return <KunciTulisProvider beku={beku}><UsulanClient userId={Number(userId)} role={role} username={username} themePreference={themePreference} beku={beku} izin={izin} /></KunciTulisProvider>;
 }

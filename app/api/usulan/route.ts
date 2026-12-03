@@ -10,7 +10,7 @@ import { ItemUsulanSchema, JenisUsulanSchema } from '@/lib/data/usulan-schemas';
 import { PESAN_JENDELA_TUTUP } from '@/lib/shared/jendela-pengajuan';
 import { SUBBIDANG_ROLES, ADMIN_ROLES, SUBBIDANG_TO_BIDANG, BIDANG_ROLES, BIDANG_TO_SUBBIDANG } from '@/lib/constants';
 import { addNotif, bidangRoleOf } from '@/lib/services/notifications';
-import { usulanMati } from './_guard';
+import { usulanMati, tolakKecualiEdit } from './_guard';
 
 
 export async function GET(req: NextRequest) {
@@ -224,6 +224,7 @@ export async function POST(req: NextRequest) {
     const mati = await usulanMati(session.role);
     if (mati) return mati;
 
+    const tolakMenu = await tolakKecualiEdit(session, 'pengajuan'); if (tolakMenu) return tolakMenu;
     const rl = await checkRateLimit(`usulan_post:${session.userId}`, 20, 60);
     if (!rl.allowed) return NextResponse.json({ ok: false, message: 'Terlalu banyak permintaan. Coba lagi dalam 1 menit.' }, { status: 429 });
 
@@ -323,6 +324,7 @@ export async function PUT(req: NextRequest) {
     const mati = await usulanMati(session.role);
     if (mati) return mati;
 
+    const tolakMenu = await tolakKecualiEdit(session, 'pengajuan'); if (tolakMenu) return tolakMenu;
     const rl = await checkRateLimit(`usulan_put:${session.userId}`, 10, 60);
     if (!rl.allowed) return NextResponse.json({ ok: false, message: 'Terlalu banyak permintaan. Coba lagi dalam 1 menit.' }, { status: 429 });
 

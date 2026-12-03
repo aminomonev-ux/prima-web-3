@@ -19,6 +19,7 @@ import { guard as guardIki } from '@/app/api/iki/_guard';
 import { guard as guardLkjip } from '@/app/api/lkjip/_guard';
 import { pkMati, bolehBukaMenu as bolehBukaPk } from '@/app/api/perjanjian-kinerja/_guard';
 import { usulanMati } from '@/app/api/usulan/_guard';
+import { petaIzinUsulan } from '@/lib/usulan/izin-server';
 import type { MenuBlud } from '@/lib/blud/peran';
 import type { MenuKinerja } from '@/lib/kinerja/peran';
 import { petaIzinKinerja } from '@/lib/kinerja/izin-server';
@@ -65,7 +66,12 @@ async function bolehKunci(s: Sesi, modul: ModulLaporan, kunci: string): Promise<
     case 'lkjip':   return (await guardLkjip()).ok;
     case 'pk':      return !(await pkMati(s.role)) && bolehBukaPk(s.userId, s.role, 'riwayat');
     // Rekap Usulan di Drive berisi SEMUA sub-bidang; layar non-admin hanya mengunduh sub-bidangnya sendiri.
-    case 'usulan':  return !(await usulanMati(s.role)) && (ADMIN_ROLES as readonly string[]).includes(s.role);
+    // Tombolnya hidup di Semua Usulan (Telaah Admin) & Data Usulan (Verifikasi) — salah satunya harus terbuka.
+    case 'usulan': {
+      if (await usulanMati(s.role) || !(ADMIN_ROLES as readonly string[]).includes(s.role)) return false;
+      const peta = await petaIzinUsulan(s.userId, s.role);
+      return peta.telaah !== 'TIDAK' || peta.verifikasi !== 'TIDAK';
+    }
   }
 }
 

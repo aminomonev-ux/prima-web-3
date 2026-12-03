@@ -4,17 +4,14 @@
 // akses user. id modul WAJIB sinkron dengan NAV_MODULES (nav.ts).
 //
 // ⚠️ DRIFT: ini cermin manual dari sidebar masing-masing modul. Kalau menu/gating
-// sidebar berubah, update di sini juga (khususnya Usulan yang role-gated).
+// sidebar berubah, update di sini juga. Usulan & E-Anggaran membaca aturan modulnya langsung.
 import type { Role } from '@/types'
-import { BIDANG_ROLES, SUBBIDANG_ROLES } from '@/lib/constants'
-import { bolehUbahPagu } from '@/lib/shared/pagu-blud'
+import { panelUsulan, ATURAN_USULAN } from '@/lib/usulan/peran'
 import { bolehBuka as bolehBukaKinerja } from '@/lib/kinerja/peran'
 
-const isBidang = (r: Role | null) => !!r && (BIDANG_ROLES as readonly string[]).includes(r)
-const isSub    = (r: Role | null) => !!r && (SUBBIDANG_ROLES as readonly string[]).includes(r)
 
-// Usulan Kebutuhan — MIRROR app/(dashboard)/usulan-kebutuhan/_utils.tsx getPanels()
-// + label dari sidebarItems (usulan-client.tsx). Panel id → label tampilan.
+// Usulan Kebutuhan — panel dari `panelUsulan` (lib/usulan/peran.ts), aturan yang SAMA dengan sidebar layar;
+// bawaan per peran, perkecualian per orang tidak terbaca di sini (sama seperti modul lain).
 const USULAN_LABEL: Record<string, string> = {
   dashboard: 'Dashboard', buat: 'Buat Usulan', milik: 'Usulan Saya', tracking: 'Lacak Usulan',
   semua: 'Semua Usulan', 'data-admin': 'Data Admin', rekap: 'Rekap & Laporan',
@@ -23,13 +20,9 @@ const USULAN_LABEL: Record<string, string> = {
   'kelola-user': 'Kelola User', 'batas-waktu': 'Batas Waktu', 'set-pagu': 'Set Pagu BLUD',
   'hapus-usulan': 'Hapus Usulan',
 }
+const petaBawaanUsulan = ATURAN_USULAN.petaBawaan
 function usulanPanels(role: Role | null): string[] {
-  if (role === 'SUPER_ADMIN') return ['dashboard', 'buat', 'milik', 'tracking', 'semua', 'data-admin', 'rekap', 'antrian', 'data-usulan', 'rekap-verif', 'bidang-antrian', 'bidang-data', 'kelola-user', 'batas-waktu', 'set-pagu', 'hapus-usulan']
-  if (role === 'ADMIN')       return ['dashboard', 'semua', 'data-admin', 'rekap', 'kelola-user', 'batas-waktu', 'set-pagu', 'hapus-usulan']
-  if (role === 'ADMIN_KASUBAG' || role === 'ADMIN_KABAG') return ['dashboard', 'antrian', 'data-usulan', 'rekap-verif']
-  if (isBidang(role)) return ['dashboard', 'bidang-antrian', 'bidang-data']
-  if (isSub(role))    return bolehUbahPagu(role!) ? ['dashboard', 'buat', 'milik', 'tracking', 'set-pagu'] : ['dashboard', 'buat', 'milik', 'tracking']
-  return ['dashboard']
+  return role ? panelUsulan(role, petaBawaanUsulan(role)) : ['dashboard']
 }
 
 /** Daftar label menu yang TERLIHAT untuk role di sebuah modul (id sinkron NAV_MODULES).

@@ -63,7 +63,7 @@ export function AntrianPanel({
           <PrimaButton variant="ghost" size="sm" iconLeft={<RefreshCw size={13}/>} onClick={() => setPage(1)}>Refresh</PrimaButton>
         </div>
         {isBulkEligible && (
-          <PrimaButton variant="primary" size="sm" iconLeft={<CheckCircle2 size={13}/>} onClick={openBulkModal}>
+          <PrimaButton menulis variant="primary" size="sm" iconLeft={<CheckCircle2 size={13}/>} onClick={openBulkModal}>
             {role === 'ADMIN_KABAG' ? 'ACC Semua Final' : 'Proses Semua → Kabag'}
           </PrimaButton>
         )}

@@ -26,6 +26,8 @@ const sama = (a: unknown, b: unknown) => JSON.stringify(urutkan(a)) === JSON.str
 /** Menu yang sengaja tidak masuk tugas mana pun, dengan alasannya. Menu BARU di luar ini & tugas = A5 merah. */
 const SENGAJA_TANPA_TUGAS: Record<string, string> = {
   'blud.pengaturan': 'pejabat penanda tangan: KEUANGAN lewat perannya, bendahara tidak menetapkan PPK (pemisahan tugas)',
+  'usulan_aset.bidang': 'Review Bidang hanya ada bagi peran Bidang (hanyaUntukPeran) dan bawaannya sudah Ubah — tidak ada tugas Bidang di draf yang disetujui pemilik 3 Des',
+  'usulan_aset.kelola_user': 'ubah peran: khusus SA/ADMIN (/api/admin/users), di luar paket tugas seperti Pengaturan modul lain',
 }
 for (const app of MENU_APPS) {
   const kunci = new Set(app.menus.map((m) => m.key))

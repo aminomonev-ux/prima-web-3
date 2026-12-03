@@ -24,12 +24,13 @@ import {
   MENU_APP_KEYS, aplikasiMenu, infoMenu, izinMenuRegistry, type Izin,
 } from '@/lib/registry/menu-apps'
 import {
-  APP_BLUD, APP_KINERJA, APP_PK, APP_RENAKSI, IzinBerubahError, getIzinOrang, getIzinPeran, sidikJariIzin,
+  APP_BLUD, APP_KINERJA, APP_PK, APP_RENAKSI, APP_USULAN, IzinBerubahError, getIzinOrang, getIzinPeran, sidikJariIzin,
   simpanIzinOrang, simpanIzinPeran,
 } from '@/lib/data/menu-access'
 import { LANTAI_EDIT, LABEL_MENU_PK, type MenuPk } from '@/lib/pk/peran'
 import { PERAN_PENGATURAN_KINERJA } from '@/lib/kinerja/peran'
 import { PERAN_ADMIN_RENAKSI } from '@/lib/renaksi/peran'
+import { LABEL_MENU_USULAN, PERAN_MENU_USULAN } from '@/lib/usulan/peran'
 import { MASTER_HAPUS_ROLES } from '@/lib/data/kinerja-schemas'
 import { MenuAccessBodySchema } from '@/lib/data/menu-access-schemas'
 import { checkRateLimit, getClientIp } from '@/lib/security/ratelimit'
@@ -79,6 +80,12 @@ function aksiTerkunci(appKey: string) {
       { label: 'Ubah Pengaturan (Kunci Periode & Duplikasi Tahun)', peran: [...PERAN_ADMIN_RENAKSI] },
       { label: 'Reset Realisasi indikator', peran: [...PERAN_ADMIN_RENAKSI] },
     ]
+  }
+  if (appKey === APP_USULAN) {
+    // Langkah alur hanya bisa dipersempit: peran lain tidak ditawari sama sekali (`hanyaUntukPeran`).
+    return (['pengajuan', 'bidang', 'telaah', 'verifikasi', 'hapus', 'kelola-user'] as const).map((m) => ({
+      label: `Menu ${LABEL_MENU_USULAN[m]}`, peran: [...PERAN_MENU_USULAN[m]],
+    }))
   }
   return []
 }

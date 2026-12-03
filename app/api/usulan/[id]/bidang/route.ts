@@ -9,7 +9,7 @@ import { updateHeaderStats } from '@/lib/data/usulan';
 import { BIDANG_ROLES, BIDANG_TO_SUBBIDANG } from '@/lib/constants';
 import { addNotif } from '@/lib/services/notifications';
 import { writeAuditLog } from '@/lib/security/auditlog';
-import { usulanMati } from '../../_guard';
+import { usulanMati, tolakKecualiEdit } from '../../_guard';
 
 const decisionSchema = z.object({
   item_id:         z.number(),
@@ -43,6 +43,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ ok: false, message: 'Hanya Bidang yang dapat mereview usulan ini.' }, { status: 403 });
     }
     // SDL-M16: workflow mutation = 10/menit per user.
+    const tolakMenu = await tolakKecualiEdit(session, 'bidang'); if (tolakMenu) return tolakMenu;
     const rl = await checkRateLimit(`usulan_review_bidang:${session.userId}`, 10, 60);
     if (!rl.allowed) {
       return NextResponse.json({ ok: false, message: `Terlalu cepat. Coba lagi dalam ${rl.resetIn} detik.` }, { status: 429, headers: { 'Retry-After': String(rl.resetIn) } });

@@ -5,7 +5,8 @@ import { sql } from '@/lib/data/db';
 import { getSession } from '@/lib/security/auth';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { ADMIN_ROLES } from '@/lib/constants';
-import { aturanConfig, bolehTulisConfig, configTerbuka } from '@/lib/data/admin-schemas';
+import { aturanConfig, configTerbuka } from '@/lib/data/admin-schemas';
+import { tolakKecualiEdit } from '@/app/api/usulan/_guard';
 
 
 export async function GET() {
@@ -46,8 +47,6 @@ export async function POST(req: NextRequest) {
     const session = await getSession();
     if (!session) return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 401 });
 
-    if (!bolehTulisConfig(session.role)) return NextResponse.json({ ok: false, message: 'Akses ditolak.' }, { status: 403 });
-
     const body   = await req.json();
     const parsed = updateSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ ok: false, message: parsed.error.issues[0]?.message }, { status: 400 });
@@ -57,7 +56,11 @@ export async function POST(req: NextRequest) {
     // I3: daftar kunci + bentuk nilai + siapa yang boleh — satu tempat (`aturanConfig`).
     const aturan = aturanConfig(key);
     if (!aturan) return NextResponse.json({ ok: false, message: 'Key tidak valid.' }, { status: 400 });
-    if (!aturan.peran.includes(session.role)) {
+    if (aturan.menuUsulan) {
+      // Pagu BLUD & Batas Waktu milik menu Usulan — bisa dibuka per orang lewat Pusat Akses (Tahap 5b).
+      const tolakMenu = await tolakKecualiEdit(session, aturan.menuUsulan);
+      if (tolakMenu) return tolakMenu;
+    } else if (!aturan.peran.includes(session.role)) {
       return NextResponse.json({ ok: false, message: 'Anda tidak berwenang mengubah pengaturan ini.' }, { status: 403 });
     }
     const nilaiSah = aturan.nilai.safeParse(value);

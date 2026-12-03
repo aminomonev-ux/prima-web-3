@@ -7,7 +7,7 @@ import { checkRateLimit } from '@/lib/security/ratelimit';
 import { updateHeaderStats } from '@/lib/data/usulan';
 import { addNotif } from '@/lib/services/notifications';
 import { writeAuditLog } from '@/lib/security/auditlog';
-import { usulanMati } from '../../_guard';
+import { usulanMati, tolakKecualiEdit } from '../../_guard';
 
 
 const kasubagDecisionSchema = z.object({
@@ -45,6 +45,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ ok: false, message: 'Tidak memiliki akses untuk memberi putusan.' }, { status: 403 });
     }
     // SDL-M16: workflow mutation = 10/menit per user.
+    const tolakMenu = await tolakKecualiEdit(session, 'verifikasi'); if (tolakMenu) return tolakMenu;
     const rl = await checkRateLimit(`usulan_putusan:${session.userId}`, 10, 60);
     if (!rl.allowed) {
       return NextResponse.json({ ok: false, message: `Terlalu cepat. Coba lagi dalam ${rl.resetIn} detik.` }, { status: 429, headers: { 'Retry-After': String(rl.resetIn) } });

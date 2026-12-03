@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { RefreshCw, Eye, Edit3, Send, Plus, Trash, X } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
+import { useKunciTulis } from '@/components/ui/KunciTulis';
 import DownloadButton from '@/components/ui/DownloadButton';
 import Tip from '@/components/ui/Tip';
 import { SUBBIDANG_ROLES, BIDANG_ROLES, ROLE_LABELS, SUBBIDANG_TO_BIDANG } from '@/lib/constants';
@@ -55,6 +56,7 @@ export function MilikPanel({
   doKirimSemua, kirSemLoading, onNewClick, onExportExcel, onExportPdf,
   isLight = false,
 }: Props) {
+  const kunci = useKunciTulis();
   const [kirSemModal, setKirSemModal] = useState(false);
   const draftCount = data.filter(u => ['DRAFT','REVISI_BIDANG','DIREVISI_ADMIN'].includes(u.status_ringkas)).length;
   const showLabel = (SUBBIDANG_ROLES as readonly string[]).includes(role) || (BIDANG_ROLES as readonly string[]).includes(role);
@@ -128,17 +130,17 @@ export function MilikPanel({
                   <td>
                     <div style={{display:'flex',gap:4}}>
                       <Tip label="Detail"><button className="btn btn-secondary btn-sm" onClick={() => openDetail(u)}><Eye size={12}/></button></Tip>
-                      {u.status_ringkas === 'DRAFT' && (
+                      {u.status_ringkas === 'DRAFT' && !kunci.dikunci && (
                         <Tip label="Edit Draft"><button className="btn btn-warning btn-sm" onClick={() => openEditDraft(u)}><Edit3 size={12}/></button></Tip>
                       )}
-                      {['DRAFT','REVISI_BIDANG','DIREVISI_ADMIN'].includes(u.status_ringkas) && (
+                      {['DRAFT','REVISI_BIDANG','DIREVISI_ADMIN'].includes(u.status_ringkas) && !kunci.dikunci && (
                         <Tip label="Kirim"><button className="btn btn-primary btn-sm" onClick={() => doAjukan(u)}><Send size={12}/></button></Tip>
                       )}
-                      {u.status_ringkas === 'DRAFT' && (
+                      {u.status_ringkas === 'DRAFT' && !kunci.dikunci && (
                         <Tip label="Hapus"><button className="btn btn-danger btn-sm" onClick={() => doHapusMilik(u)}><Trash size={12}/></button></Tip>
                       )}
                       {/* BUG-W4: tombol Batalkan — pengusul tarik kembali usulan yang sudah DIAJUKAN_REVIEW sebelum Bidang sentuh */}
-                      {u.status_ringkas === 'DIAJUKAN_REVIEW' && (
+                      {u.status_ringkas === 'DIAJUKAN_REVIEW' && !kunci.dikunci && (
                         <Tip label="Batalkan & kembalikan ke Draft"><button className="btn btn-warning btn-sm" onClick={() => doCancelByCreator(u)}><X size={12}/></button></Tip>
                       )}
                     </div>

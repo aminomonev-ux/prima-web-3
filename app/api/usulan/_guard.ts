@@ -12,10 +12,13 @@
 // akan jadi 403 padahal ini 503. "Modul sedang dimatikan" akan hilang sendiri;
 // "Anda tidak berhak" perlu minta akses. Penerimanya harus bisa membedakan.
 //
-// Usulan tidak punya lapis izin per-menu seperti BLUD/PK — pagar perannya ditulis
-// sebaris di tiap handler (isKasubag/isBidang/…). Jadi yang dibutuhkan di sini cuma
-// sakelarnya; berkas ini sengaja tidak menumbuhkan lapis baru.
+// Pagar peran tetap ditulis sebaris di tiap handler (isKasubag/isBidang/…); sejak Pusat
+// Kendali Tahap 5b ada lapis izin per menu di bawahnya (`tolakKecualiEdit`).
+import { NextResponse } from 'next/server'
 import { modulMati } from '@/lib/security/guard'
+import { APP_USULAN, getPetaPenimpa } from '@/lib/data/menu-access'
+import { keyMenuUsulan } from '@/lib/registry/menu-apps'
+import { LABEL_MENU_USULAN, bolehEdit, izinMenu, type MenuUsulan } from '@/lib/usulan/peran'
 
 export const FLAG_USULAN = 'app_status_usulan_aset'
 
@@ -33,4 +36,25 @@ export const FLAG_USULAN = 'app_status_usulan_aset'
  */
 export function usulanMati(role?: string) {
   return modulMati([FLAG_USULAN], { role })
+}
+
+// ─── Izin per menu (Pusat Kendali Tahap 5b, §13.2) ───────────────────────────
+// Lapis KEDUA, sesudah `usulanMati` + pagar PERAN yang sudah ada di tiap handler: di dalam modul, menu ini boleh
+// diubah? Langkah alur memakai `hanyaUntukPeran`, jadi lapis ini hanya mempersempit. Pagu BLUD & Batas Waktu
+// (lewat `/api/config`) justru menggantikan daftar peran — lihat `lib/usulan/peran.ts`.
+
+type Sesi = { userId: number; role: string }
+
+/** `null` = boleh. Balasan memakai kunci `message`, bentuk balasan modul Usulan. */
+export async function tolakKecualiEdit(s: Sesi, menu: MenuUsulan): Promise<NextResponse | null> {
+  const penimpa = await getPetaPenimpa(s.userId, s.role, APP_USULAN)
+  const p = penimpa.get(keyMenuUsulan(menu)) ?? null
+  if (bolehEdit(s.role, menu, p)) return null
+  const ditutup = izinMenu(s.role, menu, p) === 'TIDAK'
+  return NextResponse.json({
+    ok: false, code: ditutup ? 'MENU_TERTUTUP' : 'MENU_BACA_SAJA',
+    message: ditutup
+      ? `Menu ${LABEL_MENU_USULAN[menu]} tidak dibuka untuk akun Anda. Hubungi Admin kalau memang perlu.`
+      : `Izin Anda di menu ${LABEL_MENU_USULAN[menu]} hanya melihat, jadi perubahan tidak disimpan. Hubungi Admin kalau memang perlu mengubahnya.`,
+  }, { status: 403 })
 }

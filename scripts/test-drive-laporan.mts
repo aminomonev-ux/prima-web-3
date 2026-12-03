@@ -595,12 +595,13 @@ if (c) {
       Object.keys(tautan).join() === 'renaksi:2060:cetak' && tautan['renaksi:2060:cetak'].url === `https://drive.google.com/file/d/${rC?.file_id}/view`
       && !!tautan['renaksi:2060:cetak'].terkirim && (await LT.bacaTautanLaporan([])) !== null, JSON.stringify(tautan))
     const rute = tanpaKomentar(sumber('app/api/laporan-drive/tautan/route.ts'))
-    ok('H2 pagar per modul = pagar Unduh + sakelar: BLUD per menu, PK menu Riwayat, E-Anggaran menu RKO/Cetak, Usulan hanya admin; tanpa panggilan Google',
+    ok('H2 pagar per modul = pagar Unduh + sakelar: BLUD per menu, PK menu Riwayat, E-Anggaran menu RKO/Cetak, Usulan admin + Telaah/Verifikasi; tanpa panggilan Google',
       rute.includes("return (kunci.split(':')[2] ?? '') !== 'cetak' || (await petaIzinRenaksi(s.userId, s.role)).cetak !== 'TIDAK';") && rute.includes("case 'iki':     return (await guardIki()).ok;")
       && rute.includes("case 'lkjip':   return (await guardLkjip()).ok;") && rute.includes("if (await kinerjaMati(s.role) || !(await hasAppAccess(s.userId, s.role, isKinerjaRole))) return false;")
       && rute.includes("(await petaIzinKinerja(s.userId, s.role))[menuKinerja(kunci.split(':')[2] ?? '')] !== 'TIDAK'")
       && rute.includes("!(await pkMati(s.role)) && bolehBukaPk(s.userId, s.role, 'riwayat')")
-      && rute.includes("!(await usulanMati(s.role)) && (ADMIN_ROLES as readonly string[]).includes(s.role)")
+      && rute.includes("if (await usulanMati(s.role) || !(ADMIN_ROLES as readonly string[]).includes(s.role)) return false;")
+      && rute.includes("return peta.telaah !== 'TIDAK' || peta.verifikasi !== 'TIDAK';")
       && rute.includes("if (await bludMati(s.role, realisasi ? 'realisasi' : undefined)) return false;")
       && rute.includes("if (jenis === 'realisasi-pj') return { menu: ['realisasi'], realisasi: true };")
       && rute.includes("if (jenis === 'spj') return { menu: ['cetak', 'tutup-kas'], realisasi: true };")
