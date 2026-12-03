@@ -9,6 +9,7 @@ import { JENIS_AUDIT } from '@/lib/security/jenis-audit';
 import { STATUS_EMAIL } from '@/lib/services/email';
 import { KUNCI_UJI_TERAKHIR } from '@/lib/services/drive-uji';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
+import { kumpulkanFaktaMesin } from '@/lib/admin/kesehatan-sistem';
 import { ujiAturanSandi, type FaktaServer, type PeriksaBerbagiTersimpan } from '@/lib/admin/status-keamanan';
 
 /** S1: fakta untuk checklist tab Status — dibaca dari setelan & DB, bukan ditulis tangan. Admin tidak memanggil Google. */
@@ -61,7 +62,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 403 });
   }
   const threshold = SESSION_INACTIVE_MINUTES * 60 * 0.5;
-  const [userStats, sessionStats, fakta] = await Promise.all([
+  const [userStats, sessionStats, fakta, mesin] = await Promise.all([
     sql`
       SELECT
         COUNT(*)                                                          AS total,
@@ -81,11 +82,13 @@ export async function GET(req: NextRequest) {
       FROM user_sessions
     `,
     kumpulkanFakta(req),
+    kumpulkanFaktaMesin(),
   ]);
   return NextResponse.json({
     ok: true,
     users:    userStats[0],
     sessions: sessionStats[0],
     fakta,
+    mesin,
   });
 }

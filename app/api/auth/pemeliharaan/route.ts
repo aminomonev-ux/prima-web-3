@@ -8,6 +8,7 @@ import { cookies } from 'next/headers';
 import { getSession, COOKIE_NAME } from '@/lib/security/auth';
 import { checkRateLimit } from '@/lib/security/ratelimit';
 import { alasanSesiDitolak, statusTabSesi } from '@/lib/security/jadwal-keluar-data';
+import { merahSistem } from '@/lib/admin/kesehatan-sistem';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,10 @@ export async function GET() {
   if (!rl.allowed) {
     return new NextResponse(null, { status: 429, headers: { 'Retry-After': String(rl.resetIn) } });
   }
-  if (!session.sessionId) return NextResponse.json({ ok: true, aktif: false });
+  // Pusat Kendali §5.3 — lencana Kesehatan Sistem menumpang tanya ini (tanpa koneksi baru), khusus SUPER_ADMIN.
+  // Hitungannya di-cache per proses; sekalian membunyikan lonceng untuk temuan merah.
+  const kabar = session.role === 'SUPER_ADMIN' ? { pemeriksaan_merah: await merahSistem() } : {};
+  if (!session.sessionId) return NextResponse.json({ ok: true, aktif: false, ...kabar });
   const { status } = await statusTabSesi(session.sessionId);
-  return NextResponse.json({ ok: true, ...status });
+  return NextResponse.json({ ok: true, ...status, ...kabar });
 }

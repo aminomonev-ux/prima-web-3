@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withTransaction, sqlInt } from '@/lib/data/db';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { verifyCronSecret } from '@/lib/security/cron-auth';
+import { denganDenyut } from '@/lib/admin/denyut-cron';
 import { SESSION_DURATION_HOURS } from '@/lib/constants';
 import { pangkasAuditLog } from '@/lib/security/retensi-audit';
 
@@ -13,6 +14,11 @@ export async function POST(req: NextRequest) {
   // V4K-1: cron secret guard constant-time.
   const auth = verifyCronSecret(req.headers.get('authorization'));
   if (!auth.ok) return NextResponse.json({ ok: false, message: auth.message }, { status: auth.status });
+  // K1: tanda hidup ditulis sesudah rahasia diperiksa — permintaan tanpa rahasia tidak menulis apa pun.
+  return denganDenyut('purge-retention', () => kerjakan(req));
+}
+
+async function kerjakan(req: NextRequest) {
 
   const startedAt = Date.now();
   const result = {

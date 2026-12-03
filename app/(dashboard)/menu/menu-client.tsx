@@ -12,6 +12,7 @@ import {
 import { APP_NAME, APP_INSTANSI, ROLE_LABELS, ADMIN_ROLES } from '@/lib/constants';
 import { formatSampai, LABEL_KEADAAN, urlPemeliharaan } from '@/lib/registry/apps';
 import { fetchJson } from '@/lib/shared/api';
+import { useMerahSistem } from '@/lib/shared/kabar-sa';
 import PrimaButton from '@/components/ui/PrimaButton';
 import {
   kartuTerkunci, sakelarKartu, type MuatAkses, type MuatSakelar,
@@ -148,6 +149,8 @@ export default function MenuClient({ userId: _userId, role, username, themePrefe
   const dropRef             = useRef<HTMLDivElement>(null);
   const [dropOpen,    setDropOpen]    = useState(false);
   const [loggingOut,  setLoggingOut]  = useState(false);
+  // Pusat Kendali §5.3 — temuan merah Kesehatan Sistem (hanya terisi untuk SUPER_ADMIN).
+  const merahSistem = useMerahSistem();
   const [sakelar,     setSakelar]     = useState<MuatSakelar>({ muat: 'memuat' });
   // P6 — pesan & tenggat pemeliharaan, dari GET yang sama dengan statusnya. Kalau
   // dijemput terpisah, kartu bisa sempat berbunyi "MAINTENANCE" tanpa alasannya.
@@ -867,7 +870,7 @@ export default function MenuClient({ userId: _userId, role, username, themePrefe
               // Tahap 18 — istilah keadaan dari LABEL_KEADAAN, satu sumber dengan layar Sakelar.
               const badgeLabel = locked ? 'TERKUNCI' : (isMaint || isMaintSA) ? LABEL_KEADAAN.maintenance : isBeku ? LABEL_KEADAAN.readonly
                 : memuat ? 'MEMUAT' : takTerbaca ? 'BELUM TERBACA'
-                : bagian.length ? `SEBAGIAN ${bagianMaint ? LABEL_KEADAAN.maintenance : LABEL_KEADAAN.readonly}` : card.badge;
+                : bagian.length ? `SEBAGIAN ${bagianMaint ? LABEL_KEADAAN.maintenance : LABEL_KEADAAN.readonly}` : card.id === 'admin' && merahSistem ? `${merahSistem} TEMUAN MERAH` : card.badge;
               // Warna badge status (brutalist: teks gelap + border hitam): hijau=LIVE, merah=admin, amber=maint, abu=locked
               // `#9CA3AF` di sini LATAR badge, bukan warna teks — sengaja tidak ikut
               // dinaikkan ke #6B7280 seperti teks bantu lainnya. Teksnya gelap di atasnya,

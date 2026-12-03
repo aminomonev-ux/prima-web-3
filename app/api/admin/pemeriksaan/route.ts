@@ -9,6 +9,7 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/security/auth';
 import { jalankanPemeriksaan } from '@/lib/admin/pemeriksaan';
+import { jalankanPemeriksaanSistem } from '@/lib/admin/kesehatan-sistem';
 
 export async function GET() {
   const session = await getSession();
@@ -16,7 +17,9 @@ export async function GET() {
     return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 403 });
   }
   try {
-    const temuan = await jalankanPemeriksaan();
+    // Pusat Kendali K4: temuan akses (P10) + temuan Kesehatan Sistem, satu daftar, satu lencana.
+    const [akses, sistem] = await Promise.all([jalankanPemeriksaan(), jalankanPemeriksaanSistem()]);
+    const temuan = [...sistem, ...akses];
     return NextResponse.json({ ok: true, data: temuan, diperiksaPada: new Date().toISOString() });
   } catch (error) {
     console.error('[Pemeriksaan GET Error]', error);

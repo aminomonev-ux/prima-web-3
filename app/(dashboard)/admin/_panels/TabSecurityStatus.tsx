@@ -10,6 +10,7 @@ import { bacaKeadaan, LABEL_KEADAAN } from '@/lib/registry/apps';
 import {
   susunStatusKeamanan, tingkatKeamanan, type BarisStatus, type FaktaHeader, type FaktaServer, type Nada, type TingkatKeamanan,
 } from '@/lib/admin/status-keamanan';
+import { barisMesin, type FaktaMesin } from '@/lib/admin/kesehatan-aturan';
 
 // Checklist DIHITUNG dari setelan nyata (Pusat Kendali S1): dulu 10 baris `ok: true` ditulis tangan,
 // termasuk "HTTPS / HSTS ✓" di server HTTP. Aturannya di lib/admin/status-keamanan.ts.
@@ -39,6 +40,7 @@ export function TabSecurityStatus() {
   const [loading,setLoad]   = useState(false);
   const [fakta,  setFakta]  = useState<FaktaServer|null>(null);
   const [header, setHeader] = useState<FaktaHeader|null>(null);
+  const [mesin,  setMesin]  = useState<FaktaMesin|null>(null);
 
   const load = useCallback(async()=>{
     setLoad(true);
@@ -49,9 +51,10 @@ export function TabSecurityStatus() {
         bacaHeaderHalaman(),
       ]);
       if (ss.ok) {
-        const s = ss as { users?: Record<string,number>; sessions?: Record<string,number>; fakta?: FaktaServer };
+        const s = ss as { users?: Record<string,number>; sessions?: Record<string,number>; fakta?: FaktaServer; mesin?: FaktaMesin };
         if (s.users && s.sessions) setStats({ users: s.users, sessions: s.sessions });
         if (s.fakta) setFakta(s.fakta);
+        setMesin(s.mesin ?? null);
       }
       setHeader(hd);
       if (as.ok && as.data) setAppSt(as.data);
@@ -105,8 +108,10 @@ export function TabSecurityStatus() {
       </div>
 
       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:12}}>
+        {/* Kolom kiri: checklist + mesin bertumpuk, supaya kartu mesin tidak terdorong ke bawah kolom kanan yang tinggi. */}
+        <div style={{gridColumn:'span 2',display:'flex',flexDirection:'column',gap:12,minWidth:0}}>
         {/* Security Checklist */}
-        <div className="ap-card" style={{gridColumn:'span 2'}}>
+        <div className="ap-card">
           <div className="ap-card-title">SECURITY CHECKLIST</div>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'2px 16px'}}>
             {cek.map(({kunci,label,nada,nilai,catatan})=>{
@@ -128,6 +133,29 @@ export function TabSecurityStatus() {
             })}
             {!fakta && <div style={{fontSize:11,color:'var(--ap-dim)',padding:'8px 0'}}>{loading?'Memuat…':'Status tidak terbaca. Tekan Muat ulang.'}</div>}
           </div>
+        </div>
+
+        {/* K2/K3/K5 — kesehatan mesin. Sengaja kartu terpisah: tidak ikut menurunkan SECURITY LEVEL. */}
+        <div className="ap-card">
+          <div className="ap-card-title">MESIN & PEMASANGAN</div>
+          {mesin ? barisMesin(mesin).map(({kunci,label,nada,nilai,catatan})=>{
+            const w = WARNA_NADA[nada];
+            return (
+              <div key={kunci} style={{padding:'7px 0',borderBottom:'1px solid var(--ap-line-tipis)'}}>
+                <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
+                  <div style={{display:'flex',alignItems:'center',gap:8}}>
+                    <span style={{width:16,height:16,borderRadius:4,background:w.bg,border:`1px solid ${w.line}`,
+                      display:'flex',alignItems:'center',justifyContent:'center',fontSize:9,
+                      color:w.fg,flexShrink:0,fontWeight:700}}>{w.tanda}</span>
+                    <span style={{fontSize:11,color:'var(--ap-fg2)'}}>{label}</span>
+                  </div>
+                  <span style={{fontSize:10,color:nada==='ok'?'var(--ap-dim)':w.fg,fontFamily:"'JetBrains Mono',monospace",textAlign:'right'}}>{nilai}</span>
+                </div>
+                {catatan && nada!=='ok' && <div style={{fontSize:10,color:'var(--ap-dim)',margin:'3px 0 0 24px',overflowWrap:'anywhere'}}>{catatan}</div>}
+              </div>
+            );
+          }) : <div style={{fontSize:11,color:'var(--ap-dim)',padding:'8px 0'}}>{loading?'Memuat…':'Tidak terbaca. Tekan Muat ulang.'}</div>}
+        </div>
         </div>
 
         {/* Right column */}

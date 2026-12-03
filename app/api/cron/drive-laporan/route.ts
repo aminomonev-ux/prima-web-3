@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { writeAuditLog } from '@/lib/security/auditlog'
 import { verifyCronSecret } from '@/lib/security/cron-auth'
+import { denganDenyut } from '@/lib/admin/denyut-cron'
 import { kirimLaporanModul } from '@/lib/data/laporan-drive'
 import { ringkasKirimLaporan } from '@/lib/shared/laporan-drive'
 
@@ -15,6 +16,11 @@ export const runtime = 'nodejs'
 export async function POST(req: NextRequest) {
   const auth = verifyCronSecret(req.headers.get('authorization'))
   if (!auth.ok) return NextResponse.json({ ok: false, message: auth.message }, { status: auth.status })
+  // K1: tanda hidup ditulis sesudah rahasia diperiksa — permintaan tanpa rahasia tidak menulis apa pun.
+  return denganDenyut('drive-laporan', () => kerjakan(req))
+}
+
+async function kerjakan(req: NextRequest) {
   try {
     const h = await kirimLaporanModul(false)
     // Dicatat hanya bila ada yang dikirim/dipindah/gagal — 144 putaran sehari yang tidak melakukan apa pun bukan jejak berguna.

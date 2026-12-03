@@ -26,11 +26,13 @@ const KELAS = { merah: 'red', kuning: 'yellow', aman: 'green' } as const;
  * lencana dan isi layar bisa menyebut jumlah yang berbeda (L88).
  */
 export function TabPemeriksaan(
-  { temuan, loading, jam, err, onMuat, onKeAkses }:
+  { temuan, loading, jam, err, onMuat, onKeAkses, onKeTab }:
   {
     temuan: Temuan[]; loading: boolean; jam: string; err: string; onMuat: () => void;
     /** T17 — buka berkas orang di Pusat Akses. Membuka saja; tidak ada yang ditulis. */
     onKeAkses: (userId: number) => void;
+    /** Tahap 3 — buka tab yang membereskan temuan Kesehatan Sistem. */
+    onKeTab: (tab: string) => void;
   },
 ) {
   const perluDilihat = temuan.filter(t => t.keparahan !== 'aman').length;
@@ -56,39 +58,68 @@ export function TabPemeriksaan(
         <div className={perluDilihat ? 'ap-sk-ingat' : 'ap-pm-bersih'}>
           {perluDilihat
             ? <>{IKON.kuning}<span>{perluDilihat} dari {temuan.length} pemeriksaan menemukan sesuatu. Tidak ada yang diperbaiki otomatis; semua keputusan ada di tangan Anda.</span></>
-            : <>{IKON.aman}<span>Ketujuh pemeriksaan bersih.</span></>}
+            : <>{IKON.aman}<span>Semua {temuan.length} pemeriksaan bersih.</span></>}
         </div>
       )}
 
-      <div className="ap-pm-daftar">
-        {temuan.map(t => (
-          <div key={t.id} className={`ap-card ap-pm ${t.keparahan}`}>
-            <div className="ap-pm-atas">
-              <span className={`ap-pm-ikon ${KELAS[t.keparahan]}`}>{IKON[t.keparahan]}</span>
-              <div className="ap-pm-judul">{t.judul}</div>
-              <span className={`ap-badge ${t.keparahan==='merah'?'badge-red':t.keparahan==='kuning'?'badge-yellow':'badge-green'}`}>
-                {t.jumlah}
-              </span>
+      {GOLONGAN.map(g => {
+        const isi = temuan.filter(t => (t.golongan ?? 'akses') === g.kunci);
+        if (!isi.length) return null;
+        return (
+          <section key={g.kunci} className="ap-pm-golongan">
+            <div className="ap-pm-golongan-judul">{g.judul}</div>
+            <div className="ap-pm-daftar">
+              {isi.map(t => <KartuTemuan key={t.id} t={t} onKeAkses={onKeAkses} onKeTab={onKeTab}/>)}
             </div>
-            <div className="ap-pm-ringkas">{t.ringkas}</div>
-            {t.contoh.length > 0 && (
-              <ul className="ap-pm-contoh">
-                {t.contoh.map((c,i)=><li key={i}>{c}</li>)}
-              </ul>
-            )}
-            {t.jumlah > 0 && <div className="ap-pm-tindakan">{t.tindakan}</div>}
-            {t.jumlah > 0 && t.orang && t.orang.length > 0 && (
-              <div className="ap-row" style={{gap:6,flexWrap:'wrap',marginTop:8}}>
-                {t.orang.map(o => (
-                  <PrimaButton key={o.id} variant="ghost" size="sm" onClick={() => onKeAkses(o.id)}>
-                    Buka {o.username}
-                  </PrimaButton>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+const GOLONGAN = [
+  { kunci: 'sistem', judul: 'Kesehatan sistem' },
+  { kunci: 'akses',  judul: 'Akun & akses' },
+] as const;
+
+const LABEL_TAB: Record<string, string> = {
+  'tugas-terjadwal': 'Buka Tugas terjadwal',
+  'drive-backup':    'Buka Drive & Backup',
+  'security-status': 'Buka Status',
+};
+
+function KartuTemuan({ t, onKeAkses, onKeTab }: { t: Temuan; onKeAkses: (id: number) => void; onKeTab: (tab: string) => void }) {
+  return (
+    <div className={`ap-card ap-pm ${t.keparahan}`}>
+      <div className="ap-pm-atas">
+        <span className={`ap-pm-ikon ${KELAS[t.keparahan]}`}>{IKON[t.keparahan]}</span>
+        <div className="ap-pm-judul">{t.judul}</div>
+        <span className={`ap-badge ${t.keparahan==='merah'?'badge-red':t.keparahan==='kuning'?'badge-yellow':'badge-green'}`}>
+          {t.jumlah}
+        </span>
       </div>
+      <div className="ap-pm-ringkas">{t.ringkas}</div>
+      {t.contoh.length > 0 && (
+        <ul className="ap-pm-contoh">
+          {t.contoh.map((c,i)=><li key={i}>{c}</li>)}
+        </ul>
+      )}
+      {t.keparahan !== 'aman' && t.tindakan && <div className="ap-pm-tindakan">{t.tindakan}</div>}
+      {t.jumlah > 0 && t.orang && t.orang.length > 0 && (
+        <div className="ap-row" style={{gap:6,flexWrap:'wrap',marginTop:8}}>
+          {t.orang.map(o => (
+            <PrimaButton key={o.id} variant="ghost" size="sm" onClick={() => onKeAkses(o.id)}>
+              Buka {o.username}
+            </PrimaButton>
+          ))}
+        </div>
+      )}
+      {t.keparahan !== 'aman' && t.keTab && LABEL_TAB[t.keTab] && (
+        <div className="ap-row" style={{marginTop:8}}>
+          <PrimaButton variant="ghost" size="sm" onClick={() => onKeTab(t.keTab!)}>{LABEL_TAB[t.keTab]}</PrimaButton>
+        </div>
+      )}
     </div>
   );
 }

@@ -53,7 +53,7 @@ export function moduleMenusFor(moduleId: string, role: Role | null): string[] {
       // Fase F Tahap 16b (T11) — dulu nama tab lama (App Control, User Management, …):
       // RIMA menyuruh orang mencari tab yang tidak ada. `test-tahap-16.mts` mencocokkannya
       // ke label rel `admin-client.tsx` apa adanya.
-      return ['Pusat Akses', 'Peran', 'Promosi Peran', 'Tinjauan', 'Sakelar', 'Pemeliharaan', 'Sesi Aktif', 'Monitor', 'Status', 'Jejak Audit', 'Pemeriksaan', 'Drive & Backup', 'Broadcast', 'Email', 'RIMA']
+      return ['Pusat Akses', 'Peran', 'Promosi Peran', 'Tinjauan', 'Sakelar', 'Pemeliharaan', 'Pemeriksaan', 'Tugas terjadwal', 'Drive & Backup', 'Status', 'Sesi Aktif', 'Monitor', 'Jejak Audit', 'Broadcast', 'Email', 'RIMA']
     default:
       return []
   }

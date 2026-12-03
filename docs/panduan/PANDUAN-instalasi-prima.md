@@ -35,7 +35,7 @@ baru gagal di tengah dengan cara yang membingungkan.
  pemakai LAN ───► │  Node.js + PM2 ──► Next.js (port 3000) ──► MySQL (Laragon, 3306)     │
  (browser)        │        ▲                                          ▲                  │
                   │        │ menghidupkan                             │ mysqldump        │
-                  │  Task Scheduler: hidupkan aplikasi · 5 tugas cron · backup harian    │
+                  │  Task Scheduler: hidupkan aplikasi · 8 tugas cron · backup harian    │
                   └───────────────────────────────┬──────────────────────────────────────┘
                                                   │ OAuth (refresh token)
                                                   ▼
@@ -796,7 +796,7 @@ pm2 logs prima --lines 100
 
 ## §9 Tugas terjadwal aplikasi (cron)
 
-Ada **lima** tugas berkala. Tanpa mereka aplikasi tetap tampak normal — yang terjadi:
+Ada **delapan** tugas berkala. Tanpa mereka aplikasi tetap tampak normal — yang terjadi:
 promosi peran menggantung, data kedaluwarsa tidak dibersihkan, akses berjangka tidak
 dicabut, cadangan BLUD berhenti. **Tanpa satu pesan galat pun.**
 
@@ -908,7 +908,15 @@ Get-Content D:\APLIKASI\logs\cron.log -Tail 5
 Get-ScheduledTask -TaskName 'PRIMA*' | Get-ScheduledTaskInfo | Select-Object TaskName, LastRunTime, LastTaskResult, NextRunTime
 ```
 
-`OK` di `cron.log` dan `LastTaskResult` **0** = benar. `GAGAL … 401` = `CRON_SECRET` yang
+`OK` di `cron.log` dan `LastTaskResult` **0** = benar. Sejak 3 Des 2026 hal yang sama terlihat tanpa PowerShell di
+**Admin Panel → Kesehatan Sistem → Tugas terjadwal**: tiap tugas menulis tanda hidup tiap kali jalan, tugas yang
+tidak jalan selama 6× jadwalnya (dihitung di jam kerja saja) atau gagal di putaran terakhir tampil BERHENTI, dan
+Super Admin mendapat lonceng. Jadwal di tabel ini WAJIB sama dengan `JADWAL_CRON` (`lib/admin/jadwal-cron.ts`) —
+mengubah jadwal di Task Scheduler berarti mengubah keduanya.
+
+Sesudah `npm run build`, skrip `postbuild` mencatat commit yang dibangun. Tab **Status → Mesin & pemasangan** lalu
+menyebut "belum dijalankan ulang" bila aplikasi belum di-restart sesudah build, dan "belum di-build" bila kode sudah
+ditarik tapi belum di-build; tab yang sama menyebut migrasi WAJIB yang belum dijalankan. `GAGAL … 401` = `CRON_SECRET` yang
 terbaca skrip berbeda dengan milik aplikasi (spasi atau tanda kutip di `.env.local`).
 
 ## §10 Login pertama & sakelar modul
@@ -1354,7 +1362,7 @@ Kerjakan berurutan; berhenti di langkah pertama yang gagal.
 - [ ] Riwayat PK → satu dokumen FINAL → **Unduh PDF** → PDF terbuka, tanpa tulisan
       "perkiraan tampilan" di pratinjau (kalau ditolak "LibreOffice belum terpasang": §1.6)
 - [ ] Drive & Backup → **UJI SEKARANG** → semua OK
-- [ ] Lima tugas cron dijalankan dengan tangan → `cron.log` berisi `OK` (§9.3)
+- [ ] Delapan tugas cron dijalankan dengan tangan → `cron.log` berisi `OK` (§9.3) dan tab Tugas terjadwal menyebut JALAN
 - [ ] Backup lewat penjadwal → log `UPLOAD-OK` (§14.3)
 - [ ] `Get-ScheduledTask -TaskName 'PRIMA*'` → semua terdaftar, izin baterai menyala:
       ```powershell

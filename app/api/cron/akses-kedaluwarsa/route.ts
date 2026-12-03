@@ -23,6 +23,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { writeAuditLog } from '@/lib/security/auditlog'
 import { verifyCronSecret } from '@/lib/security/cron-auth'
+import { denganDenyut } from '@/lib/admin/denyut-cron'
 import { tanggalServer } from '@/lib/admin/akses-berjangka'
 import { cabutYangLewat, ingatkanYangHampirHabis } from '@/lib/admin/cabut-kedaluwarsa'
 
@@ -31,6 +32,11 @@ export const dynamic = 'force-dynamic'
 export async function POST(req: NextRequest) {
   const auth = verifyCronSecret(req.headers.get('authorization'))
   if (!auth.ok) return NextResponse.json({ ok: false, message: auth.message }, { status: auth.status })
+  // K1: tanda hidup ditulis sesudah rahasia diperiksa — permintaan tanpa rahasia tidak menulis apa pun.
+  return denganDenyut('akses-kedaluwarsa', () => kerjakan(req))
+}
+
+async function kerjakan(req: NextRequest) {
 
   const mulai = Date.now()
   try {

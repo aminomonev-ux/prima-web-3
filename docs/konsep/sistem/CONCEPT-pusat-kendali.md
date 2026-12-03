@@ -407,6 +407,38 @@ Di bawah tabel ada petunjuk tetap: perintah PowerShell §9.3 panduan untuk memer
 Temuan lama (7, akses) + temuan operasional K1–K6 + J3 (jenis audit kepanjangan, bila ada). Pola tetap P10: judul,
 jumlah, keparahan, kalimat ringkas, ke mana pergi, contoh.
 
+### 4.3 Yang dipasang (Tahap 3, 3 Des)
+
+- **Jadwal satu daftar.** `JADWAL_CRON` (`lib/admin/jadwal-cron.ts`, daun) memuat 8 tugas + labelnya. Uji membandingkannya
+  dengan folder `app/api/cron` DAN perintah `Pasang-CronPrima` di panduan §9.2; `JADWAL_CRON_DRIVE_MENIT` BBA
+  diturunkan dari situ.
+- **Denyut.** Tiap route cron memanggil `denganDenyut(endpoint, …)` SESUDAH `verifyCronSecret` (permintaan tanpa
+  rahasia tidak menulis apa pun). Hasil dibaca dari balasan route itu sendiri (kode HTTP + JSON → `ringkasHasilCron`),
+  ditulis di `finally` ke `app_config` `cron_denyut:<endpoint>`, di luar transaksi, galatnya ditelan. Putaran gagal
+  mempertahankan `terakhirOk`.
+- **"Belum pernah jalan sejak dipasang"** butuh patokan: `cron_dikenal:<endpoint>` ditanam sekali (INSERT IGNORE)
+  saat status pertama dibaca. Sebelum 2× selang lewat sejak itu, keadaannya **menunggu** (abu), bukan merah — tugas
+  harian yang baru dipasang siang hari tidak boleh merah sebelum jadwal pertamanya.
+- **Jam kerja** di `pusat_kendali_atur` (Zod, bawaan Senin–Jumat 07.00–17.00), diubah di tab Tugas terjadwal, tercatat
+  `CONFIG_UPDATE` lama → baru. Tugas harian: selang = satu hari kerja.
+- **K2** `postbuild` → `scripts/tulis-versi.mjs` → `.next/prima-versi.json`. Commit dibaca langsung dari `.git`
+  (`scripts/versi-git.mjs`, juga dipakai server) tanpa perintah `git`. Tiga keadaan: build lebih muda dari proses =
+  **belum dijalankan ulang**; folder ≠ build = **belum di-build**; sama = "Berjalan: abc1234 · dibangun …".
+  Waktu mulai proses dari `process.uptime()` (bukan saat modul dimuat).
+- **K3** `MIGRASI_WAJIB` (`lib/admin/migrasi-wajib.ts`): berkas → penanda (tabel, kolom, tipe kolom memuat, boleh
+  NULL, indeks), diperiksa lewat `information_schema`. Uji: tiap migrasi bertanda WAJIB di CLAUDE.md ada di daftar,
+  penandanya disebut berkas itu dan ada di skema acuan.
+- **K4/K5** temuan sistem (`lib/admin/kesehatan-aturan.ts`): tugas terjadwal, migrasi, versi, backup, Drive gagal +
+  laporan modul bergalat, berbagi Drive (S3), LibreOffice (dua pencari: PK `LIBREOFFICE_PATH`, LKJIP
+  `LIBREOFFICE_PROGRAM`). Pemeriksaan kini dua golongan, temuan sistem punya tombol ke tab yang membereskannya. Tab
+  Status punya kartu **Mesin & pemasangan** yang tidak ikut menurunkan tingkat keamanan.
+- **§5.3** `GET /api/auth/pemeliharaan` membawa `pemeriksaan_merah` khusus SUPER_ADMIN (cache 2 menit per proses);
+  angkanya muncul di kartu Admin Panel /menu dan memuat ulang Pemeriksaan bila berubah. Temuan sistem merah yang punya
+  `kabar` → `addNotif(NOTIF_SUPER_ADMIN, …, 'KESEHATAN_SISTEM')`, paling banyak satu per temuan per 6 jam lewat klaim
+  atomik `klaimLonceng` (INSERT IGNORE lalu UPDATE … WHERE lewat selang — bukan ODKU: dengan FOUND_ROWS mysql2 "baris
+  baru" dan "tidak berubah" sama-sama 1, terbukti uji H7).
+- **Tidak dikerjakan di tahap ini:** K6 (kartu BBA ditahan) tetap Tahap 9; selang lonceng belum bisa diatur di panel.
+
 ## 5. Bagian bersama
 
 ### 5.1 Satu daftar jenis audit
@@ -616,7 +648,7 @@ Prinsip tiap tahap:
 |---|---|---|---|---|
 | **1 — Betulkan yang keliru** ✅ 2 Des | J3 (kolom audit 64), E2 (status email), S1 + S3 (tab Status jujur, termasuk berbagi Drive), S2, E1 (spanduk), W4, U1, P1, J1 awal (daftar jenis audit runtime §5.1 + saringan modul/tanggal) | `migration-audit-email-lebar.sql` **WAJIB sebelum kode** | bootstrap Super Admin tercatat di audit; checklist Status tidak lagi hijau mati; uji lebar kolom audit di CI | — |
 | **2 — Akses mudah diatur** ✅ 2 Des | W6 tabel orang × menu + simpan borongan + Excel "Siapa bisa apa", W7, W8 tugas BLUD/PK/BBA, W9, W2 (Tinjauan memuat menu khusus per orang) | nol | dua akun RUMAH TANGGA bisa dibedakan (Buku Aset vs Pengadaan) dari satu layar, dengan satu Simpan | — |
-| **3 — Kesehatan Sistem** | K1 denyut + tab Tugas terjadwal, K2, K3 `MIGRASI_WAJIB`, K4, K5, rel baru §3, jalur kabar §5.3 untuk temuan merah | nol; build ulang menulis `prima-versi.json` | cron yang mati / build lama / migrasi belum jalan tampil merah tanpa membuka PowerShell | Tahap 1 (§5.1) |
+| **3 — Kesehatan Sistem** ✅ 3 Des | K1 denyut + tab Tugas terjadwal, K2, K3 `MIGRASI_WAJIB`, K4, K5, rel baru §3, jalur kabar §5.3 untuk temuan merah | nol; build ulang menulis `prima-versi.json` | cron yang mati / build lama / migrasi belum jalan tampil merah tanpa membuka PowerShell | Tahap 1 (§5.1) |
 | **4 — Izin per menu: fondasi + E-Anggaran** | `lib/akses/aturan-menu.ts` + uji pemindai route generik (§13.1), lalu E-Anggaran (9 menu §13.2) + tugasnya | nol | tiap route tulis E-Anggaran berpagar menu; uji pembanding: semua peran tetap EDIT seperti sebelumnya | Tahap 2 (layar pengaturannya) |
 | **5 — Izin per menu: modul lain** | 5a Renaksi · 5b Usulan (panel alur berlantai peran) · 5c IKI · 5d LKJIP — tiap modul satu commit & satu pemasangan, membawa tugas W8-nya | nol | sama seperti Tahap 4, per modul | Tahap 4 |
 | **6 — Wewenang & Dashboard** | W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |

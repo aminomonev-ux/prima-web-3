@@ -616,3 +616,29 @@
 .ap-pa-seg button:disabled{cursor:default;}
 .ap-pa-hilang{margin:6px 0 0 16px;padding:0;font-size:11px;line-height:1.7;}
 .ap-tj-khusus{font-size:10.5px;line-height:1.6;min-width:180px;color:var(--ap-fg2);}
+
+/* Pusat Kendali Tahap 3 — tab Tugas terjadwal (K1). */
+.ap-tt-tabel td{vertical-align:top;}
+.ap-tt-nama{font-weight:600;color:var(--ap-fg);}
+.ap-tt-ep{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--ap-dim);margin-top:2px;}
+.ap-tt-hasil{font-size:11px;max-width:260px;}
+.ap-tt-kalimat{font-size:11px;line-height:1.5;color:var(--ap-fg2);margin-top:4px;max-width:280px;}
+.ap-tt-bawah{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:14px;}
+.ap-tt-teks{font-size:12px;line-height:1.6;color:var(--ap-fg2);margin:0 0 10px;}
+.ap-tt-hari{display:flex;flex-wrap:wrap;gap:6px;}
+.ap-tt-chip{padding:5px 10px;border-radius:6px;border:1px solid var(--ap-line);background:transparent;color:var(--ap-fg2);font-size:11px;cursor:pointer;}
+.ap-tt-chip.aktif{background:var(--ap-aksen-bg2);border-color:var(--ap-aksen-line2);color:var(--ap-fg);font-weight:600;}
+.ap-tt-label{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ap-dim);}
+.ap-tt-kode{font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.6;background:var(--ap-aksen-bg);border:1px solid var(--ap-line);border-radius:6px;padding:10px;overflow-x:auto;white-space:pre;color:var(--ap-fg);margin:0 0 10px;}
+.ap-ri-lencana.merah{background:var(--ap-bad-bg);color:var(--ap-bad-fg);border-color:var(--ap-bad-line);}
+.ap-pm-golongan{margin-bottom:18px;}
+.ap-pm-golongan-judul{font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--ap-dim);margin:0 0 8px;}
+/* Ponsel: KEADAAN jangan sampai jatuh di luar layar — tiap tugas jadi kartu. */
+@media (max-width:560px){
+  .ap-tt-tabel thead{display:none;}
+  .ap-tt-tabel,.ap-tt-tabel tbody,.ap-tt-tabel tr,.ap-tt-tabel td{display:block;width:100%;}
+  .ap-tt-tabel tr{padding:10px 14px;border-bottom:1px solid var(--ap-line);}
+  .ap-table.ap-tt-tabel td{padding:2px 0;border:none;}
+  .ap-tt-tabel td[data-label]::before{content:attr(data-label) ': ';color:var(--ap-dim);font-size:10.5px;font-family:var(--font-jakarta),sans-serif;}
+  .ap-tt-hasil,.ap-tt-kalimat{max-width:none;}
+}

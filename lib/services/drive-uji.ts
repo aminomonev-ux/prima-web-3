@@ -7,8 +7,11 @@ import { DRIVE_TUJUAN, folderInduk, folderTercatat, folderUntuk, terkonfigurasiD
 import { backupBasi, LABEL_TUJUAN, type KodeUji } from '@/lib/services/drive-status';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 
-/** Kapan proses Next ini mulai — patokan "aplikasi sudah hidup ≥ 2 jam" (§10). */
-const PROSES_MULAI = waktuSekarangWIB();
+/**
+ * Kapan proses Next ini mulai — patokan "aplikasi sudah hidup ≥ 2 jam" (§10). Dari `process.uptime()`, bukan jam
+ * saat modul ini pertama dimuat: modul dimuat malas pada permintaan pertama yang menyentuhnya.
+ */
+export const PROSES_MULAI = waktuSekarangWIB(Date.now() - process.uptime() * 1000);
 
 export const KUNCI_UJI_TERAKHIR = 'drive_uji_terakhir';
 
@@ -66,6 +69,16 @@ function wib(v: unknown): string | null {
   if (v == null) return null;
   if (v instanceof Date) return waktuSekarangWIB(v.getTime());
   return String(v).slice(0, 19).replace('T', ' ');
+}
+
+/** Status backup DB saja (tab Tugas terjadwal, Pemeriksaan) — satu kueri, tanpa membaca folder. Tabel belum ada = 'belum'. */
+export async function statusBackup(): Promise<ReturnType<typeof backupBasi> & { terakhirOk: string | null }> {
+  let terakhirOk: string | null = null;
+  try {
+    const r = await sql`SELECT terakhir_ok_at FROM drive_health WHERE tujuan = 'backup_db' LIMIT 1` as { terakhir_ok_at: unknown }[];
+    terakhirOk = wib(r[0]?.terakhir_ok_at);
+  } catch { terakhirOk = null; }
+  return { ...backupBasi(terakhirOk, PROSES_MULAI, waktuSekarangWIB()), terakhirOk };
 }
 
 /** ID berkas TERTUA & TERBARU yang tercatat untuk tujuan itu (§16.2). Tabel belum ada = []. */

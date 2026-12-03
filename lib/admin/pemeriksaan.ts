@@ -49,6 +49,12 @@ export type Temuan = {
    * membereskan: layar ini melaporkan (P10), keputusannya tetap di tombol Simpan.
    */
   orang?: { id: number; username: string }[];
+  /** Pusat Kendali Tahap 3: 'sistem' = kesehatan operasional (`lib/admin/kesehatan-aturan.ts`). Kosong = akses. */
+  golongan?: 'akses' | 'sistem';
+  /** Tab Admin yang membereskannya (membuka saja). */
+  keTab?: string;
+  /** Kalimat lonceng SUPER_ADMIN untuk temuan merah (§5.3). */
+  kabar?: string;
 };
 
 // ─── Aturan (murni, tanpa DB) ────────────────────────────────────────────────
@@ -171,7 +177,7 @@ export async function jalankanPemeriksaan(): Promise<Temuan[]> {
   ]);
 
   // Tahap 18 — kalimat untuk orang: pendek, tanpa kiasan, tanpa nama berkas kode.
-  return [
+  const akses: Temuan[] = [
     {
       id: 'kuota',
       judul: 'Kuota peran hampir penuh',
@@ -242,4 +248,5 @@ export async function jalankanPemeriksaan(): Promise<Temuan[]> {
       contoh: contohkan(sa.map((u) => u.username)),
     },
   ];
+  return akses.map((t) => ({ ...t, golongan: 'akses' as const }));
 }

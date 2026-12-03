@@ -5,6 +5,7 @@
 // route tulis — satu yang lupa menandai = Drive basi tanpa gejala; sidik juga menangkap penghapusan, yang luput dari
 // MAX(updated_at). Perilaku yang terlihat sama: rentetan simpan dalam rapat anggaran jadi satu unggahan, gagal Drive tidak
 // pernah menyentuh Simpan, dan tanda "perlu dikirim" baru lepas bila unggahan berhasil.
+import { menitCron } from '@/lib/admin/jadwal-cron';
 
 /** Tahun rencana bawaan layar (Cetak → Unduh Excel, Rencana) = tahun depan. */
 export const tahunRencanaBawaan = (tahunIni: number) => tahunIni + 1;
@@ -13,10 +14,11 @@ export const tahunRencanaBawaan = (tahunIni: number) => tahunIni + 1;
 export const JEDA_DIAM_MS = 2 * 60_000;
 
 /**
- * Jadwal cron `/api/cron/bba-drive` di Task Scheduler kantor (panduan §9.2). Kode tidak bisa membaca jadwal itu — angka ini
- * WAJIB sama dengan yang terpasang; dipakai menghitung janji di layar. 2026-12-01: 5 → 2 menit (paling lambat ±7 → ±4 menit).
+ * Jadwal cron `/api/cron/bba-drive` di Task Scheduler kantor (panduan §9.2), diturunkan dari `JADWAL_CRON` (satu daftar
+ * dengan tab Tugas terjadwal). Kode tidak bisa membaca jadwal yang terpasang — daftar itu WAJIB sama dengan panduan.
+ * 2026-12-01: 5 → 2 menit (paling lambat ±7 → ±4 menit).
  */
-export const JADWAL_CRON_DRIVE_MENIT = 2;
+export const JADWAL_CRON_DRIVE_MENIT = menitCron('bba-drive');
 /** Terburuk: cron lewat tepat sebelum isi diam 2 menit, kiriman baru di putaran berikutnya. */
 export const PALING_LAMBAT_DRIVE_MENIT = JADWAL_CRON_DRIVE_MENIT + JEDA_DIAM_MS / 60_000;
 
