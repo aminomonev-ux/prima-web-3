@@ -10,6 +10,7 @@ import { KunciTulisProvider } from '@/components/ui/KunciTulis';
 import { listRencanaAksi } from '@/lib/data/rencana-aksi';
 import type { RaLevel } from '@/lib/data/rencana-aksi-schemas';
 import RaClient from './ra-client';
+import { petaIzinRenaksi } from '@/lib/renaksi/izin-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,6 +59,8 @@ export default async function RencanaAksiPage({
 
   const beku = await bekuLayarModul('rencana_aksi');
   const initialRows = await listRencanaAksi(tahun, level);
+  // Izin per menu (Pusat Kendali §13.2) — aturan yang sama dengan pagar route `app/api/rencana-aksi/_guard.ts`.
+  const izin = await petaIzinRenaksi(Number(userId), role);
   const themePreference = (row?.theme_preference ?? 'dark') as 'dark' | 'light';
 
   return (
@@ -71,6 +74,7 @@ export default async function RencanaAksiPage({
         initialMode={mode}
         initialRows={initialRows}
         beku={beku}
+        izin={izin}
       />
     </KunciTulisProvider>
   );

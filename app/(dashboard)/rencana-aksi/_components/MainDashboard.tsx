@@ -31,7 +31,8 @@ interface Props {
   setSelectedIndicator: (v: string) => void;
   onOpenQuarterModal: (quarter: { id: 1 | 2 | 3 | 4; target: number; realisasi: number | null; name: string }) => void;
   /** Buka baris ini di Data Entry — satu-satunya tempat Jenis & Target diubah. */
-  onUbahDiDataEntry: () => void;
+  /** `null` = menu Data Entry tertutup — tautan "Ubah … di Data Entry" tidak ditawarkan. */
+  onUbahDiDataEntry: (() => void) | null;
   onOpenDetailModal: () => void;
   onSaveBulanRealisasi: (months: (number | null)[]) => Promise<void>;
   anggaran: number | null;
@@ -236,7 +237,7 @@ export default function MainDashboard({
       cancelLabel: 'Batal',
       variant: 'warning',
     }))) return;
-    onUbahDiDataEntry();
+    onUbahDiDataEntry?.();
   };
 
   const handleSaveBulan = async () => {
@@ -416,7 +417,7 @@ export default function MainDashboard({
           <div className="space-y-1">
             <div className="flex items-center gap-1.5">
               <span className="text-xs text-slate-400 block font-medium">Jenis</span>
-              <TautanDataEntry label="Ubah Jenis di Data Entry" disabled={!activeRow} onClick={() => { void bukaDataEntry(); }} />
+              {onUbahDiDataEntry && <TautanDataEntry label="Ubah Jenis di Data Entry" disabled={!activeRow} onClick={() => { void bukaDataEntry(); }} />}
             </div>
             <span className="font-semibold text-slate-700 text-sm md:text-base block">{data.jenis}</span>
           </div>
@@ -429,7 +430,7 @@ export default function MainDashboard({
           <div className="space-y-1">
             <div className="flex items-center gap-1.5">
               <span className="text-xs text-slate-400 block font-medium">Target Tahunan</span>
-              <TautanDataEntry label="Ubah Target di Data Entry" disabled={!activeRow} onClick={() => { void bukaDataEntry(); }} />
+              {onUbahDiDataEntry && <TautanDataEntry label="Ubah Target di Data Entry" disabled={!activeRow} onClick={() => { void bukaDataEntry(); }} />}
             </div>
             <span className="font-bold text-[#EF9F27] text-lg md:text-xl block pt-0.5"
                   style={{ fontFamily: 'JetBrains Mono, ui-monospace, monospace' }}>

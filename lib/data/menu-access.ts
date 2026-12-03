@@ -19,6 +19,7 @@ export const APP_BLUD = 'blud'
 export const APP_PK = 'perjanjian_kinerja'
 export const APP_BBA = 'buku_besar_aset'
 export const APP_KINERJA = 'new_econtrolling'
+export const APP_RENAKSI = 'rencana_aksi'
 
 const IZIN_SAH: readonly Izin[] = ['EDIT', 'LIHAT', 'TIDAK']
 

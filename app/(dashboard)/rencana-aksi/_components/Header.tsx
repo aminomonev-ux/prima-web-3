@@ -11,6 +11,7 @@ import { YEAR_RANGE, BULAN_LABELS } from '../_lib/types';
 import { beritahuKunciBerubah } from '../_lib/kunci-periode';
 import { apiDuplikasiTahun, apiGetLock, apiSetLock } from '../_lib/api';
 import ImportRenaksiModal from './ImportRenaksiModal';
+import { useIzinRenaksi } from '../_lib/izin';
 
 // Sasaran portal modal: akar .ra-scope, BUKAN <body>. Modal harus keluar dari
 // <header> (backdrop-blur di sana memenjarakan position:fixed jadi sebesar kotak
@@ -46,7 +47,8 @@ export default function Header({
   // Alat admin: Duplikasi Tahun + Kunci Periode (khusus ADMIN/SUPER_ADMIN).
   // Import File SENGAJA di luar pagar ini — mengisi Data Entry adalah pekerjaan
   // sehari-hari pemegang akses modul, bukan operasi borongan seperti dua tetangganya.
-  const isAdminTools = role === 'ADMIN' || role === 'SUPER_ADMIN';
+  // Duplikasi Tahun & Kunci Periode = menu Pengaturan: lantai SA/ADMIN + izin Ubah (route sama).
+  const izin = useIzinRenaksi();
   const [dupOpen, setDupOpen] = useState(false);
   const [dupDari, setDupDari] = useState(selectedYear);
   const [dupKe, setDupKe] = useState(selectedYear + 1);
@@ -145,7 +147,7 @@ export default function Header({
       </div>
 
       <div className="flex items-center gap-2">
-        <button
+        {izin.ubah('impor') && <button
           onClick={() => setImportOpen(true)}
           className="ra-menu-btn hidden sm:inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer"
           style={{
@@ -158,8 +160,8 @@ export default function Header({
         >
           <FileUp className="h-3.5 w-3.5" />
           <span>Import File</span>
-        </button>
-        {isAdminTools && (
+        </button>}
+        {izin.ubah('pengaturan') && (
           <>
             <button
               onClick={openDup}

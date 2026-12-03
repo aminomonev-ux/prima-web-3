@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { TahunSchema, RaLockSchema, rencanaAksiRateLimit } from '@/lib/data/rencana-aksi-schemas';
 import { getRaLock, setRaLock } from '@/lib/data/rencana-aksi';
-import { guard } from '../_guard';
+import { guard, tolakKecualiEdit } from '../_guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +32,7 @@ export async function POST(req: NextRequest) {
   if (g.session.role !== 'ADMIN' && g.session.role !== 'SUPER_ADMIN') {
     return NextResponse.json({ ok: false, error: 'Kunci periode khusus Admin' }, { status: 403 });
   }
+  const tolakMenu = await tolakKecualiEdit(g.session, 'pengaturan'); if (tolakMenu) return tolakMenu;
   const limited = await rencanaAksiRateLimit(g.session.userId, 'lock', 10);
   if (limited) return limited;
 

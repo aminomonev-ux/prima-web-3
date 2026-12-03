@@ -26,6 +26,9 @@ import {
 import {
   ATURAN_KINERJA, MENU_KINERJA, TUGAS_KINERJA, type MenuKinerja,
 } from '@/lib/kinerja/peran'
+import {
+  ATURAN_RENAKSI, MENU_RENAKSI, TUGAS_RENAKSI, type MenuRenaksi,
+} from '@/lib/renaksi/peran'
 import type { Tugas } from '@/lib/admin/tugas-menu'
 
 export type { Izin }
@@ -87,6 +90,11 @@ export function keyMenuKinerja(menu: MenuKinerja): string {
   return `new_econtrolling.${menu.replace(/-/g, '_')}`
 }
 
+/** `data-entry` → `rencana_aksi.data_entry` — awalan = key `app_access` Renaksi. */
+export function keyMenuRenaksi(menu: MenuRenaksi): string {
+  return `rencana_aksi.${menu.replace(/-/g, '_')}`
+}
+
 export const MENU_APPS: readonly AplikasiMenu[] = [
   {
     key: 'blud',
@@ -134,6 +142,18 @@ export const MENU_APPS: readonly AplikasiMenu[] = [
     })),
     tugas: TUGAS_KINERJA.map((t) => ({ ...t, edit: t.edit.map(keyMenuKinerja) })),
   },
+  {
+    key: 'rencana_aksi',
+    label: 'Renaksi & Kinerja',
+    peranUtama: ['ADMIN', 'PROGRAM', 'RENBANG'],
+    menus: MENU_RENAKSI.map((m) => ({
+      key: keyMenuRenaksi(m),
+      label: ATURAN_RENAKSI.aturan.label[m],
+      bacaSaja: (ATURAN_RENAKSI.aturan.bacaSaja ?? []).includes(m),
+      editHanyaPeran: ATURAN_RENAKSI.aturan.editHanyaPeran?.[m],
+    })),
+    tugas: TUGAS_RENAKSI.map((t) => ({ ...t, edit: t.edit.map(keyMenuRenaksi) })),
+  },
 ]
 
 export const MENU_APP_KEYS = MENU_APPS.map((a) => a.key) as readonly string[]
@@ -165,6 +185,7 @@ const PENYELESAI = new Map<string, PenyelesaiIzin>([
   ...MENU_PK.map((m) => [keyMenuPk(m), (role: string, p: Izin | null) => izinMenuPk(role, m, p)] as const),
   ...MENU_BBA.map((m) => [keyMenuBba(m), (role: string, p: Izin | null) => izinMenuBba(role, m, p)] as const),
   ...MENU_KINERJA.map((m) => [keyMenuKinerja(m), (role: string, p: Izin | null) => ATURAN_KINERJA.izinMenu(role, m, p)] as const),
+  ...MENU_RENAKSI.map((m) => [keyMenuRenaksi(m), (role: string, p: Izin | null) => ATURAN_RENAKSI.izinMenu(role, m, p)] as const),
 ])
 
 export function izinMenuRegistry(

@@ -650,7 +650,7 @@ Prinsip tiap tahap:
 | **2 — Akses mudah diatur** ✅ 2 Des | W6 tabel orang × menu + simpan borongan + Excel "Siapa bisa apa", W7, W8 tugas BLUD/PK/BBA, W9, W2 (Tinjauan memuat menu khusus per orang) | nol | dua akun RUMAH TANGGA bisa dibedakan (Buku Aset vs Pengadaan) dari satu layar, dengan satu Simpan | — |
 | **3 — Kesehatan Sistem** ✅ 3 Des | K1 denyut + tab Tugas terjadwal, K2, K3 `MIGRASI_WAJIB`, K4, K5, rel baru §3, jalur kabar §5.3 untuk temuan merah | nol; build ulang menulis `prima-versi.json` | cron yang mati / build lama / migrasi belum jalan tampil merah tanpa membuka PowerShell | Tahap 1 (§5.1) |
 | **4 — Izin per menu: fondasi + E-Anggaran** ✅ 3 Des | `lib/akses/aturan-menu.ts` + uji pemindai route generik (§13.1), lalu E-Anggaran (9 menu §13.2) + tugasnya | nol | tiap route tulis E-Anggaran berpagar menu; uji pembanding: semua peran tetap EDIT seperti sebelumnya | Tahap 2 (layar pengaturannya) |
-| **5 — Izin per menu: modul lain** | 5a Renaksi · 5b Usulan (panel alur berlantai peran) · 5c IKI · 5d LKJIP — tiap modul satu commit & satu pemasangan, membawa tugas W8-nya | nol | sama seperti Tahap 4, per modul | Tahap 4 |
+| **5 — Izin per menu: modul lain** | 5a Renaksi ✅ 3 Des · 5b Usulan (panel alur berlantai peran) · 5c IKI · 5d LKJIP — tiap modul satu commit & satu pemasangan, membawa tugas W8-nya | nol | sama seperti Tahap 4, per modul | Tahap 4 |
 | **6 — Wewenang & Dashboard** | W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |
 | **7 — Penjaga fase 1** | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
 | **8 — Bekukan penyimpanan** | §7.1, pintasan dari Insiden | nol | tulis 503 `MODUL_BACA_SAJA`, baca/cetak tetap jalan, kembali sendiri saat tenggat | Tahap 7 |
@@ -792,6 +792,19 @@ Nama menu mengikuti yang tertulis di layar modul. Daftar route diambil dari `app
 | Cetak | — | baca saja |
 
 `pagu-rko` hanya baca (pembanding), jadi tidak dipagari.
+
+Dikerjakan 3 Des (Tahap 5a), catatan yang menyimpang dari tabel di atas:
+- **Bawaan = semua pemegang akses Ubah** (`bawaanTakTerdaftar: 'EDIT'`) — hari ini layar & API Renaksi tidak
+  membedakan peran sama sekali. Pengaturan (Kunci Periode, Duplikasi Tahun) tertutup bawaan & Ubah berlantai
+  SA/ADMIN, sama dengan hari ini; Reset Realisasi = lantai admin **dan** Ubah Realisasi.
+- **Realisasi (Indikator) tidak bisa ditutup**: ia halaman depan modul (pola Laporan E-Anggaran). Cetak baca saja.
+- `targets` & `jenis` = Data Entry (tombolnya di sana); sisa PATCH = Realisasi, lewat `MENU_AKSI_PATCH` sesudah
+  `action` terbaca — isian rusak tetap 400 lebih dulu.
+- Layar: `_lib/izin.tsx` (`useIzinRenaksi`) + `KunciMenu` (`components/ui/KunciTulis.tsx`) — menu Lihat mengunci
+  tombol `menulis` dengan sebab menunya; pembekuan modul tetap menang. Isian Indikator tetap bisa diketik, Simpannya
+  yang mati. "Buka di Drive" Cetak gabungan ikut menu Cetak; Matriks Bulanan tetap.
+- Endpoint BACA Renaksi tetap di tingkat modul (dipakai Realisasi yang selalu terbuka).
+- Tugas (W8, disetujui 3 Des): Penyusun Renaksi · Pengisi Realisasi · Pemantau.
 
 **IKI (`iki`)**
 

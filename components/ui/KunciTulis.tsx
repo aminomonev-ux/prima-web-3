@@ -38,3 +38,13 @@ export function KunciTulisProvider({ beku, children }: { beku: InfoBeku | null; 
 export function useKunciTulis(): KunciTulis {
   return useContext(Ctx);
 }
+
+/**
+ * Pusat Kendali §13: izin per menu memakai jalur yang sama — tombol `menulis` di dalamnya mati dengan sebab bila
+ * menu ini hanya boleh dilihat. Pembekuan modul (lapis luar) tetap menang: sebabnya yang lebih mendesak.
+ */
+export function KunciMenu({ boleh, sebab, children }: { boleh: boolean; sebab: string; children: ReactNode }) {
+  const luar = useContext(Ctx);
+  const nilai: KunciTulis = luar.dikunci || boleh ? luar : { dikunci: true, sebab };
+  return <Ctx.Provider value={nilai}>{children}</Ctx.Provider>;
+}

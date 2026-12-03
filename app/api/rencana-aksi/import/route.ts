@@ -19,7 +19,7 @@ import { commitImportRenaksi, dampakTurunanImpor } from '@/lib/renaksi/import-da
 import { RaPeriodLockedError } from '@/lib/data/rencana-aksi';
 import { RaPaguError } from '@/lib/data/renaksi-pagu';
 import { PaguRenaksiTerlampauiError, detailPaguDitembus, jawabPaguTerlampaui } from '@/lib/data/pagu-renaksi-rko';
-import { guard } from '../_guard';
+import { guard, tolakKecualiEdit } from '../_guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -41,6 +41,7 @@ const ALLOWED_MIME: Record<string, string[]> = {
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'impor'); if (tolakMenu) return tolakMenu;
 
   const step = new URL(req.url).searchParams.get('step') ?? 'preview';
   if (step !== 'preview' && step !== 'commit' && step !== 'dampak') {

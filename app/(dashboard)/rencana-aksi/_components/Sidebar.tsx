@@ -19,6 +19,9 @@ interface Props {
   onToggle: () => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  /** Menu bertanda Tutup tidak digambar (Pusat Kendali §13.2). Indikator Kinerja = pintu modul, selalu ada. */
+  bukaDataEntry: boolean;
+  bukaCetak: boolean;
 }
 
 // Warna diambil dari LEVEL_COLORS (_lib/types.ts) — sumber tunggal bersama CetakPanel,
@@ -43,7 +46,7 @@ const dataEntrySubMenus: SubMenu[] = [
 
 export default function Sidebar({
   currentMenu, viewMode, onSelectMenu, onSelectDataEntry, onSelectCetak,
-  isOpen, onToggle, collapsed, onToggleCollapse,
+  isOpen, onToggle, collapsed, onToggleCollapse, bukaDataEntry, bukaCetak,
 }: Props) {
   const [openGroup, setOpenGroup] = useState<'data-entry' | 'kinerja' | null>(
     viewMode === 'data-entry' ? 'data-entry' : 'kinerja'
@@ -133,7 +136,7 @@ export default function Sidebar({
 
             <nav className={`${collapsed ? 'mt-2' : 'mt-3'} space-y-1`}>
               {/* Data Entry group */}
-              <div>
+              {bukaDataEntry && <div>
                 <button
                   onClick={() => !collapsed && setOpenGroup(dataEntryOpen ? null : 'data-entry')}
                   disabled={collapsed}
@@ -183,7 +186,7 @@ export default function Sidebar({
                     })}
                   </div>
                 )}
-              </div>
+              </div>}
 
               {/* Kinerja group */}
               <div className={collapsed ? 'pt-2' : 'pt-3'}>
@@ -237,7 +240,7 @@ export default function Sidebar({
               </div>
 
               {/* Cetak — single button (non-collapsible group) */}
-              <div className={collapsed ? 'pt-2' : 'pt-3'}>
+              {bukaCetak && <div className={collapsed ? 'pt-2' : 'pt-3'}>
                 <button
                   onClick={onSelectCetak}
                   data-tooltip={collapsed ? 'Renaksi & Kinerja Cetak' : ''}
@@ -253,7 +256,7 @@ export default function Sidebar({
                   </div>
                   {!collapsed && <span>Renaksi & Kinerja Cetak</span>}
                 </button>
-              </div>
+              </div>}
             </nav>
           </div>
         </div>

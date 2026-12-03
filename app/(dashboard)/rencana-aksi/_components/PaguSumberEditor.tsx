@@ -29,11 +29,13 @@ interface Props {
   onMulaiPerubahan: () => void;
   onBatalPerubahan: () => void;
   sibukPerubahan: boolean;
+  /** Izin menu Pagu Perubahan (Pusat Kendali §13.2) — tanpa itu tombol babak tidak ditawarkan. */
+  bolehUbahBabak: boolean;
 }
 
 export default function PaguSumberEditor({
   tahun, rincian, onChange, lama, perubahanAktif, dimulaiPada, opsiSumber, totalSubKegiatan, terpakaiRko,
-  onMulaiPerubahan, onBatalPerubahan, sibukPerubahan,
+  onMulaiPerubahan, onBatalPerubahan, sibukPerubahan, bolehUbahBabak,
 }: Props) {
   const ubah = (i: number, isi: Partial<RincianPagu>) => onChange(rincian.map((r, j) => (j === i ? { ...r, ...isi } : r)));
   const murniLama = new Map(lama.map(r => [kunciSumber(r.sumber), r.pagu]));
@@ -51,7 +53,7 @@ export default function PaguSumberEditor({
           {perubahanAktif
             ? <>Anggaran <b className="text-[#BA7517]">perubahan</b>{dimulaiPada ? ` sejak ${dimulaiPada}` : ''}; pagu murni tidak bisa diubah lagi</>
             : <>Anggaran <b>murni</b></>}
-          {perubahanAktif ? (
+          {!bolehUbahBabak ? null : perubahanAktif ? (
             <PrimaButton variant="ghost" size="sm" onClick={onBatalPerubahan} disabled={sibukPerubahan}
               data-tooltip="Hanya bisa selama belum ada pagu Perubahan yang terisi">
               Batalkan Perubahan {tahun}

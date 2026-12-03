@@ -42,7 +42,8 @@ interface Props {
   rows: RaRow[];
   busy: boolean;
   onEdit: (row: RaRow) => void;
-  onHapus: (row: RaRow) => void;
+  /** `null` = menu Data Entry hanya dilihat — tombol Hapus tidak ditawarkan. */
+  onHapus: ((row: RaRow) => void) | null;
   /** Tombol kepala (Tambah, Import, Excel, PDF) — milik form, tabel hanya menempatkannya. */
   aksiKepala: ReactNode;
 }
@@ -99,10 +100,10 @@ export default function DataEntryTabel({ level, rows, busy, onEdit, onHapus, aks
         className="p-1.5 text-slate-500 hover:text-[#EF9F27] hover:bg-[#EF9F27]/20 rounded-lg transition-all">
         <Edit className="h-4 w-4" />
       </button></Tip>
-      <Tip label="Hapus"><button type="button" onClick={() => onHapus(r)} disabled={busy} aria-label={`Hapus ${r.indikator}`}
+      {onHapus && <Tip label="Hapus"><button type="button" onClick={() => onHapus(r)} disabled={busy} aria-label={`Hapus ${r.indikator}`}
         className="p-1.5 text-slate-500 hover:text-[#E24B4A] hover:bg-[#E24B4A]/20 rounded-lg transition-all disabled:opacity-40">
         <DeleteIcon size={16} />
-      </button></Tip>
+      </button></Tip>}
     </div>
   );
 

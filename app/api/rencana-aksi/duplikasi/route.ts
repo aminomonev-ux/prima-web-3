@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { DuplikasiTahunSchema, rencanaAksiRateLimit } from '@/lib/data/rencana-aksi-schemas';
 import { duplicateYear, RaTahunTujuanBerisiError } from '@/lib/data/rencana-aksi';
-import { guard } from '../_guard';
+import { guard, tolakKecualiEdit } from '../_guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
   if (g.session.role !== 'ADMIN' && g.session.role !== 'SUPER_ADMIN') {
     return NextResponse.json({ ok: false, error: 'Duplikasi tahun khusus Admin' }, { status: 403 });
   }
+  const tolakMenu = await tolakKecualiEdit(g.session, 'pengaturan'); if (tolakMenu) return tolakMenu;
   const limited = await rencanaAksiRateLimit(g.session.userId, 'duplikasi', 5);
   if (limited) return limited;
 

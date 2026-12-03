@@ -15,6 +15,7 @@ const buangKomentar = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*
  * Route relatif terhadap `dirApi`, tanpa `/route.ts` (akar = '.').
  */
 export const PAGAR_MENU = {
+  rencana_aksi: { dir: 'app/api/rencana-aksi', penanda: ['tolakKecualiEdit('], kecuali: {} },
   new_econtrolling: { dir: 'app/api/kinerja', penanda: ['tolakKecualiEdit('], kecuali: {} },
   buku_besar_aset: {
     dir: 'app/api/buku-besar-aset', penanda: ['tolakKecualiEdit('],

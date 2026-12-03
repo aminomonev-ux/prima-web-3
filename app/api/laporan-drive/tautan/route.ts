@@ -22,6 +22,7 @@ import { usulanMati } from '@/app/api/usulan/_guard';
 import type { MenuBlud } from '@/lib/blud/peran';
 import type { MenuKinerja } from '@/lib/kinerja/peran';
 import { petaIzinKinerja } from '@/lib/kinerja/izin-server';
+import { petaIzinRenaksi } from '@/lib/renaksi/izin-server';
 
 const KueriSchema = z.object({
   kunci: z.string().max(4000).transform(s => [...new Set(s.split(',').map(x => x.trim()).filter(Boolean))])
@@ -54,7 +55,12 @@ async function bolehKunci(s: Sesi, modul: ModulLaporan, kunci: string): Promise<
       if (await kinerjaMati(s.role) || !(await hasAppAccess(s.userId, s.role, isKinerjaRole))) return false;
       return (await petaIzinKinerja(s.userId, s.role))[menuKinerja(kunci.split(':')[2] ?? '')] !== 'TIDAK';
     }
-    case 'renaksi': return (await guardRenaksi()).ok;
+    case 'renaksi': {
+      // Cetak gabungan ikut menu Cetak; Matriks Bulanan hidup di layar Indikator (Realisasi, selalu terbuka).
+      const g = await guardRenaksi();
+      if (!g.ok) return false;
+      return (kunci.split(':')[2] ?? '') !== 'cetak' || (await petaIzinRenaksi(s.userId, s.role)).cetak !== 'TIDAK';
+    }
     case 'iki':     return (await guardIki()).ok;
     case 'lkjip':   return (await guardLkjip()).ok;
     case 'pk':      return !(await pkMati(s.role)) && bolehBukaPk(s.userId, s.role, 'riwayat');
@@ -77,7 +83,8 @@ export async function GET(req: NextRequest) {
     if (!(MODUL_LAPORAN as readonly string[]).includes(modul)) continue;
     const jenis = k.split(':')[2] ?? '';
     const kelompok = modul === 'blud' ? `blud:${menuBlud(jenis).menu.join('+')}`
-      : modul === 'kinerja' ? `kinerja:${menuKinerja(jenis)}` : modul;
+      : modul === 'kinerja' ? `kinerja:${menuKinerja(jenis)}`
+      : modul === 'renaksi' ? `renaksi:${jenis === 'cetak' ? 'cetak' : 'lain'}` : modul;
     if (!putusan.has(kelompok)) putusan.set(kelompok, bolehKunci(session, modul, k));
     if (await putusan.get(kelompok)) diizinkan.push(k);
   }

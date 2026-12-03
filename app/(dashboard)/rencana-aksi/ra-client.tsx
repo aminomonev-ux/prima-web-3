@@ -20,6 +20,9 @@ import { apiList, apiUpdateBulanRealisasi, VersionConflictError } from './_lib/a
 import { exportIndikatorPdf, exportIndikatorXlsx } from './_lib/exports';
 import SpandukBeku from '@/components/ui/SpandukBeku';
 import type { InfoBeku } from '@/lib/security/beku';
+import { KunciMenu } from '@/components/ui/KunciTulis';
+import { bolehEdit as bolehEditRenaksi, type MenuRenaksi, type PetaIzinRenaksi } from '@/lib/renaksi/peran';
+import { IzinRenaksiProvider, sebabLihat } from './_lib/izin';
 
 // Remah jalan untuk dua tampilan Sub Kegiatan — menegaskan bahwa keduanya berada
 // DI DALAM satu menu, bukan tempat terpisah, dan menyediakan jalan pulang yang
@@ -49,13 +52,15 @@ interface Props {
   initialRows: RaRow[];
   /** P5 — keterangan pembekuan, diselesaikan di page.tsx. */
   beku: InfoBeku;
+  /** Izin per menu (Pusat Kendali §13.2), diselesaikan di page.tsx dengan aturan route. */
+  izin: PetaIzinRenaksi;
 }
 
 type Notif = { type: 'success' | 'info' | 'warning' | 'error'; message: string };
 
 export default function RaClient({
   username, role, themePreference,
-  initialTahun, initialLevel, initialMode, initialRows, beku,
+  initialTahun, initialLevel, initialMode, initialRows, beku, izin,
 }: Props) {
   const router = useRouter();
 
@@ -63,10 +68,14 @@ export default function RaClient({
   // satu-satunya tombol destruktif yang tidak ikut dipagari. Ini hanya
   // menyembunyikan; pagarnya di PATCH /api/rencana-aksi.
   const isAdminTools = role === 'ADMIN' || role === 'SUPER_ADMIN';
+  const ubahMenu = (m: MenuRenaksi) => bolehEditRenaksi(role, m, izin[m]);
+  const bukaMenu = (m: MenuRenaksi) => izin[m] !== 'TIDAK';
 
   const [tahun, setTahun]   = useState(initialTahun);
   const [level, setLevel]   = useState<RaLevel>(initialLevel);
-  const [mode, setMode]     = useState<'dashboard' | 'data-entry' | 'cetak'>(initialMode);
+  // Menu tertutup tidak bisa dibuka lewat ?mode= (alamat lama/bookmark) — jatuh ke Indikator, pintu modul.
+  const [mode, setMode]     = useState<'dashboard' | 'data-entry' | 'cetak'>(
+    (initialMode === 'data-entry' && izin['data-entry'] === 'TIDAK') || (initialMode === 'cetak' && izin.cetak === 'TIDAK') ? 'dashboard' : initialMode);
   const [rows, setRows]     = useState<RaRow[]>(initialRows);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -184,6 +193,7 @@ export default function RaClient({
   };
 
   const handleSelectDataEntry = async (m: RaLevel) => {
+    if (!bukaMenu('data-entry')) return;
     setMode('data-entry');
     setLevel(m);
     setSelectedSasaran(''); setSelectedProgram(''); setSelectedKegiatan(''); setSelectedSubKegiatan(''); setSelectedIndicator('');
@@ -197,7 +207,7 @@ export default function RaClient({
   // Jenis & Target milik Data Entry. Dari Realisasi Kinerja kita antar ke sana,
   // bukan menyediakan pintu kedua di layar ini.
   const handleUbahDiDataEntry = () => {
-    if (!activeRow) return;
+    if (!activeRow || !bukaMenu('data-entry')) return;
     setFokusEditId(activeRow.id);
     setMode('data-entry');
     setSubView('pilih');
@@ -205,6 +215,7 @@ export default function RaClient({
   };
 
   const handleSelectCetak = () => {
+    if (!bukaMenu('cetak')) return;
     setMode('cetak');
     setSubView('pilih');
     setFokusEditId(null);
@@ -262,6 +273,7 @@ export default function RaClient({
   };
 
   return (
+    <IzinRenaksiProvider peta={izin} role={role}>
     <PenandaProvider rows={rows}>
     <div className="ra-scope flex h-screen w-full overflow-hidden bg-[#EEF2F6] antialiased text-slate-800"
          style={{ fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' }}>
@@ -496,6 +508,8 @@ export default function RaClient({
         onSelectMenu={handleSelectMenu}
         onSelectDataEntry={handleSelectDataEntry}
         onSelectCetak={handleSelectCetak}
+        bukaDataEntry={bukaMenu('data-entry')}
+        bukaCetak={bukaMenu('cetak')}
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         collapsed={isSidebarCollapsed}
@@ -547,7 +561,7 @@ export default function RaClient({
                   data-tooltip-pos="below"
                 />
 
-                {isAdminTools && (
+                {isAdminTools && ubahMenu('realisasi') && (
                   <>
                     <div className="prima-glowbar-sep" />
 
@@ -597,6 +611,7 @@ export default function RaClient({
         {mode === 'cetak' ? (
           <CetakPanel tahun={tahun} notify={notify} />
         ) : mode === 'data-entry' ? (
+          <KunciMenu boleh={ubahMenu('data-entry')} sebab={sebabLihat('data-entry')}>
           <DataEntryForm
             level={level}
             rows={rows}
@@ -605,6 +620,7 @@ export default function RaClient({
             notify={notify}
             fokusEditId={fokusEditId}
           />
+          </KunciMenu>
         ) : level === 'sub-kegiatan' && subView === 'pilih' ? (
           <PilihTampilanSub
             tahun={tahun}
@@ -614,6 +630,7 @@ export default function RaClient({
         ) : level === 'sub-kegiatan' && subView === 'matriks' ? (
           <>
             <BarisKembali label="Matriks Semua Indikator" onKembali={() => setSubView('pilih')} />
+            <KunciMenu boleh={ubahMenu('realisasi')} sebab={sebabLihat('realisasi')}>
             <MatrixBulananModal
               variant="halaman"
               isOpen
@@ -623,12 +640,14 @@ export default function RaClient({
               onSaved={async () => { await reloadRows(tahun, level); }}
               notify={notify}
             />
+            </KunciMenu>
           </>
         ) : (
           <>
             {level === 'sub-kegiatan' && (
               <BarisKembali label="Detail Indikator" onKembali={() => setSubView('pilih')} />
             )}
+          <KunciMenu boleh={ubahMenu('realisasi')} sebab={sebabLihat('realisasi')}>
           <MainDashboard
             level={level}
             rows={rows}
@@ -644,7 +663,7 @@ export default function RaClient({
             setSelectedSubKegiatan={setSelectedSubKegiatan}
             setSelectedIndicator={setSelectedIndicator}
             onOpenQuarterModal={(q) => setActiveQuarter(q.id)}
-            onUbahDiDataEntry={handleUbahDiDataEntry}
+            onUbahDiDataEntry={bukaMenu('data-entry') ? handleUbahDiDataEntry : null}
             onOpenDetailModal={() => setIsDetailOpen(true)}
             onSaveBulanRealisasi={handleSaveBulanRealisasi}
             anggaran={activeAnggaran}
@@ -652,6 +671,7 @@ export default function RaClient({
             /* Matriks tidak lagi dibuka dari sini — ia tampilan sederajat di
                halaman pemilih, bukan jendela yang menumpang layar ini. */
           />
+          </KunciMenu>
           </>
         )}
 
@@ -669,6 +689,7 @@ export default function RaClient({
       </div>
 
       {/* Modals */}
+      <KunciMenu boleh={ubahMenu('realisasi')} sebab={sebabLihat('realisasi')}>
       <QuarterModal
         row={activeRow}
         quarterId={activeQuarter}
@@ -676,6 +697,7 @@ export default function RaClient({
         onSaved={async () => { setActiveQuarter(null); await reloadRows(tahun, level); }}
         notify={notify}
       />
+      </KunciMenu>
 
       <DetailModal
         row={activeRow}
@@ -696,5 +718,6 @@ export default function RaClient({
           tampilan halaman di percabangan konten (variant="halaman"). */}
     </div>
     </PenandaProvider>
+    </IzinRenaksiProvider>
   );
 }

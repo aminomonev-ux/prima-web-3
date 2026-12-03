@@ -4,7 +4,7 @@ import { TahunSchema, PaguPerubahanSchema, rencanaAksiRateLimit } from '@/lib/da
 import { ubahPaguPerubahan } from '@/lib/data/rencana-aksi';
 import { RaPaguError, statusPaguPerubahan } from '@/lib/data/renaksi-pagu';
 import { sql } from '@/lib/data/db';
-import { guard } from '../_guard';
+import { guard, tolakKecualiEdit } from '../_guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'pagu-perubahan'); if (tolakMenu) return tolakMenu;
   const limited = await rencanaAksiRateLimit(g.session.userId, 'pagu-perubahan', 10);
   if (limited) return limited;
 

@@ -36,7 +36,8 @@ import {
 import { RaPaguError } from '@/lib/data/renaksi-pagu';
 import { PaguRenaksiTerlampauiError, detailPaguDitembus, jawabPaguTerlampaui } from '@/lib/data/pagu-renaksi-rko';
 import { PANJANG_ALASAN_PAGU, type PelanggaranPagu } from '@/lib/kinerja/pagu-renaksi';
-import { guard } from './_guard';
+import { guard, tolakKecualiEdit } from './_guard';
+import type { MenuRenaksi } from '@/lib/renaksi/peran';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,6 +66,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'data-entry'); if (tolakMenu) return tolakMenu;
 
   const limited = await rencanaAksiRateLimit(g.session.userId, 'upsert', 30);
   if (limited) return limited;
@@ -129,6 +131,7 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
+  const tolakMenu = await tolakKecualiEdit(g.session, 'data-entry'); if (tolakMenu) return tolakMenu;
 
   const limited = await rencanaAksiRateLimit(g.session.userId, 'delete', 30);
   if (limited) return limited;
@@ -195,6 +198,11 @@ const PatchBodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reset-realisasi'), payload: ResetRealisasiSchema }),
 ]);
 
+const MENU_AKSI_PATCH: Record<z.infer<typeof PatchBodySchema>['action'], MenuRenaksi> = {
+  quarter: 'realisasi', 'bulan-realisasi': 'realisasi', 'bulan-bulk': 'realisasi', 'reset-realisasi': 'realisasi',
+  targets: 'data-entry', jenis: 'data-entry',
+};
+
 export async function PATCH(req: NextRequest) {
   const g = await guard();
   if (!g.ok) return g.res;
@@ -222,6 +230,9 @@ export async function PATCH(req: NextRequest) {
       { status: 403 },
     );
   }
+  // Menunya mengikuti `action`, jadi baru bisa dinilai sesudah badan dibaca. Menu = layar tempat tombolnya
+  // berada (§13.2): TW/bulanan/Matriks/Reset di layar Indikator = Realisasi; targets/jenis = definisi = Data Entry.
+  const tolakMenu = await tolakKecualiEdit(g.session, MENU_AKSI_PATCH[action]); if (tolakMenu) return tolakMenu;
 
   const limited = await rencanaAksiRateLimit(
     g.session.userId,

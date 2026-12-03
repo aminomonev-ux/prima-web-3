@@ -30,6 +30,7 @@ import { kalimatPemakai } from '@/lib/renaksi/pemakai';
 import { INDUK_LEVEL, namaEntitas, indikatorInduk, entitasAnak, indikatorEntitas, denganNilaiTersimpan } from '@/lib/renaksi/rantai';
 import { exportListPdf, exportListXlsx } from '../_lib/exports';
 import ImportRenaksiModal from './ImportRenaksiModal';
+import { useIzinRenaksi } from '../_lib/izin';
 import DataEntryTabel from './DataEntryTabel';
 
 interface Props {
@@ -52,6 +53,7 @@ function rincianTersimpan(row: RaRow): RincianPagu[] {
 
 export default function DataEntryForm({ level, rows, selectedYear, onReload, notify, fokusEditId }: Props) {
   const penanda = usePenanda();
+  const izin = useIzinRenaksi();
   const [importOpen, setImportOpen] = useState(false);
   // Form hidup di panel samping supaya tabel bisa selebar halaman (konsep tabel-data-entry, pilihan B).
   const [panelTerbuka, setPanelTerbuka] = useState(false);
@@ -597,12 +599,12 @@ export default function DataEntryForm({ level, rows, selectedYear, onReload, not
           rows={levelRows}
           busy={busy}
           onEdit={handleEdit}
-          onHapus={row => setConfirmDelete(row)}
+          onHapus={izin.ubah('data-entry') ? (row => setConfirmDelete(row)) : null}
           aksiKepala={<>
-            <PrimaButton variant="purple" size="sm" iconLeft={<Plus size={14} />} onClick={bukaTambah}>
+            {izin.ubah('data-entry') && <PrimaButton variant="purple" size="sm" iconLeft={<Plus size={14} />} onClick={bukaTambah}>
               Tambah Data
-            </PrimaButton>
-            <Tip label={`Import file untuk level ${level.replace('-', ' ')}`}>
+            </PrimaButton>}
+            {izin.ubah('impor') && <Tip label={`Import file untuk level ${level.replace('-', ' ')}`}>
               <button
                 type="button"
                 onClick={() => setImportOpen(true)}
@@ -611,7 +613,7 @@ export default function DataEntryForm({ level, rows, selectedYear, onReload, not
                 <FileUp className="h-3.5 w-3.5" />
                 Import
               </button>
-            </Tip>
+            </Tip>}
             {/* Unduhan selalu SEMUA baris level ini, bukan hasil saringan — angkanya disebut di tombol
                 supaya tidak ada dokumen yang diam-diam kurang (keputusan pemilik). */}
             <DownloadButton
@@ -1237,6 +1239,7 @@ export default function DataEntryForm({ level, rows, selectedYear, onReload, not
                 onMulaiPerubahan={() => void ubahBabakPerubahan('mulai')}
                 onBatalPerubahan={() => void ubahBabakPerubahan('batal')}
                 sibukPerubahan={sibukPerubahan}
+                bolehUbahBabak={izin.ubah('pagu-perubahan')}
               />
             )}
 
