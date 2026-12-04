@@ -122,11 +122,11 @@ let berjalan: Promise<number> | null = null;
  * UPDATE: dengan bendera FOUND_ROWS mysql2, "baris baru" dan "tidak berubah" sama-sama menjawab affectedRows 1.
  * Aman untuk dua tab/proses yang menilai bersamaan — hanya satu yang mendapat 1.
  */
-export async function klaimLonceng(id: string, sekarang: string): Promise<boolean> {
+export async function klaimLonceng(id: string, sekarang: string, selangJam: number = SELANG_LONCENG_JAM): Promise<boolean> {
   const kunci = AWALAN_LONCENG + id;
   const baru = await execWrite(sql`INSERT IGNORE INTO app_config (\`key\`, value) VALUES (${kunci}, ${sekarang})`);
   if (baru.affectedRows > 0) return true;
-  const batas = waktuSekarangWIB(Date.now() - SELANG_LONCENG_JAM * 3_600_000);
+  const batas = waktuSekarangWIB(Date.now() - selangJam * 3_600_000);
   const ganti = await execWrite(sql`UPDATE app_config SET value = ${sekarang} WHERE \`key\` = ${kunci} AND value < ${batas}`);
   return ganti.affectedRows > 0;
 }

@@ -223,7 +223,8 @@ const JK = JAM_KERJA_BAWAAN
   const pem = kode('app/api/admin/pemeriksaan/route.ts')
   cek('I1 Pemeriksaan = akses + sistem', pem.includes('jalankanPemeriksaanSistem()') && pem.includes('jalankanPemeriksaan()'))
   const pml = kode('app/api/auth/pemeliharaan/route.ts')
-  cek('I2 tanya 30 detik membawa merah HANYA untuk SUPER_ADMIN', /session\.role === 'SUPER_ADMIN' \? \{ pemeriksaan_merah: await merahSistem\(\) \} : \{\}/.test(pml))
+  // Tahap 7: jawaban SA kini juga membawa hitungan insiden Penjaga — tetap di dalam cabang SUPER_ADMIN yang sama.
+  cek('I2 tanya 30 detik membawa merah HANYA untuk SUPER_ADMIN', /if \(session\.role === 'SUPER_ADMIN'\) \{[\s\S]{0,200}merahSistem\(\)[\s\S]{0,200}pemeriksaan_merah: merah/.test(pml) && /let kabar = \{\};/.test(pml))
   cek('I3 PenjagaPemeliharaan membagikan angkanya', kode('components/guards/PenjagaPemeliharaan.tsx').includes('kabarkanMerahSistem(d.pemeriksaan_merah)'))
   cek('I4 kartu Admin Panel di /menu menampilkan temuan merah', /card\.id === 'admin' && merahSistem \?/.test(kode('app/(dashboard)/menu/menu-client.tsx')))
   const ac = kode('app/(dashboard)/admin/admin-client.tsx')
@@ -249,6 +250,7 @@ const JK = JAM_KERJA_BAWAAN
   const { denganDenyut, bacaStatusTugas, AWALAN_DENYUT } = await import('../lib/admin/denyut-cron')
   const { klaimLonceng, kumpulkanFaktaMesin } = await import('../lib/admin/kesehatan-sistem')
   const { NextResponse } = await import('next/server')
+  const { waktuSekarangWIB } = await import('../lib/shared/waktu-wib')
   const EP = 'promotion-expire'
   const KUNCI = AWALAN_DENYUT + EP
   let simpan: { value: string } | undefined
@@ -268,10 +270,13 @@ const JK = JAM_KERJA_BAWAAN
     const st = await bacaStatusTugas()
     cek('H4 status semua tugas + "dikenal" tertanam', st.length === JADWAL_CRON.length && st.every((t) => !!t.dikenal))
     cek('H5 tugas yang gagal terakhir = merah', st.find((t) => t.endpoint === EP)?.keadaan === 'merah')
-    cek('H6 klaim lonceng pertama boleh', await klaimLonceng('uji-tk3', '2026-12-04 08:00:00'))
-    cek('H7 klaim kedua dalam selang ditolak', !(await klaimLonceng('uji-tk3', '2026-12-04 08:01:00')))
+    // Jam SEKARANG, bukan tanggal mati: batas selang dihitung dari jam dinding, jadi "2026-12-04 08:00" sempat lulus
+    // sehari lalu dan gagal sendiri begitu hari itu lewat 14.00.
+    const kini = waktuSekarangWIB()
+    cek('H6 klaim lonceng pertama boleh', await klaimLonceng('uji-tk3', kini))
+    cek('H7 klaim kedua dalam selang ditolak', !(await klaimLonceng('uji-tk3', kini)))
     await sql`UPDATE app_config SET value = '2020-01-01 00:00:00' WHERE \`key\` = 'kabar_lonceng:uji-tk3'`
-    cek('H7b sesudah selang lewat boleh lagi', await klaimLonceng('uji-tk3', '2026-12-04 08:02:00'))
+    cek('H7b sesudah selang lewat boleh lagi', await klaimLonceng('uji-tk3', kini))
     const m = await kumpulkanFaktaMesin()
     cek(`H8 DB pengembangan: semua migrasi wajib sudah jalan (${m.migrasiBelum?.map((x) => x.berkas).join(', ') || '-'})`, Array.isArray(m.migrasiBelum) && m.migrasiBelum.length === 0)
   } catch (e) {

@@ -6,12 +6,13 @@
 // boleh membuat tugasnya sendiri gagal.
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { sql, bulkInsert } from '@/lib/data/db';
+import { sql, bulkInsert, withTransaction } from '@/lib/data/db';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import {
   JADWAL_CRON, JAM_KERJA_BAWAAN, keadaanCron, ringkasHasilCron, teksJadwal,
   type Denyut, type EndpointCron, type JadwalCron, type JamKerja, type Keadaan,
 } from '@/lib/admin/jadwal-cron';
+import { PenjagaAturSchema, PENJAGA_BAWAAN } from '@/lib/admin/penjaga-aturan';
 
 export const AWALAN_DENYUT = 'cron_denyut:';
 export const AWALAN_DIKENAL = 'cron_dikenal:';
@@ -69,10 +70,15 @@ export const JamKerjaSchema = z.object({
   selesai: JamSchema,
 }).refine((j) => j.mulai < j.selesai, { message: 'Jam selesai harus sesudah jam mulai', path: ['selesai'] });
 
-export const AturPusatKendaliSchema = z.object({ jamKerja: JamKerjaSchema });
+// `penjaga` ber-`.default`: isian lama (Tahap 3, jam kerja saja) tetap terbaca. Tiap bagian disimpan lewat
+// `ubahAturPusatKendali` dengan isi LAMA bagian lain — menyimpan jam kerja tidak boleh membuang ambang Penjaga.
+export const AturPusatKendaliSchema = z.object({
+  jamKerja: JamKerjaSchema,
+  penjaga: PenjagaAturSchema.default(PENJAGA_BAWAAN),
+});
 export type AturPusatKendali = z.infer<typeof AturPusatKendaliSchema>;
 
-export const ATUR_BAWAAN: AturPusatKendali = { jamKerja: JAM_KERJA_BAWAAN };
+export const ATUR_BAWAAN: AturPusatKendali = { jamKerja: JAM_KERJA_BAWAAN, penjaga: PENJAGA_BAWAAN };
 
 /** Isian rusak / belum ada = bawaan, bukan galat: panel kesehatan tidak boleh mati karena satu kunci. */
 export async function bacaAturPusatKendali(): Promise<AturPusatKendali> {
@@ -83,9 +89,21 @@ export async function bacaAturPusatKendali(): Promise<AturPusatKendali> {
   } catch { return ATUR_BAWAAN; }
 }
 
-export async function tulisAturPusatKendali(a: AturPusatKendali): Promise<void> {
-  await sql`INSERT INTO app_config (\`key\`, value) VALUES (${KUNCI_ATUR}, ${JSON.stringify(a)})
-            ON DUPLICATE KEY UPDATE value = VALUES(value)`;
+/**
+ * Ubah satu bagian pengaturan di bawah kunci baris (L69-a: INSERT IGNORE dulu, baru FOR UPDATE). Jam kerja (tab Tugas
+ * terjadwal) dan ambang Penjaga (tab Insiden) berbagi satu kunci JSON: baca-lalu-tulis tanpa kunci membuat dua SA yang
+ * menyimpan bersamaan saling menghapus bagian lain.
+ */
+export async function ubahAturPusatKendali(ubah: (lama: AturPusatKendali) => AturPusatKendali): Promise<{ lama: AturPusatKendali; baru: AturPusatKendali }> {
+  return withTransaction(async ({ tx }) => {
+    await tx`INSERT IGNORE INTO app_config (\`key\`, value) VALUES (${KUNCI_ATUR}, ${JSON.stringify(ATUR_BAWAAN)})`;
+    const r = await tx`SELECT value FROM app_config WHERE \`key\` = ${KUNCI_ATUR} FOR UPDATE` as { value: unknown }[];
+    const p = AturPusatKendaliSchema.safeParse(bacaJson(r[0]?.value));
+    const lama = p.success ? p.data : ATUR_BAWAAN;
+    const baru = AturPusatKendaliSchema.parse(ubah(lama));
+    await tx`UPDATE app_config SET value = ${JSON.stringify(baru)} WHERE \`key\` = ${KUNCI_ATUR}`;
+    return { lama, baru };
+  });
 }
 
 // ─── Membaca untuk layar ─────────────────────────────────────────────────────

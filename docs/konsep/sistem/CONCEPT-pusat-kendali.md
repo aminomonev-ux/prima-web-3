@@ -552,6 +552,39 @@ Catatan per aturan:
   dengan pesan terisi.
 - **Kartu terpisah**: pengaturan ambang (§5.2).
 
+### 6.4a Dikerjakan 4 Des (Tahap 7), catatan pelaksanaan
+
+- **Berkas.** Golongan pantau `lib/security/pantau-audit.ts` (`Record<AuditEventType, GolonganPantau | null>`, daun);
+  aturan MURNI `lib/admin/penjaga-aturan.ts` (`nilaiPantau`, `tingkatDugaan`, `masihTenang`, `perluLonceng`,
+  `kalimatInsiden`, skema ambang); DB `lib/admin/penjaga-data.ts`; cron `/api/cron/penjaga`; layar
+  `_panels/TabInsiden.tsx` + `_panels/KartuLogin.tsx`; API `/api/admin/insiden`.
+- **Yang menyalakan aturan hanya baris BARU** (id > titik). Baris lama sebatas jendela terpanjang ikut dibaca sebagai
+  konteks, tapi tidak pernah menyalakan sendiri — kalau tidak, satu dugaan dinyalakan ulang tiap putaran.
+- **Akun A1a/A6** = akun yang dicoba (`user_id`, atau nama yang diketik bila akunnya tidak ada); A2/A3/A4/A5 = pelaku.
+  A1b tanpa akun (pelakunya baru dikenali per IP di fase 4).
+- **A4** hanya menilai perubahan pada ORANG LAIN (`target_user_id` ada dan ≠ pelaku) — reset sandi sendiri di malam
+  hari bukan perubahan wewenang. Tiga sebab: di luar jam kerja (jam kerja §5.2), peran tujuan (`→ X` / `role=X`) ada di
+  `WEWENANG_KHUSUS` (W1), atau satu orang diubah ≥ ambang kali dalam jendela. Kelahiran Super Admin diambil A7, bukan A4
+  juga (satu peristiwa tidak boleh menaikkan tingkat dirinya sendiri).
+- **A5** = `CONFIG_UPDATE` berisi `app_status_* = ` (Sakelar) atau `PEMELIHARAAN_KELUAR`; tulisan cron (tanpa pelaku) tidak.
+- **A7** tidak bisa dimatikan, tanpa ambang, dan tidak pernah ditenangkan.
+- **Naik tingkat**: aturan LAIN yang masih terbuka untuk akun sama dengan jendela berjarak ≤ 60 menit.
+- **Masa tenang** dihitung dari `ditangani_pada`; A3 yang Diabaikan ditahan `abaikanA3Hari` (bawaan 7).
+- **Status**: BARU → DIPERIKSA/SELESAI/DIABAIKAN, DIPERIKSA → SELESAI/DIABAIKAN; yang ditutup tidak dibuka lagi (sinyal
+  sesudah masa tenang = dugaan baru). Abaikan wajib alasan ≥ 10 huruf. `UPDATE … AND status = <yang dilihat>` → 409.
+- **Pengaturan** `pusat_kendali_atur.penjaga` (ber-`.default`, isian Tahap 3 tetap terbaca). Jam kerja & ambang ditulis
+  lewat SATU `ubahAturPusatKendali` (kunci baris) — dua tab yang menyimpan bersamaan tidak saling menghapus bagian lain.
+  Angka bawaan ada di kode (aplikasi harus jalan sebelum diatur); panel menyalakan peringatan selama masih bawaan.
+- **Lonceng** `addNotif(NOTIF_SUPER_ADMIN, …, 'PENJAGA_INSIDEN')` sesudah commit, satu per aturan per `selangLoncengJam`
+  lewat `klaimLonceng` (kini menerima selang). **Lencana**: `insiden_baru`/`insiden_baru_tinggi` di tanya 30 detik
+  (SA saja, cache 20 detik), rel Insiden + kartu Admin Panel di /menu ("N INSIDEN TINGGI").
+- **Monitor**: grafik + angka 24 jam jadi `KartuLogin`; daftar 200 log & chip penyaringnya dibuang (Jejak Audit).
+- **Putaran pertama** (titik belum ada) mulai dari audit 24 jam terakhir. Batas 2000 baris baru per putaran; sisanya
+  dibaca putaran berikutnya, titik tidak melompat.
+- **Retensi** 1 tahun di `purge-retention`, di luar transaksinya.
+- **Tidak dikerjakan**: tombol pintasan "Putus sesi" langsung — pintasannya membuka Sesi Aktif / Pusat Akses /
+  Pemeliharaan (pesan terisi); tindakan tetap di tab masing-masing (satu jalur tulis).
+
 ### 6.5 Fase lanjut (menunggu)
 
 - **Fase 3.** Kejadian yang belum masuk audit (403 pagar modul, 404 alamat dicari-cari, 429): dihitung **di memori**
@@ -660,7 +693,7 @@ Prinsip tiap tahap:
 | **4 — Izin per menu: fondasi + E-Anggaran** ✅ 3 Des | `lib/akses/aturan-menu.ts` + uji pemindai route generik (§13.1), lalu E-Anggaran (9 menu §13.2) + tugasnya | nol | tiap route tulis E-Anggaran berpagar menu; uji pembanding: semua peran tetap EDIT seperti sebelumnya | Tahap 2 (layar pengaturannya) |
 | **5 — Izin per menu: modul lain** | 5a Renaksi ✅ 3 Des · 5b Usulan ✅ 3 Des (panel alur berlantai peran) · 5c IKI ✅ 3 Des · 5d LKJIP ✅ 3 Des — tiap modul satu commit & satu pemasangan, membawa tugas W8-nya | nol | sama seperti Tahap 4, per modul | Tahap 4 |
 | **6 — Wewenang & Dashboard** | 6a Dashboard per kartu ✅ 3 Des · 6b W1 + W5 ✅ 3 Des — W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |
-| **7 — Penjaga fase 1** | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
+| **7 — Penjaga fase 1** ✅ 4 Des | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
 | **8 — Bekukan penyimpanan** | §7.1, pintasan dari Insiden | nol | tulis 503 `MODUL_BACA_SAJA`, baca/cetak tetap jalan, kembali sendiri saat tenggat | Tahap 7 |
 | **9 — Pelengkap** | K6, J2, J1 Excel, R1, R2, jeda tugas terjadwal | nol | | — |
 | nanti | Fase 3/4 Penjaga, TOTP SA, uji pulihkan cadangan, satukan pengubah PDF | butuh Nginx / keputusan baru | | |

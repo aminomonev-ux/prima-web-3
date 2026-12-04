@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { sql } from '@/lib/data/db';
 import { getSession } from '@/lib/security/auth';
 
+// Kartu login 24 jam di atas tab Insiden (bekas tab Monitor, Pusat Kendali Tahap 7). Daftar 200 log dibuang: Jejak Audit.
 // `audit_log.created_at` = DATETIME DEFAULT NOW() → sudah jam server MySQL (WIB, konvensi CLAUDE.md §Database), jadi diformat apa adanya.
 // Dulu `CONVERT_TZ(created_at, '+00:00', '+07:00')` menganggapnya UTC: Monitor & label grafik maju 7 jam (08.45 tampil 15.45).
 export async function GET() {
@@ -10,7 +11,7 @@ export async function GET() {
   if (!session || session.role !== 'SUPER_ADMIN') {
     return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 403 });
   }
-  const [rows, totals, logs] = await Promise.all([
+  const [rows, totals] = await Promise.all([
     sql`
       SELECT
         ANY_VALUE(DATE_FORMAT(created_at, '%H:00')) AS label,
@@ -34,15 +35,6 @@ export async function GET() {
       FROM audit_log
       WHERE created_at >= NOW() - INTERVAL 24 HOUR
     `,
-    sql`
-      SELECT id, username, event_type, ip_address, detail,
-        DATE_FORMAT(created_at, '%d/%m/%Y, %H.%i.%S') AS created_at
-      FROM audit_log
-      WHERE created_at >= NOW() - INTERVAL 24 HOUR
-      -- Kolom ber-tabel: created_at polos di ORDER BY menunjuk ALIAS teks di atas ('30/11/...' > '01/12/...').
-      ORDER BY audit_log.created_at DESC, id DESC
-      LIMIT 200
-    `,
   ]);
-  return NextResponse.json({ ok: true, chart: rows, totals: totals[0], logs });
+  return NextResponse.json({ ok: true, chart: rows, totals: totals[0] });
 }

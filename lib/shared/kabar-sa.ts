@@ -19,3 +19,22 @@ function dengar(f: () => void) { pendengar.add(f); return () => { pendengar.dele
 export function useMerahSistem(): number | null {
   return useSyncExternalStore(dengar, () => merah, () => null);
 }
+
+// ─── Insiden Penjaga (§5.3) — menumpang tanya yang sama ──────────────────────
+
+export interface KabarInsiden { baru: number; baruTinggi: number }
+let insiden: KabarInsiden | null = null;
+const pendengarInsiden = new Set<() => void>();
+
+export function kabarkanInsiden(k: KabarInsiden | null): void {
+  if (k === insiden || (k && insiden && k.baru === insiden.baru && k.baruTinggi === insiden.baruTinggi)) return;
+  insiden = k;
+  for (const f of pendengarInsiden) f();
+}
+
+function dengarInsiden(f: () => void) { pendengarInsiden.add(f); return () => { pendengarInsiden.delete(f); }; }
+
+/** null = belum ada kabar (bukan SA, tanya pertama belum kembali, atau tabel Penjaga belum dibuat). */
+export function useKabarInsiden(): KabarInsiden | null {
+  return useSyncExternalStore(dengarInsiden, () => insiden, () => null);
+}

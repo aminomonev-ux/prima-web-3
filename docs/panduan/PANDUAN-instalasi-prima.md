@@ -810,6 +810,7 @@ dicabut, cadangan BLUD berhenti. **Tanpa satu pesan galat pun.**
 | `/api/cron/bba-drive` | salinan laporan Buku Besar Aset (Rencana s.d. Pengadaan per tahun + KIB) ke folder "07 Laporan Buku Besar Aset"; hanya yang berubah & sudah diam 2 menit — paling lambat ± 4 menit di belakang aplikasi | tiap 2 menit (sejak 2026-12-01; dulu 5 = ± 7 menit) |
 | `/api/cron/drive-arsip` | merapikan lampiran (surat penawaran, rencana, buku aset) ke satu folder per catatan di Drive terpusat; ≤ 200 langkah / 90 detik per putaran, tidak pernah menghapus berkas. Butuh `migration-drive-arsip-folder.sql` | tiap 6 menit |
 | `/api/cron/drive-laporan` | menyalin Excel/Word modul (BLUD: DPA, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ; E-Anggaran: Rekap, Realisasi & RKO per sumber; Rencana Aksi: Cetak gabungan & Matriks Bulanan; IKI; PK; Usulan: Rekap per tahun) ke "08 Laporan Modul" di Drive terpusat, hanya modul yang dinyalakan di Admin Panel → Drive & Backup; satu arah, hanya bila isinya berubah. **SATU tugas untuk semua modul** — modul baru tidak butuh tugas terjadwal baru, cukup dinyalakan sakelarnya. Butuh `migration-drive-laporan.sql` | tiap 10 menit |
+| `/api/cron/penjaga` | Penjaga (Pusat Kendali Tahap 7): membaca jejak audit dari titik terakhir dan mencatat dugaan (sandi salah beruntun, berkas orang lain, unduhan borongan, perubahan wewenang tak lazim, Super Admin baru) di tab Admin Panel → Insiden; lonceng Super Admin untuk tingkat Tinggi. Butuh `migration-penjaga-insiden.sql` | tiap 2 menit |
 
 Backup database **bukan** salah satunya — ia skrip Node tersendiri (§14).
 
@@ -887,6 +888,8 @@ Pasang-CronPrima 'PRIMA - rapikan arsip Drive' 'drive-arsip' `
   (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 6) -RepetitionDuration (New-TimeSpan -Days 3650))
 Pasang-CronPrima 'PRIMA - laporan modul ke Drive' 'drive-laporan' `
   (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 10) -RepetitionDuration (New-TimeSpan -Days 3650))
+Pasang-CronPrima 'PRIMA - penjaga' 'penjaga' `
+  (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 2) -RepetitionDuration (New-TimeSpan -Days 3650))
 ```
 
 Semua tugas ini tahan terlewat dan aman jalan dua kali (bertanya "mana yang sudah lewat",

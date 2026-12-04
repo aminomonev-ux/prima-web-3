@@ -9,6 +9,7 @@ import { verifyCronSecret } from '@/lib/security/cron-auth';
 import { denganDenyut } from '@/lib/admin/denyut-cron';
 import { SESSION_DURATION_HOURS } from '@/lib/constants';
 import { pangkasAuditLog } from '@/lib/security/retensi-audit';
+import { pangkasInsiden } from '@/lib/admin/penjaga-data';
 
 export async function POST(req: NextRequest) {
   // V4K-1: cron secret guard constant-time.
@@ -28,6 +29,7 @@ async function kerjakan(req: NextRequest) {
     user_sessions_deleted: 0,
     notifications_deleted: 0,
     users_anonymized: 0,
+    penjaga_insiden_deleted: 0,
   };
 
   try {
@@ -74,6 +76,11 @@ async function kerjakan(req: NextRequest) {
       ` as unknown as Array<{ affectedRows: number }>;
       result.users_anonymized = r5[0]?.affectedRows ?? 0;
     });
+
+    // Pusat Kendali Tahap 7 (keputusan #5): dugaan Penjaga disimpan 1 tahun. Di luar transaksi di atas — tabel yang
+    // belum dibuat (migrasi belum jalan) tidak boleh menggagalkan pemangkasan data pribadi.
+    try { result.penjaga_insiden_deleted = await pangkasInsiden(); }
+    catch (e) { console.error('[CronPurgeRetention] penjaga_insiden', e); }
 
     await writeAuditLog({
       req,

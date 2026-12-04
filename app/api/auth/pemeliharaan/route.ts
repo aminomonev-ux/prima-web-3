@@ -9,6 +9,7 @@ import { getSession, COOKIE_NAME } from '@/lib/security/auth';
 import { checkRateLimit } from '@/lib/security/ratelimit';
 import { alasanSesiDitolak, statusTabSesi } from '@/lib/security/jadwal-keluar-data';
 import { merahSistem } from '@/lib/admin/kesehatan-sistem';
+import { hitungInsidenBaru } from '@/lib/admin/penjaga-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,12 @@ export async function GET() {
   }
   // Pusat Kendali §5.3 — lencana Kesehatan Sistem menumpang tanya ini (tanpa koneksi baru), khusus SUPER_ADMIN.
   // Hitungannya di-cache per proses; sekalian membunyikan lonceng untuk temuan merah.
-  const kabar = session.role === 'SUPER_ADMIN' ? { pemeriksaan_merah: await merahSistem() } : {};
+  // Tahap 7: dugaan Penjaga berstatus BARU (semua & Tinggi ke atas) ikut di jawaban yang sama.
+  let kabar = {};
+  if (session.role === 'SUPER_ADMIN') {
+    const [merah, ins] = await Promise.all([merahSistem(), hitungInsidenBaru()]);
+    kabar = { pemeriksaan_merah: merah, ...(ins ? { insiden_baru: ins.baru, insiden_baru_tinggi: ins.baruTinggi } : {}) };
+  }
   if (!session.sessionId) return NextResponse.json({ ok: true, aktif: false, ...kabar });
   const { status } = await statusTabSesi(session.sessionId);
   return NextResponse.json({ ok: true, ...status, ...kabar });

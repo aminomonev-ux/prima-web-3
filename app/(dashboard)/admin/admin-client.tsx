@@ -19,7 +19,7 @@ import { RimaFeedbackPanel } from './_panels/RimaFeedbackPanel';
 import { MenuAccessRoleTab } from './_panels/MenuAccessPanel';
 import { TabSessions } from './_panels/TabSessions';
 import { TabAppControl } from './_panels/TabAppControl';
-import { TabAttackMonitor } from './_panels/TabAttackMonitor';
+import { TabInsiden } from './_panels/TabInsiden';
 import { TabPusatAkses } from './_panels/TabPusatAkses';
 import { TabTinjauan } from './_panels/TabTinjauan';
 import { TabSecurityStatus } from './_panels/TabSecurityStatus';
@@ -31,7 +31,7 @@ import { TabPemeliharaan } from './_panels/TabPemeliharaan';
 import { TabDriveBackup } from './_panels/TabDriveBackup';
 import { TabTugasTerjadwal } from './_panels/TabTugasTerjadwal';
 import { fetchJson } from '@/lib/shared/api';
-import { useMerahSistem } from '@/lib/shared/kabar-sa';
+import { useKabarInsiden, useMerahSistem } from '@/lib/shared/kabar-sa';
 import type { Temuan } from '@/lib/admin/pemeriksaan';
 // Berkas DAUN — tipe saja, tapi jalurnya tetap penting: lapisan servernya menyeret
 // mysql2 ke bundel peramban lewat satu impor NILAI (preseden Tahap 5).
@@ -40,7 +40,7 @@ import './admin.css';
 
 interface Props { userId: number; username: string; role: Role; sessionId: string; themePreference: 'dark' | 'light'; }
 
-type Tab = 'sessions'|'app-control'|'attack-monitor'|'pusat-akses'|'menu-access'|'security-status'|'broadcast'|'audit-trail'|'email-notif'|'promotion'|'rima-feedback'|'pemeriksaan'|'tinjauan'|'pemeliharaan'|'drive-backup'|'tugas-terjadwal';
+type Tab = 'sessions'|'app-control'|'insiden'|'pusat-akses'|'menu-access'|'security-status'|'broadcast'|'audit-trail'|'email-notif'|'promotion'|'rima-feedback'|'pemeriksaan'|'tinjauan'|'pemeliharaan'|'drive-backup'|'tugas-terjadwal';
 
 
 
@@ -57,6 +57,10 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
   // tidak dipakai CSS mana pun, jadi tidak perlu dijaga per ukuran layar.
   const [railOpen, setRail]     = useState(false);
   const [currentTheme, setCurrentTheme] = useState<'dark' | 'light'>(themePreference);
+  // Pintasan "Pemeliharaan" dari tab Insiden membawa pesan yang sudah terisi (§6.4).
+  const [pesanPemeliharaan, setPesanPemeliharaan] = useState<string | undefined>(undefined);
+  // §5.3 — dugaan Penjaga berstatus BARU, dari tanya 30 detik yang sama dengan lencana Kesehatan Sistem.
+  const kabarInsiden = useKabarInsiden();
 
   // P10 — datanya dipegang di sini, bukan di dalam tabnya, karena lencana angka di rel
   // harus menyala tanpa tabnya pernah dibuka. Itu seluruh alasan §16.3 memindahkan
@@ -170,8 +174,7 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
       { id:'app-control',    label:'Sakelar',     icon:<Power size={15}/> },
       ...(isSA ? [{ id:'pemeliharaan' as Tab, label:'Pemeliharaan', icon:<Wrench size={15}/> }] : []),
     ]},
-    // §3 Pusat Kendali (Tahap 3): kesehatan mesin dipisah dari keamanan akun. Monitor tetap di Keamanan sampai
-    // tab Insiden lahir (Tahap 7) dan menyerapnya.
+    // §3 Pusat Kendali (Tahap 3): kesehatan mesin dipisah dari keamanan akun.
     { judul: 'Kesehatan Sistem', items: [
       ...(isSA ? [{ id:'pemeriksaan' as Tab, label:'Pemeriksaan', icon:<Stethoscope size={15}/>, lencana: perluDilihat, merah: adaMerah }] : []),
       ...(isSA ? [{ id:'tugas-terjadwal' as Tab, label:'Tugas terjadwal', icon:<Timer size={15}/> }] : []),
@@ -180,7 +183,8 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
     ]},
     { judul: 'Keamanan', items: [
       { id:'sessions',       label:'Sesi Aktif',  icon:<Monitor size={15}/> },
-      { id:'attack-monitor', label:'Monitor',     icon:<Activity size={15}/> },
+      // Tahap 7: Insiden menyerap Monitor — grafik login 24 jamnya jadi kartu di atas daftar dugaan.
+      ...(isSA ? [{ id:'insiden' as Tab, label:'Insiden', icon:<Activity size={15}/>, lencana: kabarInsiden?.baru ?? 0, merah: (kabarInsiden?.baruTinggi ?? 0) > 0 }] : []),
       { id:'audit-trail',    label:'Jejak Audit', icon:<Search size={15}/> },
     ]},
     { judul: 'Komunikasi', items: [
@@ -246,7 +250,13 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
         <main className="ap-content">
         {tab === 'sessions'        && <TabSessions     selfSessionId={sessionId} isSA={isSA}/>}
         {tab === 'app-control'     && <TabAppControl   isSA={isSA}/>}
-        {tab === 'attack-monitor'  && <TabAttackMonitor/>}
+        {tab === 'insiden'         && isSA && (
+          <TabInsiden pintasan={{
+            keAkses: (id) => { setPilihOrang(id); setTab('pusat-akses'); },
+            keSesi: () => setTab('sessions'),
+            kePemeliharaan: (pesan) => { setPesanPemeliharaan(pesan); setTab('pemeliharaan'); },
+          }}/>
+        )}
         {tab === 'pusat-akses'     && isSA && (
           <TabPusatAkses pilih={pilihOrang} setPilih={setPilihOrang}
             antrean={antrean} muatAntrean={muatAntrean}/>
@@ -255,7 +265,7 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
         {tab === 'menu-access'     && <MenuAccessRoleTab isSA={isSA}/>}
         {tab === 'security-status' && <TabSecurityStatus/>}
         {tab === 'broadcast'       && <TabBroadcast/>}
-        {tab === 'pemeliharaan'    && isSA && <TabPemeliharaan keSakelar={()=>setTab('app-control')}/>}
+        {tab === 'pemeliharaan'    && isSA && <TabPemeliharaan keSakelar={()=>setTab('app-control')} pesanAwal={pesanPemeliharaan}/>}
         {tab === 'drive-backup'    && isSA && <TabDriveBackup/>}
         {tab === 'tugas-terjadwal' && isSA && <TabTugasTerjadwal/>}
         {tab === 'audit-trail'     && <TabAuditTrail/>}

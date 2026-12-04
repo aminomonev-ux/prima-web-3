@@ -264,6 +264,33 @@ CREATE INDEX idx_audit_log_event   ON audit_log (event_type);
 CREATE INDEX idx_audit_log_user    ON audit_log (user_id);
 -- Dua kolom, bukan satu: garis waktu satu orang selalu dibaca terurut waktu terbaru.
 CREATE INDEX idx_audit_log_target  ON audit_log (target_user_id, created_at DESC);
+-- migration-penjaga-insiden.sql: pemantau (Penjaga) + saringan Jejak Audit per jenis & tanggal.
+CREATE INDEX idx_audit_log_event_waktu ON audit_log (event_type, created_at);
+
+-- ─── PENJAGA INSIDEN (Pusat Kendali Tahap 7, migration-penjaga-insiden.sql) ──
+-- Satu baris = satu dugaan (aturan + akun). Sinyalnya tetap di audit_log, ditunjuk lewat
+-- rentang id. Tanpa IP/isi permintaan/sandi/token. Retensi 1 tahun (purge-retention).
+CREATE TABLE IF NOT EXISTS penjaga_insiden (
+  id             INT AUTO_INCREMENT PRIMARY KEY,
+  kode           VARCHAR(24)  NOT NULL,
+  tingkat        ENUM('RENDAH','SEDANG','TINGGI','KRITIS') NOT NULL,
+  status         ENUM('BARU','DIPERIKSA','SELESAI','DIABAIKAN') NOT NULL DEFAULT 'BARU',
+  user_id        INT          NULL,
+  username       VARCHAR(50)  NULL,
+  jumlah         INT          NOT NULL DEFAULT 0,
+  audit_awal     BIGINT       NOT NULL,
+  audit_akhir    BIGINT       NOT NULL,
+  jendela_mulai  DATETIME     NOT NULL,
+  jendela_akhir  DATETIME     NOT NULL,
+  ringkasan      VARCHAR(255) NOT NULL,
+  catatan        VARCHAR(500) NULL,
+  ditangani_oleh VARCHAR(50)  NULL,
+  ditangani_pada DATETIME     NULL,
+  created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_pi_status (status, tingkat, created_at),
+  INDEX idx_pi_kode_akun (kode, user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ─── RIMA UNANSWERED (#2 fail-log mining + RAL-2/3 active learning) ──────────
 -- Pertanyaan Rima yang gagal dijawab classifier + telemetri belajar (klik

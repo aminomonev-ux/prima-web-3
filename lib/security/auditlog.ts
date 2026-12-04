@@ -273,7 +273,10 @@ export type AuditEventType =
   | 'PROMOTION_BOOTSTRAP_SUPER_ADMIN' // Bootstrap branch ADMIN→SA (no SA aktif, single-use)
   | 'PROMOTION_PROBATION_REVOKED'     // SA revoke probation (rollback to from_role)
   | 'PROMOTION_RECOVERY_USED'         // CLI scripts/promotion-recovery.js success (single-use break-glass)
-  | 'PROMOTION_RECOVERY_DENIED';      // CLI recovery dengan secret salah / used / target invalid
+  | 'PROMOTION_RECOVERY_DENIED'       // CLI recovery dengan secret salah / used / target invalid
+  // ─── Penjaga (Pusat Kendali Tahap 7) ─────────────────────────────────────
+  | 'PENJAGA_ATURAN_UBAH'             // ambang/jendela/masa tenang aturan pantau diubah (lama → baru, §5.2)
+  | 'PENJAGA_INSIDEN_UBAH';           // status dugaan diubah SA (Periksa/Selesai/Abaikan + alasan)
 
 /**
  * Sudah ketahuan bahwa basis data ini belum menjalankan

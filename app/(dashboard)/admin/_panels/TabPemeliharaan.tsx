@@ -24,12 +24,12 @@ const SELANG_MUAT_MS = 15_000;
 const detikTanya = SELANG_TANYA_MS / 1000;
 
 /** `keSakelar` = pindah ke tab Sakelar. Sakelar hanya DITAMPILKAN di sini: mengirim pemeliharaan tidak mengubahnya. */
-export function TabPemeliharaan({ keSakelar }: { keSakelar: () => void }) {
+export function TabPemeliharaan({ keSakelar, pesanAwal }: { keSakelar: () => void; pesanAwal?: string }) {
   const [k,      setK]      = useState<Keadaan | null>(null);
   const [sakelarGlobal, setSakelarGlobal] = useState<KeadaanSakelar | null>(null);
   const [tujuan, setTujuan] = useState(0);
   const [sisa,   setSisa]   = useState(0);
-  const [pesan,  setPesan]  = useState(PESAN_KELUAR_BAWAAN);
+  const [pesan,  setPesan]  = useState(pesanAwal ?? PESAN_KELUAR_BAWAAN);
   const [menit,  setMenit]  = useState<number>(JEDA_BAWAAN_MENIT);
   const [tahan,  setTahan]  = useState(true);
   const [tahanPilih, setTahanPilih] = useState<string>(String(TAHAN_LOGIN_BAWAAN_JAM));

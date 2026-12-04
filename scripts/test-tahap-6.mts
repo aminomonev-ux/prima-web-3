@@ -145,11 +145,10 @@ const semuaPanel = berkasPanel.map((f) => baca(PANEL + f)).join('\n')
 for (const warisan of ['rgba(0,212,255', 'rgba(0,255,200', 'rgba(255,68,102', 'rgba(90,142,168']) {
   cek(`nol ${warisan}…) warisan di seluruh panel`, !semuaPanel.includes(warisan))
 }
-// Tabel pencarian hex→rgba bekerja dengan MEMBANDINGKAN nilai warnanya, jadi ia
-// diam-diam meleset begitu warnanya jadi token — semua chip jatuh ke cabang terakhir
-// tanpa satu galat pun.
-cek('chip penyaring memakai color-mix, bukan tabel pencarian warna',
-  buangKomentar(baca(PANEL + 'TabAttackMonitor.tsx')).includes('color-mix(in srgb, ${f.dot} 12%, transparent)'))
+// Chip penyaring Monitor (pemakai color-mix) ikut hilang saat tab Insiden menyerap Monitor (Pusat Kendali Tahap 7);
+// kartu login yang tersisa hanya memakai token.
+cek('kartu login (bekas Monitor) hanya memakai token warna',
+  !/#[0-9a-fA-F]{3,6}\b|rgba?\(/.test(buangKomentar(baca(PANEL + 'KartuLogin.tsx'))))
 
 // `.ap-btn` hanya boleh tersisa di tempat yang memang dikecualikan DESIGN-SYSTEM:
 // chevron pagination dan tombol buka-tutup (disclosure). Sisanya PrimaButton.

@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { bolehTinggalkanHalaman, lepaskanPengingat } from '@/lib/shared/belum-tersimpan';
 import { SELANG_TANYA_MS, formatSisa } from '@/lib/security/jadwal-keluar';
-import { kabarkanMerahSistem } from '@/lib/shared/kabar-sa';
+import { kabarkanInsiden, kabarkanMerahSistem } from '@/lib/shared/kabar-sa';
 
 interface HitungMundur { pesan: string; batasMs: number }
 
@@ -63,10 +63,11 @@ export default function PenjagaPemeliharaan() {
       return;
     }
     if (!r.ok) return;
-    let d: { aktif?: boolean; pesan?: string; sisa_detik?: number; dikecualikan?: boolean; pemeriksaan_merah?: number };
+    let d: { aktif?: boolean; pesan?: string; sisa_detik?: number; dikecualikan?: boolean; pemeriksaan_merah?: number; insiden_baru?: number; insiden_baru_tinggi?: number };
     try { d = await r.json(); } catch { return; }
     // Pusat Kendali §5.3: hanya jawaban untuk SUPER_ADMIN yang membawa angka ini.
     if (typeof d.pemeriksaan_merah === 'number') kabarkanMerahSistem(d.pemeriksaan_merah);
+    if (typeof d.insiden_baru === 'number') kabarkanInsiden({ baru: d.insiden_baru, baruTinggi: Number(d.insiden_baru_tinggi ?? 0) });
     // Batas dihitung dari SISA menurut server, bukan jam peramban — jam komputer yang meleset tidak berpengaruh.
     pasang(d.aktif && !d.dikecualikan ? { pesan: d.pesan ?? '', batasMs: Date.now() + Number(d.sisa_detik ?? 0) * 1000 } : null);
   }, [keluar, pasang]);

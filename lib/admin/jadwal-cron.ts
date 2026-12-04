@@ -18,6 +18,7 @@ export const JADWAL_CRON = [
   { endpoint: 'bba-drive',          label: 'Laporan Buku Besar Aset ke Drive', tiapMenit: 2 },
   { endpoint: 'drive-arsip',        label: 'Merapikan arsip lampiran di Drive', tiapMenit: 6 },
   { endpoint: 'drive-laporan',      label: 'Laporan modul ke Drive', tiapMenit: 10 },
+  { endpoint: 'penjaga',            label: 'Penjaga: mengenali pola dari jejak audit', tiapMenit: 2 },
 ] as const satisfies readonly JadwalCron[];
 
 export type EndpointCron = typeof JADWAL_CRON[number]['endpoint'];
