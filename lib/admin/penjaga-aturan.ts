@@ -187,6 +187,8 @@ export function lahirSuperAdmin(b: BarisPantau): boolean {
 /** A5 — sakelar modul (`app_status_*`) dari Admin Panel, atau pesan keluar otomatis. */
 export function barisSakelar(b: BarisPantau): boolean {
   if (b.event_type === 'PEMELIHARAAN_KELUAR') return true;
+  // Tahap 8 — peralihan otomatis (mulai/selesai, pelaku SISTEM) bukan perbuatan orang; yang dihitung hanya kirim/buka.
+  if (b.event_type === 'PEMELIHARAAN_BEKU') return b.user_id != null;
   return b.event_type === 'CONFIG_UPDATE' && /\bapp_status_[a-z_]+ = /.test(b.detail ?? '');
 }
 

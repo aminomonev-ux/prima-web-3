@@ -614,6 +614,34 @@ Bekukan penyimpanan:
 - **Batas.** Layar menyebut "Pembekuan tidak berlaku untuk SUPER_ADMIN". Tidak ada draf di peramban (komputer
   dipakai bergantian).
 
+### 7.1a Dikerjakan 4 Des (Tahap 8), catatan pelaksanaan
+
+- **Satu sakelar, bukan pagar kedua.** Saat batas lewat, `app_status_global` (+ `_pesan`, `_sampai`) ditulis
+  HANYA BACA persis seperti tab Sakelar menulisnya. Semua pagar lama ikut tanpa satu route disentuh: tulis 503
+  `MODUL_BACA_SAJA`, spanduk `infoBeku`, kartu /menu, SUPER_ADMIN menembus (`PERAN_TEMBUS_SAKELAR`). `guard.ts` tidak
+  diubah.
+- **Jadwal** satu baris `app_config` `pembekuan_jadwal` (JSON, nol migrasi): pesan, alasan, dikirim, batas, sampai,
+  tahap `MENUNGGU → BERLAKU → SELESAI`, keadaan sakelar sebelumnya, cara selesai. Aturan MURNI
+  `lib/security/pembekuan.ts`, DB `lib/security/pembekuan-data.ts`.
+- **Pemicu peralihan** = tanya tiap tab ±30 detik (`/api/auth/pemeliharaan`; tab yang hitungannya habis langsung
+  bertanya lagi) + cron penjaga tiap 2 menit sebagai cadangan + GET panel. Transaksi hanya bila jatuh tempo; baris
+  jadwal `INSERT IGNORE` lalu `FOR UPDATE`, jadi tiap peralihan berlaku sekali. Jadwal menumpang kueri sesi yang sudah
+  ada (nol kueri tambahan saat tidak ada apa-apa).
+- **Kembali normal** hanya bila sakelar masih persis yang ditulis penghentian ini (HANYA BACA + pesan kita). Kalau SA
+  mengubahnya di tab Sakelar selama berlaku, tenggat tidak menimpanya (`DIUBAH`). Batas jatuh saat sakelar
+  PEMELIHARAAN = `DILEWATI` (menulis HANYA BACA akan melonggarkan). Server mati sepanjang jendela = `TERLEWAT`.
+  HANYA BACA manual yang sudah ada sebelumnya dipulihkan utuh beserta pesannya.
+- **Pagar**: alasan ≥ 10 huruf (Zod DAN jalur tulis), tenggat wajib 30 menit–72 jam tanpa nilai cadangan, satu
+  penghentian berjalan sekaligus. Membuka/membatalkan lebih awal = SA + alasan.
+- **Jejak**: `PEMELIHARAAN_BEKU` — kirim/buka atas nama SA (dihitung aturan A5), mulai/selesai otomatis atas nama
+  SISTEM tanpa IP, ditulis sesudah commit (tidak dihitung A5). Golongan pantau SAKELAR, retensi 5 tahun.
+- **Layar**: tab Pemeliharaan → kartu "Hentikan penyimpanan sementara" (`KartuPembekuan.tsx`); tab Insiden →
+  tombol "Hentikan penyimpanan" mengisi alasan "Dugaan #id …"; tiap tab: hitung mundur lalu spanduk kuning selama
+  berlaku, keluar otomatis didahulukan bila keduanya berjalan. Kata "beku" tidak tampil di layar (dijaga uji B21).
+- **Regresi**: `npx tsx --env-file=.env.local scripts/test-pusat-kendali-tahap8.mts` (76, bagian C MySQL di
+  transaksi ROLLBACK), 24 uji mutasi tertangkap — 3 sempat lolos, semuanya celah pemeriksa kata "beku" (teks JSX
+  lintas baris, kalimat bertitik koma, `\n` di literal).
+
 ### 7.2 Tanggapan bertingkat
 
 | Tingkat | Tindakan | Akibat | Siapa |
@@ -694,7 +722,7 @@ Prinsip tiap tahap:
 | **5 — Izin per menu: modul lain** | 5a Renaksi ✅ 3 Des · 5b Usulan ✅ 3 Des (panel alur berlantai peran) · 5c IKI ✅ 3 Des · 5d LKJIP ✅ 3 Des — tiap modul satu commit & satu pemasangan, membawa tugas W8-nya | nol | sama seperti Tahap 4, per modul | Tahap 4 |
 | **6 — Wewenang & Dashboard** | 6a Dashboard per kartu ✅ 3 Des · 6b W1 + W5 ✅ 3 Des — W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |
 | **7 — Penjaga fase 1** ✅ 4 Des | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
-| **8 — Bekukan penyimpanan** | §7.1, pintasan dari Insiden | nol | tulis 503 `MODUL_BACA_SAJA`, baca/cetak tetap jalan, kembali sendiri saat tenggat | Tahap 7 |
+| **8 — Bekukan penyimpanan** ✅ 4 Des | §7.1, pintasan dari Insiden (catatan §7.1a) | nol | tulis 503 `MODUL_BACA_SAJA`, baca/cetak tetap jalan, kembali sendiri saat tenggat | Tahap 7 |
 | **9 — Pelengkap** | K6, J2, J1 Excel, R1, R2, jeda tugas terjadwal | nol | | — |
 | nanti | Fase 3/4 Penjaga, TOTP SA, uji pulihkan cadangan, satukan pengubah PDF | butuh Nginx / keputusan baru | | |
 

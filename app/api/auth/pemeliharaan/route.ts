@@ -10,6 +10,9 @@ import { checkRateLimit } from '@/lib/security/ratelimit';
 import { alasanSesiDitolak, statusTabSesi } from '@/lib/security/jadwal-keluar-data';
 import { merahSistem } from '@/lib/admin/kesehatan-sistem';
 import { hitungInsidenBaru } from '@/lib/admin/penjaga-data';
+import { PERAN_TEMBUS_SAKELAR } from '@/lib/security/guard';
+import { bacaJadwalBeku, jatuhTempo, statusBekuTab } from '@/lib/security/pembekuan';
+import { terapkanPembekuan } from '@/lib/security/pembekuan-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +36,14 @@ export async function GET() {
     kabar = { pemeriksaan_merah: merah, ...(ins ? { insiden_baru: ins.baru, insiden_baru_tinggi: ins.baruTinggi } : {}) };
   }
   if (!session.sessionId) return NextResponse.json({ ok: true, aktif: false, ...kabar });
-  const { status } = await statusTabSesi(session.sessionId);
-  return NextResponse.json({ ok: true, ...status, ...kabar });
+  const { status, sekarang, beku: bekuMentah } = await statusTabSesi(session.sessionId);
+  // Tahap 8 — "hentikan penyimpanan": tab ini sekaligus pemicu peralihannya (batas/tenggat). Hanya bila jatuh tempo
+  // ada transaksi; selebihnya jadwal dibaca dari kueri sesi di atas. Gagal menerapkan = tetap menjawab hitung mundur.
+  let jadwalBeku = bacaJadwalBeku(bekuMentah), kiniBeku = sekarang;
+  if (jatuhTempo(jadwalBeku, sekarang)) {
+    try { ({ jadwal: jadwalBeku, sekarang: kiniBeku } = await terapkanPembekuan()); }
+    catch (e) { console.error('[pemeliharaan] peralihan penghentian penyimpanan gagal', e); }
+  }
+  const beku = { ...statusBekuTab(jadwalBeku, kiniBeku), tembus: PERAN_TEMBUS_SAKELAR.includes(session.role) };
+  return NextResponse.json({ ok: true, ...status, beku, ...kabar });
 }

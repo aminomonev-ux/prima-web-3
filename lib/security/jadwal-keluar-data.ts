@@ -7,6 +7,7 @@ import {
   alasanTolakKirim, alasanTolakBatal, alasanTolakBukaLogin, kalimatLoginDitahan, kapanDari,
   type JadwalKeluar, type StatusTab,
 } from './jadwal-keluar';
+import { KUNCI_JADWAL_BEKU } from './pembekuan';
 
 const F = '%Y-%m-%d %H:%i:%s';
 
@@ -48,7 +49,7 @@ export async function terapkanKeluar(q: Penanya, j: JadwalKeluar): Promise<numbe
   return Number(res[0]?.affectedRows ?? 0);
 }
 
-interface BarisSesi { role: string; dibuat: string; dicabut: string | null; sekarang: string; jadwal: string | null }
+interface BarisSesi { role: string; dibuat: string; dicabut: string | null; sekarang: string; jadwal: string | null; beku: string | null }
 
 async function bacaSesi(sessionId: string, q: Penanya = sql): Promise<BarisSesi | null> {
   const rows = await q`
@@ -56,22 +57,27 @@ async function bacaSesi(sessionId: string, q: Penanya = sql): Promise<BarisSesi 
            DATE_FORMAT(s.created_at, ${F})     AS dibuat,
            DATE_FORMAT(s.invalidated_at, ${F}) AS dicabut,
            DATE_FORMAT(NOW(), ${F})            AS sekarang,
-           m.value                             AS jadwal
+           m.value                             AS jadwal,
+           b.value                             AS beku
     FROM user_sessions s
     JOIN users u ON u.id = s.user_id
     LEFT JOIN app_config m ON m.\`key\` = ${KUNCI_JADWAL_KELUAR}
+    LEFT JOIN app_config b ON b.\`key\` = ${KUNCI_JADWAL_BEKU}
     WHERE s.session_id = ${sessionId}
     LIMIT 1
   ` as BarisSesi[];
   return rows[0] ?? null;
 }
 
-/** Status hitung mundur untuk tab milik sesi yang masih sah. */
-export async function statusTabSesi(sessionId: string): Promise<{ status: StatusTab; jadwal: JadwalKeluar | null; sekarang: string }> {
+/**
+ * Status hitung mundur untuk tab milik sesi yang masih sah. `beku` = isi mentah jadwal "hentikan penyimpanan"
+ * (Tahap 8), menumpang kueri yang sama supaya tanya ±30 detik tetap satu kueri.
+ */
+export async function statusTabSesi(sessionId: string): Promise<{ status: StatusTab; jadwal: JadwalKeluar | null; sekarang: string; beku: string | null }> {
   const r = await bacaSesi(sessionId);
-  if (!r) return { status: { aktif: false }, jadwal: null, sekarang: '' };
+  if (!r) return { status: { aktif: false }, jadwal: null, sekarang: '', beku: null };
   const jadwal = bacaJadwal(r.jadwal);
-  return { status: statusUntukSesi(jadwal, { id: sessionId, dibuat: r.dibuat, role: r.role }, r.sekarang), jadwal, sekarang: r.sekarang };
+  return { status: statusUntukSesi(jadwal, { id: sessionId, dibuat: r.dibuat, role: r.role }, r.sekarang), jadwal, sekarang: r.sekarang, beku: r.beku };
 }
 
 export type AlasanSesiDitolak = 'PEMELIHARAAN' | 'SESI_BERAKHIR';

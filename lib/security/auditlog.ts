@@ -93,6 +93,7 @@ export type AuditEventType =
   | 'SESSION_EXPIRED'
   | 'BROADCAST'
   | 'PEMELIHARAAN_KELUAR'     // /api/admin/pemeliharaan — kirim / batalkan / buka login
+  | 'PEMELIHARAAN_BEKU'       // Pusat Kendali Tahap 8 — hentikan penyimpanan: kirim/buka (SA) + mulai/selesai (SISTEM)
   | 'DRIVE_UJI'               // /api/admin/drive aksi=uji — tulis/baca/hapus probe per tujuan + baca berkas lama
   | 'DRIVE_FOLDER_UBAH'       // /api/admin/drive aksi=atur_induk — folder induk Drive diisi/dikosongkan
   | 'DRIVE_ARSIP_RAPIKAN'     // cron /api/cron/drive-arsip — lampiran dipindah ke folder per catatan (tidak pernah menghapus)

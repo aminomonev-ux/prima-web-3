@@ -14,17 +14,22 @@ import {
   PILIHAN_JEDA_MENIT, JEDA_BAWAAN_MENIT, PILIHAN_TAHAN_JAM, TAHAN_LOGIN_BAWAAN_JAM, PESAN_TAHAN_TIDAK_SAH, PESAN_KELUAR_BAWAAN, SELANG_TANYA_MS,
   formatSisa, jamDari, kapanDari, labelTahan, menitTahan, tambahMenit, type RingkasJadwal,
 } from '@/lib/security/jadwal-keluar';
+import type { RingkasBeku } from '@/lib/security/pembekuan';
+import { KartuPembekuan } from './KartuPembekuan';
 
 /** `sekarang` + `dimuatPada` = jam MySQL saat dimuat & jam peramban saat itu (untuk perkiraan di dialog). */
-interface Keadaan { jadwal: RingkasJadwal | null; sesi_lain_aktif: number; sekarang: string; dimuatPada: number }
+interface Keadaan { jadwal: RingkasJadwal | null; beku: RingkasBeku | null; sesi_lain_aktif: number; sekarang: string; dimuatPada: number }
 
 const LAINNYA = 'lainnya';
 
 const SELANG_MUAT_MS = 15_000;
 const detikTanya = SELANG_TANYA_MS / 1000;
 
-/** `keSakelar` = pindah ke tab Sakelar. Sakelar hanya DITAMPILKAN di sini: mengirim pemeliharaan tidak mengubahnya. */
-export function TabPemeliharaan({ keSakelar, pesanAwal }: { keSakelar: () => void; pesanAwal?: string }) {
+/**
+ * `keSakelar` = pindah ke tab Sakelar. Keluar otomatis tidak mengubah sakelar; "Hentikan penyimpanan" (Tahap 8)
+ * menjadikannya HANYA BACA selama berlaku. `alasanBekuAwal` = isian alasan dari pintasan tab Insiden.
+ */
+export function TabPemeliharaan({ keSakelar, pesanAwal, alasanBekuAwal }: { keSakelar: () => void; pesanAwal?: string; alasanBekuAwal?: string }) {
   const [k,      setK]      = useState<Keadaan | null>(null);
   const [sakelarGlobal, setSakelarGlobal] = useState<KeadaanSakelar | null>(null);
   const [tujuan, setTujuan] = useState(0);
@@ -36,9 +41,9 @@ export function TabPemeliharaan({ keSakelar, pesanAwal }: { keSakelar: () => voi
   const [tahanKetik, setTahanKetik] = useState('');
   const [sibuk,  setSibuk]  = useState(false);
 
-  const terima = useCallback((jadwal: RingkasJadwal | null, sesiLain?: number, sekarang?: string) => {
+  const terima = useCallback((jadwal: RingkasJadwal | null, sesiLain?: number, sekarang?: string, beku?: RingkasBeku | null) => {
     setK(lama => ({
-      jadwal, sesi_lain_aktif: sesiLain ?? lama?.sesi_lain_aktif ?? 0,
+      jadwal, beku: beku === undefined ? lama?.beku ?? null : beku, sesi_lain_aktif: sesiLain ?? lama?.sesi_lain_aktif ?? 0,
       sekarang: sekarang ?? jadwal?.sekarang ?? lama?.sekarang ?? '', dimuatPada: Date.now(),
     }));
     setTujuan(Date.now() + (jadwal?.sisa_detik ?? 0) * 1000);
@@ -47,7 +52,7 @@ export function TabPemeliharaan({ keSakelar, pesanAwal }: { keSakelar: () => voi
 
   const muat = useCallback(async () => {
     const [r, s] = await Promise.all([fetchJson('/api/admin/pemeliharaan'), fetchJson('/api/admin/app-status')]);
-    if (r.ok) terima((r.jadwal as RingkasJadwal | null) ?? null, Number(r.sesi_lain_aktif ?? 0), String(r.sekarang ?? ''));
+    if (r.ok) terima((r.jadwal as RingkasJadwal | null) ?? null, Number(r.sesi_lain_aktif ?? 0), String(r.sekarang ?? ''), (r.beku as RingkasBeku | null) ?? null);
     if (s.ok) setSakelarGlobal(bacaKeadaan((s.data as Record<string, string> | undefined)?.[KUNCI_GLOBAL]));
   }, [terima]);
 
@@ -126,7 +131,7 @@ export function TabPemeliharaan({ keSakelar, pesanAwal }: { keSakelar: () => voi
         <span className={`ap-badge ${sakelarGlobal === null || sakelarGlobal === 'online' ? 'badge-green' : sakelarGlobal === 'readonly' ? 'badge-cyan' : 'badge-yellow'}`}>
           {sakelarGlobal ? LABEL_KEADAAN[sakelarGlobal] : '…'}
         </span>
-        <span>Tidak ikut berubah saat pemeliharaan dikirim.</span>
+        <span>Keluar otomatis tidak mengubahnya; Hentikan penyimpanan menjadikannya HANYA BACA selama berlaku.</span>
         <PrimaButton variant="ghost" size="sm" onClick={keSakelar}>Atur di Sakelar</PrimaButton>
       </div>
 
@@ -226,8 +231,11 @@ export function TabPemeliharaan({ keSakelar, pesanAwal }: { keSakelar: () => voi
         </div>
       )}
 
+      <KartuPembekuan beku={k?.beku ?? null} sekarang={k?.sekarang ?? ''} dimuatPada={k?.dimuatPada ?? 0}
+        alasanAwal={alasanBekuAwal} muat={muat} />
+
       <div style={{ fontSize: 11.5, lineHeight: 1.6, color: 'var(--ap-dim)' }}>
-        Pesan muncul di setiap tab PRIMA yang terbuka paling lambat {detikTanya} detik setelah dikirim. Aplikasi tidak menyimpan
+        Pesan keluar otomatis muncul di setiap tab PRIMA yang terbuka paling lambat {detikTanya} detik setelah dikirim. Aplikasi tidak menyimpan
         isian orang secara otomatis, modal hanya mengingatkan. Komputer yang sedang tidur menerimanya saat bangun; kalau waktunya
         sudah lewat, langsung ke halaman login.
       </div>

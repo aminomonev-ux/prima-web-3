@@ -4,7 +4,7 @@
 //
 // Layar ini MELAPORKAN dan menyediakan pintasan; tidak ada tindakan yang dijalankan mesin tanpa manusia (§7.2).
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { RefreshCw, Save, Users, Monitor, Wrench } from 'lucide-react';
+import { RefreshCw, Save, Users, Monitor, Wrench, PauseCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { promptDialog } from '@/components/ui/ConfirmDialog';
@@ -43,6 +43,8 @@ export interface PintasanInsiden {
   keAkses: (userId: number) => void;
   keSesi: () => void;
   kePemeliharaan: (pesan: string) => void;
+  /** Tahap 8 — tingkat 2 §7.2: alasan terisi "Dugaan #id …", pesan bawaan yang jujur dipakai apa adanya. */
+  keHentikanSimpan: (alasan: string) => void;
 }
 
 export function TabInsiden({ pintasan }: { pintasan: PintasanInsiden }) {
@@ -206,6 +208,10 @@ export function TabInsiden({ pintasan }: { pintasan: PintasanInsiden }) {
                           <PrimaButton size="sm" variant="ghost" iconLeft={<Wrench size={12} />}
                             onClick={() => pintasan.kePemeliharaan(`Pemeriksaan keamanan: ${i.label.toLowerCase()}. Simpan pekerjaan Anda; aplikasi ditutup sementara.`)}>
                             PEMELIHARAAN
+                          </PrimaButton>
+                          <PrimaButton size="sm" variant="ghost" iconLeft={<PauseCircle size={12} />}
+                            onClick={() => pintasan.keHentikanSimpan(`Dugaan #${i.id}: ${i.label.toLowerCase()}${i.username ? ` (${i.username})` : ''}`)}>
+                            HENTIKAN PENYIMPANAN
                           </PrimaButton>
                         </div>
                         {!rincian || rincian.id !== i.id ? (

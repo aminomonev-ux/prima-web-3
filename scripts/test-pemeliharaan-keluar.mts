@@ -178,7 +178,7 @@ ok('B26 halaman login: keterangan dikeluarkan untuk pemeliharaan + pemberitahuan
   && tanpaKomentar(sumber('app/(auth)/login/page.tsx')).includes('<LoginForm pemeliharaan={pemeliharaan} loginDitahan={loginDitahan} />'))
 const AC = tanpaKomentar(sumber('app/(dashboard)/admin/admin-client.tsx'))
 ok('B27 tab Admin Panel hanya untuk SUPER_ADMIN, di grup Aplikasi tepat di bawah Sakelar',
-  AC.includes("...(isSA ? [{ id:'pemeliharaan' as Tab,") && AC.includes("{tab === 'pemeliharaan'    && isSA && <TabPemeliharaan keSakelar={()=>setTab('app-control')}/>}")
+  AC.includes("...(isSA ? [{ id:'pemeliharaan' as Tab,") && AC.includes("{tab === 'pemeliharaan'    && isSA && <TabPemeliharaan keSakelar={()=>setTab('app-control')}")
   && /\{ judul: 'Aplikasi', items: \[\s*\{ id:'app-control',[^\n]*\n\s*\.\.\.\(isSA \? \[\{ id:'pemeliharaan' as Tab,/.test(AC))
 ok('B31 panel MENAMPILKAN sakelar seluruh aplikasi (dibaca dari app-status), tidak pernah mengubahnya',
   TP.includes("fetchJson('/api/admin/app-status')")

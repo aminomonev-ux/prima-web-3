@@ -59,6 +59,7 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
   const [currentTheme, setCurrentTheme] = useState<'dark' | 'light'>(themePreference);
   // Pintasan "Pemeliharaan" dari tab Insiden membawa pesan yang sudah terisi (§6.4).
   const [pesanPemeliharaan, setPesanPemeliharaan] = useState<string | undefined>(undefined);
+  const [alasanBeku, setAlasanBeku] = useState<string | undefined>(undefined);
   // §5.3 — dugaan Penjaga berstatus BARU, dari tanya 30 detik yang sama dengan lencana Kesehatan Sistem.
   const kabarInsiden = useKabarInsiden();
 
@@ -255,6 +256,7 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
             keAkses: (id) => { setPilihOrang(id); setTab('pusat-akses'); },
             keSesi: () => setTab('sessions'),
             kePemeliharaan: (pesan) => { setPesanPemeliharaan(pesan); setTab('pemeliharaan'); },
+            keHentikanSimpan: (alasan) => { setAlasanBeku(alasan); setTab('pemeliharaan'); },
           }}/>
         )}
         {tab === 'pusat-akses'     && isSA && (
@@ -265,7 +267,7 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
         {tab === 'menu-access'     && <MenuAccessRoleTab isSA={isSA}/>}
         {tab === 'security-status' && <TabSecurityStatus/>}
         {tab === 'broadcast'       && <TabBroadcast/>}
-        {tab === 'pemeliharaan'    && isSA && <TabPemeliharaan keSakelar={()=>setTab('app-control')} pesanAwal={pesanPemeliharaan}/>}
+        {tab === 'pemeliharaan'    && isSA && <TabPemeliharaan keSakelar={()=>setTab('app-control')} pesanAwal={pesanPemeliharaan} alasanBekuAwal={alasanBeku}/>}
         {tab === 'drive-backup'    && isSA && <TabDriveBackup/>}
         {tab === 'tugas-terjadwal' && isSA && <TabTugasTerjadwal/>}
         {tab === 'audit-trail'     && <TabAuditTrail/>}
