@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sql, sqlInt, safeInt, escapeLike } from '@/lib/data/db';
 import { getSession } from '@/lib/security/auth';
 import { isJenisAudit, isModulAudit, jenisMilikModul } from '@/lib/security/jenis-audit';
+import { writeAuditLog } from '@/lib/security/auditlog';
+import { checkRateLimit } from '@/lib/security/ratelimit';
+import { BATAS_UNDUH_AUDIT, kalimatSaringan } from '@/lib/admin/audit-unduh';
 
 const POLA_TANGGAL = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -13,8 +16,10 @@ export async function GET(req: NextRequest) {
   }
 
   const sp         = req.nextUrl.searchParams;
-  const page       = Math.max(1, safeInt(sp.get('page'),  1));
-  const limit      = Math.min(100, Math.max(1, safeInt(sp.get('limit'), 50)));
+  // J1 — `unduh=1`: semua baris yang cocok saringan (≤ BATAS_UNDUH_AUDIT), bukan halaman yang sedang tampil.
+  const unduh      = sp.get('unduh') === '1';
+  const page       = unduh ? 1 : Math.max(1, safeInt(sp.get('page'),  1));
+  const limit      = unduh ? BATAS_UNDUH_AUDIT : Math.min(100, Math.max(1, safeInt(sp.get('limit'), 50)));
   const offset     = (page - 1) * limit;
   const eventType  = sp.get('event') ?? '';
   const modul      = sp.get('modul') ?? '';
@@ -36,6 +41,11 @@ export async function GET(req: NextRequest) {
   const whereFrom     = dateFrom  ? sql`AND created_at >= ${dateFrom}`            : sql``;
   const whereTo       = dateTo    ? sql`AND created_at <  DATE_ADD(DATE(${dateTo}), INTERVAL 1 DAY)` : sql``;
 
+  if (unduh) {
+    const rl = await checkRateLimit(`audit-unduh:${session.userId}`, 10, 600);
+    if (!rl.allowed) return NextResponse.json({ ok: false, message: `Terlalu sering. Coba lagi dalam ${rl.resetIn} detik.` }, { status: 429 });
+  }
+
   const [{ count }] = await sql`
     SELECT COUNT(*) as count FROM audit_log
     WHERE 1=1 ${whereEvent} ${whereModul} ${whereCari} ${whereUsername} ${whereFrom} ${whereTo}
@@ -48,6 +58,14 @@ export async function GET(req: NextRequest) {
     ORDER BY created_at DESC, id DESC
     LIMIT ${sqlInt(limit)} OFFSET ${sqlInt(offset)}
   `;
+
+  if (unduh) {
+    // Mengunduh jejak audit itu sendiri peristiwa akses data: tercatat, beserta saringan & jumlahnya.
+    await writeAuditLog({
+      req, eventType: 'AUDIT_LOG_UNDUH', userId: session.userId, username: session.username,
+      detail: `Unduh Excel ${(rows as unknown[]).length}/${count} entri; saringan: ${kalimatSaringan({ event: eventType, modul, username, q: cari, from: dateFrom, to: dateTo })}`.slice(0, 2000),
+    });
+  }
 
   return NextResponse.json({
     ok: true,

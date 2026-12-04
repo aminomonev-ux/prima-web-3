@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable react-hooks/set-state-in-effect -- pola muat-awal lama, dipindah apa adanya dari admin-client.tsx */
 // app/(dashboard)/admin/_panels/TabSecurityStatus.tsx
+import { formatUkuran, type UkuranTabel } from '@/lib/admin/ukuran-tabel';
 import { useState, useEffect, useCallback } from 'react';
 import { Shield, RefreshCw } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
@@ -41,6 +42,7 @@ export function TabSecurityStatus() {
   const [fakta,  setFakta]  = useState<FaktaServer|null>(null);
   const [header, setHeader] = useState<FaktaHeader|null>(null);
   const [mesin,  setMesin]  = useState<FaktaMesin|null>(null);
+  const [tabel,  setTabel]  = useState<UkuranTabel[]|null>(null);
 
   const load = useCallback(async()=>{
     setLoad(true);
@@ -51,10 +53,11 @@ export function TabSecurityStatus() {
         bacaHeaderHalaman(),
       ]);
       if (ss.ok) {
-        const s = ss as { users?: Record<string,number>; sessions?: Record<string,number>; fakta?: FaktaServer; mesin?: FaktaMesin };
+        const s = ss as { users?: Record<string,number>; sessions?: Record<string,number>; fakta?: FaktaServer; mesin?: FaktaMesin; tabel?: UkuranTabel[]|null };
         if (s.users && s.sessions) setStats({ users: s.users, sessions: s.sessions });
         if (s.fakta) setFakta(s.fakta);
         setMesin(s.mesin ?? null);
+        setTabel(s.tabel ?? null);
       }
       setHeader(hd);
       if (as.ok && as.data) setAppSt(as.data);
@@ -182,6 +185,19 @@ export function TabSecurityStatus() {
                 <span className={c as string} style={{fontFamily:"'JetBrains Mono',monospace",fontWeight:700}}>{v as string}</span>
               </div>
             ))}
+          </div>
+          {/* R2 — baca saja. Jumlah baris InnoDB adalah perkiraan; ukurannya yang dipakai mengurutkan. */}
+          <div className="ap-card">
+            <div className="ap-card-title">10 TABEL TERBESAR</div>
+            {tabel ? tabel.map((t)=>(
+              <div key={t.nama} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'5px 0',borderBottom:'1px solid var(--ap-line-tipis)',fontSize:11}}>
+                <span style={{color:'var(--ap-fg2)',fontFamily:"'JetBrains Mono',monospace",overflowWrap:'anywhere'}}>{t.nama}</span>
+                <span style={{color:'var(--ap-dim)',fontFamily:"'JetBrains Mono',monospace",whiteSpace:'nowrap'}}>
+                  {formatUkuran(t.data+t.indeks)} · ±{t.baris.toLocaleString('id-ID')} baris
+                </span>
+              </div>
+            )) : <div style={{fontSize:11,color:'var(--ap-dim)',padding:'8px 0'}}>{loading?'Memuat…':'Tidak terbaca.'}</div>}
+            <div style={{fontSize:10,color:'var(--ap-dim)',marginTop:6}}>Ukuran = data + indeks. Jumlah baris perkiraan MySQL, bukan hitungan pasti.</div>
           </div>
         </div>
       </div>

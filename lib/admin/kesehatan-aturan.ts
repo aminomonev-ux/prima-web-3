@@ -3,6 +3,7 @@
 //
 // MURNI & aman-klien: fakta dikumpulkan `lib/admin/kesehatan-sistem.ts`, aturannya di sini supaya bisa diuji. Satu
 // aturan untuk tab Status, Pemeriksaan, DAN lonceng — tiga salinan aturan "merah" pasti mulai berbeda pendapat.
+import { BATAS_TAHAN_BBA_HARI, masalahLaporanBba, type BarisBbaDrive } from './laporan-bba-drive';
 import type { BarisStatus, PeriksaBerbagiTersimpan } from '@/lib/admin/status-keamanan';
 import { barisBerbagiDrive } from '@/lib/admin/status-keamanan';
 import type { Keadaan } from '@/lib/admin/jadwal-cron';
@@ -85,6 +86,8 @@ export interface FaktaSistem extends FaktaMesin {
   /** Berkas laporan modul (folder 08) yang bergalat. */
   laporanGalat: string[];
   driveUji: { waktu: string; berbagi?: PeriksaBerbagiTersimpan } | null;
+  /** K6 — laporan Buku Besar Aset di Drive; `null` = tidak terbaca atau folder induk belum diatur (bukan temuan). */
+  bbaDrive: BarisBbaDrive[] | null;
   sekarang: string;
 }
 
@@ -175,6 +178,21 @@ export function temuanSistem(f: FaktaSistem): Temuan[] {
     tindakan: berbagi.catatan ?? 'Tekan Uji di tab Drive & Backup.',
     contoh: berbagi.nada === 'ok' ? [] : [berbagi.nilai],
     kabar: berbagi.nada === 'bahaya' ? `Folder Drive dibuka publik: ${berbagi.nilai}.` : undefined,
+  });
+
+  // K6 — berkas BBA yang ditahan lama: salinannya di Drive makin basi, dan dulu hanya pemegang akses BBA yang melihatnya.
+  const bba = masalahLaporanBba(f.bbaDrive ?? []);
+  out.push({
+    id: 'bba-drive', golongan: 'sistem', keTab: 'drive-backup',
+    judul: 'Laporan Buku Besar Aset di Drive ditahan atau gagal',
+    jumlah: bba.lama.length + bba.galat.length,
+    keparahan: bba.lama.length + bba.galat.length ? 'kuning' : 'aman',
+    ringkas: `Berkas yang disunting di Drive ditahan sampai ditinjau di BBA; lewat ${BATAS_TAHAN_BBA_HARI} hari salinan Drive-nya makin tertinggal dari PRIMA.`,
+    tindakan: 'Minta pemegang akses BBA membuka Buku Besar Aset → spanduk perubahan Drive, lalu tinjau atau timpa.',
+    contoh: potong([
+      ...bba.lama.map((b) => `${b.judul}: ditahan ${b.hari_ditahan === null ? 'sejak waktu tak terbaca' : `${b.hari_ditahan} hari`}${b.oleh ? ` (disunting ${b.oleh})` : ''}`),
+      ...bba.galat.map((b) => `${b.judul}: ${b.galat}`),
+    ]),
   });
 
   const lo = teksLibreOffice(f.libreOffice);

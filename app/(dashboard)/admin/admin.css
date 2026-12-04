@@ -331,6 +331,9 @@
 .ap-sk-seg-btn.aktif.k-maintenance{background:var(--ap-warn-bg);color:var(--ap-warn-fg);}
 .ap-sk-ingat{display:flex;align-items:flex-start;gap:9px;padding:11px 14px;margin-bottom:14px;border-radius:8px;font-size:11.5px;line-height:1.6;background:var(--ap-warn-bg);border:1px solid var(--ap-warn-line);color:var(--ap-warn-fg);}
 .ap-sk-ingat svg{flex:0 0 auto;margin-top:2px;}
+/* J2 — tombol teks "selengkapnya/ringkas" di sel Jejak Audit. */
+.ap-tautan{background:none;border:0;padding:2px 0 0;font:inherit;font-size:10.5px;font-weight:600;color:var(--ap-aksen);cursor:pointer;text-decoration:underline;text-underline-offset:2px;}
+.ap-tautan:hover{color:var(--ap-fg);}
 
 /* P12 — sakelar SELURUH APLIKASI. Ia melebar sepenuh grid dan memakai warna bahaya,
    sengaja tidak terlihat seperti kartu modul: disamakan bentuknya, satu-satunya

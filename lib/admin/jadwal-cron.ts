@@ -100,6 +100,8 @@ export interface Denyut {
   ringkas: string;
   /** Selesai terakhir yang berhasil — dipertahankan saat putaran berikutnya gagal. */
   terakhirOk: string | null;
+  /** Tahap 9 — putaran ini dipanggil saat tugasnya dijeda: tanda hidup, pekerjaannya dilewati. */
+  dijeda?: boolean;
 }
 
 export type Keadaan = 'hijau' | 'kuning' | 'merah' | 'menunggu';
@@ -119,7 +121,12 @@ export function selangKerja(jadwal: JadwalCron, j: JamKerja): number {
  */
 export function keadaanCron(
   jadwal: JadwalCron, denyut: Denyut | null, dikenal: string | null, sekarang: string, j: JamKerja,
+  /** Tahap 9 — jeda yang SEDANG berlaku untuk tugas ini (`jeda-cron.ts`). Dijeda = kuning, bukan merah: disengaja. */
+  jeda: { sampai: string; oleh: string } | null = null,
 ): { keadaan: Keadaan; kalimat: string } {
+  if (jeda) {
+    return { keadaan: 'kuning', kalimat: `Dijeda sampai ${jeda.sampai.slice(0, 16)}${jeda.oleh ? ` oleh ${jeda.oleh}` : ''}. Task Scheduler tetap memanggilnya, pekerjaannya dilewati.` };
+  }
   const selang = selangKerja(jadwal, j);
   if (!denyut) {
     const sejak = dikenal ?? sekarang;

@@ -13,6 +13,8 @@ import {
   type Denyut, type EndpointCron, type JadwalCron, type JamKerja, type Keadaan,
 } from '@/lib/admin/jadwal-cron';
 import { PenjagaAturSchema, PENJAGA_BAWAAN } from '@/lib/admin/penjaga-aturan';
+import { KUNCI_JEDA_CRON, bacaJedaCron, jedaBerlaku, sedangDijeda, type JedaCron } from '@/lib/admin/jeda-cron';
+import { tambahMenit } from '@/lib/security/jadwal-keluar';
 
 export const AWALAN_DENYUT = 'cron_denyut:';
 export const AWALAN_DIKENAL = 'cron_dikenal:';
@@ -42,6 +44,17 @@ async function tulisDenyut(endpoint: EndpointCron, d: Omit<Denyut, 'terakhirOk'>
  */
 export async function denganDenyut(endpoint: EndpointCron, kerja: () => Promise<NextResponse>): Promise<NextResponse> {
   const mulai = waktuSekarangWIB();
+  // Tahap 9 — jeda: pekerjaan dilewati, denyut tetap ditulis (bertanda dijeda). Gagal membaca jeda = tugas jalan biasa:
+  // jeda yang tak terbaca tidak boleh menghentikan cadangan & retensi.
+  let jeda = null;
+  try {
+    const r = await sql`SELECT value FROM app_config WHERE \`key\` = ${KUNCI_JEDA_CRON} LIMIT 1` as { value: unknown }[];
+    jeda = bacaJedaCron(r[0]?.value);
+  } catch { jeda = null; }
+  if (sedangDijeda(jeda, endpoint, mulai)) {
+    await tulisDenyut(endpoint, { mulai, selesai: waktuSekarangWIB(), ok: true, kode: 200, ringkas: `dijeda sampai ${jeda!.sampai.slice(0, 16)}`, dijeda: true });
+    return NextResponse.json({ ok: true, status: 'dijeda', sampai: jeda!.sampai });
+  }
   let res: NextResponse | null = null;
   let galat: unknown = null;
   try {
@@ -106,6 +119,34 @@ export async function ubahAturPusatKendali(ubah: (lama: AturPusatKendali) => Atu
   });
 }
 
+// ─── Jeda tugas terjadwal (Tahap 9, §7.1) ────────────────────────────────────
+
+/** Baris `cron_jeda` dikunci dulu (dibuat kosong bila belum ada — L69-a). Memulangkan jeda lama untuk jejak audit. */
+async function ubahJeda(ubah: (lama: JedaCron | null, sekarang: string) => JedaCron | null): Promise<{ lama: JedaCron | null; baru: JedaCron | null }> {
+  return withTransaction(async ({ tx }) => {
+    await tx`INSERT IGNORE INTO app_config (\`key\`, value) VALUES (${KUNCI_JEDA_CRON}, '')`;
+    const r = await tx`SELECT value FROM app_config WHERE \`key\` = ${KUNCI_JEDA_CRON} FOR UPDATE` as { value: unknown }[];
+    const sekarang = waktuSekarangWIB();
+    const lama = jedaBerlaku(bacaJedaCron(r[0]?.value), sekarang);
+    const baru = ubah(lama, sekarang);
+    await tx`UPDATE app_config SET value = ${baru ? JSON.stringify(baru) : ''} WHERE \`key\` = ${KUNCI_JEDA_CRON}`;
+    return { lama, baru };
+  });
+}
+
+/** Menimpa jeda yang sedang berlaku (daftar & tenggat baru) — satu jeda sekaligus, sama seperti satu daftar tugas. */
+export const jedaTugas = (o: { tugas: EndpointCron[]; menit: number; alasan: string; oleh: string }) =>
+  ubahJeda((_lama, sekarang) => ({ tugas: [...new Set(o.tugas)], sampai: tambahMenit(sekarang, o.menit), oleh: o.oleh, alasan: o.alasan.trim(), pada: sekarang }));
+
+export const lanjutkanTugas = () => ubahJeda(() => null);
+
+export async function bacaJedaSekarang(): Promise<JedaCron | null> {
+  try {
+    const r = await sql`SELECT value FROM app_config WHERE \`key\` = ${KUNCI_JEDA_CRON} LIMIT 1` as { value: unknown }[];
+    return jedaBerlaku(bacaJedaCron(r[0]?.value), waktuSekarangWIB());
+  } catch { return null; }
+}
+
 // ─── Membaca untuk layar ─────────────────────────────────────────────────────
 
 export interface BarisTugas {
@@ -125,7 +166,7 @@ export interface BarisTugas {
 export async function bacaStatusTugas(jamKerja?: JamKerja): Promise<BarisTugas[]> {
   const sekarang = waktuSekarangWIB();
   const jk = jamKerja ?? (await bacaAturPusatKendali()).jamKerja;
-  const kunci = JADWAL_CRON.flatMap((j) => [AWALAN_DENYUT + j.endpoint, AWALAN_DIKENAL + j.endpoint]);
+  const kunci = [...JADWAL_CRON.flatMap((j) => [AWALAN_DENYUT + j.endpoint, AWALAN_DIKENAL + j.endpoint]), KUNCI_JEDA_CRON];
   let peta = new Map<string, unknown>();
   try {
     await bulkInsert('app_config', ['key', 'value'], JADWAL_CRON.map((j) => [AWALAN_DIKENAL + j.endpoint, sekarang]), undefined, { abaikanKembar: true });
@@ -134,11 +175,12 @@ export async function bacaStatusTugas(jamKerja?: JamKerja): Promise<BarisTugas[]
     const rows = await sql`SELECT \`key\`, value FROM app_config WHERE \`key\` IN (${kunci})` as { key: string; value: unknown }[];
     peta = new Map(rows.map((r) => [r.key, r.value]));
   } catch { peta = new Map(); }
+  const jeda = jedaBerlaku(bacaJedaCron(peta.get(KUNCI_JEDA_CRON)), sekarang);
   return (JADWAL_CRON as readonly (JadwalCron & { endpoint: EndpointCron })[]).map((j) => {
     const denyut = bacaJson<Denyut>(peta.get(AWALAN_DENYUT + j.endpoint));
     const dikenalMentah = peta.get(AWALAN_DIKENAL + j.endpoint);
     const dikenal = dikenalMentah ? String(dikenalMentah) : null;
-    const k = keadaanCron(j, denyut, dikenal, sekarang, jk);
+    const k = keadaanCron(j, denyut, dikenal, sekarang, jk, jeda && sedangDijeda(jeda, j.endpoint, sekarang) ? jeda : null);
     return {
       endpoint: j.endpoint, label: j.label, jadwal: teksJadwal(j),
       denyut, dikenal, keadaan: k.keadaan, kalimat: k.kalimat,

@@ -2,6 +2,7 @@
 // GET = status (hanya membaca DB, tidak memanggil Google). POST aksi=uji = tombol UJI;
 // aksi=atur_induk = isi/kosongkan folder induk. Konsep: docs/konsep/sistem/CONCEPT-drive-terpusat.md §8, §10, §18.
 // aksi=laporan_atur / laporan_kirim = laporan modul di Drive (docs/konsep/sistem/CONCEPT-drive-laporan-modul.md §7).
+import { bacaLaporanBba } from '@/lib/admin/laporan-bba-drive-data';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getSession } from '@/lib/security/auth';
@@ -38,7 +39,9 @@ export async function GET() {
   // Arsip lampiran per catatan (CONCEPT-bba-penawaran-master §5): dari DB saja. Gagal (migrasi belum jalan) = null, panel tetap tampil.
   const arsipFolder = await statusArsip().catch(() => null);
   const laporanModul = await statusLaporanModul().catch(() => null);
-  return NextResponse.json({ ok: true, ...(await bacaStatusDrive()), arsipFolder, laporanModul });
+  // K6 — laporan BBA (folder 07), baca saja dari status BBA yang sama dengan BbaNav.
+  const laporanBba = await bacaLaporanBba();
+  return NextResponse.json({ ok: true, ...(await bacaStatusDrive()), arsipFolder, laporanModul, laporanBba });
 }
 
 export async function POST(req: NextRequest) {

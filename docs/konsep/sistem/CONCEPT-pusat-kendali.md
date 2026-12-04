@@ -445,7 +445,7 @@ jumlah, keparahan, kalimat ringkas, ke mana pergi, contoh.
   `kabar` → `addNotif(NOTIF_SUPER_ADMIN, …, 'KESEHATAN_SISTEM')`, paling banyak satu per temuan per 6 jam lewat klaim
   atomik `klaimLonceng` (INSERT IGNORE lalu UPDATE … WHERE lewat selang — bukan ODKU: dengan FOUND_ROWS mysql2 "baris
   baru" dan "tidak berubah" sama-sama 1, terbukti uji H7).
-- **Tidak dikerjakan di tahap ini:** K6 (kartu BBA ditahan) tetap Tahap 9; selang lonceng belum bisa diatur di panel.
+- **Tidak dikerjakan di tahap ini:** K6 (kartu BBA ditahan) dikerjakan di Tahap 9 (4 Des); selang lonceng belum bisa diatur di panel.
 
 ## 5. Bagian bersama
 
@@ -723,8 +723,26 @@ Prinsip tiap tahap:
 | **6 — Wewenang & Dashboard** | 6a Dashboard per kartu ✅ 3 Des · 6b W1 + W5 ✅ 3 Des — W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |
 | **7 — Penjaga fase 1** ✅ 4 Des | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
 | **8 — Bekukan penyimpanan** ✅ 4 Des | §7.1, pintasan dari Insiden (catatan §7.1a) | nol | tulis 503 `MODUL_BACA_SAJA`, baca/cetak tetap jalan, kembali sendiri saat tenggat | Tahap 7 |
-| **9 — Pelengkap** | K6, J2, J1 Excel, R1, R2, jeda tugas terjadwal | nol | | — |
+| **9 — Pelengkap** ✅ 4 Des | K6, J2, J1 Excel, R1, R2, jeda tugas terjadwal | nol (build ulang saja) | berkas BBA ditahan terlihat dari Admin; jeda tampil kuning, berhenti sendiri di tenggat | — |
 | nanti | Fase 3/4 Penjaga, TOTP SA, uji pulihkan cadangan, satukan pengubah PDF | butuh Nginx / keputusan baru | | |
+
+Catatan pelaksanaan Tahap 9 (4 Des):
+- **R1** `email_log` dipangkas 12 bulan di transaksi `purge-retention` yang sama (jumlahnya ikut di jejak
+  `CRON_PURGE_RETENTION`). **R2** kartu "10 tabel terbesar" di tab Status dari `information_schema` (data + indeks;
+  jumlah baris InnoDB disebut perkiraan), tak terbaca = kartu tidak tampil, bukan galat.
+- **J1** Unduh Excel Jejak Audit (SA) = semua baris yang cocok dengan saringan layar, paling banyak 5.000, lewat
+  `DokTabel`; berkas yang terpotong MENYEBUT jumlah sebenarnya di catatannya. Unduhan dicatat `AUDIT_LOG_UNDUH`
+  (golongan pantau UNDUHAN) dan dibatasi 10 per 10 menit. **J2** detail panjang/berbaris dipotong dua baris +
+  "selengkapnya".
+- **K6** kartu baca-saja di Drive & Backup dari fungsi status BBA yang sama dengan `BbaNav` (tanpa memanggil
+  Google); temuan Pemeliharaan kuning bila berkas ditahan ≥ 3 hari (waktu tak terbaca dihitung lama) atau bergalat.
+  Tindakan tetap di BBA (butuh izin per lembar). Folder induk belum diatur = bukan temuan.
+- **Jeda tugas terjadwal** (keputusan #10): kartu di Pemeliharaan, `app_config` `cron_jeda`, alasan ≥ 10 huruf +
+  tenggat wajib 30 menit–72 jam. Tugas yang dijeda tetap dipanggil Task Scheduler; `denganDenyut` menulis denyut
+  bertanda `dijeda` dan melewati pekerjaannya, jadi tab Tugas terjadwal kuning, bukan merah. Jeda tak terbaca = tugas
+  jalan biasa. Penjaga tidak bisa dijeda. Audit `CRON_JEDA` (dihitung aturan A5 seperti sakelar).
+- Regresi `scripts/test-pusat-kendali-tahap9.mts` (53, bagian E MySQL — nilai `cron_jeda` & denyut dipulihkan),
+  23 uji mutasi tertangkap. Belum dilihat di peramban.
 
 Kenapa urutan ini:
 - **Tahap 1 dulu** karena kecil, dan dua butirnya (J3, E2) membuat jejak hilang diam-diam hari ini.

@@ -93,6 +93,8 @@ export type AuditEventType =
   | 'SESSION_EXPIRED'
   | 'BROADCAST'
   | 'PEMELIHARAAN_KELUAR'     // /api/admin/pemeliharaan — kirim / batalkan / buka login
+  | 'CRON_JEDA'               // Tahap 9 — tugas terjadwal dijeda / dilanjutkan dari tab Pemeliharaan
+  | 'AUDIT_LOG_UNDUH'         // Pusat Kendali J1 — Jejak Audit diunduh sebagai Excel (saringan di detail)
   | 'PEMELIHARAAN_BEKU'       // Pusat Kendali Tahap 8 — hentikan penyimpanan: kirim/buka (SA) + mulai/selesai (SISTEM)
   | 'DRIVE_UJI'               // /api/admin/drive aksi=uji — tulis/baca/hapus probe per tujuan + baca berkas lama
   | 'DRIVE_FOLDER_UBAH'       // /api/admin/drive aksi=atur_induk — folder induk Drive diisi/dikosongkan

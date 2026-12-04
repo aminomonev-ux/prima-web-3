@@ -3,6 +3,7 @@
 //
 // Hanya membaca DB & berkas lokal — tidak pernah memanggil Google atau menjalankan LibreOffice (§12: panel tidak boleh
 // menggantung karena layanan luar). Aturannya di `kesehatan-aturan.ts`.
+import { bacaLaporanBba } from './laporan-bba-drive-data';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { sql, queryMany, execWrite } from '@/lib/data/db';
@@ -71,7 +72,7 @@ function wib(v: unknown): string {
 }
 
 export async function kumpulkanFaktaSistem(): Promise<FaktaSistem> {
-  const [mesin, tugas, backup, driveGagal, laporanGalat, uji] = await Promise.all([
+  const [mesin, tugas, backup, driveGagal, laporanGalat, uji, bba] = await Promise.all([
     kumpulkanFaktaMesin(),
     bacaStatusTugas(),
     statusBackup(),
@@ -82,6 +83,7 @@ export async function kumpulkanFaktaSistem(): Promise<FaktaSistem> {
     queryMany<{ nama: string; galat: string }>(sql`
       SELECT nama, galat FROM drive_laporan WHERE galat IS NOT NULL AND dihapus_pada IS NULL ORDER BY galat_pada DESC`).catch(() => []),
     queryMany<{ value: string }>(sql`SELECT value FROM app_config WHERE \`key\` = ${KUNCI_UJI_TERAKHIR} LIMIT 1`).catch(() => []),
+    bacaLaporanBba(),
   ]);
   let driveUji: FaktaSistem['driveUji'] = null;
   try {
@@ -97,6 +99,7 @@ export async function kumpulkanFaktaSistem(): Promise<FaktaSistem> {
     })),
     laporanGalat: laporanGalat.map((r) => `${r.nama}: ${r.galat}`),
     driveUji,
+    bbaDrive: bba?.diatur ? bba.baris : null,
     sekarang: waktuSekarangWIB(),
   };
 }

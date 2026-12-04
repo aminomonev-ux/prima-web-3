@@ -2,6 +2,8 @@
 // app/(dashboard)/admin/_panels/TabDriveBackup.tsx — "Drive & Backup" (SUPER_ADMIN).
 // Folder induk, tombol UJI, kesehatan per tujuan, 10 backup terakhir.
 // Konsep: docs/konsep/sistem/CONCEPT-drive-terpusat.md §8, §10, §18.
+import { BATAS_TAHAN_BBA_HARI, LABEL_KEADAAN_BBA, type KeadaanBbaDrive } from '@/lib/admin/laporan-bba-drive';
+import type { StatusLaporanBba } from '@/lib/admin/laporan-bba-drive-data';
 import { useCallback, useEffect, useState } from 'react';
 import { HardDrive, PlayCircle, Save } from 'lucide-react';
 import { toast } from 'sonner';
@@ -230,8 +232,51 @@ function SalinanLampiran({ r }: { r: RingkasSalinan | null }) {
   );
 }
 
+const KELAS_BBA: Record<KeadaanBbaDrive, string> = { aman: 'badge-green', menunggu: 'badge-cyan', ditahan: 'badge-yellow', galat: 'badge-red' };
+
+/** K6 — baca saja. Tindakan (tinjau, timpa, kirim sekarang) tetap di Buku Besar Aset: butuh izin per lembar BBA. */
+function LaporanBba({ l }: { l: StatusLaporanBba | null }) {
+  if (!l) return <div style={{ fontSize: 12, color: 'var(--ap-dim)' }}>Status laporan BBA tidak terbaca.</div>;
+  if (!l.diatur) return <div style={{ fontSize: 12, color: 'var(--ap-dim)' }}>Belum dikirim: salinan laporan BBA hanya jalan bila folder induk Drive diatur.</div>;
+  return (
+    <>
+      {l.terakhir && (
+        <div style={{ fontSize: 12, color: l.terakhir.ok ? 'var(--ap-dim)' : 'var(--ap-bad-fg)', marginBottom: 8 }}>
+          Putaran terakhir {l.terakhir.pada}: {l.terakhir.pesan}
+        </div>
+      )}
+      {l.baris.length === 0
+        ? <div style={{ fontSize: 12, color: 'var(--ap-dim)' }}>Belum ada berkas yang dijaga.</div>
+        : <div className="ap-table-wrap">
+            <table className="ap-table">
+              <thead><tr><th>Berkas</th><th>Keadaan</th><th>Terakhir terkirim</th><th>Keterangan</th></tr></thead>
+              <tbody>
+                {l.baris.map((b) => (
+                  <tr key={b.kunci}>
+                    <td>{b.judul}</td>
+                    <td><span className={`ap-badge ${KELAS_BBA[b.keadaan]}`}>{LABEL_KEADAAN_BBA[b.keadaan]}</span></td>
+                    <td style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11.5 }}>{b.terkirim_pada ?? '—'}</td>
+                    <td style={{ fontSize: 11.5, color: b.keadaan === 'galat' ? 'var(--ap-bad-fg)' : 'var(--ap-fg2)' }}>
+                      {b.keadaan === 'ditahan'
+                        ? `Disunting di Drive${b.oleh ? ` oleh ${b.oleh}` : ''}${b.hari_ditahan !== null ? `, ${b.hari_ditahan} hari lalu` : ''}. Menunggu ditinjau di BBA.`
+                        : b.keadaan === 'galat' ? b.galat
+                          : b.keadaan === 'menunggu' ? 'Isi PRIMA berubah, terkirim pada putaran berikutnya.' : ''}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>}
+      <div style={{ fontSize: 11.5, color: 'var(--ap-dim)', marginTop: 8 }}>
+        Hanya dibaca. Meninjau, menimpa, atau mengirim sekarang dilakukan di Buku Besar Aset oleh pemegang aksesnya.
+        Ditahan lebih dari {BATAS_TAHAN_BBA_HARI} hari muncul kuning di Pemeriksaan.
+      </div>
+    </>
+  );
+}
+
 export function TabDriveBackup() {
-  const [s, setS] = useState<(StatusDrive & { arsipFolder?: StatusArsip | null; laporanModul?: StatusLaporanModul | null }) | null>(null);
+  const [s, setS] = useState<(StatusDrive & { arsipFolder?: StatusArsip | null; laporanModul?: StatusLaporanModul | null; laporanBba?: StatusLaporanBba | null }) | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
   const [isian, setIsian] = useState('');
   const [sibuk, setSibuk] = useState<'uji' | 'induk' | null>(null);
@@ -386,6 +431,11 @@ export function TabDriveBackup() {
       <div className="ap-card" style={{ marginBottom: 16 }}>
         <div className="ap-card-title">Laporan modul di Drive</div>
         <LaporanModul l={s.laporanModul ?? null} onUbah={(laporanModul) => setS((lama) => (lama ? { ...lama, laporanModul } : lama))} />
+      </div>
+
+      <div className="ap-card" style={{ marginBottom: 16 }}>
+        <div className="ap-card-title">Laporan Buku Besar Aset di Drive</div>
+        <LaporanBba l={s.laporanBba ?? null} />
       </div>
 
       <div className="ap-card" style={{ marginBottom: 16 }}>

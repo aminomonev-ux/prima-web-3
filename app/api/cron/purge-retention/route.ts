@@ -30,6 +30,7 @@ async function kerjakan(req: NextRequest) {
     notifications_deleted: 0,
     users_anonymized: 0,
     penjaga_insiden_deleted: 0,
+    email_log_deleted: 0,
   };
 
   try {
@@ -61,6 +62,11 @@ async function kerjakan(req: NextRequest) {
       // diganti satu aturan umur. Baris `notifikasi_dibaca` ikut terhapus (FK CASCADE).
       const r3 = await tx`DELETE FROM notifications WHERE created_at < NOW() - INTERVAL 12 MONTH` as unknown as Array<{ affectedRows: number }>;
       result.notifications_deleted = r3[0]?.affectedRows ?? 0;
+
+      // Pusat Kendali R1: sejak E2 (Tahap 1) log email benar-benar tumbuh — tiap kirim mencatat alamat penerima.
+      // 12 bulan, sama dengan notifikasi; kuota harian/bulanan email hanya membaca bulan berjalan.
+      const r4 = await tx`DELETE FROM email_log WHERE sent_at < NOW() - INTERVAL 12 MONTH` as unknown as Array<{ affectedRows: number }>;
+      result.email_log_deleted = r4[0]?.affectedRows ?? 0;
 
       // Anonimisasi users NONAKTIF >5 tahun (preserve FK, hapus PII).
       const r5 = await tx`

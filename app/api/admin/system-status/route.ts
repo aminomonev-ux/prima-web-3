@@ -1,6 +1,6 @@
 
 import { NextRequest, NextResponse } from 'next/server';
-import { sql } from '@/lib/data/db';
+import { sql, sqlInt } from '@/lib/data/db';
 import { getSession, cookieSesiSecure } from '@/lib/security/auth';
 import { SESSION_INACTIVE_MINUTES } from '@/lib/constants';
 import { backendRateLimit } from '@/lib/security/ratelimit';
@@ -10,6 +10,7 @@ import { STATUS_EMAIL } from '@/lib/services/email';
 import { KUNCI_UJI_TERAKHIR } from '@/lib/services/drive-uji';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import { kumpulkanFaktaMesin } from '@/lib/admin/kesehatan-sistem';
+import { bacaUkuranTabel, JUMLAH_TABEL_TERBESAR, type UkuranTabel } from '@/lib/admin/ukuran-tabel';
 import { ujiAturanSandi, type FaktaServer, type PeriksaBerbagiTersimpan } from '@/lib/admin/status-keamanan';
 
 /** S1: fakta untuk checklist tab Status — dibaca dari setelan & DB, bukan ditulis tangan. Admin tidak memanggil Google. */
@@ -56,13 +57,27 @@ async function kumpulkanFakta(req: NextRequest): Promise<FaktaServer> {
   };
 }
 
+/** R2 — sepuluh tabel terbesar dari `information_schema` (baca saja). Tak terbaca = kartu kosong, bukan galat halaman. */
+async function tabelTerbesar(): Promise<UkuranTabel[] | null> {
+  try {
+    const r = await sql`
+      SELECT TABLE_NAME AS nama, TABLE_ROWS AS baris, DATA_LENGTH AS data, INDEX_LENGTH AS indeks
+        FROM information_schema.TABLES
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'
+       ORDER BY (DATA_LENGTH + INDEX_LENGTH) DESC
+       LIMIT ${sqlInt(JUMLAH_TABEL_TERBESAR)}
+    ` as Record<string, unknown>[];
+    return bacaUkuranTabel(r);
+  } catch { return null; }
+}
+
 export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session || session.role !== 'SUPER_ADMIN') {
     return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 403 });
   }
   const threshold = SESSION_INACTIVE_MINUTES * 60 * 0.5;
-  const [userStats, sessionStats, fakta, mesin] = await Promise.all([
+  const [userStats, sessionStats, fakta, mesin, tabel] = await Promise.all([
     sql`
       SELECT
         COUNT(*)                                                          AS total,
@@ -83,6 +98,7 @@ export async function GET(req: NextRequest) {
     `,
     kumpulkanFakta(req),
     kumpulkanFaktaMesin(),
+    tabelTerbesar(),
   ]);
   return NextResponse.json({
     ok: true,
@@ -90,5 +106,6 @@ export async function GET(req: NextRequest) {
     sessions: sessionStats[0],
     fakta,
     mesin,
+    tabel,
   });
 }

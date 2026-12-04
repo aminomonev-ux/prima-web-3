@@ -189,11 +189,12 @@ const JK = JAM_KERJA_BAWAAN
     tugas: [{ label: 'Laporan modul ke Drive', keadaan: 'hijau', kalimat: '', terakhir: '2026-12-04 08:00:00' }],
     backup: { tingkat: 'aman', kalimat: '', terakhirOk: '2026-12-04 12:01:00' },
     driveGagal: [], laporanGalat: [],
+    bbaDrive: null,
     driveUji: { waktu: '2026-12-01 09:00:00', berbagi: { diperiksa: 3, takTerbaca: 0, publik: [] } },
     sekarang: '2026-12-04 13:00:00',
   }
   const t = temuanSistem(dasar)
-  cek('G1 semua sehat = semua aman, golongan sistem', t.every((x) => x.keparahan === 'aman' && x.golongan === 'sistem') && t.length === 7)
+  cek('G1 semua sehat = semua aman, golongan sistem', t.every((x) => x.keparahan === 'aman' && x.golongan === 'sistem') && t.length === 8)
   cek('G2 sehat = tanpa lonceng', temuanUntukLonceng(t).length === 0)
   const mati = temuanSistem({ ...dasar, tugas: [{ label: 'Laporan modul ke Drive', keadaan: 'merah', kalimat: 'Tidak jalan', terakhir: '2026-12-02 07:46:00' }] })
   const cron = mati.find((x) => x.id === 'cron')!
