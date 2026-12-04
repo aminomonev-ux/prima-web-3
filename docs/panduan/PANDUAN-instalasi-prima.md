@@ -58,7 +58,7 @@ baru gagal di tengah dengan cara yang membingungkan.
 | **Laragon** (berisi MySQL + HeidiSQL) | MySQL **8.0.13+**, ideal **8.4** | database | §1.4 |
 | **PM2** | terbaru | menjaga aplikasi tetap hidup | §1.5 |
 | **LibreOffice** | terbaru (dipakai: 26.8.3) | Word → PDF untuk Perjanjian Kinerja & LKJIP | §1.6 |
-| Nginx for Windows | opsional | hanya kalau memakai HTTPS | §11.2 |
+| Nginx for Windows + mkcert | opsional, gratis | hanya kalau memakai HTTPS | §11.2 → `PANDUAN-https-lan.md` |
 | Redis | — | **dilewati** | alasannya §11.3 |
 
 Pasang **berurutan sesuai tabel**: npm ikut Node, PM2 dipasang lewat npm, dan beberapa
@@ -541,7 +541,13 @@ itu tidak ada yang bisa dihidupkan kembali sesudah restart.
 **Tetap mode `fork` (satu proses).** Jangan `-i max`/cluster: beberapa rem laju menghitung
 per proses, jadi cluster diam-diam melonggarkannya (§11.3).
 
-Buka port 3000 di Windows Firewall kalau pemakai membuka `http://<ip-server>:3000`.
+Buka port 3000 di Windows Firewall kalau pemakai membuka `http://<ip-server>:3000`. Sesudah
+HTTPS (§11.2) baris `args` menjadi `-H 127.0.0.1` dan port 3000 tidak dibuka lagi.
+
+Skrip di §8.2, §8.3, dan §9 memanggil `http://127.0.0.1:3000`, bukan `localhost`: di Windows
+`localhost` bisa diterjemahkan ke IPv6 `::1` lebih dulu, dan begitu aplikasi hanya
+mendengarkan `127.0.0.1` (HTTPS) skripnya mengira aplikasi mati. Dengan `127.0.0.1` skrip
+yang sama benar untuk HTTP maupun HTTPS.
 
 ### 8.2 Menghidupkan otomatis — `pulihkan-prima.ps1`
 
@@ -572,7 +578,7 @@ $log      = 'D:\APLIKASI\logs\autostart.log'
 $terakhir = 'D:\APLIKASI\logs\autostart-terakhir.txt'
 $jeda     = 'D:\APLIKASI\JEDA-PULIHKAN.txt'
 $pm2      = "$env:APPDATA\npm\pm2.cmd"
-$URL      = 'http://localhost:3000/login'
+$URL      = 'http://127.0.0.1:3000/login'
 
 if (-not (Test-Path 'D:\APLIKASI\logs')) {
   New-Item -ItemType Directory -Path 'D:\APLIKASI\logs' -Force | Out-Null
@@ -747,7 +753,7 @@ Write-Host 'Kalau terlupa, jedanya kedaluwarsa sesudah 8 jam dan aplikasi dinyal
 $jeda = 'D:\APLIKASI\JEDA-PULIHKAN.txt'
 $log  = 'D:\APLIKASI\logs\autostart.log'
 $pm2  = "$env:APPDATA\npm\pm2.cmd"
-$URL  = 'http://localhost:3000/login'
+$URL  = 'http://127.0.0.1:3000/login'
 
 function Test-Prima {
   try {
@@ -827,7 +833,7 @@ $secret = $secret.Trim().Trim('"')
 
 try {
   Invoke-RestMethod -Method Post `
-    -Uri "http://localhost:3000/api/cron/$Endpoint" `
+    -Uri "http://127.0.0.1:3000/api/cron/$Endpoint" `
     -Headers @{ Authorization = "Bearer $secret" } `
     -TimeoutSec 120 | Out-Null
   "$(Get-Date -f s) OK $Endpoint" | Add-Content 'D:\APLIKASI\logs\cron.log'
@@ -943,45 +949,23 @@ bisa membacanya), dan log audit tidak bisa menunjukkan IP pemakai (semua `unknow
 
 ### 11.2 HTTPS lewat Nginx — opsional
 
-Aplikasi tetap di `localhost:3000`, Nginx yang menghadap jaringan:
+Langkah lengkapnya **`docs/panduan/PANDUAN-https-lan.md`**: Nginx for Windows di depan
+aplikasi + sertifikat dari CA kantor sendiri (mkcert), semuanya gratis dan tetap hanya di
+LAN. Ringkasnya:
 
-```nginx
-server {
-    listen 443 ssl;
-    server_name prima.kantor.local;
+- alamat pemakai jadi `https://<ip-server>`; IP server wajib tetap (reservasi DHCP);
+- sertifikat akar CA dipasang sekali di tiap PC/HP pemakai (atau lewat Group Policy);
+- aplikasi tetap di port 3000 tapi hanya `-H 127.0.0.1` (§8.1), Nginx yang menghadap
+  jaringan di 443 (dan 80 → mengalihkan ke https);
+- `.env.local`: hapus `COOKIE_SECURE=false`, `NEXT_PUBLIC_APP_URL=https://…` (lalu
+  `npm run build`), `TRUST_PROXY_HEADERS="true"` — **hanya** karena port 3000 tak lagi
+  terjangkau dari jaringan. Header `X-Real-IP` bisa dikarang siapa pun yang bisa melewati
+  Nginx, dan yang mengarangnya menembus semua rem berkunci IP;
+- Nginx wajib **menimpa** `X-Real-IP`/`X-Forwarded-For` dan meneruskan
+  `X-Forwarded-Proto https`, serta `proxy_read_timeout` ≥ 300 dtk (PDF LKJIP).
 
-    ssl_certificate     C:/nginx/ssl/prima.crt;
-    ssl_certificate_key C:/nginx/ssl/prima.key;
-
-    client_max_body_size 25M;   # unggahan berkas & impor Excel
-
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host              $host;
-        proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Upgrade           $http_upgrade;
-        proxy_set_header Connection        'upgrade';
-    }
-}
-
-server {
-    listen 80;
-    server_name prima.kantor.local;
-    return 301 https://$host$request_uri;
-}
-```
-
-Sesudah HTTPS berjalan:
-
-- hapus `COOKIE_SECURE=false`, ubah `NEXT_PUBLIC_APP_URL` ke `https://…`;
-- `TRUST_PROXY_HEADERS="true"` — **hanya** sesudah port 3000 ditutup dari jaringan. Header
-  `X-Real-IP` bisa dikarang siapa pun yang bisa melewati Nginx, dan yang mengarangnya
-  menembus semua rem berkunci IP;
-- `X-Forwarded-Proto` wajib diteruskan — tanpa itu cookie sesi bisa gagal dipasang;
-- buka port 443 di firewall, **tutup** port 3000 dari jaringan.
+HTTPS di LAN **tidak** membuka PRIMA ke luar kantor — itu
+`docs/konsep/sistem/CONCEPT-akses-luar-kantor.md`.
 
 Kunci akun (5× salah → 15 menit) disimpan per pengguna di MySQL dan tidak pernah menular
 ke rekan; yang dipengaruhi IP hanya rem per-IP (antrean beberapa detik).
@@ -1353,6 +1337,7 @@ Kerjakan berurutan; berhenti di langkah pertama yang gagal.
 - [ ] Buka alamat aplikasi dari **komputer lain** → halaman login muncul
 - [ ] Login `superadmin` → masuk dan **tetap masuk** sesudah pindah halaman (kalau terlempar
       balik ke login: `COOKIE_SECURE=false` belum diisi)
+- [ ] Kalau memakai HTTPS: daftar periksa `PANDUAN-https-lan.md` §10
 - [ ] Akun uji salah sandi 5× → terkunci 15 menit
 - [ ] `/menu` → kartu aplikasi sesuai hak akses; `/blud/dpa` tampil tanpa galat
 - [ ] `node scripts/check-schema.mjs` → **SINKRON**
@@ -1446,7 +1431,7 @@ supaya PDF Perjanjian Kinerja bisa dibuat; tidak perlu build ulang untuk itu.
 | Build berhenti menyebut `JWT_SECRET` | `.env.local` belum benar — disengaja |
 | Build gagal `TS2307 Cannot find module '…/route.js'` di `.next/…/types` | jangan hapus skrip `prebuild` di `package.json`; jalankan `npm run build` (bukan `next build`) |
 | Login "berhasil" lalu balik ke halaman login | `COOKIE_SECURE=false` belum diisi padahal aksesnya HTTP |
-| Login terlempar padahal sudah HTTPS | `X-Forwarded-Proto` tidak diteruskan Nginx |
+| Login terlempar padahal sudah HTTPS | `X-Forwarded-Proto` tidak diteruskan Nginx. Gangguan HTTPS lain: `PANDUAN-https-lan.md` §12 |
 | Satu akun tak bisa login 15 menit | normal: 5× salah sandi, tidak menular ke rekan |
 | "Coba lagi dalam N detik" padahal sandi benar | jatah 10 login/menit akun itu habis — tunggu |
 | Tautan di email salah alamat | `NEXT_PUBLIC_APP_URL` keliru |
@@ -1540,6 +1525,6 @@ ada data yang hilang. Rincian & alasan: `docs/konsep/sistem/CONCEPT-drive-terpus
 Disusun 2026-11-16 dari tiga panduan lama ditambah pemasangan sungguhan di server PRIMA
 hari itu (migrasi Drive & pagu Renaksi, sandi superadmin, folder induk, jadwal backup,
 salinan lampiran). Bagian yang **belum** pernah dicoba di server kantor: HTTPS lewat Nginx
-(§11.2), Redis (§11.3), restore penuh dari backup (§15.3 — wajib diuji, §15.4), dan
+(§11.2, `PANDUAN-https-lan.md`), Redis (§11.3), restore penuh dari backup (§15.3 — wajib diuji, §15.4), dan
 pindah akun Google (§20.3). Perlakukan §17 sebagai bagian wajib: di sanalah isi panduan
 ini diuji terhadap kenyataan server Anda.
