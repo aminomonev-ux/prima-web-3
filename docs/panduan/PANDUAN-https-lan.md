@@ -4,8 +4,10 @@
 > tetap **hanya di jaringan kantor**. Semua perangkat lunaknya **gratis** (Nginx, mkcert),
 > tanpa domain dan tanpa internet.
 >
-> Lanjutan `PANDUAN-instalasi-prima.md` §11.2 — panduan itu sudah harus selesai lebih dulu
-> (PM2, `pulihkan-prima.ps1`, `cron.ps1`, Task Scheduler). Contoh di sini memakai:
+> Lanjutan `PANDUAN-instalasi-prima-https.md` §11.2 (versi HTTPS dari panduan instalasi).
+> Server yang dipasang dengan `PANDUAN-instalasi-prima.md` (versi HTTP) sudah cukup sebagai
+> titik awal — PM2, `pulihkan-prima.ps1`, `cron.ps1`, Task Scheduler sudah harus jalan; beda
+> skripnya dibereskan di §9.3. Contoh di sini memakai:
 >
 > | Contoh | Ganti dengan |
 > |---|---|
@@ -510,8 +512,8 @@ D:\APLIKASI\prima-jeda.ps1
 Sesudah §9.5 PRIMA hanya mendengarkan di `127.0.0.1`. Di Windows `localhost` bisa
 diterjemahkan ke alamat IPv6 `::1` lebih dulu, dan di sana tidak ada yang mendengarkan —
 hasilnya `cron.log` penuh `GAGAL … Unable to connect` dan `pulihkan-prima.ps1` mengira
-aplikasi mati. Ketiga skrip disamakan (panduan instalasi sejak 2026-12-04 sudah menulis
-`127.0.0.1`; skrip yang dipasang sebelum itu masih `localhost`. Perintah ini aman diulang):
+aplikasi mati. Ketiga skrip disamakan (skrip dari `PANDUAN-instalasi-prima.md` versi HTTP
+memakai `localhost`; versi HTTPS sudah `127.0.0.1`. Perintah ini aman diulang):
 
 ```powershell
 foreach ($f in 'D:\APLIKASI\pulihkan-prima.ps1', 'D:\APLIKASI\prima-lanjut.ps1', 'D:\APLIKASI\cron.ps1') {

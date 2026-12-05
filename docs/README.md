@@ -3,7 +3,8 @@
 | Folder / berkas | Isi | Catatan |
 |---|---|---|
 | [`panduan/PANDUAN-instalasi-prima.md`](panduan/PANDUAN-instalasi-prima.md) | memasang PRIMA dari server kosong sampai backup harian, restore, memutakhirkan versi, serah terima | **mulai dari sini** untuk urusan server |
-| [`panduan/PANDUAN-https-lan.md`](panduan/PANDUAN-https-lan.md) | HTTPS di LAN kantor: Nginx + CA kantor sendiri (mkcert), memasang sertifikat di PC/HP, peralihan, perawatan, kembali ke HTTP | lanjutan panduan instalasi §11.2; tetap hanya LAN |
+| [`panduan/PANDUAN-instalasi-prima-https.md`](panduan/PANDUAN-instalasi-prima-https.md) | panduan instalasi yang sama, **versi HTTPS** (beda di §1, §8.1, skrip `127.0.0.1`, §11.2, §17, §19) | dipakai hanya kalau memutuskan memasang HTTPS; versi HTTP di atas tetap yang berlaku |
+| [`panduan/PANDUAN-https-lan.md`](panduan/PANDUAN-https-lan.md) | HTTPS di LAN kantor: Nginx + CA kantor sendiri (mkcert), memasang sertifikat di PC/HP, peralihan, perawatan, kembali ke HTTP | lanjutan versi HTTPS §11.2; tetap hanya LAN, belum diterapkan |
 | `konsep/<modul>/CONCEPT-*.md` | catatan keputusan tiap fitur: masalahnya, pilihan yang ditimbang, yang dipilih & kenapa, cara mengujinya | dirujuk `CLAUDE.md` & komentar kode. Konsep yang berbunyi "TIDAK DIKERJAKAN" sengaja disimpan — alasannya mencegah usulan yang sama diulang |
 | `konsep/blud/` · `kinerja/` · `renaksi/` · `lkjip/` · `pk/` · `iki/` · `bba/` · `usulan/` · `rima/` | konsep per modul | E-Anggaran = `kinerja/` |
 | `konsep/sistem/` | lintas modul: hak akses & Pusat Akses, pemeliharaan, Google Drive terpusat, laporan semua modul di Drive, Pusat Kendali (Admin Panel + penjaga keamanan), edisi intranet | |
