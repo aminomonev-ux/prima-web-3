@@ -6,7 +6,7 @@ import { getSession } from '@/lib/security/auth';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { ADMIN_ROLES } from '@/lib/constants';
 import { aturanConfig, configTerbuka } from '@/lib/data/admin-schemas';
-import { tolakKecualiEdit } from '@/app/api/usulan/_guard';
+import { tolakKecualiEdit, usulanMati } from '@/app/api/usulan/_guard';
 
 
 export async function GET() {
@@ -57,7 +57,10 @@ export async function POST(req: NextRequest) {
     const aturan = aturanConfig(key);
     if (!aturan) return NextResponse.json({ ok: false, message: 'Key tidak valid.' }, { status: 400 });
     if (aturan.menuUsulan) {
-      // Pagu BLUD & Batas Waktu milik menu Usulan — bisa dibuka per orang lewat Pusat Akses (Tahap 5b).
+      // Pagu BLUD & Batas Waktu milik menu Usulan — bisa dibuka per orang lewat Pusat Akses (Tahap 5b). Sakelar modul
+      // Usulan ikut berlaku (L72): layar panelnya tertutup saat modul dimatikan, jalur tulisnya juga.
+      const mati = await usulanMati(session.role);
+      if (mati) return mati;
       const tolakMenu = await tolakKecualiEdit(session, aturan.menuUsulan);
       if (tolakMenu) return tolakMenu;
     } else if (!aturan.peran.includes(session.role)) {

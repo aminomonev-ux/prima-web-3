@@ -6,6 +6,7 @@
 // Bagian E memakai MySQL sungguhan: `cron_jeda` & denyut `drive-arsip` disimpan lalu DIPULIHKAN di akhir.
 // Tanpa DB: GAGAL (bukan dilewati).
 
+import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import mysql from 'mysql2/promise'
@@ -23,7 +24,7 @@ import { barisSakelar } from '../lib/admin/penjaga-aturan'
 let lulus = 0
 const gagal: string[] = []
 function cek(nama: string, syarat: boolean, rincian = '') { if (syarat) lulus++; else gagal.push(rincian ? `${nama} — ${rincian}` : nama) }
-const akar = new URL('..', import.meta.url).pathname
+const akar = fileURLToPath(new URL('..', import.meta.url))
 const baca = (p: string) => readFileSync(join(akar, p), 'utf8')
 const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 
@@ -138,7 +139,9 @@ const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[
   const j = { tugas: ['drive-arsip', 'penjaga', 'tak-dikenal', 'drive-arsip'], sampai: '2026-12-04 12:00:00', oleh: 'sa', alasan: 'pindah server', pada: '2026-12-04 10:00:00' }
   const b = bacaJedaCron(JSON.stringify(j))
   cek('D1 penjaga & tugas tak dikenal dibuang, kembar disatukan', JSON.stringify(b?.tugas) === '["drive-arsip"]')
-  cek('D2 penjaga tidak bisa dijeda', TAK_BISA_DIJEDA.includes('penjaga') && !BISA_DIJEDA.includes('penjaga') && BISA_DIJEDA.length === JADWAL_CRON.length - 1)
+  cek('D2 penjaga tidak bisa dijeda', TAK_BISA_DIJEDA.includes('penjaga') && !BISA_DIJEDA.includes('penjaga') && BISA_DIJEDA.length === JADWAL_CRON.length - TAK_BISA_DIJEDA.length)
+  cek('D2b pencabut wewenang kedaluwarsa tidak bisa dijeda', (['akses-kedaluwarsa', 'promotion-expire'] as const).every((e) => TAK_BISA_DIJEDA.includes(e) && !BISA_DIJEDA.includes(e))
+    && bacaJedaCron(JSON.stringify({ tugas: ['akses-kedaluwarsa', 'promotion-expire'], sampai: '2099-01-01 00:00:00' })) === null)
   cek('D3 isi rusak / tanpa tugas / tanpa tenggat = tidak ada jeda', bacaJedaCron('') === null && bacaJedaCron('{x') === null
     && bacaJedaCron(JSON.stringify({ ...j, tugas: ['penjaga'] })) === null && bacaJedaCron(JSON.stringify({ ...j, sampai: '' })) === null)
   cek('D4 berlaku sebelum tenggat, berhenti sendiri di tenggat', sedangDijeda(b, 'drive-arsip', '2026-12-04 11:59:59')

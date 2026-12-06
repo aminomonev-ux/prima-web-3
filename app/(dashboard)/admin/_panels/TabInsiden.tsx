@@ -255,7 +255,8 @@ export function TabInsiden({ pintasan }: { pintasan: PintasanInsiden }) {
           <div className="ap-card-title">Ambang Penjaga</div>
           <p className="ap-tt-teks">
             Dugaan tercatat bila jumlah peristiwa dalam jendela waktu mencapai ambang. Setiap perubahan tercatat di Jejak
-            Audit (lama → baru). A7 (Super Admin baru) selalu dikabarkan dan tidak bisa diatur.
+            Audit (lama → baru). A7 (Super Admin baru) dan A8 (pemantau dilonggarkan: aturan dimatikan, ambang dinaikkan,
+            jendela dipendekkan, masa tenang/selang dipanjangkan) selalu dikabarkan dan tidak bisa diatur.
           </p>
           {data?.bawaan && (
             <div className="ap-sk-ingat">

@@ -116,9 +116,9 @@ export async function terapkanPembekuan(paksa = false): Promise<{ jadwal: Jadwal
 
 export interface OpsiBekukan { pesan: string; alasan: string; menit: number; lamaJam: number; oleh: string }
 
-export async function bekukanDalam(tx: TxSql, o: OpsiBekukan): Promise<JadwalBeku> {
-  // Langkah yang jatuh tempo diselesaikan dulu supaya penolakan menilai keadaan yang sebenarnya.
-  const { jadwal: lama, sekarang } = await terapkanDalam(tx);
+export async function bekukanDalam(tx: TxSql, o: OpsiBekukan): Promise<{ hasil: JadwalBeku; jejak: string[] }> {
+  // Langkah yang jatuh tempo diselesaikan dulu supaya penolakan menilai keadaan yang sebenarnya; jejaknya dicatat SISTEM.
+  const { jadwal: lama, sekarang, jejak } = await terapkanDalam(tx);
   const tolak = alasanTolakBekukan(lama, sekarang);
   if (tolak) throw new PembekuanError(tolak);
   if (!alasanBekuSah(o.alasan)) throw new PembekuanError(PESAN_ALASAN_BEKU, 400);
@@ -133,12 +133,12 @@ export async function bekukanDalam(tx: TxSql, o: OpsiBekukan): Promise<JadwalBek
     tahap: 'MENUNGGU', sebelum: null, selesai_pada: '', selesai_cara: '', dibuka_oleh: '', dibuka_alasan: '',
   };
   await tulisJadwal(tx, baru);
-  return baru;
+  return { hasil: baru, jejak };
 }
 
 /** Membuka lebih awal (keputusan #4): satu SA + alasan. MENUNGGU = dibatalkan; BERLAKU = sakelar dipulihkan. */
-export async function bukaBekuDalam(tx: TxSql, o: { oleh: string; alasan: string }): Promise<JadwalBeku> {
-  const { jadwal, sekarang } = await terapkanDalam(tx);
+export async function bukaBekuDalam(tx: TxSql, o: { oleh: string; alasan: string }): Promise<{ hasil: JadwalBeku; jejak: string[] }> {
+  const { jadwal, sekarang, jejak } = await terapkanDalam(tx);
   const tolak = alasanTolakBukaBeku(jadwal, o.alasan);
   if (tolak || !jadwal) throw new PembekuanError(tolak ?? 'Tidak ada penghentian penyimpanan yang berjalan.', tolak === PESAN_ALASAN_BEKU ? 400 : 409);
   let cara: JadwalBeku['selesai_cara'] = 'DIBATALKAN';
@@ -151,24 +151,18 @@ export async function bukaBekuDalam(tx: TxSql, o: { oleh: string; alasan: string
     ...jadwal, tahap: 'SELESAI', selesai_pada: sekarang, selesai_cara: cara, dibuka_oleh: o.oleh, dibuka_alasan: o.alasan.trim(),
   };
   await tulisJadwal(tx, baru);
-  return baru;
+  return { hasil: baru, jejak };
 }
 
 /** Kedua tindakan panel; jejak peralihan otomatis yang ikut terselesaikan di dalamnya dicatat SISTEM. */
 export async function bekukanPenyimpanan(o: OpsiBekukan): Promise<JadwalBeku> {
-  const { hasil, jejak } = await withTransaction(async ({ tx }) => {
-    const sebelum = await terapkanDalam(tx);
-    return { hasil: await bekukanDalam(tx, o), jejak: sebelum.jejak };
-  });
+  const { hasil, jejak } = await withTransaction(({ tx }) => bekukanDalam(tx, o));
   await catatSistem(jejak);
   return hasil;
 }
 
 export async function bukaPembekuan(o: { oleh: string; alasan: string }): Promise<JadwalBeku> {
-  const { hasil, jejak } = await withTransaction(async ({ tx }) => {
-    const sebelum = await terapkanDalam(tx);
-    return { hasil: await bukaBekuDalam(tx, o), jejak: sebelum.jejak };
-  });
+  const { hasil, jejak } = await withTransaction(({ tx }) => bukaBekuDalam(tx, o));
   await catatSistem(jejak);
   return hasil;
 }

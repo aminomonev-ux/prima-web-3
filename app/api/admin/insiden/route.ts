@@ -13,7 +13,7 @@ import { bacaAturPusatKendali, bacaStatusTugas, ubahAturPusatKendali } from '@/l
 import {
   daftarInsiden, rincianInsiden, ubahStatusInsiden, InsidenBentrokError, InsidenDitolakError,
 } from '@/lib/admin/penjaga-data';
-import { PenjagaAturSchema, STATUS_INSIDEN, bedaAtur, masihBawaan } from '@/lib/admin/penjaga-aturan';
+import { PenjagaAturSchema, STATUS_INSIDEN, bedaAtur, detailAturUbah, longgarAtur, masihBawaan } from '@/lib/admin/penjaga-aturan';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,7 +101,8 @@ export async function PUT(req: NextRequest) {
     if (beda.length) {
       await writeAuditLog({
         req, eventType: 'PENJAGA_ATURAN_UBAH', userId: session.userId, username: session.username,
-        detail: `Ambang Penjaga: ${beda.join('; ')}`.slice(0, 2000),
+        // A8 membaca penanda pelonggaran di depan kalimat ini.
+        detail: detailAturUbah(beda, longgarAtur(lama.penjaga, baru.penjaga)),
       });
     }
     return NextResponse.json({ ok: true, atur: baru.penjaga, bawaan: masihBawaan(baru.penjaga), berubah: beda.length });

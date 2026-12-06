@@ -5,6 +5,7 @@
 // Konsep: docs/konsep/sistem/CONCEPT-pusat-kendali.md §2.1 K1–K5, §3, §4, §5.3, §9 Tahap 3.
 // Bagian H memakai MySQL sungguhan (kunci `app_config` uji + denyut satu tugas yang dipulihkan). Tanpa DB: GAGAL.
 
+import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -22,7 +23,7 @@ import { bacaCommitGit } from './versi-git.mjs'
 let lulus = 0
 const gagal: string[] = []
 function cek(nama: string, syarat: boolean) { if (syarat) lulus++; else gagal.push(nama) }
-const AKAR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
+const AKAR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const baca = (p: string) => readFileSync(path.join(AKAR, p), 'utf8')
 const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 

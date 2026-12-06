@@ -4,7 +4,7 @@
 // pernah dilihat Penjaga. `null` = sengaja tidak dipantau (perubahan data biasa, lihat, pekerjaan sistem).
 import type { AuditEventType } from './auditlog';
 
-export const GOLONGAN_PANTAU_DAFTAR = ['LOGIN_GAGAL', 'BERKAS_DITOLAK', 'UNDUHAN', 'WEWENANG', 'SAKELAR', 'PENYALAHGUNAAN'] as const;
+export const GOLONGAN_PANTAU_DAFTAR = ['LOGIN_GAGAL', 'BERKAS_DITOLAK', 'UNDUHAN', 'WEWENANG', 'SAKELAR', 'PENYALAHGUNAAN', 'PENJAGA'] as const;
 export type GolonganPantau = typeof GOLONGAN_PANTAU_DAFTAR[number];
 
 export const GOLONGAN_PANTAU: Record<AuditEventType, GolonganPantau | null> = {
@@ -66,7 +66,7 @@ export const GOLONGAN_PANTAU: Record<AuditEventType, GolonganPantau | null> = {
   PROMOTION_APPROVED: 'WEWENANG', PROMOTION_REJECTED: null, PROMOTION_EXPIRED: null, PROMOTION_CANCELLED: null,
   PROMOTION_COMPLETED: 'WEWENANG', PROMOTION_BOOTSTRAP_SUPER_ADMIN: 'WEWENANG',
   PROMOTION_PROBATION_REVOKED: 'WEWENANG', PROMOTION_RECOVERY_USED: 'WEWENANG',
-  PROMOTION_RECOVERY_DENIED: 'PENYALAHGUNAAN', PENJAGA_ATURAN_UBAH: null, PENJAGA_INSIDEN_UBAH: null,
+  PROMOTION_RECOVERY_DENIED: 'PENYALAHGUNAAN', PENJAGA_ATURAN_UBAH: 'PENJAGA', PENJAGA_INSIDEN_UBAH: null,
 };
 
 export function golonganPantau(jenis: string): GolonganPantau | null {

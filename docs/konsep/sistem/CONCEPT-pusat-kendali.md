@@ -532,11 +532,17 @@ Angka ambang **tidak ditulis di repo**.
 | A5 | Sakelar dimatikan-dinyalakan berulang | `CONFIG_UPDATE` (`app_status_*`), `PEMELIHARAAN_KELUAR` | Sedang |
 | A6 | Penyalahgunaan yang sudah dikenali modulnya | `RIMA_QUERY_ABUSE`, `BRUTE_FORCE`, `PROMOTION_BAD_*` | Sedang |
 | A7 | **Baru:** Super Admin baru lahir (bootstrap/promosi ke SA) | `PROMOTION_BOOTSTRAP_SUPER_ADMIN`, `ROLE_CHANGE` ke SA | Tinggi, selalu dikabarkan |
+| A8 | **Baru (audit 6 Des):** pemantau dilonggarkan — aturan dimatikan, ambang dinaikkan, jendela dipendekkan, masa tenang / abaikan A3 / selang lonceng dipanjangkan | `PENJAGA_ATURAN_UBAH` berpenanda `[MELONGGARKAN: …]` | Tinggi, selalu dikabarkan |
 
 Catatan per aturan:
 - A3 bisa sah (cetak akhir bulan), jadi hanya kabar, dengan tombol "abaikan akun ini 7 hari".
 - Tingkat naik satu bila dua aturan berbeda menyala untuk akun yang sama dalam satu jendela.
 - A7 bergantung pada J3; tanpa kolom yang dilebarkan, peristiwanya tidak pernah ada.
+- A8 menutup celah §5.2 ("menaikkan ambang diam-diam adalah cara termudah membutakan pemantau"): dulu perubahan ambang
+  hanya tercatat di Jejak Audit tanpa lonceng. Arah perubahan dihitung route (`longgarAtur`) dan ditulis sebagai penanda di
+  depan kalimat audit (`detailAturUbah`), jadi A8 tidak menebak dari angka; mengetatkan tidak dihitung. A8 sendiri tidak
+  bisa dimatikan — kalau bisa, mematikannya adalah pelonggaran yang tidak terlihat. Penanganan dugaan
+  (`PENJAGA_INSIDEN_UBAH`) tetap tidak dipantau.
 
 ### 6.3 Satu dugaan, satu baris
 
@@ -567,7 +573,7 @@ Catatan per aturan:
   `WEWENANG_KHUSUS` (W1), atau satu orang diubah ≥ ambang kali dalam jendela. Kelahiran Super Admin diambil A7, bukan A4
   juga (satu peristiwa tidak boleh menaikkan tingkat dirinya sendiri).
 - **A5** = `CONFIG_UPDATE` berisi `app_status_* = ` (Sakelar) atau `PEMELIHARAAN_KELUAR`; tulisan cron (tanpa pelaku) tidak.
-- **A7** tidak bisa dimatikan, tanpa ambang, dan tidak pernah ditenangkan.
+- **A7** dan **A8** (`tetap`) tidak bisa dimatikan, tanpa ambang, dan tidak pernah ditenangkan.
 - **Naik tingkat**: aturan LAIN yang masih terbuka untuk akun sama dengan jendela berjarak ≤ 60 menit.
 - **Masa tenang** dihitung dari `ditangani_pada`; A3 yang Diabaikan ditahan `abaikanA3Hari` (bawaan 7).
 - **Status**: BARU → DIPERIKSA/SELESAI/DIABAIKAN, DIPERIKSA → SELESAI/DIABAIKAN; yang ditutup tidak dibuka lagi (sinyal
@@ -721,7 +727,7 @@ Prinsip tiap tahap:
 | **4 — Izin per menu: fondasi + E-Anggaran** ✅ 3 Des | `lib/akses/aturan-menu.ts` + uji pemindai route generik (§13.1), lalu E-Anggaran (9 menu §13.2) + tugasnya | nol | tiap route tulis E-Anggaran berpagar menu; uji pembanding: semua peran tetap EDIT seperti sebelumnya | Tahap 2 (layar pengaturannya) |
 | **5 — Izin per menu: modul lain** | 5a Renaksi ✅ 3 Des · 5b Usulan ✅ 3 Des (panel alur berlantai peran) · 5c IKI ✅ 3 Des · 5d LKJIP ✅ 3 Des — tiap modul satu commit & satu pemasangan, membawa tugas W8-nya | nol | sama seperti Tahap 4, per modul | Tahap 4 |
 | **6 — Wewenang & Dashboard** | 6a Dashboard per kartu ✅ 3 Des · 6b W1 + W5 ✅ 3 Des — W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |
-| **7 — Penjaga fase 1** ✅ 4 Des | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
+| **7 — Penjaga fase 1** ✅ 4 Des | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A8 (A8 susulan audit 6 Des) | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
 | **8 — Bekukan penyimpanan** ✅ 4 Des | §7.1, pintasan dari Insiden (catatan §7.1a) | nol | tulis 503 `MODUL_BACA_SAJA`, baca/cetak tetap jalan, kembali sendiri saat tenggat | Tahap 7 |
 | **9 — Pelengkap** ✅ 4 Des | K6, J2, J1 Excel, R1, R2, jeda tugas terjadwal | nol (build ulang saja) | berkas BBA ditahan terlihat dari Admin; jeda tampil kuning, berhenti sendiri di tenggat | — |
 | nanti | Fase 3/4 Penjaga, TOTP SA, uji pulihkan cadangan, satukan pengubah PDF | butuh Nginx / keputusan baru | | |

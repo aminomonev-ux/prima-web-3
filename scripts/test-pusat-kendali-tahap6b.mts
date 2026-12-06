@@ -5,6 +5,7 @@
 // Konsep: docs/konsep/sistem/CONCEPT-pusat-kendali.md §2.4 (W1, W5), §9 Tahap 6.
 // Bagian E memakai MySQL sungguhan: akun uji `uji.tk6b.*` + baris `drive_uji_terakhir` dipulihkan. Tanpa DB: GAGAL.
 
+import { fileURLToPath } from 'node:url'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { WEWENANG_KHUSUS, wewenangModul, wewenangPeran } from '../lib/akses/wewenang-khusus'
@@ -21,7 +22,7 @@ import * as guard from '../lib/security/guard'
 let lulus = 0
 const gagal: string[] = []
 function cek(nama: string, syarat: boolean, rincian = '') { if (syarat) lulus++; else gagal.push(rincian ? `${nama} — ${rincian}` : nama) }
-const akar = new URL('..', import.meta.url).pathname
+const akar = fileURLToPath(new URL('..', import.meta.url))
 const baca = (p: string) => readFileSync(join(akar, p), 'utf8')
 const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 

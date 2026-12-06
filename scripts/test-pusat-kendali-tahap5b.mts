@@ -121,6 +121,10 @@ function panelLama(role: string): string[] {
     && aturanConfig('email_notif_enabled')?.menuUsulan === undefined
     && cfg.includes('const tolakMenu = await tolakKecualiEdit(session, aturan.menuUsulan);')
     && cfg.includes('} else if (!aturan.peran.includes(session.role)) {') && !cfg.includes('bolehTulisConfig'))
+  const iMati = cfg.indexOf('const mati = await usulanMati(session.role);')
+  cek('C6b /api/config: sakelar Usulan menutup Pagu & Batas Waktu (L72), sebelum izin menu',
+    iMati > cfg.indexOf('if (aturan.menuUsulan) {') && iMati < cfg.indexOf('const tolakMenu = await tolakKecualiEdit(session, aturan.menuUsulan);')
+    && cfg.includes('if (mati) return mati;'))
   const au = kode('app/api/admin/users/route.ts')
   cek('C7 ubah peran oleh ADMIN ikut menu Kelola User; Super Admin tidak', au.includes("if (session.role !== 'SUPER_ADMIN') {\n      const tolakMenu = await tolakKecualiEdit(session, 'kelola-user');"))
 }

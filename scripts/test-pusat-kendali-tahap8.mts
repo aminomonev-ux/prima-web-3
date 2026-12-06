@@ -6,6 +6,7 @@
 // Bagian C memakai MySQL sungguhan di SATU transaksi yang di-ROLLBACK — sakelar global & jadwal asli tidak
 // tersentuh. Tanpa DB: GAGAL (bukan dilewati).
 
+import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import mysql from 'mysql2/promise'
@@ -24,7 +25,7 @@ import { barisSakelar } from '../lib/admin/penjaga-aturan'
 let lulus = 0
 const gagal: string[] = []
 function cek(nama: string, syarat: boolean, rincian = '') { if (syarat) lulus++; else gagal.push(rincian ? `${nama} — ${rincian}` : nama) }
-const akar = new URL('..', import.meta.url).pathname
+const akar = fileURLToPath(new URL('..', import.meta.url))
 const baca = (p: string) => readFileSync(join(akar, p), 'utf8')
 const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 
@@ -216,7 +217,7 @@ if (!process.env.MYSQL_HOST) {
     const awalGlobal: SakelarSebelum = { nilai: 'online', pesan: 'pesan lama global', sampai: '' }
     await setGlobal(awalGlobal)
 
-    const j = await bekukanDalam(tx, opsi)
+    const { hasil: j } = await bekukanDalam(tx, opsi)
     cek('C1 kirim: MENUNGGU, batas = +5 menit, tenggat = batas + 2 jam (jam MySQL)',
       j.tahap === 'MENUNGGU' && detikAntara(j.dikirim, j.batas) === 300 && detikAntara(j.batas, j.sampai) === 7200, JSON.stringify(j))
     cek('C2 kirim belum menyentuh sakelar', JSON.stringify(await global()) === JSON.stringify(awalGlobal))
@@ -235,7 +236,7 @@ if (!process.env.MYSQL_HOST) {
     cek('C7 dijalankan lagi: tidak berlaku dua kali', ulang.jejak.length === 0 && JSON.stringify(await global()) === JSON.stringify(g1))
     cek('C8 buka dengan alasan pendek ditolak 400, sakelar tetap', ((e) => e instanceof PembekuanError && e.status === 400)(
       await coba(() => bukaBekuDalam(tx, { oleh: 'uji.tk8', alasan: 'pendek' }))) && (await global()).nilai === 'readonly')
-    const dibuka = await bukaBekuDalam(tx, { oleh: 'uji.tk8b', alasan: 'Pemeriksaan sudah selesai lebih cepat' })
+    const { hasil: dibuka } = await bukaBekuDalam(tx, { oleh: 'uji.tk8b', alasan: 'Pemeriksaan sudah selesai lebih cepat' })
     cek('C9 dibuka lebih awal: sakelar kembali persis seperti sebelum, SELESAI DIBUKA + pembuka',
       JSON.stringify(await global()) === JSON.stringify(awalGlobal) && dibuka.tahap === 'SELESAI' && dibuka.selesai_cara === 'DIBUKA'
       && dibuka.dibuka_oleh === 'uji.tk8b')
@@ -282,7 +283,7 @@ if (!process.env.MYSQL_HOST) {
 
     // Dibatalkan sebelum mulai.
     await bekukanDalam(tx, opsi)
-    const batal = await bukaBekuDalam(tx, { oleh: 'uji.tk8', alasan: 'Salah kirim, dibatalkan' })
+    const { hasil: batal } = await bukaBekuDalam(tx, { oleh: 'uji.tk8', alasan: 'Salah kirim, dibatalkan' })
     cek('C16 dibatalkan sebelum batas: DIBATALKAN, sakelar tak tersentuh', batal.selesai_cara === 'DIBATALKAN'
       && JSON.stringify(await global()) === JSON.stringify(awalGlobal))
     await geser({ batas: -1, sampai: 60, tahap: 'SELESAI' })
@@ -294,6 +295,25 @@ if (!process.env.MYSQL_HOST) {
     cek('C18 lama > 72 jam & alasan pendek ditolak 400 tanpa menulis', kelamaan instanceof PembekuanError && kelamaan.status === 400
       && alasanPendek instanceof PembekuanError && alasanPendek.status === 400
       && (await bacaBekuSekarang(tx)).jadwal?.tahap === 'SELESAI')
+
+    // Langkah jatuh tempo yang terselesaikan di dalam tombol panel ikut dipulangkan jejaknya (dicatat SISTEM).
+    await setGlobal(awalGlobal)
+    await bekukanDalam(tx, opsi)
+    await geser({ batas: -1, sampai: 60 })
+    const buka = await bukaBekuDalam(tx, { oleh: 'uji.tk8', alasan: 'Selesai sebelum tenggat, dibuka' })
+    cek('C19 buka di tengah: peralihan MULAI yang tertunda ikut jejak, lalu DIBUKA & sakelar pulih',
+      buka.jejak.length === 1 && buka.jejak[0].startsWith('Penyimpanan dihentikan') && buka.hasil.selesai_cara === 'DIBUKA'
+      && JSON.stringify(await global()) === JSON.stringify(awalGlobal), JSON.stringify(buka.jejak))
+    await bekukanDalam(tx, opsi)
+    await geser({ batas: -61, sampai: -1 })
+    const kirimLagi = await bekukanDalam(tx, opsi)
+    cek('C19b kirim baru menuntaskan jadwal lama yang tenggatnya lewat + jejaknya ikut',
+      kirimLagi.jejak.length === 1 && kirimLagi.hasil.tahap === 'MENUNGGU', JSON.stringify(kirimLagi.jejak))
+    await bukaBekuDalam(tx, { oleh: 'uji.tk8', alasan: 'Membersihkan jadwal uji C19b' })
+    const pd = kode('lib/security/pembekuan-data.ts')
+    cek('C20 tombol panel mencatat jejak yang dipulangkan *Dalam',
+      pd.includes('withTransaction(({ tx }) => bekukanDalam(tx, o));\n  await catatSistem(jejak);')
+      && pd.includes('withTransaction(({ tx }) => bukaBekuDalam(tx, o));\n  await catatSistem(jejak);'))
   } catch (e) {
     cek('C99 bagian DB berjalan tanpa galat', false, e instanceof Error ? e.message : String(e))
   } finally {

@@ -6,6 +6,7 @@
 // Bagian D memakai MySQL sungguhan: baris audit uji ber-username `uji.tk7.*`, titik penjaga disimpan lalu dipulihkan,
 // dugaan & audit uji dihapus di akhir. Tanpa DB / tanpa migration-penjaga-insiden.sql: GAGAL.
 
+import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { GOLONGAN_PANTAU, JENIS_PANTAU, GOLONGAN_PANTAU_DAFTAR, jenisGolongan } from '../lib/security/pantau-audit'
@@ -13,6 +14,7 @@ import { JENIS_AUDIT } from '../lib/security/jenis-audit'
 import {
   nilaiPantau, tingkatDugaan, masihTenang, perluLonceng, kalimatInsiden, alasanTolakUbah, bedaAtur, diJamKerja,
   PENJAGA_BAWAAN, ATURAN_PENJAGA, KODE_ATURAN, masihBawaan, peranTujuan, lahirSuperAdmin, barisSakelar,
+  longgarAtur, detailAturUbah, isiLonggar, KODE_BISA_DIATUR,
   type BarisPantau, type PenjagaAtur, type InsidenRingkas,
 } from '../lib/admin/penjaga-aturan'
 import { JADWAL_CRON, JAM_KERJA_BAWAAN } from '../lib/admin/jadwal-cron'
@@ -21,7 +23,7 @@ import { MIGRASI_WAJIB } from '../lib/admin/migrasi-wajib'
 let lulus = 0
 const gagal: string[] = []
 function cek(nama: string, syarat: boolean, rincian = '') { if (syarat) lulus++; else gagal.push(rincian ? `${nama} — ${rincian}` : nama) }
-const akar = new URL('..', import.meta.url).pathname
+const akar = fileURLToPath(new URL('..', import.meta.url))
 const baca = (p: string) => readFileSync(join(akar, p), 'utf8')
 const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 
@@ -39,7 +41,7 @@ const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[
   }
   for (const [j, g] of Object.entries(harap)) cek(`A4 ${j} → ${g}`, (GOLONGAN_PANTAU as Record<string, string | null>)[j] === g)
   cek('A5 perubahan data biasa tidak dipantau', GOLONGAN_PANTAU.BLUD_SAVE_DPA === null && GOLONGAN_PANTAU.LOGIN_SUCCESS === null)
-  cek('A6 jenis Penjaga sendiri tidak dipantau', GOLONGAN_PANTAU.PENJAGA_ATURAN_UBAH === null && GOLONGAN_PANTAU.PENJAGA_INSIDEN_UBAH === null)
+  cek('A6 ubah ambang Penjaga dipantau (A8), penanganan dugaan tidak', GOLONGAN_PANTAU.PENJAGA_ATURAN_UBAH === 'PENJAGA' && GOLONGAN_PANTAU.PENJAGA_INSIDEN_UBAH === null)
 }
 
 // ─── B. Aturan murni (§6.2–6.3) ──────────────────────────────────────────────
@@ -177,7 +179,41 @@ const jam = (hhmmss: string, tgl = '2026-12-03') => `${tgl} ${hhmmss}`
   cek('B18 jam kerja: Kamis 07:00 masuk', diJamKerja(jam('07:00:00'), jk))
   cek('B18b Kamis 06:59 & 17:00 di luar', !diJamKerja(jam('06:59:59'), jk) && !diJamKerja(jam('17:00:00'), jk))
   cek('B18c Minggu di luar', !diJamKerja('2026-12-06 10:00:00', jk))
-  cek('B19 A7 tak bisa diatur', ATURAN_PENJAGA.A7.tetap === true && KODE_ATURAN.length === 8)
+  cek('B19 A7 & A8 tak bisa diatur', ATURAN_PENJAGA.A7.tetap === true && ATURAN_PENJAGA.A8.tetap === true && KODE_ATURAN.length === 9
+    && !(KODE_BISA_DIATUR as string[]).includes('A8') && !('A8' in PENJAGA_BAWAAN.aturan))
+}
+
+
+// A8 — pelonggaran pemantau (§5.2): dimatikan, ambang naik, jendela turun, masa tenang/abaikan/selang naik.
+{
+  const ketat = structuredClone(PENJAGA_BAWAAN); ketat.aturan.A1a.ambang = 3; ketat.aturan.A2.jendelaMenit = 60; ketat.masaTenangJam = 12
+  cek('B21 mengetatkan bukan pelonggaran', longgarAtur(PENJAGA_BAWAAN, ketat).length === 0)
+  const lg = structuredClone(PENJAGA_BAWAAN)
+  lg.aturan.A1a.ambang = 50; lg.aturan.A2.aktif = false; lg.aturan.A3.jendelaMenit = 5
+  lg.masaTenangJam = 72; lg.abaikanA3Hari = 30; lg.selangLoncengJam = 24
+  const isi = longgarAtur(PENJAGA_BAWAAN, lg)
+  cek('B21b keenam bentuk pelonggaran dikenali', isi.length === 6 && isi.includes('A1a ambang 5 → 50') && isi.includes('A2 dimatikan')
+    && isi.includes('A3 jendela 60 → 5 menit') && isi.some((x) => x.startsWith('masa tenang')) && isi.some((x) => x.startsWith('abaikan A3'))
+    && isi.some((x) => x.startsWith('selang lonceng')), isi.join('; '))
+  const nyala = structuredClone(PENJAGA_BAWAAN); nyala.aturan.A2.aktif = false
+  cek('B21c menyalakan kembali bukan pelonggaran', longgarAtur(nyala, PENJAGA_BAWAAN).length === 0)
+  const dLonggar = detailAturUbah(bedaAtur(PENJAGA_BAWAAN, lg), isi)
+  const dKetat = detailAturUbah(bedaAtur(PENJAGA_BAWAAN, ketat), [])
+  cek('B21d penanda hanya pada pelonggaran', isiLonggar({ event_type: 'PENJAGA_ATURAN_UBAH', detail: dLonggar })?.includes('A1a ambang 5 → 50') === true
+    && isiLonggar({ event_type: 'PENJAGA_ATURAN_UBAH', detail: dKetat }) === null && dKetat.startsWith('Ambang Penjaga: '))
+  cek('B21e penanda tak bisa dipalsukan jenis lain', isiLonggar({ event_type: 'CONFIG_UPDATE', detail: dLonggar }) === null)
+  const ubahL = b({ event_type: 'PENJAGA_ATURAN_UBAH', user_id: 9, username: 'sa2', detail: dLonggar, waktu: jam('10:00:00') })
+  const ubahK = b({ event_type: 'PENJAGA_ATURAN_UBAH', user_id: 9, username: 'sa2', detail: dKetat, waktu: jam('10:01:00') })
+  const d = nilai([ubahL, ubahK])
+  cek('B22 A8 menyala sekali per pelaku, baris mengetatkan tidak ikut', kodeDari(d) === 'A8' && d[0].user_id === 9 && d[0].ids.join() === String(ubahL.id), JSON.stringify(d))
+  cek('B22b A8 tingkat Tinggi + lonceng', ATURAN_PENJAGA.A8.tingkat === 'TINGGI' && perluLonceng('A8', 'TINGGI', null))
+  const mati = structuredClone(PENJAGA_BAWAAN); for (const k of KODE_BISA_DIATUR) mati.aturan[k].aktif = false
+  cek('B22c A8 tetap menyala walau semua aturan lain mati', kodeDari(nilai([ubahL], 0, mati)) === 'A8')
+  cek('B22d baris lama (≤ titik) tidak menyala ulang', nilai([ubahL], ubahL.id).length === 0)
+  cek('B22e A8 tidak pernah ditenangkan', !masihTenang('A8', [{ status: 'SELESAI', ditangani_pada: jam('09:00:00') }], jam('09:30:00'), PENJAGA_BAWAAN))
+  cek('B22f kalimat menyebut yang dilonggarkan', kalimatInsiden('A8', { jumlah: 1, username: 'sa2', jendela_mulai: jam('10:00:00'), rinci: d[0].rinci }).includes('A1a ambang 5 → 50'))
+  const rute = kode('app/api/admin/insiden/route.ts')
+  cek('B22g route PUT menulis detail lewat detailAturUbah(beda, longgarAtur(…))', rute.includes('detail: detailAturUbah(beda, longgarAtur(lama.penjaga, baru.penjaga))'))
 }
 
 // Unduhan ribuan baris satu akun: penilaian harus tetap cepat (dua penunjuk, bukan kuadrat).

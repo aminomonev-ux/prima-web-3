@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
-import { MIN_ALASAN_JEDA, PILIHAN_LAMA_JEDA_JAM, TAK_BISA_DIJEDA, type JedaCron } from '@/lib/admin/jeda-cron';
+import { MIN_ALASAN_JEDA, PILIHAN_LAMA_JEDA_JAM, type JedaCron } from '@/lib/admin/jeda-cron';
 import { labelLamaBeku } from '@/lib/security/pembekuan';
 
 interface Tugas { endpoint: string; label: string }
@@ -110,7 +110,8 @@ export function KartuJedaTugas() {
       )}
       <div style={{ fontSize: 11.5, lineHeight: 1.6, color: 'var(--ap-dim)', marginTop: 12 }}>
         Tugas yang dijeda tetap dipanggil Task Scheduler dan tetap tercatat hidup, jadi tampil kuning, bukan merah. Penjaga
-        ({TAK_BISA_DIJEDA.length} tugas) tidak bisa dijeda: pemantau paling dibutuhkan saat aplikasi sedang dibongkar.
+        tidak bisa dijeda (pemantau paling dibutuhkan saat aplikasi sedang dibongkar), begitu juga pencabutan akses
+        berjangka dan promosi kedaluwarsa (menjedanya memperpanjang wewenang yang seharusnya sudah habis).
       </div>
     </div>
   );

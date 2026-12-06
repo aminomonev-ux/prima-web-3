@@ -10,7 +10,7 @@ import { WEWENANG_KHUSUS } from '@/lib/akses/wewenang-khusus';
 import { JENIS_PANTAU, jenisGolongan } from '@/lib/security/pantau-audit';
 import {
   ATURAN_PENJAGA, KODE_BISA_DIATUR, STATUS_TERBUKA, alasanTolakUbah, barisSakelar, detikWib, kalimatInsiden,
-  lahirSuperAdmin, masihTenang, nilaiPantau, perluLonceng, tingkatDugaan, tingkatLebih, tingkatMaks, wibDariDetik,
+  isiLonggar, lahirSuperAdmin, masihTenang, nilaiPantau, perluLonceng, tingkatDugaan, tingkatLebih, tingkatMaks, wibDariDetik,
   type BarisPantau, type Dugaan, type InsidenRingkas, type KodeAturan, type PenjagaAtur, type StatusInsiden, type Tingkat,
 } from '@/lib/admin/penjaga-aturan';
 
@@ -241,7 +241,8 @@ export async function rincianInsiden(id: number): Promise<{ baris: BarisRincian[
      WHERE id BETWEEN ${awal} AND ${akhir} AND event_type IN (${jenis}) AND ${akun}
      ORDER BY id LIMIT 300`);
   const bp = rows.map((x) => ({ ...keBaris(x), ip_address: x.ip_address == null ? null : String(x.ip_address) }));
-  const cocok = bp.filter((b) => kode === 'A5' ? barisSakelar(b) : kode === 'A7' ? lahirSuperAdmin(b) : kode === 'A4' ? !lahirSuperAdmin(b) : true);
+  const cocok = bp.filter((b) => kode === 'A5' ? barisSakelar(b) : kode === 'A7' ? lahirSuperAdmin(b) : kode === 'A4' ? !lahirSuperAdmin(b)
+    : kode === 'A8' ? isiLonggar(b) !== null : true);
   const ada = await queryMany<{ n: unknown }>(sql`SELECT COUNT(*) AS n FROM audit_log WHERE id = ${awal}`);
   return {
     terpangkas: Number(ada[0]?.n ?? 0) === 0,
