@@ -76,13 +76,22 @@ function wib(v: unknown): string | null {
   return String(v).slice(0, 19).replace('T', ' ');
 }
 
+/**
+ * Kapan backup TERAKHIR benar-benar naik = berkas backup terbaru di manifest (`drive_arsip`), TERMASUK yang
+ * sudah dirotasi. BUKAN `drive_health.terakhir_ok_at`: kolom itu "sambungan terakhir berhasil" dan ikut ditulis
+ * Uji Drive untuk semua tujuan — 7 Des 2026 backup terakhir 3 Des, tetapi satu klik Uji membuat Pemeriksaan,
+ * Tugas terjadwal, dan spanduk Drive berbunyi "berhasil 07 Des 07.42". Tabel belum ada = null ('belum').
+ */
+export async function backupTerakhirNaik(): Promise<string | null> {
+  try {
+    const r = await sql`SELECT MAX(dibuat_pada) AS t FROM drive_arsip WHERE tujuan = 'backup_db'` as { t: unknown }[];
+    return wib(r[0]?.t);
+  } catch { return null; }
+}
+
 /** Status backup DB saja (tab Tugas terjadwal, Pemeriksaan) — satu kueri, tanpa membaca folder. Tabel belum ada = 'belum'. */
 export async function statusBackup(): Promise<ReturnType<typeof backupBasi> & { terakhirOk: string | null }> {
-  let terakhirOk: string | null = null;
-  try {
-    const r = await sql`SELECT terakhir_ok_at FROM drive_health WHERE tujuan = 'backup_db' LIMIT 1` as { terakhir_ok_at: unknown }[];
-    terakhirOk = wib(r[0]?.terakhir_ok_at);
-  } catch { terakhirOk = null; }
+  const terakhirOk = await backupTerakhirNaik();
   return { ...backupBasi(terakhirOk, PROSES_MULAI, waktuSekarangWIB()), terakhirOk };
 }
 
@@ -251,6 +260,6 @@ export async function bacaStatusDrive(): Promise<StatusDrive> {
 
   return {
     induk, tujuan, arsip, tabelAda, ujiTerakhir, salinan,
-    backup: backupBasi(kesehatan.get('backup_db')?.terakhir_ok ?? null, PROSES_MULAI, waktuSekarangWIB()),
+    backup: backupBasi(await backupTerakhirNaik(), PROSES_MULAI, waktuSekarangWIB()),
   };
 }

@@ -17,7 +17,7 @@ const baca = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'u
 const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 
 // ── A. Skema: kosong = tanpa email; yang diisi tetap harus email sungguhan ────
-const dasar = { username: 'uji.email', password: 'Sandi-Uji-12345', role: 'UMUM' }
+const dasar = { username: 'uji.email', password: 'Sandi-Contoh-12345', role: 'UMUM' }
 const urai = (email?: unknown) => AdminUserCreateBodySchema.safeParse(email === undefined ? dasar : { ...dasar, email })
 {
   const tanpa = urai()

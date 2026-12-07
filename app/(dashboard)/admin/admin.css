@@ -360,7 +360,17 @@
 .ap-pm-kepala{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:9px;border-bottom:1px solid var(--ap-line);}
 .ap-pm-jam{font-size:10.5px;color:var(--ap-dim);font-family:'JetBrains Mono',monospace;}
 .ap-pm-bersih{display:flex;align-items:center;gap:9px;padding:11px 14px;margin-bottom:14px;border-radius:8px;font-size:11.5px;background:var(--ap-ok-bg);border:1px solid var(--ap-ok-line);color:var(--ap-ok-fg);}
-.ap-pm-daftar{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start;}
+/* Kartu = hanya temuan yang perlu dilihat, setinggi kartu tertinggi di barisnya (`stretch`): dengan `start`
+   satu kartu berincian meninggalkan ruang kosong di bawah kartu sebarisnya. Yang bersih jadi daftar ringkas. */
+.ap-pm-daftar{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:stretch;}
+.ap-pm-daftar + .ap-pm-bersih-daftar{margin-top:12px;}
+.ap-pm-bersih-daftar{padding:0;overflow:hidden;}
+.ap-pm-bersih-judul{padding:10px 16px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ap-dim);border-bottom:1px solid var(--ap-line-tipis);}
+.ap-pm-baris + .ap-pm-baris{border-top:1px solid var(--ap-line-tipis);}
+.ap-pm-baris-kepala{display:flex;align-items:center;gap:9px;width:100%;padding:9px 16px;border:none;background:none;cursor:pointer;text-align:left;font-family:inherit;color:var(--ap-dim);}
+.ap-pm-baris-kepala:hover{background:var(--ap-aksen-bg);}
+.ap-pm-baris-kepala .ap-pm-judul{font-weight:600;}
+.ap-pm-baris-isi{display:flex;flex-direction:column;gap:9px;padding:2px 16px 14px 40px;}
 .ap-pm{padding:16px 18px;display:flex;flex-direction:column;gap:9px;border-left:3px solid var(--ap-line);}
 .ap-pm.merah{border-left-color:var(--ap-bad);}
 .ap-pm.kuning{border-left-color:var(--ap-warn);}

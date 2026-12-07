@@ -825,18 +825,32 @@ $secret = (Get-Content 'D:\APLIKASI\prima-web-3\.env.local' |
            Where-Object { $_ -match '^CRON_SECRET=' }) -replace '^CRON_SECRET=', ''
 $secret = $secret.Trim().Trim('"')
 
-try {
-  Invoke-RestMethod -Method Post `
-    -Uri "http://localhost:3000/api/cron/$Endpoint" `
-    -Headers @{ Authorization = "Bearer $secret" } `
-    -TimeoutSec 120 | Out-Null
-  "$(Get-Date -f s) OK $Endpoint" | Add-Content 'D:\APLIKASI\logs\cron.log'
-} catch {
-  "$(Get-Date -f s) GAGAL $Endpoint - $($_.Exception.Message)" | Add-Content 'D:\APLIKASI\logs\cron.log'
+# Jadwal yang terlewat dikejar Task Scheduler pada DETIK laptop menyala - aplikasinya baru hidup beberapa
+# menit kemudian. Selama aplikasi BELUM BISA DIHUBUNGI skrip menunggu (sampai 10 menit) lalu mencoba lagi.
+# Galat lain (401, 500, batas waktu) TIDAK diulang: permintaannya sudah sampai ke aplikasi.
+$batas = (Get-Date).AddMinutes(10)
+while ($true) {
+  try {
+    Invoke-RestMethod -Method Post `
+      -Uri "http://localhost:3000/api/cron/$Endpoint" `
+      -Headers @{ Authorization = "Bearer $secret" } `
+      -TimeoutSec 120 | Out-Null
+    "$(Get-Date -f s) OK $Endpoint" | Add-Content 'D:\APLIKASI\logs\cron.log'
+    exit 0
+  } catch {
+    $belumHidup = ($_.Exception -is [System.Net.WebException]) -and
+                  ($_.Exception.Status -eq [System.Net.WebExceptionStatus]::ConnectFailure)
+    if ($belumHidup -and (Get-Date) -lt $batas) { Start-Sleep -Seconds 30; continue }
+    "$(Get-Date -f s) GAGAL $Endpoint - $($_.Exception.Message)" | Add-Content 'D:\APLIKASI\logs\cron.log'
+    exit 1
+  }
 }
 ```
 
-### 9.1 Laptop yang dimatikan tiap malam — tiga setelan wajib
+Kode keluar 1 saat gagal itu disengaja: Task Scheduler baru mencoba lagi (§9.1 nomor 4) kalau tugasnya
+melapor gagal.
+
+### 9.1 Laptop yang dimatikan tiap malam — empat setelan wajib
 
 Task Scheduler **melewatkan** jadwal yang jatuh saat mesin mati dan **menolak memulai**
 tugas saat laptop memakai baterai — keduanya tanpa log, tanpa pesan. Terukur di server:
@@ -847,6 +861,11 @@ melaporkan jadwal berikutnya dengan wajar; yang membongkarnya `cron.log`.
 2. **Jam kerja** (08:30, 12:00), bukan dini hari dan bukan sore: laptop server dimatikan
    sekitar jam 15.00, jadi jadwal sore baru jalan keesokan paginya lewat `-StartWhenAvailable`.
 3. **`-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries`**.
+4. **`-RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 10)`** — tugas yang gagal dicoba lagi sampai
+   tiga kali. Jadwal yang terlewat dikejar pada detik laptop menyala, saat MySQL dan aplikasi belum hidup
+   (7 Des 2026: backup dan cadangan BLUD kejaran sama-sama gagal pukul 06.21, MySQL hidup 06.33, dan
+   keduanya baru jalan lagi pada jadwal berikutnya). `cron.ps1` dan `backup-db.js` sudah menunggu sendiri
+   sampai 10 menit; setelan ini jaring kedua untuk sebab lain (internet belum tersambung).
 
 Pelajarannya melampaui baterai: **jangan percaya `LastRunTime` sendirian — selalu sediakan
 log yang ditulis tugasnya sendiri.**
@@ -870,6 +889,7 @@ function Pasang-CronPrima {
   $act = New-ScheduledTaskAction -Execute 'powershell.exe' `
     -Argument "-ExecutionPolicy Bypass -File D:\APLIKASI\cron.ps1 -Endpoint $Endpoint"
   $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 10) `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew
   Register-ScheduledTask -TaskName $Nama -Action $act -Trigger $Pemicu `
     -Settings $set -User 'SYSTEM' -RunLevel Highest -Force
@@ -899,6 +919,12 @@ Kalau tugas lama sudah terpasang tanpa izin baterai, perbaiki tanpa menimpa sete
 
 ```powershell
 Get-ScheduledTask -TaskName 'PRIMA*' | ForEach-Object { $s = $_.Settings; $s.DisallowStartIfOnBatteries = $false; $s.StopIfGoingOnBatteries = $false; Set-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath -Settings $s | Out-Null; "diperbaiki: $($_.TaskName)" }
+```
+
+Coba-lagi untuk tugas yang sudah terpasang (termasuk `PRIMA Backup DB`; `hidupkan aplikasi` dilewati):
+
+```powershell
+Get-ScheduledTask | Where-Object { $_.TaskName -like 'PRIMA*' -and $_.TaskName -notmatch 'hidupkan' } | ForEach-Object { $s = $_.Settings; $s.RestartCount = 3; $s.RestartInterval = 'PT10M'; Set-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath -Settings $s | Out-Null; "coba-lagi dipasang: $($_.TaskName)" }
 ```
 
 ⚠️ Jangan `Set-ScheduledTask -Settings (New-ScheduledTaskSettingsSet …)` untuk mengubah satu
@@ -1209,6 +1235,7 @@ $node = 'C:\Program Files\nodejs\node.exe'   # hasil §1.2
 $aksi = New-ScheduledTaskAction -Execute $node -Argument 'scripts\backup-db.js' -WorkingDirectory $app
 $jam  = New-ScheduledTaskTrigger -Daily -At 12:00
 $atur = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+          -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 10) `
           -ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName 'PRIMA Backup DB' `
   -Description 'Backup harian MySQL PRIMA -> Google Drive. Panduan: docs\panduan\PANDUAN-instalasi-prima.md §14' `
@@ -1220,7 +1247,8 @@ Keluarannya satu baris `PRIMA Backup DB   Ready`.
 | Setelan | Alasan |
 |---|---|
 | **Jam 12:00** | laptop mati tiap malam. Jadwal 01:00 baru jalan pagi saat laptop menyala — persis saat MySQL mungkin belum siap (terbukti: `Can't connect to MySQL` dua hari berturut-turut). `mysqldump --single-transaction` tidak mengunci tabel, jadi jam kerja tidak mengganggu pemakai |
-| `-StartWhenAvailable` | laptop mati/tidur jam 12:00 → backup menyusul begitu menyala |
+| `-StartWhenAvailable` | laptop mati/tidur jam 12:00 → backup menyusul begitu menyala. Kejarannya jatuh saat MySQL belum hidup, jadi skrip **menunggu MySQL sampai 10 menit** (`BACKUP_TUNGGU_DB_MENIT`; log `DB-TUNGGU` lalu `DB-SIAP`) sebelum menyerah |
+| coba-lagi 3× selang 10 menit | jaring kedua kalau sebabnya bukan MySQL (internet belum tersambung): skrip keluar dengan kode 1, Task Scheduler mengulanginya |
 | izin baterai | tanpa ini backup berhenti diam-diam saat kabel dicabut |
 | `SYSTEM` + highest | jalan walau tak ada yang login, tanpa sandi Windows tersimpan, tanpa jendela hitam |
 | path lengkap Node + `MYSQLDUMP_PATH` | `SYSTEM` tidak melihat PATH akun Anda |

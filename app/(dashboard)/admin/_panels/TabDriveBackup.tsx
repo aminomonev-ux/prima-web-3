@@ -395,7 +395,7 @@ export function TabDriveBackup() {
         <div className="ap-card-title">Kesehatan per tujuan</div>
         <div className="ap-table-wrap">
           <table className="ap-table">
-            <thead><tr><th>Tujuan</th><th>Folder</th><th>Terakhir berhasil</th><th>Terakhir gagal</th></tr></thead>
+            <thead><tr><th>Tujuan</th><th>Folder</th><th>Sambungan terakhir berhasil</th><th>Terakhir gagal</th></tr></thead>
             <tbody>
               {s.tujuan.map((t) => (
                 <tr key={t.tujuan}>
@@ -417,6 +417,11 @@ export function TabDriveBackup() {
               ))}
             </tbody>
           </table>
+        </div>
+        {/* 7 Des 2026: kolom ini dibaca sebagai "backup terakhir", padahal Uji yang berhasil ikut mengisinya. */}
+        <div style={{ fontSize: 11.5, lineHeight: 1.6, color: 'var(--ap-dim)', marginTop: 8 }}>
+          Kolom sambungan mencatat unggahan atau Uji terakhir yang berhasil ke folder itu, bukan tanggal backup. Tanggal backup
+          yang sebenarnya ada di daftar Backup database terbaru di bawah.
         </div>
       </div>
 

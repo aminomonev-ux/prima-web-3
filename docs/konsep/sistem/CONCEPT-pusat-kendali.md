@@ -470,6 +470,16 @@ aturannya dua tingkat. Satu baris `.ap-body .btn-prima:not([data-size])` mengemb
 
 Regresi: `npx tsx --env-file=.env.local scripts/test-email-opsional.mts` (31; bagian C MySQL di transaksi ROLLBACK).
 
+#### 2.4e Halaman Pemeriksaan: kartu hanya untuk yang perlu dilihat (7 Des, nol migrasi/endpoint)
+
+Dulu ke-15 pemeriksaan digambar sebagai kartu setinggi isinya dalam satu kisi dua kolom. Satu kartu berincian
+panjang meninggalkan ruang kosong di bawah kartu sebarisnya, dan belasan paragraf "bersih" menenggelamkan yang
+perlu dibaca. Kini per golongan: temuan merah/kuning tetap kartu (sebaris sama tinggi, `align-items: stretch`),
+yang bersih jadi **daftar satu baris per butir** ("Tidak ada masalah · n pemeriksaan") yang rinciannya dibuka per
+baris. Isi kartu dan isi baris SATU komponen (`IsiTemuan`) — pintasan "Buka …" tidak ditulis dua kali.
+Sumber "backup terakhir" di temuan Backup database ikut dibetulkan: lihat `CONCEPT-drive-terpusat.md` §21.
+Regresi: `test-backup-tahan-boot.mts` bagian F.
+
 **W9. Ganti peran tidak lagi menghapus diam-diam. (K)**
 - **Aturan tetap.** Pengaturan khusus melekat pada jabatan, jadi ganti peran tetap membersihkannya (keputusan lama).
 - **Yang berubah.** Sebelum Simpan, spanduk menyebut tiap menu khusus yang akan hilang beserta hasilnya di peran

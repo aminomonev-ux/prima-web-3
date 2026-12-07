@@ -21,6 +21,8 @@
 //                                    backup TIDAK dibuat (fail-closed, jangan
 //                                    kirim dump polos ke cloud)
 //   BACKUP_RETENTION               — opsional, default 30 file
+//   BACKUP_TUNGGU_DB_MENIT         — opsional, default 10: lama menunggu MySQL menjawab sebelum menyerah
+//                                    (backup kejaran jalan saat laptop baru menyala; 0 = tidak menunggu)
 //   MYSQLDUMP_PATH                 — opsional, default 'mysqldump' di PATH
 //
 // Restore: node scripts/backup-decrypt.js <file.enc>  → hasilkan .sql,
@@ -32,6 +34,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { pipeline } = require('stream/promises');
+const { tungguSiap, pesanGalat } = require('./tunggu-siap');
 
 const ROOT = path.resolve(__dirname, '..');
 const PENDING_DIR = path.join(ROOT, 'backups-pending');
@@ -41,6 +44,8 @@ const ENC_MAGIC = Buffer.from('PRIMABK1'); // format marker utk backup-decrypt.j
 const JAKARTA_OFFSET_MS = 7 * 60 * 60 * 1000;
 /** Kunci anti-tumpang-tindih yang lebih tua dari ini dianggap tertinggal proses yang mati. */
 const UMUR_KUNCI_BASI_MS = 2 * 60 * 60 * 1000;
+const TUNGGU_DB_BAWAAN_MENIT = 10;
+const SELANG_TUNGGU_DB_MS = 15_000;
 
 class FatalError extends Error {}
 
@@ -119,6 +124,37 @@ async function db() {
   return koneksi;
 }
 
+/**
+ * Tunggu MySQL menjawab sebelum apa pun dikerjakan. Tanpa ini backup kejaran (laptop baru menyala) gagal
+ * tiga kali sekaligus: folder tujuan tak terbaca (petanya di app_config), kegagalannya tak tercatat
+ * (drive_health), dan mysqldump ditolak — lalu baru dicoba lagi pada jadwal berikutnya.
+ * Galat yang BUKAN soal sambungan (sandi, nama basis data) tidak ditunggu: perilaku lama dipertahankan,
+ * catatan dilewati dan mysqldump yang melapor.
+ */
+async function tungguMysql() {
+  const isian = parseInt(process.env.BACKUP_TUNGGU_DB_MENIT ?? '', 10);
+  const menit = Number.isFinite(isian) && isian >= 0 ? isian : TUNGGU_DB_BAWAAN_MENIT;
+  const h = await tungguSiap({
+    coba: async () => {
+      try { await (await db()).query('SELECT 1'); }
+      catch (e) {
+        if (koneksi) { try { await koneksi.end(); } catch { /* sudah putus */ } }
+        koneksi = null;
+        throw e;
+      }
+    },
+    batasMs: menit * 60_000,
+    selangMs: SELANG_TUNGGU_DB_MS,
+    saatMenunggu: (e) => log('DB-TUNGGU', `MySQL belum menjawab (${pesanGalat(e)}) — menunggu sampai ${menit} menit`),
+  });
+  if (h.siap) {
+    if (h.percobaan > 1) log('DB-SIAP', `MySQL menjawab sesudah ${Math.round(h.lamaMs / 1000)} detik (${h.percobaan} percobaan)`);
+    return;
+  }
+  if (h.bukanSambungan) { log('DB-CATAT', `catatan Drive dilewati, MySQL menolak: ${pesanGalat(h.galat)}`); return; }
+  fail(`MySQL tidak menjawab selama ${menit} menit (${pesanGalat(h.galat)}). Backup dibatalkan; jalankan lagi sesudah MySQL hidup.`);
+}
+
 /** Golongan galat — cermin `jenisGalatDrive` (lib/services/drive.ts). */
 function jenisGalat(e) {
   const alasan = [...((e && e.errors) || []).map((x) => String(x && x.reason)), String(e && e.response && e.response.data && e.response.data.error)];
@@ -142,7 +178,7 @@ async function catatKesehatanTujuan(tujuan, galat, kodeTimpa) {
       await c.execute('INSERT INTO drive_health (tujuan, terakhir_gagal_at, pesan, kode, jumlah_gagal) VALUES (?, NOW(), ?, ?, 1) ON DUPLICATE KEY UPDATE terakhir_gagal_at = NOW(), pesan = VALUES(pesan), kode = VALUES(kode), jumlah_gagal = jumlah_gagal + 1',
         [tujuan, pesan, kodeTimpa ?? jenisGalat(galat)]);
     }
-  } catch (e) { log('CATAT-FAIL', `drive_health: ${e.message}`); }
+  } catch (e) { log('CATAT-FAIL', `drive_health: ${pesanGalat(e)}`); }
 }
 const catatKesehatan = (galat, kodeTimpa) => catatKesehatanTujuan('backup_db', galat, kodeTimpa);
 
@@ -153,7 +189,7 @@ async function catatArsip(r) {
     await c.execute("INSERT IGNORE INTO drive_arsip (tujuan, file_id, nama, ukuran, sha256, folder_id, sumber, dibuat_pada) VALUES ('backup_db', ?, ?, ?, ?, ?, 'backup_db', NOW())",
       [r.fileId, r.nama, r.ukuran, r.sha256, r.folderId]);
     return true;
-  } catch (e) { log('CATAT-FAIL', `drive_arsip: ${e.message}`); return false; }
+  } catch (e) { log('CATAT-FAIL', `drive_arsip: ${pesanGalat(e)}`); return false; }
 }
 
 // ─── mysqldump → gzip → AES-256-GCM → file ──────────────────────────────────
@@ -492,6 +528,9 @@ async function main() {
     return;
   }
   try {
+    // 0. MySQL dulu: folder tujuan, catatan kesehatan, dan dump semuanya bergantung padanya.
+    await tungguMysql();
+
     const drive = getDriveClient();
     // Folder gagal disiapkan (internet mati, induk salah) → dump TETAP dibuat & ditaruh di
     // backups-pending/, persis seperti unggahan gagal. Backup yang batal karena Drive lebih
@@ -500,7 +539,7 @@ async function main() {
     try { folderId = await folderBackup(drive); }
     catch (e) {
       if (e instanceof FatalError) throw e;
-      log('FOLDER-FAIL', `folder backup tidak bisa disiapkan: ${e.message}`);
+      log('FOLDER-FAIL', `folder backup tidak bisa disiapkan: ${pesanGalat(e)}`);
       await catatKesehatan(e);
       process.exitCode = 1;
     }
