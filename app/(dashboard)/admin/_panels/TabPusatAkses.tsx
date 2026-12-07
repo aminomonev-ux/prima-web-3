@@ -63,7 +63,7 @@ import { TabelOrangModul } from './TabelOrangModul';
 
 type Izin = 'EDIT' | 'LIHAT' | 'TIDAK';
 type Orang = {
-  id: number; username: string; nama_lengkap: string | null; email: string;
+  id: number; username: string; nama_lengkap: string | null; email: string | null;
   role: string; status: string; last_login: string | null;
   deleted_at: string | null; sesi_aktif: number;
   /** Jumlah baris izin menu yang tersimpan khusus untuk orang ini (semua modul). */
@@ -738,7 +738,7 @@ export function TabPusatAkses(
             <div className="ap-pa-kepala">
               <div>
                 <div className="ap-pa-judul">{u.nama_lengkap || u.username}</div>
-                <div className="ap-pa-sub">{u.username} · {u.email}</div>
+                <div className="ap-pa-sub">{u.username} · {u.email || 'tanpa email'}</div>
               </div>
               {u.deleted_at && <span className="ap-badge badge-gray">DIARSIPKAN {tgl(u.deleted_at)}</span>}
             </div>
@@ -1311,7 +1311,7 @@ function BuatAkun({ onTutup, onJadi }: { onTutup: () => void; onJadi: (id: numbe
     setKerja(true);
     const j = await fetchJson('/api/admin/users', {
       method: 'POST',
-      body: JSON.stringify({ username: username.trim(), email: email.trim(), password: sandi, role, nama_lengkap: nama.trim() || undefined }),
+      body: JSON.stringify({ username: username.trim(), email: email.trim() || undefined, password: sandi, role, nama_lengkap: nama.trim() || undefined }),
     }) as { ok: boolean; message?: string; data?: { id: number } };
     setKerja(false);
     if (!j.ok) { toast.error(j.message ?? 'Gagal membuat akun.'); return; }
@@ -1333,8 +1333,8 @@ function BuatAkun({ onTutup, onJadi }: { onTutup: () => void; onJadi: (id: numbe
         <div className="ap-pa-form">
           <label className="ap-sk-lbl">Username</label>
           <input className="ap-input" value={username} onChange={e => setU(e.target.value)} placeholder="budi.s"/>
-          <label className="ap-sk-lbl">Email</label>
-          <input className="ap-input" type="email" value={email} onChange={e => setE(e.target.value)} placeholder="budi@rsjd.go.id"/>
+          <label className="ap-sk-lbl">Email (opsional)</label>
+          <input className="ap-input" type="email" value={email} onChange={e => setE(e.target.value)} placeholder="Kosongkan kalau tidak punya"/>
           <label className="ap-sk-lbl">Nama lengkap</label>
           <input className="ap-input" value={nama} onChange={e => setN(e.target.value)} placeholder="Budi Santoso"/>
           <label className="ap-sk-lbl">Peran</label>
@@ -1351,7 +1351,7 @@ function BuatAkun({ onTutup, onJadi }: { onTutup: () => void; onJadi: (id: numbe
         </div>
         <div className="ap-row" style={{ marginTop: 14, justifyContent: 'flex-end', gap: 8 }}>
           <PrimaButton variant="ghost" onClick={onTutup}>Batal</PrimaButton>
-          <PrimaButton variant="primary" disabled={kerja || !username.trim() || !email.trim()} onClick={() => void kirim()}>
+          <PrimaButton variant="primary" disabled={kerja || !username.trim()} onClick={() => void kirim()}>
             Buat akun
           </PrimaButton>
         </div>

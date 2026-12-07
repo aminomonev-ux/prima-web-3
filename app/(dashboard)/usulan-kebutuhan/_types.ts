@@ -52,7 +52,7 @@ export interface ItemForm {
 }
 
 export interface UserRow {
-  id: number; username: string; nama_lengkap: string; email: string;
+  id: number; username: string; nama_lengkap: string; email: string | null;
   role: string; status: string; email_verified: boolean; created_at: string;
   // D1 (T-8): dua fakta yang `GET /api/admin/users` SUDAH kirim sejak lama, tapi tidak
   // pernah disebut tipenya — jadi tidak pernah dipakai. Keduanya yang membuat kalimat

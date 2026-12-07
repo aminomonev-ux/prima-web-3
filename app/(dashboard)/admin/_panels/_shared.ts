@@ -28,7 +28,7 @@ export interface SessionRow {
 }
 
 export interface UserRow {
-  id: number; username: string; nama_lengkap: string | null; email: string;
+  id: number; username: string; nama_lengkap: string | null; email: string | null;
   role: string; status: string;
   app_access: string[] | null; created_at: string;
   promotion_locked_until?: string | null;

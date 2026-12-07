@@ -107,7 +107,7 @@ export function KelolaUserPanel({
                   </div>
                 </td>
                 <td style={{fontSize:12,color:isLight?'#374151':'#B5D4F4'}}>{u.nama_lengkap || '-'}</td>
-                <td style={{fontSize:11,color:isLight?'#6B7280':'#85B7EB'}}>{u.email}</td>
+                <td style={{fontSize:11,color:isLight?'#6B7280':'#85B7EB'}}>{u.email || '—'}</td>
                 <td>
                   {u.role === 'SUPER_ADMIN' || kunci.dikunci ? (
                     <span style={{fontSize:11,fontWeight:700,color:isLight?'#6D28D9':'#A78BFA',background:isLight?'rgba(124,92,252,.10)':'rgba(124,92,252,.15)',padding:'3px 10px',borderRadius:99}}>{ROLE_LABELS[u.role] ?? u.role}</span>

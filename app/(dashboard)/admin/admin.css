@@ -55,6 +55,9 @@
 .ap-body *,
 .ap-body *::before,
 .ap-body *::after{box-sizing:border-box;margin:0;padding:0;}
+/* Reset di atas sekuat `.btn-prima` (satu kelas) dan dimuat belakangan, jadi menelan padding PrimaButton ukuran
+   biasa: "Batal"/"Buat akun"/"Simpan" tampil tanpa ruang. Ukuran sm/lg selamat karena aturannya dua tingkat. */
+.ap-body .btn-prima:not([data-size]){padding:8px 16px;}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    TOKEN — mode gelap (bawaan)

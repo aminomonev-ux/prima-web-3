@@ -131,7 +131,12 @@ export type AdminUsersPatchBody = z.infer<typeof AdminUsersPatchBodySchema>;
 export const AdminUserCreateBodySchema = z.object({
   username:     z.string().min(3, 'Username minimal 3 karakter').max(50)
                  .regex(/^[a-zA-Z0-9_\-\.]+$/, 'Username hanya huruf, angka, _ - .'),
-  email:        z.string().email('Format email tidak valid'),
+  // Opsional sejak 2026-12-07 (migration-users-email-opsional.sql): kosong / tidak dikirim = akun tanpa email (NULL).
+  // Yang DIISI tetap harus berformat email dan unik — "-" atau teks karangan ditolak, bukan disimpan.
+  email:        z.preprocess(
+                  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+                  z.string().trim().max(100, 'Email paling panjang 100 huruf').email('Format email tidak valid').optional(),
+                ),
   password:     StrongPasswordSchema,
   role:         AssignableRoleEnum,
   nama_lengkap: z.string().max(100).optional(),

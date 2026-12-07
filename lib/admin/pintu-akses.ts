@@ -127,7 +127,7 @@ export type BlokMenu = {
 
 export type BerkasOrang = {
   user: {
-    id: number; username: string; nama_lengkap: string | null; email: string
+    id: number; username: string; nama_lengkap: string | null; email: string | null
     role: string; status: string; last_login: string | null; created_at: string | null
     promotion_locked_until: string | null
     probationary_until: string | null; probationary_from_role: string | null

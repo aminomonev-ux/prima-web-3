@@ -15,7 +15,7 @@
 CREATE TABLE IF NOT EXISTS users (
   id                  INT             NOT NULL AUTO_INCREMENT PRIMARY KEY,
   username            VARCHAR(50)     NOT NULL UNIQUE,
-  email               VARCHAR(100)    NOT NULL UNIQUE,
+  email               VARCHAR(100)    NULL DEFAULT NULL UNIQUE,  -- opsional sejak migration-users-email-opsional.sql; yang diisi tetap unik
   password_hash       VARCHAR(255)    NOT NULL,
   nama_lengkap        VARCHAR(100)    DEFAULT NULL,
   role                VARCHAR(50)     NOT NULL DEFAULT 'UMUM',

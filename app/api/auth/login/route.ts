@@ -216,7 +216,8 @@ export async function POST(req: NextRequest) {
       userId:   user.id,
       username: user.username,
       role:     user.role,
-      email:    user.email,
+      // Akun tanpa email (opsional sejak 2026-12-07): bentuk token tetap string, kosong = tidak punya.
+      email:    user.email ?? '',
     }, sessionId);
     await setSessionCookie(token);
     await writeAuditLog({ req, eventType: 'LOGIN_SUCCESS', userId: user.id, username: user.username });

@@ -447,6 +447,29 @@ sehari-hari. ±870 kalimat dari 22 layar dan 14 berkas aturan dikumpulkan lalu d
 Nama yang memang nama (Task Scheduler, HSTS, nama berkas dan variabel `.env.local`) tetap. Kalimat untuk pengguna
 biasa di luar Pusat Kendali (modal pemeliharaan di tiap tab) tidak disentuh selain pesan bawaan keluar otomatis.
 
+#### 2.4d Email akun opsional + tombol Admin Panel (7 Des, mig `migration-users-email-opsional.sql`)
+
+**Email.** Di edisi kantor email tidak dipakai untuk masuk (login lewat username), pengiriman email tidak terpasang,
+dan reset kata sandi lewat Super Admin — tetapi `users.email` `NOT NULL`, jadi admin terpaksa mengarang alamat ("-"
+ditolak format). Keputusan pemilik: **kolom boleh kosong** (cara A), bukan alamat karangan otomatis.
+
+- Migrasi hanya melonggarkan kolom ke `NULL`. Indeks uniknya tetap: MySQL mengizinkan banyak `NULL`, jadi email yang
+  **diisi** tetap tidak boleh kembar. Tidak ada baris yang diubah.
+- `AdminUserCreateBodySchema`: kosong / tidak dikirim = tanpa email; yang diisi tetap harus berformat email (≤ 100
+  huruf). Route menulis `NULL` dan melewati pemeriksaan kembar. Kalau migrasinya belum dijalankan, route menjawab 409
+  `MIGRASI_BELUM` yang menyebut nama berkasnya — bukan 500 tanpa sebab.
+- Layar: "Email (opsional)", tombol Buat akun cukup menunggu username; berkas orang menulis "tanpa email", Kelola User
+  (Usulan) menulis "—". Token login tetap berbentuk string (`user.email ?? ''`).
+- Pembaca email lain sudah menyaring kosong sejak awal (email promosi, pencocokan pemegang folder Drive di Tinjauan).
+- **Kalau suatu saat email dibutuhkan lagi** (aplikasi dibuka untuk umum): wajibkan lagi di skema & modal, minta akun
+  yang kosong melengkapi, baru kunci kolomnya `NOT NULL`. Kolom dan fitur emailnya tidak dibuang.
+
+**Tombol.** Reset `.ap-body * { padding: 0 }` sekuat `.btn-prima` (satu kelas) dan dimuat belakangan, jadi menelan
+padding PrimaButton ukuran biasa di SELURUH Admin Panel (Batal, Buat akun, Simpan). Ukuran sm/lg selamat karena
+aturannya dua tingkat. Satu baris `.ap-body .btn-prima:not([data-size])` mengembalikannya.
+
+Regresi: `npx tsx --env-file=.env.local scripts/test-email-opsional.mts` (31; bagian C MySQL di transaksi ROLLBACK).
+
 **W9. Ganti peran tidak lagi menghapus diam-diam. (K)**
 - **Aturan tetap.** Pengaturan khusus melekat pada jabatan, jadi ganti peran tetap membersihkannya (keputusan lama).
 - **Yang berubah.** Sebelum Simpan, spanduk menyebut tiap menu khusus yang akan hilang beserta hasilnya di peran
