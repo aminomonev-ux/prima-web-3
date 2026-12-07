@@ -188,7 +188,7 @@ export function PromotionRequestsPanel({ onJumlahMenunggu }: { onJumlahMenunggu?
           <thead>
             <tr style={{ background: 'rgba(124,92,252,0.08)' }}>
               <th style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--ap-dim)', fontWeight: 600 }}>Pemohon</th>
-              <th style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--ap-dim)', fontWeight: 600 }}>Dari → Ke</th>
+              <th style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--ap-dim)', fontWeight: 600 }}>Perubahan peran</th>
               <th style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--ap-dim)', fontWeight: 600 }}>Status</th>
               <th style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--ap-dim)', fontWeight: 600 }}>Diajukan</th>
               <th style={{ padding: '10px 12px', textAlign: 'right', color: 'var(--ap-dim)', fontWeight: 600 }}>Aksi</th>

@@ -177,7 +177,7 @@ export function TabSecurityStatus() {
           <div className="ap-card">
             <div className="ap-card-title">STATISTIK SESI</div>
             {[['Total',stats?.sessions?.total??'-','cyan'],['Aktif',stats?.sessions?.aktif??'-','green'],
-              ['Idle >30m',stats?.sessions?.idle??'-','yellow'],['Terkunci',stats?.users?.locked??'-','red'],
+              ['Diam >30 menit',stats?.sessions?.idle??'-','yellow'],['Terkunci',stats?.users?.locked??'-','red'],
               ['Menunggu',stats?.users?.menunggu??'-','yellow'],
             ].map(([k,v,c])=>(
               <div key={k as string} style={{display:'flex',justifyContent:'space-between',padding:'5px 0',borderBottom:'1px solid var(--ap-line-tipis)',fontSize:11}}>

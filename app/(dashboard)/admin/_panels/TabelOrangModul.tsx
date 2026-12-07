@@ -166,7 +166,7 @@ export function TabelOrangModul({ isSA, modulAwal, onBukaOrang, onKotor }: {
       </div>
 
       <div style={{ fontSize: 11, color: 'var(--ap-dim)', marginBottom: 12, lineHeight: 1.7 }}>
-        Klik sel untuk mengganti <b>Ubah → Lihat → Tutup</b>. Sel pudar mengikuti perannya, sedangkan sel tebal bertitik diatur khusus untuk orang itu. Pilihan yang tidak berlaku untuk perannya tidak ditampilkan.
+        Klik sel untuk bergantian antara <b>Ubah, Lihat, dan Tutup</b>. Sel pudar mengikuti perannya, sedangkan sel tebal bertitik diatur khusus untuk orang itu. Pilihan yang tidak berlaku untuk perannya tidak ditampilkan.
         {onBukaOrang && <> Klik nama untuk membuka data orangnya (peran, status, akses modul).</>}
         {data && data.superAdmin > 0 && <> {data.superAdmin} Super Admin tidak dicantumkan (selalu boleh semua).</>}
       </div>

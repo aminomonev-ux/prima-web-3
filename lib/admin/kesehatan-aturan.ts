@@ -50,8 +50,8 @@ export function nilaiVersi(v: FaktaVersi): { nada: 'ok' | 'waspada'; nilai: stri
 }
 
 export function teksLibreOffice(lo: FaktaMesin['libreOffice']): { nada: 'ok' | 'waspada'; nilai: string; catatan?: string } {
-  if (lo.pk && lo.lkjip) return { nada: 'ok', nilai: 'terpasang (PDF PK & LKJIP)' };
-  const hilang = [!lo.pk && 'PDF PK', !lo.lkjip && 'PDF & pratinjau LKJIP'].filter(Boolean).join(' dan ');
+  if (lo.pk && lo.lkjip) return { nada: 'ok', nilai: 'terpasang (PDF PK dan LKJIP)' };
+  const hilang = [!lo.pk && 'PDF PK', !lo.lkjip && 'PDF dan pratinjau LKJIP'].filter(Boolean).join(' dan ');
   return {
     nada: 'waspada', nilai: lo.pk || lo.lkjip ? `sebagian: ${hilang} tidak bisa` : 'tidak terpasang',
     catatan: `${hilang} tidak bisa dibuat. Pasang LibreOffice di server (panduan instalasi); bila terpasang di tempat lain, isi LIBREOFFICE_PATH / LIBREOFFICE_PROGRAM di .env.local.`,

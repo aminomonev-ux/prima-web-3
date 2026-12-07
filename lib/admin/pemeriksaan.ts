@@ -205,7 +205,7 @@ export async function jalankanPemeriksaan(): Promise<Temuan[]> {
       // T17 — dulu menunjuk tab yang tidak ada, dan di layar penggantinya kotak centang
       // itu MATI. Kini ada jalannya: buka orangnya, tekan "Lepas centangnya", Simpan.
       tindakan: 'Buka orangnya lewat tombol di bawah, tekan "Lepas centangnya" di tab Pusat Akses, lalu Simpan. Tidak ada akses yang tertutup, jadi tidak perlu menulis alasan.',
-      contoh: contohkan(mubazir.map((m) => `${m.username} · ${m.kunci} (${m.sebab})`)),
+      contoh: contohkan(mubazir.map((m) => `${m.username}: ${m.sebab}`)),
       orang: orangMubazir,
     },
     {

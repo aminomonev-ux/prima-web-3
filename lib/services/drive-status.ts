@@ -4,10 +4,10 @@ import type { DriveTujuan } from '@/lib/services/drive-tujuan';
 
 export const LABEL_TUJUAN: Record<DriveTujuan, string> = {
   backup_db:   'Backup database',
-  lkjip:       'LKJIP: gambar & impor Word',
+  lkjip:       'LKJIP: gambar dan impor Word',
   lkjip_arsip: 'LKJIP: arsip Simpan Versi',
   blud_json:   'Cadangan JSON BLUD',
-  bba:         'Buku Besar Aset: bukti & referensi',
+  bba:         'Buku Besar Aset: bukti dan referensi',
   usulan:      'Lampiran usulan',
   salinan_lampiran: 'Salinan kedua lampiran (Drive)',
   bba_laporan: 'Buku Besar Aset: laporan Excel otomatis',
@@ -58,7 +58,7 @@ export function backupBasi(terakhirOk: string | null, prosesMulai: string, sekar
   const kini = menit(sekarang);
   const selisihHari = (kini - menit(terakhirOk)) / (60 * 24);
   if (selisihHari > HARI_MERAH) {
-    return { tingkat: 'merah', kalimat: `Backup terakhir berhasil ${Math.floor(selisihHari)} hari lalu. Periksa tugas terjadwal & scripts\\backup-db.log.` };
+    return { tingkat: 'merah', kalimat: `Backup terakhir berhasil ${Math.floor(selisihHari)} hari lalu. Periksa tugas terjadwal dan scripts\\backup-db.log.` };
   }
   const hariIni = sekarang.slice(0, 10);
   const awalHari = menit(`${hariIni} 00:00`);

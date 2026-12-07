@@ -77,7 +77,7 @@ export function susunStatusKeamanan(f: FaktaServer, h: FaktaHeader | null): Bari
   const baris: BarisStatus[] = [];
   const http = f.protokol === 'http';
 
-  baris.push({ kunci: 'kunci-akun', label: 'Kunci akun', nada: 'ok', nilai: `${MAX_LOGIN_ATTEMPTS}x salah → ${LOCK_DURATION_MINUTES} menit`, catatan: 'Disimpan di MySQL, jadi tidak hilang saat aplikasi dijalankan ulang.' });
+  baris.push({ kunci: 'kunci-akun', label: 'Kunci akun', nada: 'ok', nilai: `${MAX_LOGIN_ATTEMPTS} kali salah, terkunci ${LOCK_DURATION_MINUTES} menit`, catatan: 'Disimpan di MySQL, jadi tidak hilang saat aplikasi dijalankan ulang.' });
 
   baris.push(f.percayaHeaderProxy
     ? { kunci: 'rem-login', label: 'Rem login per IP', nada: 'ok', nilai: `${LOGIN_IP_BURST}/menit per IP` }
