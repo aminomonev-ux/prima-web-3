@@ -1,7 +1,7 @@
 'use client';
-// app/(dashboard)/admin/_panels/KartuJedaTugas.tsx — "Jeda tugas terjadwal" di tab Pemeliharaan (Pusat Kendali §7.1,
-// keputusan #10, Tahap 9). Untuk migrasi/pindah server: tugas terpilih tetap dipanggil Task Scheduler dan tetap berdenyut,
-// tapi pekerjaannya dilewati sampai tenggat. Penjaga tidak bisa dijeda.
+// app/(dashboard)/admin/_panels/KartuJedaTugas.tsx — "Jeda tugas terjadwal" di tab Tugas terjadwal (Pusat Kendali §7.1,
+// keputusan #10, Tahap 9; pindah dari Pemeliharaan 2026-12-07, §2.4b). Untuk migrasi/pindah server: tugas terpilih tetap
+// dipanggil Task Scheduler dan tetap berdenyut, tapi pekerjaannya dilewati sampai tenggat. Penjaga tidak bisa dijeda.
 import { useCallback, useEffect, useState } from 'react';
 import { Clock, PlayCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,7 +13,8 @@ import { labelLamaBeku } from '@/lib/security/pembekuan';
 
 interface Tugas { endpoint: string; label: string }
 
-export function KartuJedaTugas() {
+/** `onBerubah` — tabel tugas di atasnya ikut dimuat ulang sesudah jeda dipasang/dilepas. */
+export function KartuJedaTugas({ onBerubah }: { onBerubah?: () => void } = {}) {
   const [jeda, setJeda] = useState<JedaCron | null>(null);
   const [daftar, setDaftar] = useState<Tugas[]>([]);
   const [pilih, setPilih] = useState<Set<string>>(new Set());
@@ -43,6 +44,7 @@ export function KartuJedaTugas() {
       toast.success(berhasil);
       setPilih(new Set()); setAlasan('');
       await muat();
+      onBerubah?.();
     } finally { setSibuk(false); }
   }
 
@@ -50,7 +52,7 @@ export function KartuJedaTugas() {
     const ok = await confirmDialog({
       title: 'Jeda tugas terjadwal?',
       message: `${pilih.size} tugas tidak mengerjakan apa pun selama ${labelLamaBeku(jam)}: ${[...pilih].map(label).join(', ')}.`
-        + '\n\nTask Scheduler tetap memanggilnya dan tab Tugas terjadwal menampilkannya kuning "dijeda". Sesudah tenggat tugasnya jalan lagi sendiri.',
+        + '\n\nTask Scheduler tetap memanggilnya dan tabel di atas menampilkannya kuning "dijeda". Sesudah tenggat tugasnya jalan lagi sendiri.',
       confirmLabel: 'Jeda',
       variant: 'danger',
     });

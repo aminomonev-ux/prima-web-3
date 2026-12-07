@@ -345,6 +345,91 @@ cara mengaturnya:
 - Simpan borongan `PUT /api/admin/menu-access/orang`: baris `users` dikunci dulu (id menaik) baru kunci `menu_access`,
   urutan yang sama dengan Simpan berkas orang; satu basi = seluruhnya batal.
 
+#### 2.4a Gabungan 7 Des: semua yang menyangkut ORANG ada di Pusat Akses (nol migrasi, nol endpoint)
+
+**Masalahnya.** Sesudah Tahap 2 ada dua pintu bernama "orang" di dua menu: berkas orang di Pusat Akses, dan tabel
+orang × menu di tab Peran → "Per orang". Keduanya menulis ke tempat yang sama (`menu_user_access`) lewat aturan sel yang
+sama; yang berbeda hanya arah melihatnya. Pemilik bertanya "bedanya apa?" — pertanyaan itu sendiri temuannya. Tab
+bernama Peran juga membuka layar "Per orang" sebagai bawaan, padahal route tabelnya khusus SUPER_ADMIN (ADMIN yang
+membuka tab Peran mendapat "Akses ditolak").
+
+**Yang berubah.**
+- **Pusat Akses punya dua tampilan**: "Satu orang" (berkas: satu orang, semua modul) dan "Semua orang" (tabel W6: satu
+  modul, semua orang). **Tab Peran tinggal aturan bawaan peran**, dengan satu baris penunjuk + tautan "Tabel semua
+  orang" (hanya untuk SUPER_ADMIN).
+- **Tautan dua arah.** Nama di tabel membuka berkas orangnya; "Bandingkan di tabel" di kartu modul membuka tabel modul
+  itu.
+- **Kartu modul dilipat.** Ringkasan modul selalu tampil dan menu yang diatur khusus selalu dijabarkan; menu yang ikut
+  peran dilipat jadi "n menu lain ikut peran" (tombol ATUR n MENU / TUTUP RINCIAN). Baris yang baru dikembalikan ke
+  "Ikut peran" tetap tampil sampai disimpan (`menuDijabarkan` membaca draf DAN yang tersimpan). W7 "menu langsung
+  terbuka" diganti aturan ini: yang ditolak W7 adalah menu *tersembunyi tanpa ringkasan*, bukan lipatan.
+- **Saringan "Yang berbeda dari perannya (n)"** di berkas: modul yang pintunya diberikan per orang atau punya menu
+  khusus (`modulBerbeda`). Bawaannya "Semua modul" — memberi akses modul tetap pekerjaan utama layar ini.
+- **Daftar orang menyebut "n khusus"** (jumlah baris `menu_user_access` orang itu), di daftar kiri dan di tabel.
+- **Kalimat ringkasan.** "Tidak ada yang bisa diubah · ikut peran" terbaca seperti "layar ini terkunci"; kini "Lihat
+  saja: 5 menu · semuanya ikut peran".
+
+**Yang dijaga.**
+- **Satu pengingat belum-tersimpan untuk dua tampilan.** Slot pengingat `belum-tersimpan.ts` satu per halaman; dua hook
+  di satu tab saling menghapus pesan. Tabel berhenti memasang hook sendiri dan melapor ke induk (`onKotor`); yang
+  berbicara tampilan yang sedang di layar.
+- **Tiap perpindahan bertanya dulu** lewat `bolehTinggalkanHalaman`: ganti tampilan, pilih orang lain di daftar kiri,
+  klik nama di tabel, SETUJUI permintaan (memuat berkas menyetel ulang draf), dan **pindah bagian lewat rel Admin**.
+  Tiga yang terakhir dulu membuang isian tanpa bertanya — tombol rel bukan `<a href>`, jadi jaring klik tidak
+  melihatnya.
+- **Ganti tampilan = berkas dimuat ulang** (`segar`). Tabel bisa baru saja menulis izin orang yang sedang dibuka;
+  berkas dengan sidik lama akan ditolak 409 saat disimpan.
+- Tampilan dipegang `admin-client` (alasan yang sama dengan `pilihOrang`): pintasan ATUR dari Tinjauan / Pemeriksaan /
+  Insiden selalu membuka "Satu orang".
+
+**Sengaja tidak.** Server tidak berubah selain satu subkueri hitung di daftar orang. Excel "Siapa bisa apa", simpan
+borongan, kunci, dan audit apa adanya. Antrean permintaan akses tetap di tampilan "Satu orang" (menyetujui = membuka
+berkas orangnya); tampilan "Semua orang" hanya menyebut jumlah yang menunggu.
+
+Regresi: `test-pusat-kendali-tahap2.mts` bagian B12–B18 & C13–C24, `test-keluar-belum-tersimpan.mts` B1.
+
+#### 2.4b Rel diringkas 7 Des: 16 menu jadi 10 (nol migrasi, nol endpoint)
+
+**Masalahnya.** Rel Admin 16 baris dalam 5 kelompok — lebih panjang dari layar laptop kantor, dan beberapa baris hanya
+berbeda sudut pandang atas hal yang sama.
+
+**Bentuknya.** Yang digabung **wadahnya saja**: `Tab` di `admin-client.tsx` tetap enam belas tujuan, jadi semua pintasan
+(`setTab('pemeliharaan')`, `keTab` temuan Pemeriksaan, tombol ATUR) mendarat di tempat yang sama dan isi tiap tab tidak
+disentuh. Satu baris rel (`MenuRel`) memegang satu atau beberapa tujuan (`subs`); kalau lebih dari satu, tujuannya
+dipilih lewat deret tombol di atas isi.
+
+| Rel baru | Tujuan di dalamnya | Dulu |
+|---|---|---|
+| **Pusat Akses** | Satu orang · Semua orang · Tinjauan · Promosi | Pusat Akses, Tinjauan, Promosi Peran |
+| **Peran** | — | Peran |
+| **Sakelar & Pemeliharaan** | Sakelar · Pemeliharaan | Sakelar, Pemeliharaan |
+| **Pemeriksaan** | satu halaman: temuan di atas, Status di bawah | Pemeriksaan, Status |
+| **Tugas terjadwal** | + kartu Jeda tugas terjadwal | Tugas terjadwal (Jeda dulu di Pemeliharaan) |
+| **Drive & Backup** | — | Drive & Backup |
+| **Sesi Aktif**, **Insiden**, **Jejak Audit** | — | sama |
+| **Komunikasi** | Broadcast · Email · RIMA | Broadcast, Email, RIMA |
+
+Kelompok rel jadi empat: Akun & Akses · Aplikasi & Sistem · Keamanan · Lainnya.
+
+**Keputusan pemilik (7 Des).** Keamanan (Sesi Aktif, Insiden, Jejak Audit) **tidak** digabung — tiga pertanyaan
+berbeda, dibuka saat ada masalah. Peran **tidak** masuk Pusat Akses — aturan vs orang (§2.4a). Promosi ikut masuk Pusat
+Akses.
+
+**Yang dijaga.**
+- **Lencana tetap di rel.** Pusat Akses = antrean akses + permohonan promosi yang menunggu (Promosi tidak punya baris
+  rel sendiri lagi; `PromotionRequestsPanel` melapor lewat `onJumlahMenunggu`). Pemeriksaan & Insiden apa adanya.
+- **Deret tombol bertanya dulu** (`pilihSub` → `bolehTinggalkanHalaman`), sama dengan rel. Sakelar Satu/Semua orang
+  pindah dari `TabPusatAkses` ke deret itu; berkas & daftar orang dimuat ulang oleh efek yang ikut `tampilan`.
+- **Jeda di tempat akibatnya terlihat.** Kartu Jeda pindah ke Tugas terjadwal dan memuat ulang tabel di atasnya; teks
+  P1 Pemeliharaan menunjuk ke sana.
+- **"Buka Status"** dari temuan menggulir ke bagian Status di halaman yang sama (`#ap-status`).
+- **`sa` per tujuan.** Tujuan khusus Super Admin tidak ditawarkan ke peran lain dan menu tanpa tujuan tidak digambar.
+  Ini jaring kedua: `/admin` sendiri khusus SUPER_ADMIN (`page.tsx` + `proxy.ts`).
+- **RIMA** (`module-menus.ts`): sepuluh menu, tujuan di dalam kurung — dicocokkan `test-tahap-16.mts`.
+
+Regresi: `test-pusat-kendali-tahap2.mts` C25–C32; `test-pusat-kendali-tahap1/3/7/9`, `test-tahap-5/8/11/16`,
+`test-pemeliharaan-keluar` disesuaikan ke bentuk rel baru.
+
 **W9. Ganti peran tidak lagi menghapus diam-diam. (K)**
 - **Aturan tetap.** Pengaturan khusus melekat pada jabatan, jadi ganti peran tetap membersihkannya (keputusan lama).
 - **Yang berubah.** Sebelum Simpan, spanduk menyebut tiap menu khusus yang akan hilang beserta hasilnya di peran

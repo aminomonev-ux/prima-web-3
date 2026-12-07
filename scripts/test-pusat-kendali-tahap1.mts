@@ -138,7 +138,9 @@ const nada = (f: FaktaServer, h = hdrOk as typeof hdrOk | null) =>
 {
   cek('E1 tab Email menyebut pengiriman tidak terpasang', kode('app/(dashboard)/admin/_panels/TabEmailNotif.tsx').includes('Pengiriman email tidak terpasang di edisi intranet'))
   const admin = kode('app/(dashboard)/admin/admin-client.tsx')
-  cek('W4 tab promosi bernama "Promosi Peran", id tetap', admin.includes("id:'promotion',      label:'Promosi Peran'"))
+  // Sejak rel diringkas (7 Des) Promosi jadi tujuan di dalam Pusat Akses; yang dijaga W4 tetap: bukan "Permintaan", id tetap.
+  cek('W4 tujuan promosi bernama "Promosi" (bukan "Permintaan"), id tetap',
+    admin.includes("{ id: 'promotion', label: 'Promosi',") && !/label: 'Permintaan/.test(admin))
   cek('U1 kepala Admin memakai UserBadge, menu buatan sendiri hilang',
     admin.includes('<UserBadge') && !admin.includes("router.push('/menu')") && !admin.includes('function handleLogout'))
   cek('P1 Sakelar & Pemeliharaan menyebut tugas terjadwal tetap berjalan',

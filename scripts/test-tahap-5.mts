@@ -126,9 +126,9 @@ cek('matriks per-PERAN TETAP ada — ia bukan pintu kedua',
 
 const klien = buangKomentar(baca('app/(dashboard)/admin/admin-client.tsx'))
 cek("tab 'user-mgmt' hilang dari rel", !klien.includes("'user-mgmt'"))
-cek('tab Pusat Akses terpasang', klien.includes("id:'pusat-akses'"))
+cek('tab Pusat Akses terpasang', klien.includes("{ id: 'pusat-akses', tampilan: 'satu',"))
 cek('Pusat Akses SUPER_ADMIN saja', klien.includes("tab === 'pusat-akses'     && isSA &&"))
-cek("tab menu-access berganti nama jadi 'Peran'", klien.includes("label:'Peran'"))
+cek("tab menu-access berganti nama jadi 'Peran'", klien.includes("{ label: 'Peran', icon: <ListChecks size={15}/>, subs: [{ id: 'menu-access',"))
 
 // Yang ikut pindah bersama tab lama. Kalau salah satu tertinggal, mematikan tab itu
 // memutus satu-satunya pintunya — dan itu baru ketahuan saat ada yang membutuhkannya.

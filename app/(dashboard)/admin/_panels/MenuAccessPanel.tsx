@@ -11,7 +11,7 @@
 // Yang disimpan hanya SELISIH terhadap bawaan. Sama dengan bawaan = tidak ada baris =
 // ikut mengikuti kalau bawaannya suatu saat berubah.
 import { useCallback, useEffect, useState } from 'react';
-import { ShieldCheck, ChevronDown, ChevronRight } from 'lucide-react';
+import { ShieldCheck, ChevronDown, ChevronRight, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { ROLE_LABELS } from '@/lib/constants';
@@ -20,7 +20,6 @@ import { MENU_APPS } from '@/lib/registry/menu-apps';
 // dan pagar sungguhannya; yang ditampilkan di sini cuma pembacaannya untuk satu peran.
 import { barisPintu } from '@/lib/admin/pintu-akses';
 import { useStatKuota } from '@/components/admin/PilihPeran';
-import { TabelOrangModul } from './TabelOrangModul';
 
 type Izin = 'EDIT' | 'LIHAT' | 'TIDAK';
 type MenuInfo = {
@@ -381,19 +380,24 @@ function PintuPeran({ role, jumlahUser, wewenang }: {
  * tidak ada yang bisa mencabut akses dirinya sendiri lalu terkurung di luar.
  */
 /**
- * Pusat Kendali W6: dua cara melihat aturan yang sama. "Per peran" mengatur semua pemegang
- * peran sekaligus; "Per orang" menampilkan orang × menu satu modul, supaya dua akun berperan
- * sama tapi bertugas beda (mis. dua RUMAH TANGGA: Buku Aset vs Pengadaan) diatur berdampingan.
+ * Tab ini hanya aturan BAWAAN sebuah peran (mengenai semua pemegangnya). Tabel orang × menu (W6)
+ * pindah ke Pusat Akses → "Semua orang" (2026-12-07): dua pintu bernama "orang" di dua menu membuat
+ * orang mencari perkecualian satu akun di tab bernama Peran.
  */
-export function MenuAccessRoleTab({ isSA }: { isSA: boolean }) {
-  const [mode, setMode] = useState<'peran' | 'orang'>('orang');
+export function MenuAccessRoleTab({ isSA, keSemuaOrang }: { isSA: boolean; keSemuaOrang?: () => void }) {
   return (
     <div>
-      <div className="ap-tom-mode" role="tablist" aria-label="Cara mengatur">
-        <button type="button" role="tab" aria-selected={mode === 'orang'} className={mode === 'orang' ? 'aktif' : ''} onClick={() => setMode('orang')}>Per orang</button>
-        <button type="button" role="tab" aria-selected={mode === 'peran'} className={mode === 'peran' ? 'aktif' : ''} onClick={() => setMode('peran')}>Per peran</button>
-      </div>
-      {mode === 'orang' ? <TabelOrangModul isSA={isSA}/> : <AturanPeran isSA={isSA}/>}
+      {keSemuaOrang && (
+        <div className="ap-pa-catatan" style={{ marginBottom: 14 }}>
+          <span style={{ flex: 1 }}>
+            Yang diatur di sini berlaku untuk <b>semua pemegang peran</b>. Perkecualian untuk orang tertentu ada di Pusat Akses.
+          </span>
+          <button type="button" className="ap-pa-tautan" onClick={keSemuaOrang}>
+            Tabel semua orang <ArrowRight size={12}/>
+          </button>
+        </div>
+      )}
+      <AturanPeran isSA={isSA}/>
     </div>
   );
 }
@@ -445,7 +449,8 @@ function AturanPeran({ isSA }: { isSA: boolean }) {
       <div style={{ fontSize: 11, color: 'var(--ma-dim)', marginBottom: 12, lineHeight: 1.7 }}>
         Aturan yang berlaku untuk semua orang dengan peran ini di modul {aplikasi.label}. Kalau
         hanya satu orang yang perlu berbeda, atur di tab <b style={{ color: 'var(--ma-aksen)' }}>Pusat
-        Akses</b>: pilih orangnya, lalu buka daftar menu di bawah modulnya.
+        Akses</b>: pilih orangnya lalu tekan ATUR MENU di modulnya, atau pakai tampilan Semua orang
+        untuk mengatur beberapa orang berdampingan.
       </div>
 
       <PilihModul nilai={appKey} ubah={setAppKey} />

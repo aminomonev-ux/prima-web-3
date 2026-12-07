@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { fetchJson } from '@/lib/shared/api';
 import { teksJamKerja, type Denyut, type JamKerja, type Keadaan } from '@/lib/admin/jadwal-cron';
+import { KartuJedaTugas } from './KartuJedaTugas';
 
 interface BarisTugas {
   endpoint: string; label: string; jadwal: string; denyut: Denyut | null; dikenal: string | null;
@@ -142,6 +143,9 @@ export function TabTugasTerjadwal() {
           </tbody>
         </table>
       </div>
+
+      {/* Jeda diletakkan di sini (dulu di Pemeliharaan): akibatnya — baris kuning "dijeda" — tampil di tabel di atas. */}
+      <div style={{ marginTop: 16 }}><KartuJedaTugas onBerubah={() => void muat()} /></div>
 
       <div className="ap-tt-bawah">
         <div className="ap-card">

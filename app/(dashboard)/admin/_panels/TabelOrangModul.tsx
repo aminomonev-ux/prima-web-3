@@ -1,11 +1,14 @@
 'use client';
-// app/(dashboard)/admin/_panels/TabelOrangModul.tsx — tab Peran → "Per orang": orang × menu satu modul.
-// Konsep: docs/konsep/sistem/CONCEPT-pusat-kendali.md §2.4 W6 (kasus dua akun RUMAH TANGGA).
+// app/(dashboard)/admin/_panels/TabelOrangModul.tsx — Pusat Akses → "Semua orang": orang × menu satu modul.
+// Konsep: docs/konsep/sistem/CONCEPT-pusat-kendali.md §2.4 W6 (kasus dua akun RUMAH TANGGA) + §2.4a (pindah dari tab Peran).
 //
 // Aturan sel (pilihan sah, siklus, tugas, perkecualian yang disimpan) di lib/admin/tabel-orang-menu.ts —
 // sama dengan berkas orang di Pusat Akses. Yang menulis satu tombol Simpan, satu transaksi.
+//
+// Pengingat belum-tersimpan TIDAK dipasang di sini: slotnya satu per halaman (`belum-tersimpan.ts`),
+// dan berkas orang hidup di tab yang sama. Jumlah yang belum disimpan dilaporkan ke induk (`onKotor`).
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Save, FileSpreadsheet, Search } from 'lucide-react';
+import { RotateCcw, Save, FileSpreadsheet, Search, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -13,7 +16,6 @@ import { ROLE_LABELS } from '@/lib/constants';
 import { MENU_APPS, type InfoMenu, type Izin } from '@/lib/registry/menu-apps';
 import { LABEL_IZIN, tugasYangCocok, type Tugas } from '@/lib/admin/tugas-menu';
 import { izinBerikutnya, khususUntukDisimpan, pasangTugas, pilihanSah, sidikPeta } from '@/lib/admin/tabel-orang-menu';
-import { useIngatkanBelumTersimpan } from '@/lib/shared/belum-tersimpan';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 
 interface Orang {
@@ -24,8 +26,15 @@ interface Data { appKey: string; label: string; menus: InfoMenu[]; tugas: Tugas[
 
 const KELAS: Record<Izin, string> = { EDIT: 'ubah', LIHAT: 'lihat', TIDAK: 'tutup' };
 
-export function TabelOrangModul({ isSA }: { isSA: boolean }) {
-  const [appKey, setAppKey] = useState(MENU_APPS[0].key);
+export function TabelOrangModul({ isSA, modulAwal, onBukaOrang, onKotor }: {
+  isSA: boolean;
+  /** Modul yang dibuka lebih dulu — tautan "Bandingkan di tabel" dari berkas orang. */
+  modulAwal?: string;
+  /** Nama orang jadi tautan ke berkasnya. Induk yang bertanya dulu soal isian belum tersimpan. */
+  onBukaOrang?: (userId: number) => void;
+  onKotor?: (jumlahOrang: number) => void;
+}) {
+  const [appKey, setAppKey] = useState(() => MENU_APPS.find(a => a.key === modulAwal)?.key ?? MENU_APPS[0].key);
   const [data, setData] = useState<Data | null>(null);
   const [draf, setDraf] = useState<Record<number, Record<string, Izin>>>({});
   const [muat, setMuat] = useState(false);
@@ -54,7 +63,11 @@ export function TabelOrangModul({ isSA }: { isSA: boolean }) {
     return d && sidikPeta(khususUntukDisimpan(d, o.bawaan)) !== sidikPeta(o.khusus);
   }), [data, draf]);
 
-  useIngatkanBelumTersimpan(berubah.length ? `${berubah.length} orang di tabel izin menu belum disimpan.` : null);
+  const jumlahBerubah = berubah.length;
+  useEffect(() => {
+    onKotor?.(jumlahBerubah);
+    return () => onKotor?.(0);
+  }, [jumlahBerubah, onKotor]);
 
   async function gantiModul(app: string) {
     if (app === appKey) return;
@@ -155,6 +168,7 @@ export function TabelOrangModul({ isSA }: { isSA: boolean }) {
       <div style={{ fontSize: 11, color: 'var(--ap-dim)', marginBottom: 12, lineHeight: 1.7 }}>
         Klik sel untuk mengganti <b>Ubah → Lihat → Tutup</b>. Sel pudar mengikuti perannya; sel tebal bertitik diatur
         khusus untuk orang itu. Pilihan yang tidak akan berlaku untuk perannya tidak ditawarkan.
+        {onBukaOrang && <> Nama membuka berkas orangnya (peran, status, akses modul).</>}
         {data && data.superAdmin > 0 && <> {data.superAdmin} Super Admin tidak dicantumkan (selalu boleh semua).</>}
       </div>
 
@@ -196,9 +210,14 @@ export function TabelOrangModul({ isSA }: { isSA: boolean }) {
                 return (
                   <tr key={o.id} className={diubah ? 'ap-tom-diubah' : undefined}>
                     <td style={{ textAlign: 'left' }}>
-                      <div style={{ fontWeight: 700, color: 'var(--ap-fg)' }}>{o.nama || o.username}</div>
+                      {onBukaOrang ? (
+                        <button type="button" className="ap-tom-nama" aria-label={`Buka berkas ${o.username}`} onClick={() => onBukaOrang(o.id)}>
+                          {o.nama || o.username} <ArrowRight size={11}/>
+                        </button>
+                      ) : <div style={{ fontWeight: 700, color: 'var(--ap-fg)' }}>{o.nama || o.username}</div>}
                       <div style={{ fontSize: 10, color: 'var(--ap-dim)' }}>
                         {o.username} · {ROLE_LABELS[o.role] ?? o.role}{o.status !== 'AKTIF' ? ` · ${o.status}` : ''}
+                        {' · '}{Object.keys(khususDraf).length ? `${Object.keys(khususDraf).length} khusus` : 'ikut peran'}
                       </div>
                     </td>
                     <td style={{ textAlign: 'left' }}>

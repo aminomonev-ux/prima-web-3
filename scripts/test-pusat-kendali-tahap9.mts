@@ -168,8 +168,12 @@ const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[
   cek('D11 jenis CRON_JEDA: Sistem, 5 tahun, dipantau SAKELAR & dihitung A5', modulAudit('CRON_JEDA') === 'SISTEM'
     && RETENSI_PERISTIWA.CRON_JEDA === RETENSI_PERISTIWA.CONFIG_UPDATE && GOLONGAN_PANTAU.CRON_JEDA === 'SAKELAR'
     && barisSakelar({ id: 1, user_id: 3, username: 'sa', event_type: 'CRON_JEDA', waktu: '2026-12-04 10:00:00', target_user_id: null, detail: '' }))
-  cek('D12 kartu jeda dipasang di Pemeliharaan & teks P1 menyebutnya', kode('app/(dashboard)/admin/_panels/TabPemeliharaan.tsx').includes('<KartuJedaTugas />')
-    && baca('app/(dashboard)/admin/_panels/TabPemeliharaan.tsx').includes('pakai Jeda tugas terjadwal di bawah'))
+  // Pindah 7 Des: kartu jeda di Tugas terjadwal (akibatnya tampil di tabel itu), Pemeliharaan hanya menunjuk ke sana.
+  cek('D12 kartu jeda dipasang di Tugas terjadwal (tabel ikut dimuat ulang) & teks P1 Pemeliharaan menunjuk ke sana',
+    kode('app/(dashboard)/admin/_panels/TabTugasTerjadwal.tsx').includes('<KartuJedaTugas onBerubah={() => void muat()} />')
+    && !kode('app/(dashboard)/admin/_panels/TabPemeliharaan.tsx').includes('KartuJedaTugas')
+    && kode('app/(dashboard)/admin/_panels/KartuJedaTugas.tsx').includes('onBerubah?.();')
+    && baca('app/(dashboard)/admin/_panels/TabPemeliharaan.tsx').includes('pakai Jeda tugas terjadwal di menu Tugas terjadwal'))
 }
 
 // ─── E. MySQL: jeda sungguhan lewat denganDenyut ─────────────────────────────

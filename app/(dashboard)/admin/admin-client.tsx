@@ -5,7 +5,7 @@ import {
   Monitor, Shield, Activity, Users,
   Radio, Search, Mail,
   Power, ShieldCheck, MessageSquareWarning, ListChecks, Menu, Stethoscope,
-  ClipboardCheck, Wrench, HardDrive, Timer,
+  ClipboardCheck, Wrench, HardDrive, Timer, User, Table,
 } from 'lucide-react';
 import { ROLE_LABELS } from '@/lib/constants';
 import ThemeToggle from '@/components/ui/ThemeToggle';
@@ -20,7 +20,7 @@ import { MenuAccessRoleTab } from './_panels/MenuAccessPanel';
 import { TabSessions } from './_panels/TabSessions';
 import { TabAppControl } from './_panels/TabAppControl';
 import { TabInsiden } from './_panels/TabInsiden';
-import { TabPusatAkses } from './_panels/TabPusatAkses';
+import { TabPusatAkses, type TampilanAkses } from './_panels/TabPusatAkses';
 import { TabTinjauan } from './_panels/TabTinjauan';
 import { TabSecurityStatus } from './_panels/TabSecurityStatus';
 import { TabBroadcast } from './_panels/TabBroadcast';
@@ -31,6 +31,7 @@ import { TabPemeliharaan } from './_panels/TabPemeliharaan';
 import { TabDriveBackup } from './_panels/TabDriveBackup';
 import { TabTugasTerjadwal } from './_panels/TabTugasTerjadwal';
 import { fetchJson } from '@/lib/shared/api';
+import { bolehTinggalkanHalaman } from '@/lib/shared/belum-tersimpan';
 import { useKabarInsiden, useMerahSistem } from '@/lib/shared/kabar-sa';
 import type { Temuan } from '@/lib/admin/pemeriksaan';
 // Berkas DAUN — tipe saja, tapi jalurnya tetap penting: lapisan servernya menyeret
@@ -42,17 +43,43 @@ interface Props { userId: number; username: string; role: Role; sessionId: strin
 
 type Tab = 'sessions'|'app-control'|'insiden'|'pusat-akses'|'menu-access'|'security-status'|'broadcast'|'audit-trail'|'email-notif'|'promotion'|'rima-feedback'|'pemeriksaan'|'tinjauan'|'pemeliharaan'|'drive-backup'|'tugas-terjadwal';
 
+/**
+ * Rel diringkas 2026-12-07 (CONCEPT-pusat-kendali §2.4b): 16 menu jadi 10. Yang digabung WADAH-nya saja —
+ * `Tab` tetap enam belas tujuan, jadi tiap pintasan (`setTab('pemeliharaan')`, `keTab` temuan Pemeriksaan)
+ * mendarat di tempat yang sama. Satu menu rel = satu atau beberapa tujuan (`subs`), dipilih lewat deret
+ * tombol di atas isi. `sa` = khusus Super Admin: tujuan yang tidak boleh dilihat tidak ditawarkan, dan menu
+ * yang semua tujuannya tertutup tidak tampil di rel. Halaman /admin sendiri sudah khusus SUPER_ADMIN
+ * (`page.tsx` + `proxy.ts`), jadi `sa` jaring kedua — menjaga rel tetap jujur kalau pagar halamannya
+ * suatu saat dibuka untuk peran lain.
+ */
+type Sub = {
+  id: Tab; label: string; icon: React.ReactNode; sa?: boolean;
+  /** Dua tujuan pertama Pusat Akses berbagi satu tab; yang membedakan tampilannya. */
+  tampilan?: TampilanAkses;
+  lencana?: number; ket?: string;
+};
+type MenuRel = {
+  label: string; icon: React.ReactNode; subs: Sub[];
+  /** Semua tujuannya digambar di SATU halaman (Pemeriksaan di atas, Status di bawah) — tanpa deret tombol. */
+  satuHalaman?: boolean;
+  lencana?: number; merah?: boolean;
+};
 
+const JUDUL_BUANG = 'Buang perubahan yang belum disimpan?';
 
 export default function AdminClient({ userId, username, role, sessionId, themePreference }: Props) {
   void userId;
   const isSA      = role === 'SUPER_ADMIN';
-  const [tab, setTab]           = useState<Tab>('pusat-akses');
+  const [tab, setTab]           = useState<Tab>(isSA ? 'pusat-akses' : 'menu-access');
   // Siapa yang sedang dibuka di Pusat Akses. Dipegang di SINI, bukan di dalam tabnya,
   // karena tombol ATUR di layar Tinjauan memindahkan orangnya ke sana — dan prop yang
   // disalin ke state lokal lewat efek berarti dua salinan satu fakta plus satu efek
   // yang harus menjaganya tetap sama.
   const [pilihOrang, setPilihOrang] = useState<number | null>(null);
+  // Tampilan Pusat Akses (berkas satu orang | tabel semua orang) — di sini karena alasan yang sama:
+  // tab Peran membukanya langsung di "Semua orang", pintasan ATUR selalu di "Satu orang".
+  const [tampilanAkses, setTampilanAkses] = useState<TampilanAkses>('satu');
+  const bukaOrang = useCallback((id: number) => { setPilihOrang(id); setTampilanAkses('satu'); setTab('pusat-akses'); }, []);
   // Hanya berarti di bawah 720px, tempat rel berubah jadi laci. Di lebar lain kelasnya
   // tidak dipakai CSS mana pun, jadi tidak perlu dijaga per ukuran layar.
   const [railOpen, setRail]     = useState(false);
@@ -117,6 +144,22 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (isSA) void muatAntrean(); }, [isSA, muatAntrean]);
 
+  // Permohonan promosi yang menunggu — sejak Promosi jadi tampilan di dalam Pusat Akses ia tidak punya
+  // baris rel sendiri, jadi jumlahnya ikut lencana Pusat Akses (alasan yang sama dengan `antrean`).
+  const [promosiMenunggu, setPromosiMenunggu] = useState(0);
+  useEffect(() => {
+    if (!isSA) return;
+    let batal = false;
+    void (fetchJson('/api/admin/promotion/list?status=PENDING') as Promise<{ ok: boolean; data?: unknown[] }>)
+      .then(j => { if (!batal && j.ok && j.data) setPromosiMenunggu(j.data.length); });
+    return () => { batal = true; };
+  }, [isSA]);
+
+  // Pintasan temuan "Buka Status" mendarat di halaman Pemeriksaan & Status — digulir ke bagian Status-nya.
+  useEffect(() => {
+    if (tab === 'security-status' && isSA) document.getElementById('ap-status')?.scrollIntoView({ block: 'start' });
+  }, [tab, isSA]);
+
   // Apply theme dari DB ke <html> + sync cookie. Selaras menu-client.tsx —
   // cegah Admin Panel pakai cookie stale (mis. light) saat DB preference dark.
   useEffect(() => {
@@ -140,6 +183,13 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
 
   const roleLabel = ROLE_LABELS[role] ?? role;
 
+  // Pindah bagian lewat rel membongkar tabnya — isian Pusat Akses yang belum disimpan ikut hilang.
+  // Tombol rel bukan <a href>, jadi jaring klik `belum-tersimpan.ts` tidak melihatnya: ditanya di sini.
+  async function pindahTab(id: Tab) {
+    if (id !== tab && !(await bolehTinggalkanHalaman())) return;
+    setTab(id); setRail(false);
+  }
+
   /**
    * Tahap 5 langkah 7 (§17.4) — tab USER MANAGEMENT DIMATIKAN di commit yang sama
    * dengan lahirnya Pusat Akses, bukan sebagai pekerjaan susulan. Dua pintu ke
@@ -151,11 +201,17 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
    * pengaturan yang sama: yang diatur di sana aturan sebuah PERAN (mengenai semua
    * pemegangnya sekaligus), bukan wewenang satu orang. Perkecualian per-ORANG yang
    * dulu dibuka dari tab Pengguna sekarang hidup di dalam Pusat Akses, bersarang di
-   * bawah modulnya.
+   * bawah modulnya. Sejak 2026-12-07 tabel orang × menu (W6) ikut pindah ke sana sebagai
+   * tampilan "Semua orang": semua yang menyangkut ORANG satu menu, Peran tinggal aturan bawaan.
    *
    * R2 — sebelas tujuan yang sama, dikelompokkan empat. Yang berubah cuma WADAH-nya:
    * `id` tiap tujuan tidak disentuh, dan isi tabnya tidak dibuka sama sekali. Kalau
    * ada yang rusak sesudah commit ini, penyebabnya hanya bisa satu hal.
+   *
+   * 2026-12-07 (§2.4b) — rel diringkas 16 → 10 dengan cara yang sama: wadahnya saja. Tinjauan &
+   * Promosi jadi tujuan di dalam Pusat Akses, Sakelar + Pemeliharaan satu menu, Pemeriksaan + Status
+   * satu halaman, Broadcast/Email/RIMA satu menu "Komunikasi". Keamanan (Sesi Aktif, Insiden, Jejak
+   * Audit) dan Peran sengaja tetap sendiri — keputusan pemilik.
    *
    * Kelompoknya mengikuti maket (§16.3). Ketiga tujuan yang di maket bernama Pusat
    * Akses / Pemeriksaan / Tinjauan sekarang SUDAH ada — lahir berturut-turut di Tahap
@@ -163,37 +219,75 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
    * dipasang di rel: nama untuk layar yang belum ada cuma menjanjikan sesuatu yang
    * tidak bisa ditekan.
    */
-  const GRUP: { judul: string; items: { id: Tab; label: string; icon: React.ReactNode; lencana?: number; merah?: boolean }[] }[] = [
+  const GRUP: { judul: string; items: MenuRel[] }[] = [
     { judul: 'Akun & Akses', items: [
-      { id:'pusat-akses',    label:'Pusat Akses', icon:<Users size={15}/>, lencana: antrean.length },
-      { id:'menu-access',    label:'Peran',       icon:<ListChecks size={15}/> },
-      // W4: dulu "Permintaan" — rancu dengan lencana permintaan akses di Pusat Akses. `id` tetap.
-      { id:'promotion',      label:'Promosi Peran', icon:<ShieldCheck size={15}/> },
-      ...(isSA ? [{ id:'tinjauan' as Tab, label:'Tinjauan', icon:<ClipboardCheck size={15}/> }] : []),
-    ]},
-    { judul: 'Aplikasi', items: [
-      { id:'app-control',    label:'Sakelar',     icon:<Power size={15}/> },
-      ...(isSA ? [{ id:'pemeliharaan' as Tab, label:'Pemeliharaan', icon:<Wrench size={15}/> }] : []),
+      // Semua yang menyangkut ORANG: berkasnya, tabelnya, tinjauan berkalanya, dan permohonan naik perannya.
+      { label: 'Pusat Akses', icon: <Users size={15}/>, lencana: antrean.length + promosiMenunggu, subs: [
+        { id: 'pusat-akses', tampilan: 'satu',  label: 'Satu orang',  icon: <User size={13}/>, sa: true, lencana: antrean.length,
+          ket: 'Satu orang, semua modul: peran, status, akses modul, dan izin menunya.' },
+        { id: 'pusat-akses', tampilan: 'semua', label: 'Semua orang', icon: <Table size={13}/>, sa: true,
+          ket: 'Satu modul, semua orang: izin menu dibandingkan dan diatur berdampingan.' },
+        { id: 'tinjauan',  label: 'Tinjauan', icon: <ClipboardCheck size={13}/>, sa: true,
+          ket: 'Tinjauan berkala: siapa memegang akses yang diberikan per orang, dan pemegang folder Drive.' },
+        // W4: dulu "Permintaan", lalu "Promosi Peran" di rel. `id` tetap.
+        { id: 'promotion', label: 'Promosi',  icon: <ShieldCheck size={13}/>, sa: true, lencana: promosiMenunggu,
+          ket: 'Permohonan naik peran: yang menunggu, masa tunggu, dan riwayatnya.' },
+      ]},
+      { label: 'Peran', icon: <ListChecks size={15}/>, subs: [{ id: 'menu-access', label: 'Peran', icon: <ListChecks size={13}/> }] },
     ]},
     // §3 Pusat Kendali (Tahap 3): kesehatan mesin dipisah dari keamanan akun.
-    { judul: 'Kesehatan Sistem', items: [
-      ...(isSA ? [{ id:'pemeriksaan' as Tab, label:'Pemeriksaan', icon:<Stethoscope size={15}/>, lencana: perluDilihat, merah: adaMerah }] : []),
-      ...(isSA ? [{ id:'tugas-terjadwal' as Tab, label:'Tugas terjadwal', icon:<Timer size={15}/> }] : []),
-      ...(isSA ? [{ id:'drive-backup' as Tab, label:'Drive & Backup', icon:<HardDrive size={15}/> }] : []),
-      { id:'security-status',label:'Status',      icon:<Shield size={15}/> },
+    { judul: 'Aplikasi & Sistem', items: [
+      { label: 'Sakelar & Pemeliharaan', icon: <Power size={15}/>, subs: [
+        { id: 'app-control',  label: 'Sakelar',      icon: <Power size={13}/>,
+          ket: 'Buka, hanya-baca, atau tutup tiap modul dan seluruh aplikasi.' },
+        { id: 'pemeliharaan', label: 'Pemeliharaan', icon: <Wrench size={13}/>, sa: true,
+          ket: 'Keluarkan semua sesi dengan pesan, atau hentikan penyimpanan sementara.' },
+      ]},
+      // Nama pendek: "Pemeriksaan & Status" + lencana tidak muat sebaris di rel 208px.
+      { label: 'Pemeriksaan', icon: <Stethoscope size={15}/>, satuHalaman: true, lencana: perluDilihat, merah: adaMerah, subs: [
+        { id: 'pemeriksaan',     label: 'Pemeriksaan', icon: <Stethoscope size={13}/>, sa: true },
+        { id: 'security-status', label: 'Status',      icon: <Shield size={13}/> },
+      ]},
+      { label: 'Tugas terjadwal', icon: <Timer size={15}/>, subs: [{ id: 'tugas-terjadwal', label: 'Tugas terjadwal', icon: <Timer size={13}/>, sa: true }] },
+      { label: 'Drive & Backup',  icon: <HardDrive size={15}/>, subs: [{ id: 'drive-backup', label: 'Drive & Backup', icon: <HardDrive size={13}/>, sa: true }] },
     ]},
     { judul: 'Keamanan', items: [
-      { id:'sessions',       label:'Sesi Aktif',  icon:<Monitor size={15}/> },
+      { label: 'Sesi Aktif', icon: <Monitor size={15}/>, subs: [{ id: 'sessions', label: 'Sesi Aktif', icon: <Monitor size={13}/> }] },
       // Tahap 7: Insiden menyerap Monitor — grafik login 24 jamnya jadi kartu di atas daftar dugaan.
-      ...(isSA ? [{ id:'insiden' as Tab, label:'Insiden', icon:<Activity size={15}/>, lencana: kabarInsiden?.baru ?? 0, merah: (kabarInsiden?.baruTinggi ?? 0) > 0 }] : []),
-      { id:'audit-trail',    label:'Jejak Audit', icon:<Search size={15}/> },
+      { label: 'Insiden', icon: <Activity size={15}/>, lencana: kabarInsiden?.baru ?? 0, merah: (kabarInsiden?.baruTinggi ?? 0) > 0,
+        subs: [{ id: 'insiden', label: 'Insiden', icon: <Activity size={13}/>, sa: true }] },
+      { label: 'Jejak Audit', icon: <Search size={15}/>, subs: [{ id: 'audit-trail', label: 'Jejak Audit', icon: <Search size={13}/> }] },
     ]},
-    { judul: 'Komunikasi', items: [
-      { id:'broadcast',      label:'Broadcast',   icon:<Radio size={15}/> },
-      { id:'email-notif',    label:'Email',       icon:<Mail size={15}/> },
-      { id:'rima-feedback',  label:'RIMA',        icon:<MessageSquareWarning size={15}/> },
+    { judul: 'Lainnya', items: [
+      { label: 'Komunikasi', icon: <Radio size={15}/>, subs: [
+        { id: 'broadcast',     label: 'Broadcast', icon: <Radio size={13}/>, ket: 'Pengumuman ke semua pemakai.' },
+        { id: 'email-notif',   label: 'Email',     icon: <Mail size={13}/>,  ket: 'Pengaturan dan log email notifikasi.' },
+        { id: 'rima-feedback', label: 'RIMA',      icon: <MessageSquareWarning size={13}/>, ket: 'Pertanyaan yang gagal dijawab RIMA.' },
+      ]},
     ]},
   ];
+
+  /** Tujuan yang boleh dilihat akun ini. Menu tanpa satu pun tujuan tidak digambar di rel. */
+  const terlihat = (m: MenuRel) => m.subs.filter(s => isSA || !s.sa);
+  /** Kalau hanya satu tujuan yang tersisa, rel menyebut tujuan itu apa adanya ("Sakelar", bukan "Sakelar & Pemeliharaan"). */
+  const labelRel = (m: MenuRel) => { const v = terlihat(m); return v.length === 1 && m.subs.length > 1 ? v[0].label : m.label; };
+  const subAktif = (s: Sub) => s.id === tab && (!s.tampilan || s.tampilan === tampilanAkses);
+  const menuAktif = GRUP.flatMap(g => g.items).find(m => m.subs.some(s => s.id === tab));
+  const deret = menuAktif && !menuAktif.satuHalaman ? terlihat(menuAktif) : [];
+
+  async function bukaMenu(m: MenuRel) {
+    const v = terlihat(m);
+    if (v.some(s => s.id === tab)) { setRail(false); return; }
+    await pindahTab(v[0].id);
+  }
+
+  /** Deret tombol di atas isi. Bertanya dulu: tujuan yang ditinggalkan bisa memegang isian belum tersimpan. */
+  async function pilihSub(s: Sub) {
+    if (subAktif(s)) return;
+    if (!(await bolehTinggalkanHalaman(JUDUL_BUANG))) return;
+    if (s.tampilan) setTampilanAkses(s.tampilan);
+    setTab(s.id);
+  }
 
   return (
     <div className="ap-body">
@@ -227,20 +321,20 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
           <button className="ap-tirai-rail" type="button" aria-label="Tutup daftar bagian" onClick={()=>setRail(false)}/>
         )}
         <nav className={`ap-rail${railOpen?' buka':''}`} aria-label="Bagian Pusat Kendali">
-          {GRUP.map(g => (
+          {GRUP.map(g => ({ ...g, items: g.items.filter(m => terlihat(m).length > 0) })).filter(g => g.items.length > 0).map(g => (
             <div key={g.judul}>
               <div className="ap-rg-t">{g.judul}</div>
               <div className="ap-rg">
-                {g.items.map(t => (
+                {g.items.map(m => (
                   <button
-                    key={t.id}
-                    className={`ap-ri${tab===t.id?' active':''}`}
+                    key={m.label}
+                    className={`ap-ri${m === menuAktif ? ' active' : ''}`}
                     type="button"
-                    aria-current={tab===t.id ? 'page' : undefined}
-                    onClick={()=>{setTab(t.id);setRail(false);}}
+                    aria-current={m === menuAktif ? 'page' : undefined}
+                    onClick={() => void bukaMenu(m)}
                   >
-                    {t.icon}<span className="ap-lbl">{t.label}</span>
-                    {t.lencana ? <span className={`ap-ri-lencana${t.merah ? ' merah' : ''}`}>{t.lencana}</span> : null}
+                    {m.icon}<span className="ap-lbl">{labelRel(m)}</span>
+                    {m.lencana ? <span className={`ap-ri-lencana${m.merah ? ' merah' : ''}`}>{m.lencana}</span> : null}
                   </button>
                 ))}
               </div>
@@ -249,11 +343,25 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
         </nav>
 
         <main className="ap-content">
+        {deret.length > 1 && menuAktif && (
+          <div className="ap-pa-atas">
+            <div className="ap-tom-mode" role="tablist" aria-label={`Bagian ${menuAktif.label}`}>
+              {deret.map(s => (
+                <button key={`${s.id}:${s.tampilan ?? ''}`} type="button" role="tab" aria-selected={subAktif(s)}
+                  className={subAktif(s) ? 'aktif' : ''} onClick={() => void pilihSub(s)}>
+                  {s.icon} {s.label}
+                  {s.lencana ? <span className="ap-ri-lencana">{s.lencana}</span> : null}
+                </button>
+              ))}
+            </div>
+            <span className="ap-pa-atas-ket">{deret.find(subAktif)?.ket}</span>
+          </div>
+        )}
         {tab === 'sessions'        && <TabSessions     selfSessionId={sessionId} isSA={isSA}/>}
         {tab === 'app-control'     && <TabAppControl   isSA={isSA}/>}
         {tab === 'insiden'         && isSA && (
           <TabInsiden pintasan={{
-            keAkses: (id) => { setPilihOrang(id); setTab('pusat-akses'); },
+            keAkses: bukaOrang,
             keSesi: () => setTab('sessions'),
             kePemeliharaan: (pesan) => { setPesanPemeliharaan(pesan); setTab('pemeliharaan'); },
             keHentikanSimpan: (alasan) => { setAlasanBeku(alasan); setTab('pemeliharaan'); },
@@ -261,30 +369,43 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
         )}
         {tab === 'pusat-akses'     && isSA && (
           <TabPusatAkses pilih={pilihOrang} setPilih={setPilihOrang}
+            tampilan={tampilanAkses} setTampilan={setTampilanAkses}
             antrean={antrean} muatAntrean={muatAntrean}/>
         )}
         {tab === 'pusat-akses'     && !isSA && <div style={{padding:24,color:'var(--ap-dim)'}}>Hanya Super Admin.</div>}
-        {tab === 'menu-access'     && <MenuAccessRoleTab isSA={isSA}/>}
-        {tab === 'security-status' && <TabSecurityStatus/>}
+        {tab === 'menu-access'     && (
+          <MenuAccessRoleTab isSA={isSA}
+            keSemuaOrang={isSA ? () => { setTampilanAkses('semua'); setTab('pusat-akses'); } : undefined}/>
+        )}
         {tab === 'broadcast'       && <TabBroadcast/>}
         {tab === 'pemeliharaan'    && isSA && <TabPemeliharaan keSakelar={()=>setTab('app-control')} pesanAwal={pesanPemeliharaan} alasanBekuAwal={alasanBeku}/>}
         {tab === 'drive-backup'    && isSA && <TabDriveBackup/>}
         {tab === 'tugas-terjadwal' && isSA && <TabTugasTerjadwal/>}
         {tab === 'audit-trail'     && <TabAuditTrail/>}
         {tab === 'email-notif'     && <TabEmailNotif   isSA={isSA}/>}
-        {tab === 'promotion'       && isSA && <PromotionRequestsPanel/>}
+        {tab === 'promotion'       && isSA && <PromotionRequestsPanel onJumlahMenunggu={setPromosiMenunggu}/>}
         {tab === 'promotion'       && !isSA && <div style={{padding:24,color:'var(--ap-dim)'}}>Hanya Super Admin.</div>}
         {tab === 'rima-feedback'   && <RimaFeedbackPanel/>}
         {tab === 'tinjauan'        && isSA && (
           // Tautan ATUR memindahkan orangnya ke Pusat Akses, bukan membuka layar
           // pengaturan kedua di sini: mencabut akses butuh alasan (P9) dan pembersihan
           // izin menu (L69), dan dua salinan aturan itu pasti mulai berbeda.
-          <TabTinjauan onKeAkses={(id) => { setPilihOrang(id); setTab('pusat-akses'); }}/>
+          <TabTinjauan onKeAkses={bukaOrang}/>
         )}
-        {tab === 'pemeriksaan'     && isSA && (
-          <TabPemeriksaan temuan={temuan} loading={pmLoad} jam={pmJam} err={pmErr} onMuat={()=>void muatPemeriksaan()}
-            onKeAkses={(id) => { setPilihOrang(id); setTab('pusat-akses'); }}
-            onKeTab={(t) => setTab(t as Tab)}/>
+        {/* Satu halaman, dua tujuan: temuan yang perlu tindakan di atas, daftar periksa & keadaan mesin di bawah. */}
+        {(tab === 'pemeriksaan' || tab === 'security-status') && (
+          <>
+            {isSA && (
+              <TabPemeriksaan temuan={temuan} loading={pmLoad} jam={pmJam} err={pmErr} onMuat={()=>void muatPemeriksaan()}
+                onKeAkses={bukaOrang}
+                onKeTab={(t) => {
+                  setTab(t as Tab);
+                  // Klik kedua "Buka Status" tidak mengubah `tab`, jadi efek penggulirnya tidak jalan lagi.
+                  if (t === 'security-status') document.getElementById('ap-status')?.scrollIntoView({ block: 'start' });
+                }}/>
+            )}
+            <div id="ap-status" className={isSA ? 'ap-status-bawah' : undefined}><TabSecurityStatus/></div>
+          </>
         )}
         </main>
       </div>

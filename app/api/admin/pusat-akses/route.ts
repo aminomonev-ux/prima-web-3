@@ -103,7 +103,8 @@ export async function GET(req: NextRequest) {
       SELECT u.id, u.username, u.nama_lengkap, u.email, u.role, u.status, u.last_login,
              u.deleted_at,
              (SELECT COUNT(*) FROM user_sessions s
-               WHERE s.user_id = u.id AND s.invalidated_at IS NULL) AS sesi_aktif
+               WHERE s.user_id = u.id AND s.invalidated_at IS NULL) AS sesi_aktif,
+             (SELECT COUNT(*) FROM menu_user_access x WHERE x.user_id = u.id) AS menu_khusus
       FROM users u
       WHERE 1=1
         ${arsip ? sql`` : sql`AND u.deleted_at IS NULL`}

@@ -230,10 +230,13 @@ const JK = JAM_KERJA_BAWAAN
   cek('I3 PenjagaPemeliharaan membagikan angkanya', kode('components/guards/PenjagaPemeliharaan.tsx').includes('kabarkanMerahSistem(d.pemeriksaan_merah)'))
   cek('I4 kartu Admin Panel di /menu menampilkan temuan merah', /card\.id === 'admin' && merahSistem \?/.test(kode('app/(dashboard)/menu/menu-client.tsx')))
   const ac = kode('app/(dashboard)/admin/admin-client.tsx')
-  const urut = ['Akun & Akses', 'Aplikasi', 'Kesehatan Sistem', 'Keamanan', 'Komunikasi'].map((g) => ac.indexOf(`judul: '${g}'`))
-  cek('I5 rel §3: lima grup berurutan', urut.every((x, i) => x > 0 && (i === 0 || x > urut[i - 1])))
-  const ks = ac.slice(urut[2], urut[3])
-  cek('I6 Kesehatan Sistem: Pemeriksaan · Tugas terjadwal · Drive & Backup · Status', ['pemeriksaan', 'tugas-terjadwal', 'drive-backup', 'security-status'].every((id) => ks.includes(`'${id}'`)))
+  // Rel diringkas 7 Des (§2.4b): empat grup; kesehatan mesin tetap terpisah dari Keamanan (grup "Aplikasi & Sistem").
+  const urut = ['Akun & Akses', 'Aplikasi & Sistem', 'Keamanan', 'Lainnya'].map((g) => ac.indexOf(`judul: '${g}'`))
+  cek('I5 rel §3: empat grup berurutan', urut.every((x, i) => x > 0 && (i === 0 || x > urut[i - 1])))
+  const ks = ac.slice(urut[1], urut[2])
+  cek('I6 Aplikasi & Sistem: Sakelar · Pemeliharaan · Pemeriksaan · Status · Tugas terjadwal · Drive & Backup',
+    ['app-control', 'pemeliharaan', 'pemeriksaan', 'security-status', 'tugas-terjadwal', 'drive-backup'].every((id) => ks.includes(`'${id}'`))
+    && !['sessions', 'insiden', 'audit-trail'].some((id) => ks.includes(`'${id}'`)))
   cek('I7 tab Tugas terjadwal hanya SA', /tab === 'tugas-terjadwal' && isSA && <TabTugasTerjadwal/.test(ac))
   const tt = kode('app/api/admin/tugas-terjadwal/route.ts')
   cek('I8 route Tugas terjadwal SA + perubahan jam kerja diaudit lama → baru', /role === 'SUPER_ADMIN'/.test(tt) && /teksJamKerja\(lama\.jamKerja\)} → \$\{teksJamKerja\(p\.data\.jamKerja\)/.test(tt))

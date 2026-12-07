@@ -20,16 +20,23 @@
 //      membuat urutan itu terlihat.
 //   3. **Satu Simpan untuk seluruh halaman**, satu transaksi. Pengingat belum-tersimpan
 //      memakai `lib/shared/belum-tersimpan.ts` yang sudah ada.
+//
+// Sejak 2026-12-07 (CONCEPT-pusat-kendali §2.4a) tab ini punya DUA tampilan atas pengaturan yang
+// sama: "Satu orang" (berkas di bawah) dan "Semua orang" (tabel orang × menu, dulu di tab Peran).
+// Hanya SATU yang boleh memegang isian belum tersimpan pada satu waktu — slot pengingatnya satu —
+// jadi tiap perpindahan (tampilan, orang) bertanya dulu lewat `bolehTinggalkanHalaman`, lalu
+// berkasnya dimuat ulang: tabel bisa baru saja menulis izin orang yang sama (sidik basi = 409).
+// Sakelar tampilannya digambar `admin-client` (§2.4b: satu deret dengan Tinjauan & Promosi).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Search, Save, RotateCcw, ChevronDown, ChevronRight, KeyRound, Power, LogOut,
   Archive, Trash2, UserPlus, PackageOpen, PackagePlus, ShieldAlert, Info, Unlock, X,
-  History, CalendarClock, Inbox, Check, Hourglass, ShieldCheck,
+  History, CalendarClock, Inbox, Check, Hourglass, ShieldCheck, ArrowRight,
 } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
-import { useIngatkanBelumTersimpan } from '@/lib/shared/belum-tersimpan';
+import { bolehTinggalkanHalaman, useIngatkanBelumTersimpan } from '@/lib/shared/belum-tersimpan';
 import { fetchJson } from '@/lib/shared/api';
 import { ROLE_LABELS } from '@/lib/constants';
 // Dari berkas DAUN, bukan dari `pusat-akses.ts` yang membaca DB — lihat kepala
@@ -47,18 +54,24 @@ import { labelModul, umurPermintaan, type BarisAntrean } from '@/lib/admin/permi
 // Penanda kuota, opsi penuh dimatikan, dan kalimat konfirmasinya lahir dari satu tempat.
 import PilihPeran, { konfirmasiUbahPeran, segarkanStatKuota, useStatKuota } from '@/components/admin/PilihPeran';
 import { ALL_ROLES } from './_shared';
-// Pusat Kendali W7/W8/W9 — aturan sel yang SAMA dengan tabel orang × menu di tab Peran.
+// Pusat Kendali W7/W8/W9 — aturan sel yang SAMA dengan tabel orang × menu (tampilan "Semua orang").
 import { aplikasiMenu } from '@/lib/registry/menu-apps';
 import { LABEL_IZIN } from '@/lib/admin/tugas-menu';
 import { teksPerModul } from '@/lib/admin/ringkas-jejak';
-import { khususUntukDisimpan, pasangTugas, pilihanSah, ringkasIzin } from '@/lib/admin/tabel-orang-menu';
+import { khususUntukDisimpan, menuDijabarkan, modulBerbeda, pasangTugas, pilihanSah, ringkasIzin } from '@/lib/admin/tabel-orang-menu';
+import { TabelOrangModul } from './TabelOrangModul';
 
 type Izin = 'EDIT' | 'LIHAT' | 'TIDAK';
 type Orang = {
   id: number; username: string; nama_lengkap: string | null; email: string;
   role: string; status: string; last_login: string | null;
   deleted_at: string | null; sesi_aktif: number;
+  /** Jumlah baris izin menu yang tersimpan khusus untuk orang ini (semua modul). */
+  menu_khusus: number;
 };
+export type TampilanAkses = 'satu' | 'semua';
+
+const JUDUL_BUANG = 'Buang perubahan yang belum disimpan?';
 type Paket = { nama: string; keterangan: string; app_access: string[]; menu: Record<string, Record<string, Izin>> };
 type Peristiwa = { id: number; jenis: string; detail: string | null; pelaku: string | null; waktu: string };
 type Jejak = {
@@ -94,8 +107,10 @@ const JENIS_BADGE: Record<string, string> = {
  * satu efek yang harus menjaganya tetap sama. State terkendali membuang keduanya.
  */
 export function TabPusatAkses(
-  { pilih, setPilih, antrean, muatAntrean }: {
+  { pilih, setPilih, antrean, muatAntrean, tampilan, setTampilan }: {
     pilih: number | null; setPilih: (id: number | null) => void;
+    /** Dipegang induknya, alasan yang sama dengan `pilih`: tab Peran bisa membuka langsung "Semua orang". */
+    tampilan: TampilanAkses; setTampilan: (t: TampilanAkses) => void;
     /**
      * P4 — antrean permintaan akses. Dipegang INDUKNYA karena lencana angka di rel
      * harus menyala tanpa tab ini pernah dibuka; alasan yang sama dengan `temuan` P10.
@@ -138,6 +153,10 @@ export function TabPusatAkses(
   // W9 — pasang lagi perkecualian lama yang masih berbeda dari bawaan peran baru. Bawaan mati.
   const [pasangLagi, setPasangLagi] = useState(false);
   const [bawaanBaru, setBawaanBaru] = useState<Record<string, Record<string, Izin>>>({});
+  // Tampilan "Semua orang": jumlah orang yang belum disimpan di tabel (dilaporkan tabelnya) & modul awalnya.
+  const [kotorTabel, setKotorTabel] = useState(0);
+  const [modulTabel, setModulTabel] = useState<string | undefined>(undefined);
+  const [saring, setSaring] = useState<'semua' | 'beda'>('semua');
   /**
    * Permintaan yang sedang "dibawa" ke form seseorang.
    *
@@ -200,6 +219,8 @@ export function TabPusatAkses(
    * tiga kali melahirkan lubang nyata di modul BLUD (L78/L80/L82).
    */
   const bawaKeForm = useCallback(async (q: BarisAntrean) => {
+    // Memuat berkas menyetel ulang seluruh draf — isian orang yang sedang dibuka ditanyakan dulu.
+    if (!(await bolehTinggalkanHalaman(JUDUL_BUANG))) return;
     permintaanRef.current = q;
     // Kalau orangnya sudah terbuka, efek pemuat TIDAK akan jalan lagi (`pilih` tidak
     // berubah) — jadi pemuatnya dipanggil sendiri. Kalau berganti orang, biarkan efek
@@ -250,9 +271,11 @@ export function TabPusatAkses(
   }, []);
 
   /* eslint-disable-next-line react-hooks/set-state-in-effect -- pemuatan awal & saat penyaring berubah; pola muat-awal yang dipakai seluruh panel di folder ini. */
-  useEffect(() => { void muatDaftar(); }, [muatDaftar]);
+  useEffect(() => { if (tampilan === 'satu') void muatDaftar(); }, [muatDaftar, tampilan]);
+  // `tampilan` ikut: tiap ganti tampilan berkas dimuat ulang — drafnya dibuang (sudah ditanyakan), dan tabel
+  // "Semua orang" bisa baru saja menulis izin orang ini (berkas bersidik lama ditolak 409 saat disimpan).
   /* eslint-disable-next-line react-hooks/set-state-in-effect -- ganti orang = ganti konteks, muat berkasnya. */
-  useEffect(() => { if (pilih) void muatBerkas(pilih); }, [pilih, muatBerkas]);
+  useEffect(() => { if (pilih) void muatBerkas(pilih); }, [pilih, muatBerkas, tampilan]);
   const muatPaket = useCallback(async () => {
     const j = await fetchJson('/api/admin/pusat-akses?paket=1') as { ok: boolean; data?: Paket[] };
     if (j.ok && j.data) setPaket(j.data);
@@ -282,6 +305,13 @@ export function TabPusatAkses(
   const pintuDraf = useMemo(
     () => berkas ? barisPintu(draRole, draGrant) : [],
     [berkas, draRole, draGrant],
+  );
+
+  // Modul tempat orang ini berbeda dari perannya — saringan "Yang berbeda dari perannya".
+  const pintuBerbeda = useMemo(
+    () => berkas ? pintuDraf.filter(b => modulBerbeda(b, draGrant, berkas.appAccess,
+      draMenu[b.kunci], berkas.menu.find(m => m.appKey === b.kunci)?.orang)) : [],
+    [berkas, pintuDraf, draGrant, draMenu],
   );
 
   // T17 — centang yang tidak membuka apa pun. Kotaknya mati (pintunya terbuka lewat
@@ -314,9 +344,32 @@ export function TabPusatAkses(
     return berkas.menu.some(m => JSON.stringify(m.orang) !== JSON.stringify(draMenu[m.appKey] ?? {}));
   }, [berkas, draRole, draGrant, draMenu, draJangka]);
 
+  // SATU pengingat untuk dua tampilan: yang berbicara tampilan yang sedang di layar.
   useIngatkanBelumTersimpan(
-    berubah ? 'Pengaturan akses orang ini belum disimpan. Kalau Anda pergi sekarang, perubahannya hilang.' : null,
+    tampilan === 'semua'
+      ? (kotorTabel ? `${kotorTabel} orang di tabel izin menu belum disimpan. Kalau Anda pergi sekarang, perubahannya hilang.` : null)
+      : (berubah ? 'Pengaturan akses orang ini belum disimpan. Kalau Anda pergi sekarang, perubahannya hilang.' : null),
   );
+
+  /**
+   * "Bandingkan di tabel" dari kartu modul. Sakelar tampilannya sendiri digambar rel Admin (`admin-client`,
+   * bersama Tinjauan & Promosi) dan bertanya dengan cara yang sama. Berkas & daftar dimuat ulang oleh EFEK
+   * yang ikut `tampilan` — bukan dipanggil dari sini (lint React menolak fungsi pemegang ref di blok render).
+   */
+  async function gantiTampilan(ke: TampilanAkses, modul?: string) {
+    if (ke === tampilan) return;
+    if (!(await bolehTinggalkanHalaman(JUDUL_BUANG))) return;
+    if (modul) setModulTabel(modul);
+    setTampilan(ke);
+  }
+
+  /** Buka berkas seseorang — dari daftar kiri, dari nama di tabel, atau sesudah akun baru dibuat. */
+  async function bukaOrang(id: number) {
+    if (id === pilih && tampilan === 'satu') return;
+    if (!(await bolehTinggalkanHalaman(JUDUL_BUANG))) return;
+    setPilih(id);
+    setTampilan('satu');
+  }
 
   function geserGrant(kunci: string, nyala: boolean) {
     setDraGrant(prev => nyala ? [...new Set([...prev, kunci])] : prev.filter(k => k !== kunci));
@@ -566,7 +619,13 @@ export function TabPusatAkses(
   const u = berkas?.user;
 
   return (
-    <div className="ap-pa">
+    <div>
+      {tampilan === 'semua' && (
+        <TabelOrangModul isSA modulAwal={modulTabel} onBukaOrang={id => void bukaOrang(id)} onKotor={setKotorTabel}/>
+      )}
+
+      {tampilan === 'satu' && (
+      <div className="ap-pa">
       <aside className="ap-pa-kiri">
         <div className="ap-pa-cari">
           <Search size={13}/>
@@ -591,13 +650,14 @@ export function TabPusatAkses(
             <button
               key={o.id} type="button"
               className={`ap-pa-orang${pilih === o.id ? ' aktif' : ''}${o.deleted_at ? ' arsip' : ''}`}
-              onClick={() => setPilih(o.id)}
+              onClick={() => void bukaOrang(o.id)}
             >
               <div className="ap-pa-nama">{o.username}</div>
               <div className="ap-pa-meta">
                 {ROLE_LABELS[o.role] ?? o.role}
                 <span className={`ap-pa-titik ${o.status === 'AKTIF' ? 'ok' : 'diam'}`}/>
                 {o.deleted_at ? 'DIARSIPKAN' : o.status}
+                {Number(o.menu_khusus) > 0 && <span className="ap-pa-khusus">{Number(o.menu_khusus)} khusus</span>}
               </div>
             </button>
           ))}
@@ -807,11 +867,24 @@ export function TabPusatAkses(
               <div className="ap-pa-catatan"><PackageOpen size={13}/> Form diisi dari paket <b>{asalPaket.nama}</b>. Belum tersimpan.</div>
             )}
 
+            <div className="ap-pa-saring" role="group" aria-label="Saring modul">
+              <button type="button" className={`ap-tom-modul${saring === 'semua' ? ' aktif' : ''}`} onClick={() => setSaring('semua')}>
+                Semua modul
+              </button>
+              <button type="button" className={`ap-tom-modul${saring === 'beda' ? ' aktif' : ''}`} onClick={() => setSaring('beda')}>
+                Yang berbeda dari perannya ({pintuBerbeda.length})
+              </button>
+            </div>
+            {saring === 'beda' && pintuBerbeda.length === 0 && (
+              <div className="ap-pa-catatan"><Info size={13}/> Orang ini sepenuhnya mengikuti perannya: tidak ada modul yang diberikan khusus dan tidak ada menu yang diatur khusus.</div>
+            )}
+
             <div className="ap-pa-pintu">
-              {pintuDraf.map(b => {
+              {(saring === 'beda' ? pintuBerbeda : pintuDraf).map(b => {
                 const blok = berkas.menu.find(m => m.appKey === b.kunci);
-                // W7 — daftar menu modul yang terbuka langsung tampil; dulu tersembunyi di balik "N MENU".
-                const terbuka = buka[b.kunci] ?? true;
+                // Ringkasan modul SELALU tampil dan menu yang diatur khusus selalu dijabarkan (W7); yang
+                // ikut peran dilipat — lima baris "Ikut peran: Lihat" menenggelamkan satu yang berbeda.
+                const lengkap = buka[b.kunci] ?? false;
                 return (
                   <div key={b.kunci} className={`ap-pa-row${b.terbuka ? ' buka' : ''}`}>
                     <label className="ap-pa-cek">
@@ -881,24 +954,33 @@ export function TabPusatAkses(
                       })()}
                     </div>
                     {b.punyaMenu && b.terbuka && blok && (
-                      <button className="ap-btn ap-btn-cyan" type="button" onClick={() => setBuka(p => ({ ...p, [b.kunci]: !(p[b.kunci] ?? true) }))}>
-                        {terbuka ? <ChevronDown size={12}/> : <ChevronRight size={12}/>}
-                        {terbuka ? 'SEMBUNYIKAN MENU' : `${blok.menus.length} MENU`}
+                      <button className="ap-btn ap-btn-cyan" type="button" aria-expanded={lengkap}
+                        onClick={() => setBuka(p => ({ ...p, [b.kunci]: !(p[b.kunci] ?? false) }))}>
+                        {lengkap ? <ChevronDown size={12}/> : <ChevronRight size={12}/>}
+                        {lengkap ? 'TUTUP RINCIAN' : `ATUR ${blok.menus.length} MENU`}
                         {Object.keys(draMenu[b.kunci] ?? {}).length > 0 && ` · ${Object.keys(draMenu[b.kunci] ?? {}).length} KHUSUS`}
                       </button>
                     )}
-                    {b.punyaMenu && b.terbuka && blok && terbuka && (() => {
+                    {b.punyaMenu && b.terbuka && blok && (() => {
                       // W7 — efektif DRAF: perkecualian di layar, kalau tidak ada = bawaan peran.
                       const draf = draMenu[b.kunci] ?? {};
                       const efektif = Object.fromEntries(blok.menus.map(m => [m.key, draf[m.key] ?? blok.bawaanPeran[m.key] ?? 'LIHAT'])) as Record<string, Izin>;
                       const tugas = aplikasiMenu(b.kunci)?.tugas ?? [];
+                      const dijabarkan = menuDijabarkan(blok.menus, draf, blok.orang, lengkap);
+                      const terlipat = blok.menus.length - dijabarkan.length;
                       return (
                       <div className="ap-pa-menu">
                         {peranBerubah && (
                           <div className="ap-pa-catatan"><Info size={13}/> Dikunci sampai perubahan peran tersimpan.</div>
                         )}
                         <div className="ap-pa-menu-ringkas">
-                          <span>{ringkasIzin(blok.menus, efektif, draf)}</span>
+                          <span>
+                            {ringkasIzin(blok.menus, efektif, draf)}
+                            <button type="button" className="ap-pa-tautan" style={{ marginLeft: 10 }}
+                              onClick={() => void gantiTampilan('semua', b.kunci)}>
+                              Bandingkan di tabel <ArrowRight size={11}/>
+                            </button>
+                          </span>
                           {tugas.length > 0 && (
                             <select className="ap-select" value="" disabled={peranBerubah || sibuk} aria-label={`Pasang tugas ${b.label}`}
                               onChange={e => {
@@ -912,7 +994,7 @@ export function TabPusatAkses(
                             </select>
                           )}
                         </div>
-                        {blok.menus.map(m => {
+                        {dijabarkan.map(m => {
                           const nilai: '' | Izin = (draf[m.key] as Izin | undefined) ?? '';
                           const bawaan = blok.bawaanPeran[m.key] ?? 'LIHAT';
                           const sah = pilihanSah(b.kunci, m.key, draRole);
@@ -940,6 +1022,11 @@ export function TabPusatAkses(
                             </div>
                           );
                         })}
+                        {terlipat > 0 && (
+                          <button type="button" className="ap-pa-menu-lain" onClick={() => setBuka(p => ({ ...p, [b.kunci]: true }))}>
+                            <ChevronRight size={11}/> {terlipat} menu {dijabarkan.length ? 'lain ' : ''}ikut peran
+                          </button>
+                        )}
                       </div>
                       );
                     })()}
@@ -1039,6 +1126,8 @@ export function TabPusatAkses(
           </>
         )}
       </section>
+      </div>
+      )}
 
       {paketBuka && berkas && (
         <KelolaPaket
@@ -1055,7 +1144,7 @@ export function TabPusatAkses(
       {buatBuka && (
         <BuatAkun
           onTutup={() => setBuatBuka(false)}
-          onJadi={async (id) => { setBuatBuka(false); await muatDaftar(); if (id) setPilih(id); }}
+          onJadi={async (id) => { setBuatBuka(false); await muatDaftar(); if (id) await bukaOrang(id); }}
         />
       )}
     </div>

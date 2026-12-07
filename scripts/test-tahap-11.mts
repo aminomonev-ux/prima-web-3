@@ -371,7 +371,10 @@ cek('antrean disegarkan sesudah Simpan',
 const adm = baca('app/(dashboard)/admin/admin-client.tsx')
 // Lencana harus menyala tanpa tabnya pernah dibuka — alasan yang sama dengan P10.
 cek('antrean dipegang induk, bukan tabnya', adm.includes('const [antrean, setAntrean] = useState<BarisAntrean[]>([]);'))
-cek('rel Pusat Akses berlencana', adm.includes("label:'Pusat Akses', icon:<Users size={15}/>, lencana: antrean.length"))
+// Sejak 2026-12-07 lencana rel = antrean akses + permohonan promosi (Promosi tidak punya baris rel sendiri lagi);
+// antrean aksesnya sendiri disebut di tombol "Satu orang".
+cek('rel Pusat Akses berlencana', adm.includes("{ label: 'Pusat Akses', icon: <Users size={15}/>, lencana: antrean.length + promosiMenunggu, subs: [")
+  && /label: 'Satu orang',\s+icon: <User size=\{13\}\/>, sa: true, lencana: antrean\.length,/.test(adm))
 // Tipe saja dari berkas daun; impor NILAI dari lapisan server akan menyeret mysql2 ke
 // bundel peramban (preseden Tahap 5).
 cek('induk mengimpor TIPE saja', adm.includes("import type { BarisAntrean } from '@/lib/admin/permintaan-baris'"))

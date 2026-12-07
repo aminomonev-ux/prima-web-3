@@ -53,16 +53,44 @@ export function sidikPeta(peta: Record<string, Izin>): string {
   return k.length ? k.map((x) => `${x}=${peta[x]}`).join(',') : '-'
 }
 
-/** Ringkasan sebaris berkas orang (W7): "Ubah: Pengadaan, Penawaran · 3 khusus". */
+/**
+ * Ringkasan sebaris berkas orang (W7): "Ubah: Pengadaan, Penawaran · 3 khusus".
+ * Tanpa menu berizin Ubah bunyinya "Lihat saja: 5 menu" — kalimat lamanya ("Tidak ada yang bisa
+ * diubah") terbaca seperti "layar ini terkunci", padahal yang dimaksud izin orangnya.
+ */
 export function ringkasIzin(
   menus: readonly { key: string; label: string }[], efektif: Record<string, Izin>, khusus: Record<string, Izin>,
 ): string {
   const ubah = menus.filter((m) => efektif[m.key] === 'EDIT').map((m) => m.label)
   const tutup = menus.filter((m) => efektif[m.key] === 'TIDAK').map((m) => m.label)
+  const lihat = menus.length - ubah.length - tutup.length
   const bagian = [
-    ubah.length ? `Ubah: ${ubah.join(', ')}` : 'Tidak ada yang bisa diubah',
+    ubah.length ? `Ubah: ${ubah.join(', ')}` : lihat ? `Lihat saja: ${lihat} menu` : '',
     tutup.length ? `Tutup: ${tutup.join(', ')}` : '',
   ].filter(Boolean)
   const n = Object.keys(khusus).length
-  return bagian.join(' · ') + (n ? ` · ${n} khusus` : ' · ikut peran')
+  return bagian.join(' · ') + (n ? ` · ${n} khusus` : ' · semuanya ikut peran')
+}
+
+/**
+ * Baris menu yang DIJABARKAN di berkas orang. Terlipat = hanya yang diatur khusus, di layar ATAU
+ * tersimpan: baris yang baru dikembalikan ke "Ikut peran" tidak boleh lenyap sebelum disimpan.
+ */
+export function menuDijabarkan<T extends { key: string }>(
+  menus: readonly T[], draf: Record<string, Izin>, tersimpan: Record<string, Izin>, lengkap: boolean,
+): T[] {
+  return lengkap ? [...menus] : menus.filter((m) => m.key in draf || m.key in tersimpan)
+}
+
+/**
+ * Modul tempat orangnya BERBEDA dari perannya: pintunya diberikan per orang (di layar atau tersimpan),
+ * atau ada menu yang diatur khusus. Pintu yang terbuka karena peran (`bisaDicentang` false) tidak dihitung
+ * walau centangnya tertinggal — itu "pemberian yang tidak menambah apa-apa", bukan perbedaan.
+ */
+export function modulBerbeda(
+  b: { kunci: string; bisaDicentang: boolean }, grant: readonly string[], grantTersimpan: readonly string[],
+  draf: Record<string, Izin> | undefined, tersimpan: Record<string, Izin> | undefined,
+): boolean {
+  if (b.bisaDicentang && (grant.includes(b.kunci) || grantTersimpan.includes(b.kunci))) return true
+  return Object.keys(draf ?? {}).length > 0 || Object.keys(tersimpan ?? {}).length > 0
 }

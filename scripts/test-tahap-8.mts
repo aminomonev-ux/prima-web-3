@@ -157,7 +157,9 @@ cek('tombol ATUR memindahkan ke Pusat Akses', panel.includes('onKeAkses(b.id)'))
 const klien = buangKomentar(baca('app/(dashboard)/admin/admin-client.tsx'))
 cek('pilihan orang dipegang induk, dioper terkendali',
   klien.includes('<TabPusatAkses pilih={pilihOrang} setPilih={setPilihOrang}'))
-cek('tab Tinjauan SUPER_ADMIN saja', klien.includes("...(isSA ? [{ id:'tinjauan' as Tab"))
+// Sejak rel diringkas (2026-12-07) Tinjauan jadi tujuan di dalam Pusat Akses; `sa: true` = tidak ditawarkan ke selain SA.
+cek('tab Tinjauan SUPER_ADMIN saja', /\{ id: 'tinjauan',\s+label: 'Tinjauan', icon: <ClipboardCheck size=\{13\}\/>, sa: true,/.test(klien)
+  && klien.includes("{tab === 'tinjauan'        && isSA && ("))
 
 // ── E · Migrasi ──────────────────────────────────────────────────────────────
 console.log('\nE · migrasi')

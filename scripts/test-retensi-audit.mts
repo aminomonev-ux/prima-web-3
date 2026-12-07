@@ -38,8 +38,13 @@ const kelas = (j: string) => (RETENSI_PERISTIWA as Record<string, string>)[j]
 
 // ── A. Penggolongan ──────────────────────────────────────────────────────────
 const SUMBER_AUDIT = baca('lib/security/auditlog.ts')
-const blok = SUMBER_AUDIT.slice(SUMBER_AUDIT.indexOf('export type AuditEventType'), SUMBER_AUDIT.indexOf("'PROMOTION_RECOVERY_DENIED';") + 30)
-const semuaJenis = [...blok.split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n').matchAll(/'([A-Z0-9_]+)'/g)].map(m => m[1])
+// Ujung blok = titik koma PERTAMA sesudah komentar dibuang, bukan nama jenis terakhir: jangkar bernama
+// ('PROMOTION_RECOVERY_DENIED';) basi begitu Tahap 7 menambah jenis di belakangnya — daftar terbaca kosong,
+// A1 lulus tanpa memeriksa apa pun dan A2 merah untuk alasan yang salah. A0 menjaga daftar tidak kosong lagi.
+const tanpaKomentar = SUMBER_AUDIT.slice(SUMBER_AUDIT.indexOf('export type AuditEventType')).split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n')
+const blok = tanpaKomentar.slice(0, tanpaKomentar.indexOf(';'))
+const semuaJenis = [...blok.matchAll(/'([A-Z0-9_]+)'/g)].map(m => m[1])
+cek(`A0 daftar jenis peristiwa terbaca dari auditlog.ts (${semuaJenis.length} jenis, akhir ${semuaJenis.at(-1) ?? '-'})`, semuaJenis.length > 200)
 sama('A1 tiap jenis peristiwa punya golongan', semuaJenis.filter(j => !kelas(j)).join(','), '')
 sama('A2 tak ada golongan untuk jenis yang tidak ada', Object.keys(RETENSI_PERISTIWA).filter(j => !semuaJenis.includes(j)).join(','), '')
 for (const j of ['BLUD_SAVE_DPA', 'BLUD_REALISASI_TX_UPDATE', 'BLUD_PERIODE_BUKA', 'KINERJA_SAVE_REALISASI', 'PUTUSAN_KABAG',

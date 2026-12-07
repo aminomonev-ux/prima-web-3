@@ -263,7 +263,7 @@ const jam = (hhmmss: string, tgl = '2026-12-03') => `${tgl} ${hhmmss}`
   const ub = kode('lib/admin/penjaga-data.ts')
   cek('C12 ubah status bersyarat status lama', /WHERE id = \$\{p\.id\} AND status = \$\{p\.dari\}/.test(ub))
   const admin = kode('app/(dashboard)/admin/admin-client.tsx')
-  cek('C13 rel: Monitor diganti Insiden', !admin.includes("'attack-monitor'") && admin.includes("id:'insiden'"))
+  cek('C13 rel: Monitor diganti Insiden', !admin.includes("'attack-monitor'") && admin.includes("subs: [{ id: 'insiden', label: 'Insiden',"))
   cek('C13b RIMA menyebut Insiden', /'Sesi Aktif', 'Insiden', 'Jejak Audit'/.test(baca('lib/sentinel/module-menus.ts')))
   const dc = kode('lib/admin/denyut-cron.ts')
   cek('C14 penjaga ber-default (isian lama terbaca)', /penjaga: PenjagaAturSchema\.default\(PENJAGA_BAWAAN\)/.test(dc))

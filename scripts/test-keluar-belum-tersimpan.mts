@@ -83,9 +83,9 @@ const PASANGAN: Record<string, string> = {
   'app/(dashboard)/blud/dpa/dpa-client.tsx':               'app/(dashboard)/blud/blud-shell.tsx',
   'app/(dashboard)/blud/pergeseran/pergeseran-client.tsx': 'app/(dashboard)/blud/blud-shell.tsx',
   // Sejak Pusat Kendali Tahap 1 (U1) kepala Admin memakai lencana profil bersama.
+  // Memegang pengingat untuk DUA tampilannya: berkas orang & tabel orang × menu (`TabelOrangModul`
+  // melapor lewat `onKotor` sejak pindah dari tab Peran, 2026-12-07 — slot pengingatnya satu).
   'app/(dashboard)/admin/_panels/TabPusatAkses.tsx':       'components/ui/UserBadge.tsx',
-  // Pusat Kendali W6 — tabel orang × menu di tab Peran.
-  'app/(dashboard)/admin/_panels/TabelOrangModul.tsx':     'components/ui/UserBadge.tsx',
   // Lembar keputusan anggaran BBA (CONCEPT-bba-revamp-alur §3.2) — Keluar & Menu lewat lencana profil bersama.
   'app/(dashboard)/buku-besar-aset/buku-besar-aset-client.tsx': 'components/ui/UserBadge.tsx',
 }

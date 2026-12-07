@@ -46,7 +46,12 @@ cek('foto sesudah paket diambil saat paket diterapkan', pa.includes('{ nama: p.n
 // ── B · Petunjuk menunjuk tab yang ada (T11) ────────────────────────────────
 console.log('\nB · petunjuk Pemeriksaan menunjuk tab yang ada (T11)')
 
-const rel = [...baca('app/(dashboard)/admin/admin-client.tsx').matchAll(/label:'([^']+)'/g)].map((m) => m[1])
+// Sejak rel diringkas (2026-12-07): menu rel berikon 15px, tujuan di dalamnya (deret tombol) berikon 13px.
+// "tab X" di petunjuk boleh menunjuk salah satunya — dua-duanya nama yang tertulis di layar.
+const sumberRel = baca('app/(dashboard)/admin/admin-client.tsx')
+const menuRel = [...sumberRel.matchAll(/label: '([^']+)',\s*icon: <\w+ size=\{15\}/g)].map((m) => m[1])
+const tujuanRel = [...sumberRel.matchAll(/label: '([^']+)',\s*icon: <\w+ size=\{13\}/g)].map((m) => m[1])
+const rel = [...new Set([...menuRel, ...tujuanRel])]
 const pemeriksaan = buangKomentar(baca('lib/admin/pemeriksaan.ts'))
 const tindakan = [...pemeriksaan.matchAll(/tindakan:\s*'([^']*)'/g)].map((m) => m[1])
 cek('rel Admin Panel terbaca', rel.includes('Pusat Akses') && rel.includes('Peran'), rel.join(' · '))
@@ -61,8 +66,14 @@ cek('teks temuan tidak menyebut layar yang sudah tidak ada', NAMA_HANTU.every((n
   NAMA_HANTU.filter((n) => pemeriksaan.includes(n)).join(', '))
 // RIMA menjawab "menu apa saja di Admin Panel" dari daftar ini.
 const menuRima = baca('lib/sentinel/module-menus.ts').match(/case 'admin':[\s\S]*?return (\[[^\]]*\])/)?.[1] ?? '[]'
-cek('RIMA menyebut tab Admin Panel yang sama dengan relnya',
-  JSON.stringify(JSON.parse(menuRima.replace(/'/g, '"'))) === JSON.stringify(rel), menuRima.slice(0, 60))
+// Bentuk RIMA: "Menu" atau "Menu (Tujuan, Tujuan)". Kepalanya = menu rel, urutan sama; isi kurung = tujuan yang ada.
+const daftarRima = JSON.parse(menuRima.replace(/'/g, '"')) as string[]
+const kepalaRima = daftarRima.map((s) => s.replace(/ \(.*\)$/, ''))
+const isiKurung = daftarRima.flatMap((s) => (s.match(/\((.*)\)$/)?.[1] ?? '').split(', ').filter(Boolean))
+cek('RIMA menyebut menu Admin Panel yang sama dengan relnya (urutan sama)',
+  menuRel.length === 10 && JSON.stringify(kepalaRima) === JSON.stringify(menuRel), kepalaRima.join(' · '))
+cek('…dan tujuan dalam kurungnya memang ada di rel', isiKurung.length >= 9 && isiKurung.every((n) => tujuanRel.includes(n)),
+  isiKurung.filter((n) => !tujuanRel.includes(n)).join(', ') || `${isiKurung.length} tujuan`)
 
 // ── C · Grant mubazir punya jalan keluar (T17) ──────────────────────────────
 console.log('\nC · grant mubazir: pembersihan, bukan pencabutan (T17)')
@@ -93,7 +104,9 @@ cek('layar: alasan dibandingkan dengan grant berarti', pa.includes('const grantL
 cek('layar: ada jalan melepas centang mubazir', pa.includes('onClick={() => setDraGrant(g => g.filter(k => !mubazirDraf.includes(k)))}'))
 const tp = buangKomentar(baca('app/(dashboard)/admin/_panels/TabPemeriksaan.tsx'))
 cek('Pemeriksaan membuka orangnya di Pusat Akses', tp.includes('onClick={() => onKeAkses(o.id)}')
-  && baca('app/(dashboard)/admin/admin-client.tsx').includes("onKeAkses={(id) => { setPilihOrang(id); setTab('pusat-akses'); }}/>"))
+  // Sejak 2026-12-07 satu pintasan `bukaOrang` (berkas "Satu orang"), dipakai Pemeriksaan, Tinjauan, Insiden.
+  && baca('app/(dashboard)/admin/admin-client.tsx').includes("const bukaOrang = useCallback((id: number) => { setPilihOrang(id); setTampilanAkses('satu'); setTab('pusat-akses'); }, []);")
+  && baca('app/(dashboard)/admin/admin-client.tsx').split('onKeAkses={bukaOrang}').length === 3)
 cek('…dan tidak menulis apa pun sendiri', !tp.includes('fetchJson') && !tp.includes("method: 'PUT'"))
 
 if (process.env.MYSQL_DATABASE) {
