@@ -107,7 +107,7 @@ export function PromotionRequestsPanel({ onJumlahMenunggu }: { onJumlahMenunggu?
 
   async function handleReject(id: number, reason: string) {
     if (reason.trim().length < 10) {
-      toast.error('Alasan penolakan minimal 10 karakter.');
+      toast.error('Alasan penolakan minimal 10 huruf.');
       return;
     }
     setActing(true);
@@ -322,7 +322,7 @@ export function PromotionRequestsPanel({ onJumlahMenunggu }: { onJumlahMenunggu?
               onChange={(e) => setRejectReason(e.target.value)}
               rows={4}
               maxLength={500}
-              placeholder="Alasan penolakan (minimal 10 karakter)…"
+              placeholder="Alasan penolakan (minimal 10 huruf)…"
               style={{
                 width: '100%', padding: 10, borderRadius: 6,
                 background: 'var(--ap-canvas)', color: 'var(--ap-fg)',

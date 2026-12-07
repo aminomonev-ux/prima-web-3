@@ -116,9 +116,9 @@ const nada = (f: FaktaServer, h = hdrOk as typeof hdrOk | null) =>
   cek('D13 folder publik → bahaya + menyebut foldernya', pub.nada === 'bahaya' && (pub.catatan ?? '').includes('Folder Usulan'))
   cek('D14 Uji > 30 hari → waspada', drive({ waktu: '2026-10-01 08:00:00', berbagi: { diperiksa: 3, takTerbaca: 0, publik: [] } }).nada === 'waspada')
   cek('D15 tepat 30 hari belum waspada', drive({ waktu: '2026-11-02 09:00:00', berbagi: { diperiksa: 3, takTerbaca: 0, publik: [] } }).nada === 'ok')
-  cek('D16 izin tak terbaca → waspada "periksa manual"',
+  cek('D16 izin tak terbaca → waspada "periksa langsung di Drive"',
     (() => { const b = drive({ waktu: '2026-12-01 08:00:00', berbagi: { diperiksa: 3, takTerbaca: 1, publik: [] } })
-      return b.nada === 'waspada' && (b.catatan ?? '').includes('manual') })())
+      return b.nada === 'waspada' && (b.catatan ?? '').includes('Periksa langsung di Drive') })())
   cek('D17 publik menang atas uji kedaluwarsa', drive({ waktu: '2026-01-01 08:00:00', berbagi: { diperiksa: 3, takTerbaca: 1, publik: [{ nama: 'A', folderId: 'a' }] } }).nada === 'bahaya')
 
   const layar = kode('app/(dashboard)/admin/_panels/TabSecurityStatus.tsx')

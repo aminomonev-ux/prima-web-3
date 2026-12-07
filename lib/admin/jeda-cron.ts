@@ -58,4 +58,4 @@ export function menitLamaJeda(jam: number): number | null {
 }
 
 export const kalimatDijeda = (j: JedaCron) =>
-  `Dijeda sampai ${j.sampai.slice(0, 16)}${j.oleh ? ` oleh ${j.oleh}` : ''}. Task Scheduler tetap memanggilnya, pekerjaannya dilewati.`;
+  `Dijeda sampai ${j.sampai.slice(0, 16)}${j.oleh ? ` oleh ${j.oleh}` : ''}. Tugas tetap dipanggil Task Scheduler, tetapi pekerjaannya dilewati.`;

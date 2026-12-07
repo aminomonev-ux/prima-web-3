@@ -298,7 +298,9 @@ cek('layar pemeriksaan menerima data dari induknya (satu sumber untuk lencana + 
   tp.includes('temuan, loading, jam, err, onMuat'))
 
 const cl = buangKomentar(baca('app/(dashboard)/admin/admin-client.tsx'))
-cek('tab Pemeriksaan hanya untuk SUPER_ADMIN', cl.includes("...(isSA ? [{ id:'pemeriksaan' as Tab"))
+// Rel diringkas 2026-12-07: tujuan Pemeriksaan bertanda `sa`, dan isinya hanya digambar untuk SUPER_ADMIN.
+cek('tab Pemeriksaan hanya untuk SUPER_ADMIN', /\{ id: 'pemeriksaan',\s+label: 'Pemeriksaan', icon: <Stethoscope size=\{13\}\/>, sa: true \}/.test(cl)
+  && /\{isSA && \(\s*<TabPemeriksaan/.test(cl))
 cek('lencana angka menyala tanpa tabnya dibuka',
   cl.includes("const perluDilihat = temuan.filter(t => t.keparahan !== 'aman').length"))
 

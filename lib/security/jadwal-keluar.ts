@@ -38,7 +38,7 @@ export function labelTahan(jam: number): string {
 }
 export const SELANG_TANYA_MS = 30_000;
 export const PESAN_KELUAR_BAWAAN =
-  'Simpan pekerjaan Anda sekarang. Aplikasi akan dikeluarkan untuk pemeliharaan; silakan masuk lagi sesudah pemeliharaan selesai.';
+  'Simpan pekerjaan Anda sekarang. Anda akan dikeluarkan dari aplikasi untuk pemeliharaan. Silakan masuk lagi setelah pemeliharaan selesai.';
 
 /**
  * Semua waktu = jam MySQL berbentuk 'YYYY-MM-DD HH:MM:SS', diambil dari `NOW()` — bukan jam
@@ -178,7 +178,7 @@ export function alasanTolakKirim(lama: JadwalKeluar | null, sekarang: string): s
 
 export function alasanTolakBatal(j: JadwalKeluar | null, sekarang: string): string | null {
   if (!j) return 'Tidak ada pemeliharaan yang dijadwalkan.';
-  return sekarang >= j.batas ? 'Waktunya sudah lewat dan sesi sudah dikeluarkan. Yang masih bisa dilakukan: buka login.' : null;
+  return sekarang >= j.batas ? 'Waktunya sudah lewat dan sesi sudah dikeluarkan. Yang masih bisa dilakukan hanya membuka login.' : null;
 }
 
 export function alasanTolakBukaLogin(j: JadwalKeluar | null, sekarang: string): string | null {

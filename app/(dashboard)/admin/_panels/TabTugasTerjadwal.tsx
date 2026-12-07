@@ -151,8 +151,7 @@ export function TabTugasTerjadwal() {
         <div className="ap-card">
           <div className="ap-card-title">Jam kerja</div>
           <p className="ap-tt-teks">
-            Server dimatikan di luar jam kerja, jadi keterlambatan hanya dihitung di jam ini. Kalau tidak, semua tugas
-            tampil berhenti tiap pagi.
+            Server dimatikan di luar jam kerja, jadi keterlambatan hanya dihitung di jam ini. Tanpa itu, semua tugas akan tampil berhenti setiap pagi.
           </p>
           {jk && (
             <>

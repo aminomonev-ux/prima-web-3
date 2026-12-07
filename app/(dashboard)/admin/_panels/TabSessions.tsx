@@ -58,7 +58,7 @@ export function TabSessions({ selfSessionId, isSA }: { selfSessionId:string; isS
       confirmLabel: 'Hapus catatan',
     } : {
       title: `Putuskan sesi ${username}?`,
-      message: 'Ia akan diminta masuk lagi saat membuka halaman berikutnya. Akun dan perannya tidak berubah.',
+      message: 'Orang ini akan diminta masuk lagi saat membuka halaman berikutnya. Akun dan perannya tidak berubah.',
       confirmLabel: 'Putuskan sesi',
     });
     if (!ya) return;
@@ -83,8 +83,8 @@ export function TabSessions({ selfSessionId, isSA }: { selfSessionId:string; isS
     <div>
       <div className="ap-grid4" style={{marginBottom:16}}>
         {[
-          {label:'USER STATUS',  rows:[['Total User',stats?.users?.total??'-','cyan'],['Aktif',stats?.users?.aktif??'-','green'],['Blocked',stats?.users?.locked??'-','red'],['Menunggu',stats?.users?.menunggu??'-','yellow']]},
-          {label:'SESSION STATUS',rows:[['Total Row',s?.total??'-','cyan'],['Aktif',s?.aktif??'-','green'],['Idle >30m',s?.idle??'-','yellow'],['Expired',s?.expired??'-','red']]},
+          {label:'STATUS PENGGUNA',  rows:[['Total pengguna',stats?.users?.total??'-','cyan'],['Aktif',stats?.users?.aktif??'-','green'],['Terkunci',stats?.users?.locked??'-','red'],['Menunggu',stats?.users?.menunggu??'-','yellow']]},
+          {label:'STATUS SESI',rows:[['Total catatan',s?.total??'-','cyan'],['Aktif',s?.aktif??'-','green'],['Diam >30 menit',s?.idle??'-','yellow'],['Kedaluwarsa',s?.expired??'-','red']]},
         ].map((c,i)=>(
           <div key={i} className="ap-card">
             <div className="ap-card-title">{c.label}</div>
@@ -97,7 +97,7 @@ export function TabSessions({ selfSessionId, isSA }: { selfSessionId:string; isS
           </div>
         ))}
         <div className="ap-card">
-          <div className="ap-card-title">SYSTEM INFO</div>
+          <div className="ap-card-title">INFO SISTEM</div>
           {[['Session Inactive',`60 menit`,'cyan'],['Keepalive Interval','25 menit','cyan'],['Password Min','8 char + A-Z+0-9','green']].map(([k,v,cl])=>(
             <div key={k} style={{display:'flex',justifyContent:'space-between',padding:'5px 0',borderBottom:'1px solid var(--ap-line-tipis)',fontSize:12}}>
               <span style={{color:'var(--ap-dim)'}}>{k}</span>
@@ -106,7 +106,7 @@ export function TabSessions({ selfSessionId, isSA }: { selfSessionId:string; isS
           ))}
         </div>
         <div className="ap-card" style={{display:'flex',flexDirection:'column',justifyContent:'space-between'}}>
-          <div className="ap-card-title">QUICK STATS</div>
+          <div className="ap-card-title">RINGKASAN</div>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
             {[['TOTAL',s?.total??0,'cyan'],['AKTIF',s?.aktif??0,'green'],['IDLE',s?.idle??0,'yellow'],['UNIK',s?.unik??0,'cyan']].map(([l,v,c])=>(
               <div key={l as string} style={{textAlign:'center',padding:8,background:'var(--ap-aksen-bg)',borderRadius:6,border:'1px solid var(--ap-line-tipis)'}}>

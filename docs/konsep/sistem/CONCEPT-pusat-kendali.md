@@ -407,7 +407,7 @@ dipilih lewat deret tombol di atas isi.
 | **Tugas terjadwal** | + kartu Jeda tugas terjadwal | Tugas terjadwal (Jeda dulu di Pemeliharaan) |
 | **Drive & Backup** | — | Drive & Backup |
 | **Sesi Aktif**, **Insiden**, **Jejak Audit** | — | sama |
-| **Komunikasi** | Broadcast · Email · RIMA | Broadcast, Email, RIMA |
+| **Komunikasi** | Pengumuman · Email · RIMA | Broadcast, Email, RIMA |
 
 Kelompok rel jadi empat: Akun & Akses · Aplikasi & Sistem · Keamanan · Lainnya.
 
@@ -427,8 +427,25 @@ Akses.
   Ini jaring kedua: `/admin` sendiri khusus SUPER_ADMIN (`page.tsx` + `proxy.ts`).
 - **RIMA** (`module-menus.ts`): sepuluh menu, tujuan di dalam kurung — dicocokkan `test-tahap-16.mts`.
 
-Regresi: `test-pusat-kendali-tahap2.mts` C25–C32; `test-pusat-kendali-tahap1/3/7/9`, `test-tahap-5/8/11/16`,
-`test-pemeliharaan-keluar` disesuaikan ke bentuk rel baru.
+Regresi: `test-pusat-kendali-tahap2.mts` C25–C32; `test-pusat-kendali-tahap1/3/7/9`, `test-tahap-4/5/8/11/16`,
+`test-pemeliharaan-keluar`, `test-drive-terpusat` disesuaikan ke bentuk rel baru.
+
+#### 2.4c Perapian kalimat layar (7 Des)
+
+Permintaan pemilik: kalimat informasi di semua menu Pusat Kendali memakai bahasa Indonesia yang baik dan terdengar
+sehari-hari. ±870 kalimat dari 22 layar dan 14 berkas aturan dikumpulkan lalu dibaca; ±150 dibetulkan. Pegangannya:
+
+- **Bahasa Indonesia, bukan campuran.** STATUS KEAMANAN (dulu SECURITY STATUS OVERVIEW), DAFTAR PERIKSA KEAMANAN,
+  STATISTIK SESI, STATUS PENGGUNA, Pengumuman (dulu Broadcast), PERISTIWA / RINCIAN / JUDUL di kepala tabel.
+- **Tanpa singkatan dan lambang**: "Contoh:" / "misalnya" (dulu "Mis."), "dan" (dulu "&"), kalimat utuh (dulu "→", "≤").
+- **Satu kalimat satu gagasan.** Titik koma dan titik dua yang menyambung dua kalimat dipecah.
+- **Istilah dalam diganti kata kerja sehari-hari**: "bahan latihan RIMA" (dulu dataset training), "tugas" (dulu cron),
+  "pembersihan data lama" (dulu retensi), "dilaporkan" (dulu dikabarkan), "notifikasi" (dulu lonceng), "otomatis"
+  (dulu dengan sendirinya), "akses" (dulu wewenang, di kalimat penjelas), "orang ini" (dulu ia).
+- **Tanpa pembenaran panjang.** Kalimat yang menjelaskan alasan rancangan dipendekkan jadi akibatnya bagi pengguna.
+
+Nama yang memang nama (Task Scheduler, HSTS, nama berkas dan variabel `.env.local`) tetap. Kalimat untuk pengguna
+biasa di luar Pusat Kendali (modal pemeliharaan di tiap tab) tidak disentuh selain pesan bawaan keluar otomatis.
 
 **W9. Ganti peran tidak lagi menghapus diam-diam. (K)**
 - **Aturan tetap.** Pengaturan khusus melekat pada jabatan, jadi ganti peran tetap membersihkannya (keputusan lama).

@@ -57,7 +57,7 @@ export function TabPemeriksaan(
       {!err && temuan.length > 0 && (
         <div className={perluDilihat ? 'ap-sk-ingat' : 'ap-pm-bersih'}>
           {perluDilihat
-            ? <>{IKON.kuning}<span>{perluDilihat} dari {temuan.length} pemeriksaan menemukan sesuatu. Tidak ada yang diperbaiki otomatis; semua keputusan ada di tangan Anda.</span></>
+            ? <>{IKON.kuning}<span>{perluDilihat} dari {temuan.length} pemeriksaan menemukan hal yang perlu dilihat. Tidak ada yang diperbaiki otomatis. Semua keputusan ada di tangan Anda.</span></>
             : <>{IKON.aman}<span>Semua {temuan.length} pemeriksaan bersih.</span></>}
         </div>
       )}

@@ -66,8 +66,8 @@ export function barisBerbagiDrive(f: Pick<FaktaServer, 'driveUji' | 'sekarang'>)
   }
   if (b.takTerbaca > 0) {
     return {
-      ...dasar, nada: 'waspada', nilai: `${b.takTerbaca} folder tak terbaca`,
-      catatan: 'Biasanya folder induk buatan pemilik (akun PRIMA tidak bisa membaca izinnya). Periksa manual di Drive.',
+      ...dasar, nada: 'waspada', nilai: `${b.takTerbaca} folder tidak terbaca`,
+      catatan: 'Biasanya folder induk yang dibuat pemiliknya sendiri, sehingga akun PRIMA tidak bisa membaca izinnya. Periksa langsung di Drive.',
     };
   }
   return { ...dasar, nada: 'ok', nilai: `${b.diperiksa} folder tertutup` };
@@ -77,11 +77,11 @@ export function susunStatusKeamanan(f: FaktaServer, h: FaktaHeader | null): Bari
   const baris: BarisStatus[] = [];
   const http = f.protokol === 'http';
 
-  baris.push({ kunci: 'kunci-akun', label: 'Kunci akun', nada: 'ok', nilai: `${MAX_LOGIN_ATTEMPTS}x salah → ${LOCK_DURATION_MINUTES} menit`, catatan: 'Disimpan di MySQL, selamat dari restart.' });
+  baris.push({ kunci: 'kunci-akun', label: 'Kunci akun', nada: 'ok', nilai: `${MAX_LOGIN_ATTEMPTS}x salah → ${LOCK_DURATION_MINUTES} menit`, catatan: 'Disimpan di MySQL, jadi tidak hilang saat aplikasi dijalankan ulang.' });
 
   baris.push(f.percayaHeaderProxy
     ? { kunci: 'rem-login', label: 'Rem login per IP', nada: 'ok', nilai: `${LOGIN_IP_BURST}/menit per IP` }
-    : { kunci: 'rem-login', label: 'Rem login per IP', nada: 'catatan', nilai: `${LOGIN_IP_BURST}/menit, satu ember sekantor`, catatan: 'IP pengguna tak terbaca tanpa Nginx (TRUST_PROXY_HEADERS=false). Pengaman akun tetap kunci per akun di atas.' });
+    : { kunci: 'rem-login', label: 'Rem login per IP', nada: 'catatan', nilai: `${LOGIN_IP_BURST}/menit, dihitung bersama untuk seluruh kantor`, catatan: 'Alamat IP pengguna tidak terbaca tanpa Nginx (TRUST_PROXY_HEADERS=false). Akun tetap dijaga oleh kunci per akun di atas.' });
 
   baris.push(f.backendRateLimit === 'none'
     ? { kunci: 'rem-laju', label: 'Rem laju API', nada: 'catatan', nilai: `${RATE_LIMIT_REQUESTS}/${RATE_LIMIT_WINDOW_SECONDS} dtk · memori`, catatan: 'Hitungan per proses, kembali nol saat PM2 restart. Normal untuk satu proses (panduan §11.3).' }
@@ -107,7 +107,7 @@ export function susunStatusKeamanan(f: FaktaServer, h: FaktaHeader | null): Bari
   }
 
   if (http) {
-    baris.push({ kunci: 'https', label: 'HTTPS / HSTS', nada: 'waspada', nilai: 'tidak berlaku (HTTP)', catatan: 'Lalu lintas LAN tidak terenkripsi; HSTS diabaikan peramban lewat HTTP. Lihat panduan §11.2.' });
+    baris.push({ kunci: 'https', label: 'HTTPS / HSTS', nada: 'waspada', nilai: 'tidak berlaku (HTTP)', catatan: 'Lalu lintas LAN tidak terenkripsi. HSTS diabaikan peramban lewat HTTP. Lihat panduan §11.2.' });
   } else if (h === null) {
     baris.push({ kunci: 'https', label: 'HTTPS / HSTS', nada: 'catatan', nilai: 'HTTPS · HSTS belum diperiksa' });
   } else {
@@ -127,7 +127,7 @@ export function susunStatusKeamanan(f: FaktaServer, h: FaktaHeader | null): Bari
 
   const t = f.jenisAuditTerpanjang;
   if (f.lebarKolomAudit === null) {
-    baris.push({ kunci: 'audit', label: 'Jejak audit', nada: 'waspada', nilai: 'lebar kolom tak terbaca' });
+    baris.push({ kunci: 'audit', label: 'Jejak audit', nada: 'waspada', nilai: 'lebar kolom tidak terbaca' });
   } else if (f.lebarKolomAudit < t.panjang) {
     baris.push({
       kunci: 'audit', label: 'Jejak audit', nada: 'bahaya', nilai: `kolom ${f.lebarKolomAudit} < ${t.panjang} huruf`,
@@ -138,9 +138,9 @@ export function susunStatusKeamanan(f: FaktaServer, h: FaktaHeader | null): Bari
   }
 
   if (f.enumEmailKurang === null) {
-    baris.push({ kunci: 'log-email', label: 'Log email', nada: 'waspada', nilai: 'status tak terbaca' });
+    baris.push({ kunci: 'log-email', label: 'Log email', nada: 'waspada', nilai: 'status tidak terbaca' });
   } else if (f.enumEmailKurang.length > 0) {
-    baris.push({ kunci: 'log-email', label: 'Log email', nada: 'bahaya', nilai: `status hilang: ${f.enumEmailKurang.join(', ')}`, catatan: 'Catatan email ditolak diam-diam. Jalankan migration-audit-email-lebar.sql.' });
+    baris.push({ kunci: 'log-email', label: 'Log email', nada: 'bahaya', nilai: `status hilang: ${f.enumEmailKurang.join(', ')}`, catatan: 'Catatan email ditolak tanpa pesan. Jalankan migration-audit-email-lebar.sql.' });
   } else {
     baris.push({ kunci: 'log-email', label: 'Log email', nada: 'ok', nilai: 'semua status tercatat' });
   }

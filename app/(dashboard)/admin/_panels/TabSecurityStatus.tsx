@@ -77,7 +77,7 @@ export function TabSecurityStatus() {
   return (
     <div>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}}>
-        <div className="ap-section-title" style={{margin:0}}>SECURITY STATUS OVERVIEW</div>
+        <div className="ap-section-title" style={{margin:0}}>STATUS KEAMANAN</div>
         <PrimaButton variant="ghost" size="sm" iconLeft={<RefreshCw size={12}/>} onClick={load} disabled={loading}>MUAT ULANG</PrimaButton>
       </div>
 
@@ -92,13 +92,13 @@ export function TabSecurityStatus() {
             <Shield size={22} color={secColor}/>
           </div>
           <div>
-            <div style={{fontSize:11,color:'var(--ap-dim)',letterSpacing:2,marginBottom:2}}>SECURITY LEVEL</div>
+            <div style={{fontSize:11,color:'var(--ap-dim)',letterSpacing:2,marginBottom:2}}>TINGKAT KEAMANAN</div>
             <div style={{fontSize:22,fontWeight:800,color:secColor,letterSpacing:3,fontFamily:"var(--font-jakarta),sans-serif"}}>{secLevel ?? 'MEMUAT…'}</div>
           </div>
         </div>
         <div style={{display:'flex',gap:24,flexWrap:'wrap'}}>
-          {[['CHECKS PASSED',fakta?`${passedChecks}/${cek.length}`:'-','var(--ap-ok-fg)'],
-            ['USER AKTIF',stats?.users?.aktif??'-','var(--ap-aksen)'],
+          {[['LOLOS PERIKSA',fakta?`${passedChecks}/${cek.length}`:'-','var(--ap-ok-fg)'],
+            ['PENGGUNA AKTIF',stats?.users?.aktif??'-','var(--ap-aksen)'],
             ['SESI AKTIF',stats?.sessions?.aktif??'-','var(--ap-aksen)'],
             ['MODUL AKTIF',`${onlineCount}/${totalApps}`,'var(--ap-ok-fg)'],
           ].map(([l,v,c])=>(
@@ -115,7 +115,7 @@ export function TabSecurityStatus() {
         <div style={{gridColumn:'span 2',display:'flex',flexDirection:'column',gap:12,minWidth:0}}>
         {/* Security Checklist */}
         <div className="ap-card">
-          <div className="ap-card-title">SECURITY CHECKLIST</div>
+          <div className="ap-card-title">DAFTAR PERIKSA KEAMANAN</div>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'2px 16px'}}>
             {cek.map(({kunci,label,nada,nilai,catatan})=>{
               const w = WARNA_NADA[nada];
@@ -138,7 +138,7 @@ export function TabSecurityStatus() {
           </div>
         </div>
 
-        {/* K2/K3/K5 — kesehatan mesin. Sengaja kartu terpisah: tidak ikut menurunkan SECURITY LEVEL. */}
+        {/* K2/K3/K5 — kesehatan mesin. Sengaja kartu terpisah: tidak ikut menurunkan TINGKAT KEAMANAN. */}
         <div className="ap-card">
           <div className="ap-card-title">MESIN & PEMASANGAN</div>
           {mesin ? barisMesin(mesin).map(({kunci,label,nada,nilai,catatan})=>{
@@ -175,7 +175,7 @@ export function TabSecurityStatus() {
             ))}
           </div>
           <div className="ap-card">
-            <div className="ap-card-title">SESSION STATS</div>
+            <div className="ap-card-title">STATISTIK SESI</div>
             {[['Total',stats?.sessions?.total??'-','cyan'],['Aktif',stats?.sessions?.aktif??'-','green'],
               ['Idle >30m',stats?.sessions?.idle??'-','yellow'],['Terkunci',stats?.users?.locked??'-','red'],
               ['Menunggu',stats?.users?.menunggu??'-','yellow'],
@@ -197,7 +197,7 @@ export function TabSecurityStatus() {
                 </span>
               </div>
             )) : <div style={{fontSize:11,color:'var(--ap-dim)',padding:'8px 0'}}>{loading?'Memuat…':'Tidak terbaca.'}</div>}
-            <div style={{fontSize:10,color:'var(--ap-dim)',marginTop:6}}>Ukuran = data + indeks. Jumlah baris perkiraan MySQL, bukan hitungan pasti.</div>
+            <div style={{fontSize:10,color:'var(--ap-dim)',marginTop:6}}>Ukuran mencakup data dan indeks. Jumlah baris adalah perkiraan MySQL, bukan hitungan pasti.</div>
           </div>
         </div>
       </div>

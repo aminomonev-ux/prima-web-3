@@ -144,8 +144,8 @@ function DaftarMenu({
     <>
       <div style={{ fontSize: 10, color: 'var(--ma-dim)', marginBottom: 8 }}>
         {data.scope === 'user'
-          ? 'Centang menu yang boleh dia ubah. Yang tidak dicentang tetap bisa dia buka dan unduh, cuma tidak bisa diubah isinya.'
-          : 'Centang menu yang boleh diubah. Yang tidak dicentang tetap bisa dibuka dan diunduh, cuma tidak bisa diubah isinya.'}
+          ? 'Centang menu yang boleh diubah orang ini. Menu yang tidak dicentang tetap bisa dibuka dan diunduh, hanya isinya tidak bisa diubah.'
+          : 'Centang menu yang boleh diubah. Menu yang tidak dicentang tetap bisa dibuka dan diunduh, hanya isinya tidak bisa diubah.'}
       </div>
 
       <div style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
@@ -173,7 +173,7 @@ function DaftarMenu({
               />
               <span style={{ flex: 1 }}>{m.label}</span>
               {m.bacaSaja && (
-                <span style={{ fontSize: 9, color: 'var(--ma-dim)' }}>memang tidak ada yang bisa diubah</span>
+                <span style={{ fontSize: 9, color: 'var(--ma-dim)' }}>tidak ada yang bisa diubah</span>
               )}
               {berlantai && (
                 <span style={{ fontSize: 9, color: 'var(--ma-dim)' }}>
@@ -205,9 +205,7 @@ function DaftarMenu({
           background: 'var(--ma-warn-bg)', border: '1px solid var(--ma-warn-line)' }}>
           <div style={{ fontSize: 10, color: 'var(--ma-warn)', marginBottom: 6 }}>
             Menu yang disembunyikan tidak akan muncul sama sekali
-            {data.scope === 'user' ? ' buat orang ini' : ' buat orang dengan peran ini'}. Pakai
-            seperlunya: orang yang tampilan menunya beda sendiri biasanya malah mengira akunnya
-            bermasalah.
+            {data.scope === 'user' ? ' buat orang ini' : ' buat orang dengan peran ini'}. Gunakan seperlunya, karena orang yang menunya berbeda dari rekan-rekannya sering mengira akunnya bermasalah.
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
             {data.menus.map(m => (
@@ -339,11 +337,11 @@ function PintuPeran({ role, jumlahUser, wewenang }: {
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 7 }}>
         {otomatis.length === 0
-          ? <span style={{ fontSize: 11, color: 'var(--ma-dim)', fontStyle: 'italic' }}>Tidak satu pun modul terbuka dengan sendirinya.</span>
+          ? <span style={{ fontSize: 11, color: 'var(--ma-dim)', fontStyle: 'italic' }}>Tidak ada modul yang terbuka otomatis untuk peran ini.</span>
           : otomatis.map(p => <span key={p.kunci} style={chip('ok')}>{p.label}</span>)}
       </div>
       <div style={{ fontSize: 10.5, color: 'var(--ma-dim)', lineHeight: 1.6, marginBottom: perluGrant.length ? 9 : 0 }}>
-        Terbuka dengan sendirinya untuk peran ini.
+        Terbuka otomatis untuk peran ini.
       </div>
 
       {perluGrant.length > 0 && (
@@ -361,7 +359,7 @@ function PintuPeran({ role, jumlahUser, wewenang }: {
       {wewenang && wewenang.length > 0 && (
         <div style={{ marginTop: 11, paddingTop: 10, borderTop: '1px solid var(--ma-line)' }}>
           <div style={{ fontSize: 10.5, color: 'var(--ma-dim)', marginBottom: 6 }}>
-            Wewenang khusus peran ini, ditetapkan di kode dan tidak diatur di sini:
+            Hak khusus peran ini. Sudah ditetapkan aplikasi dan tidak bisa diatur di sini:
           </div>
           {wewenang.map(w => (
             <div key={w.kunci} style={{ fontSize: 11, color: 'var(--ma-fg)', display: 'flex', alignItems: 'center', gap: 6, lineHeight: 1.7 }}>
@@ -390,7 +388,7 @@ export function MenuAccessRoleTab({ isSA, keSemuaOrang }: { isSA: boolean; keSem
       {keSemuaOrang && (
         <div className="ap-pa-catatan" style={{ marginBottom: 14 }}>
           <span style={{ flex: 1 }}>
-            Yang diatur di sini berlaku untuk <b>semua pemegang peran</b>. Perkecualian untuk orang tertentu ada di Pusat Akses.
+            Aturan di sini berlaku untuk <b>semua pemegang peran</b>. Pengecualian untuk orang tertentu diatur di Pusat Akses.
           </span>
           <button type="button" className="ap-pa-tautan" onClick={keSemuaOrang}>
             Tabel semua orang <ArrowRight size={12}/>
@@ -449,8 +447,7 @@ function AturanPeran({ isSA }: { isSA: boolean }) {
       <div style={{ fontSize: 11, color: 'var(--ma-dim)', marginBottom: 12, lineHeight: 1.7 }}>
         Aturan yang berlaku untuk semua orang dengan peran ini di modul {aplikasi.label}. Kalau
         hanya satu orang yang perlu berbeda, atur di tab <b style={{ color: 'var(--ma-aksen)' }}>Pusat
-        Akses</b>: pilih orangnya lalu tekan ATUR MENU di modulnya, atau pakai tampilan Semua orang
-        untuk mengatur beberapa orang berdampingan.
+        Akses</b>: pilih orangnya lalu tekan ATUR MENU di modulnya, atau buka tampilan Semua orang untuk mengatur beberapa orang sekaligus.
       </div>
 
       <PilihModul nilai={appKey} ubah={setAppKey} />
@@ -472,8 +469,7 @@ Berlaku untuk {data.jumlahUser} orang yang aktif dengan peran ini
 
       <div style={{ padding: '8px 12px', marginBottom: 14, borderRadius: 6, fontSize: 11, color: 'var(--ma-dim)',
         background: 'var(--ma-bg)', border: '1px solid var(--ma-line)' }}>
-        <b>Super Admin</b> sengaja tidak bisa diatur dari sini. Kalau bisa, suatu saat ada yang
-        tanpa sengaja mencabut aksesnya sendiri, dan tidak ada lagi yang bisa memperbaikinya.
+        <b>Super Admin</b> tidak bisa diatur dari sini, supaya tidak ada yang tanpa sengaja mencabut aksesnya sendiri lalu tidak ada lagi yang bisa memperbaikinya.
       </div>
 
       {muat || !data ? (

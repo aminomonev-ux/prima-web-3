@@ -75,7 +75,7 @@ export function barisPintu(role: string, appAccess: readonly string[] | null): B
       ? { ...dasar, keadaan: 'grant', bisaDicentang: true, dicentang: true,
           sebab: 'Terbuka karena diberi akses. Melepas centang akan menutupnya.' }
       : { ...dasar, keadaan: 'tertutup', bisaDicentang: true, dicentang: false,
-          sebab: 'Tertutup. Peran ini tidak mendapatkannya dengan sendirinya.' }
+          sebab: 'Tertutup. Peran ini tidak otomatis mendapat akses ke modul ini.' }
   })
 }
 

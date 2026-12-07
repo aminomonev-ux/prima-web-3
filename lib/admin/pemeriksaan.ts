@@ -193,7 +193,7 @@ export async function jalankanPemeriksaan(): Promise<Temuan[]> {
       jumlah: nganggur.length,
       keparahan: nganggur.length ? 'kuning' : 'aman',
       ringkas: `Akun aktif yang belum pernah login, atau tidak login lebih dari ${HARI_MENGANGGUR} hari. Akun yang tidak dipakai tetap bisa disalahgunakan.`,
-      tindakan: 'Tanyakan ke pemiliknya. Kalau memang sudah tidak dipakai, nonaktifkan di tab Pusat Akses.',
+      tindakan: 'Tanyakan ke pemiliknya. Kalau sudah tidak dipakai, nonaktifkan di tab Pusat Akses.',
       contoh: contohkan(nganggur.map((u) => `${u.username}, ${u.last_login ? `terakhir login ${new Date(u.last_login).toLocaleDateString('id-ID')}` : 'belum pernah login'}`)),
     },
     {
@@ -201,7 +201,7 @@ export async function jalankanPemeriksaan(): Promise<Temuan[]> {
       judul: 'Pemberian akses yang tidak menambah apa-apa',
       jumlah: mubazir.length,
       keparahan: mubazir.length ? 'kuning' : 'aman',
-      ringkas: 'Modul yang sudah terbuka karena perannya, tapi masih diberikan lagi per orang. Aman dilepas, dan kalau dibiarkan asal aksesnya jadi membingungkan.',
+      ringkas: 'Modul yang sudah terbuka karena perannya, tapi masih diberikan lagi per orang. Aman dilepas. Kalau dibiarkan, asal-usul aksesnya jadi membingungkan.',
       // T17 — dulu menunjuk tab yang tidak ada, dan di layar penggantinya kotak centang
       // itu MATI. Kini ada jalannya: buka orangnya, tekan "Lepas centangnya", Simpan.
       tindakan: 'Buka orangnya lewat tombol di bawah, tekan "Lepas centangnya" di tab Pusat Akses, lalu Simpan. Tidak ada akses yang tertutup, jadi tidak perlu menulis alasan.',
@@ -223,7 +223,7 @@ export async function jalankanPemeriksaan(): Promise<Temuan[]> {
       jumlah: sakelarLama.length,
       keparahan: sakelarLama.length ? 'kuning' : 'aman',
       ringkas: `Modul yang sudah tidak aktif lebih dari ${HARI_SAKELAR_LAMA} hari. Mungkin lupa diaktifkan kembali.`,
-      tindakan: 'Periksa di tab Sakelar. Kalau memang masih dalam pemeliharaan, isi keterangannya supaya orang tahu.',
+      tindakan: 'Periksa di tab Sakelar. Kalau masih dalam pemeliharaan, isi keterangannya supaya pengguna tahu.',
       contoh: contohkan(sakelarLama.map((s) => `${LABEL_SAKELAR[s.key] ?? s.key}, sejak ${s.updated_at ? new Date(s.updated_at).toLocaleDateString('id-ID') : 'tanggal tidak diketahui'}`)),
     },
     {

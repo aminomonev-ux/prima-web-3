@@ -29,7 +29,7 @@ export interface WewenangKhusus {
 }
 
 export const WEWENANG_KHUSUS: readonly WewenangKhusus[] = [
-  { kunci: 'tembus-sakelar', app: null, aksi: 'Masuk modul yang sedang dimatikan atau dibekukan lewat Sakelar', peran: PERAN_TEMBUS_SAKELAR, asal: 'PERAN_TEMBUS_SAKELAR' },
+  { kunci: 'tembus-sakelar', app: null, aksi: 'Masuk modul yang sedang ditutup atau dijadikan hanya baca lewat Sakelar', peran: PERAN_TEMBUS_SAKELAR, asal: 'PERAN_TEMBUS_SAKELAR' },
   { kunci: 'blud-hapus-versi', app: APP_BLUD, aksi: 'Hapus versi DPA / Pergeseran', peran: BLUD_HAPUS_VERSI_ROLES, asal: 'BLUD_HAPUS_VERSI_ROLES' },
   { kunci: 'blud-buka-periode', app: APP_BLUD, aksi: 'Buka kembali periode yang sudah ditutup', peran: BLUD_BUKA_PERIODE_ROLES, asal: 'BLUD_BUKA_PERIODE_ROLES' },
   { kunci: 'blud-impor-dpa', app: APP_BLUD, aksi: 'Impor DPA dari Excel', peran: BLUD_IMPOR_DPA_ROLES, asal: 'BLUD_IMPOR_DPA_ROLES' },

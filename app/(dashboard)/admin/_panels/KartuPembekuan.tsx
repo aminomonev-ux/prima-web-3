@@ -71,9 +71,9 @@ export function KartuPembekuan({ beku, sekarang, dimuatPada, alasanAwal, muat }:
     const ok = await confirmDialog({
       title: 'Hentikan penyimpanan sementara?',
       message: `Semua tab PRIMA menampilkan hitung mundur ${menit} menit${mulai ? ` (sekitar pukul ${jamDari(mulai)})` : ''}. `
-        + `Sesudahnya sakelar seluruh aplikasi menjadi HANYA BACA: membuka, mencetak, dan mengunduh tetap jalan, menyimpan ditolak. `
+        + `Setelah itu seluruh aplikasi menjadi HANYA BACA. Data masih bisa dibuka, dicetak, dan diunduh, tetapi tidak bisa disimpan. `
         + `Kembali normal sendiri ${sampai && kini ? kapanDari(sampai, kini) : `sesudah ${labelLamaBeku(lama)}`}.`
-        + `\n\nPenghentian ini tidak berlaku untuk akun SUPER_ADMIN. Tugas terjadwal tetap berjalan.`,
+        + `\n\nAkun Super Admin tetap bisa menyimpan. Tugas terjadwal tetap berjalan.`,
       confirmLabel: 'Hentikan penyimpanan',
       variant: 'danger',
     });
@@ -87,7 +87,7 @@ export function KartuPembekuan({ beku, sekarang, dimuatPada, alasanAwal, muat }:
     const isi = await promptDialog({
       title: menunggu ? 'Batalkan penghentian penyimpanan?' : 'Buka penyimpanan sekarang?',
       message: menunggu
-        ? 'Hitung mundur di semua tab berhenti (paling lambat 30 detik) dan penyimpanan tidak dihentikan.'
+        ? 'Hitung mundur di semua tab berhenti dalam 30 detik dan penyimpanan tidak jadi dihentikan.'
         : 'Sakelar seluruh aplikasi dikembalikan ke keadaan sebelum penghentian, kecuali sudah diubah di tab Sakelar.',
       label: 'Alasan (tercatat di Jejak Audit)',
       minLength: MIN_ALASAN_BEKU,
@@ -142,7 +142,7 @@ export function KartuPembekuan({ beku, sekarang, dimuatPada, alasanAwal, muat }:
             aria-label="Pesan penghentian penyimpanan" style={{ resize: 'vertical', marginBottom: 6 }} />
           <div style={{ fontSize: 10, color: 'var(--ap-dim)', marginBottom: 10 }}>Pesan ini tampil di semua tab · {pesan.length}/500 karakter</div>
           <input className="ap-input" value={alasan} maxLength={500} onChange={(e) => setAlasan(e.target.value)}
-            placeholder="Alasan (hanya di Jejak Audit), mis. dugaan #12 unduhan beruntun" aria-label="Alasan penghentian"
+            placeholder="Alasan (hanya tercatat di Jejak Audit), misalnya dugaan #12 unduhan beruntun" aria-label="Alasan penghentian"
             style={{ marginBottom: 6 }} />
           {!alasanOk && alasan.trim() !== '' && (
             <div style={{ fontSize: 12, color: 'var(--ap-bad-fg)', marginBottom: 6 }}>{PESAN_ALASAN_BEKU}</div>
@@ -155,7 +155,7 @@ export function KartuPembekuan({ beku, sekarang, dimuatPada, alasanAwal, muat }:
               </select>
             </label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--ap-fg2)' }}>
-              kembali normal sendiri sesudah
+              kembali normal sendiri setelah
               <select className="ap-select" value={lama} onChange={(e) => setLama(Number(e.target.value))} aria-label="Lama penghentian">
                 {PILIHAN_LAMA_BEKU_JAM.map((h) => <option key={h} value={h}>{labelLamaBeku(h)}</option>)}
               </select>
@@ -172,9 +172,7 @@ export function KartuPembekuan({ beku, sekarang, dimuatPada, alasanAwal, muat }:
       )}
 
       <div style={{ fontSize: 11.5, lineHeight: 1.6, color: 'var(--ap-dim)', marginTop: 14 }}>
-        Selama berlaku, sakelar seluruh aplikasi berstatus HANYA BACA: semua simpanan ditolak, membuka, mencetak, dan mengunduh
-        tetap jalan, dan orang tidak dikeluarkan. Penghentian ini tidak berlaku untuk akun SUPER_ADMIN. Kalau sakelar diubah di
-        tab Sakelar selama berlaku, tenggat tidak menimpanya.
+        Selama berlaku, seluruh aplikasi berstatus HANYA BACA. Data masih bisa dibuka, dicetak, dan diunduh, tetapi tidak bisa disimpan, dan tidak ada pengguna yang dikeluarkan. Akun Super Admin tetap bisa menyimpan. Kalau sakelar diubah di tab Sakelar selama penghentian berlaku, perubahan itulah yang dipakai.
       </div>
     </div>
   );

@@ -125,7 +125,7 @@ export function keadaanCron(
   jeda: { sampai: string; oleh: string } | null = null,
 ): { keadaan: Keadaan; kalimat: string } {
   if (jeda) {
-    return { keadaan: 'kuning', kalimat: `Dijeda sampai ${jeda.sampai.slice(0, 16)}${jeda.oleh ? ` oleh ${jeda.oleh}` : ''}. Task Scheduler tetap memanggilnya, pekerjaannya dilewati.` };
+    return { keadaan: 'kuning', kalimat: `Dijeda sampai ${jeda.sampai.slice(0, 16)}${jeda.oleh ? ` oleh ${jeda.oleh}` : ''}. Tugas tetap dipanggil Task Scheduler, tetapi pekerjaannya dilewati.` };
   }
   const selang = selangKerja(jadwal, j);
   if (!denyut) {

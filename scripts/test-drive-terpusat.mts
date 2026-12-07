@@ -144,7 +144,7 @@ const mig = baca('docs/migrations/migration-drive-arsip.sql'), skema = baca('doc
 const tabel = (src: string, n: string) => src.slice(src.indexOf(`CREATE TABLE IF NOT EXISTS ${n} (`)).split(') ENGINE')[0]
 ok('B23 skema acuan = migrasi untuk kedua tabel', ['drive_arsip', 'drive_health'].every((n) => tabel(mig, n).length > 50 && tabel(mig, n) === tabel(skema, n)))
 const admin = baca('app/(dashboard)/admin/admin-client.tsx')
-ok('B24 tab Drive & Backup hanya untuk SUPER_ADMIN', admin.includes("...(isSA ? [{ id:'drive-backup' as Tab") && admin.includes("{tab === 'drive-backup'    && isSA && <TabDriveBackup/>}"))
+ok('B24 tab Drive & Backup hanya untuk SUPER_ADMIN', /\{ id: 'drive-backup', label: 'Drive & Backup', icon: <HardDrive size=\{13\}\/>, sa: true \}/.test(admin) && admin.includes("{tab === 'drive-backup'    && isSA && <TabDriveBackup/>}"))
 
 const tujuanSrc = tanpaKomentar(baca('lib/services/drive-tujuan.ts'))
 const badanBuat = tujuanSrc.slice(tujuanSrc.indexOf('withTransaction(async ({ tx }) => {'), tujuanSrc.indexOf('.finally('))

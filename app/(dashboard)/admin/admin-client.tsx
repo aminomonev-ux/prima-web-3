@@ -224,14 +224,14 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
       // Semua yang menyangkut ORANG: berkasnya, tabelnya, tinjauan berkalanya, dan permohonan naik perannya.
       { label: 'Pusat Akses', icon: <Users size={15}/>, lencana: antrean.length + promosiMenunggu, subs: [
         { id: 'pusat-akses', tampilan: 'satu',  label: 'Satu orang',  icon: <User size={13}/>, sa: true, lencana: antrean.length,
-          ket: 'Satu orang, semua modul: peran, status, akses modul, dan izin menunya.' },
+          ket: 'Lihat dan atur satu orang: peran, status, akses modul, dan izin menunya.' },
         { id: 'pusat-akses', tampilan: 'semua', label: 'Semua orang', icon: <Table size={13}/>, sa: true,
-          ket: 'Satu modul, semua orang: izin menu dibandingkan dan diatur berdampingan.' },
+          ket: 'Bandingkan dan atur izin menu banyak orang sekaligus dalam satu modul.' },
         { id: 'tinjauan',  label: 'Tinjauan', icon: <ClipboardCheck size={13}/>, sa: true,
-          ket: 'Tinjauan berkala: siapa memegang akses yang diberikan per orang, dan pemegang folder Drive.' },
+          ket: 'Periksa secara berkala siapa saja yang memegang akses khusus dan siapa yang bisa membuka folder Drive.' },
         // W4: dulu "Permintaan", lalu "Promosi Peran" di rel. `id` tetap.
         { id: 'promotion', label: 'Promosi',  icon: <ShieldCheck size={13}/>, sa: true, lencana: promosiMenunggu,
-          ket: 'Permohonan naik peran: yang menunggu, masa tunggu, dan riwayatnya.' },
+          ket: 'Permohonan naik peran yang menunggu keputusan, yang sedang dalam masa tunggu, dan riwayatnya.' },
       ]},
       { label: 'Peran', icon: <ListChecks size={15}/>, subs: [{ id: 'menu-access', label: 'Peran', icon: <ListChecks size={13}/> }] },
     ]},
@@ -239,9 +239,9 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
     { judul: 'Aplikasi & Sistem', items: [
       { label: 'Sakelar & Pemeliharaan', icon: <Power size={15}/>, subs: [
         { id: 'app-control',  label: 'Sakelar',      icon: <Power size={13}/>,
-          ket: 'Buka, hanya-baca, atau tutup tiap modul dan seluruh aplikasi.' },
+          ket: 'Buka, tutup, atau jadikan hanya baca tiap modul maupun seluruh aplikasi.' },
         { id: 'pemeliharaan', label: 'Pemeliharaan', icon: <Wrench size={13}/>, sa: true,
-          ket: 'Keluarkan semua sesi dengan pesan, atau hentikan penyimpanan sementara.' },
+          ket: 'Keluarkan semua pengguna dengan pesan, atau hentikan penyimpanan untuk sementara.' },
       ]},
       // Nama pendek: "Pemeriksaan & Status" + lencana tidak muat sebaris di rel 208px.
       { label: 'Pemeriksaan', icon: <Stethoscope size={15}/>, satuHalaman: true, lencana: perluDilihat, merah: adaMerah, subs: [
@@ -260,9 +260,9 @@ export default function AdminClient({ userId, username, role, sessionId, themePr
     ]},
     { judul: 'Lainnya', items: [
       { label: 'Komunikasi', icon: <Radio size={15}/>, subs: [
-        { id: 'broadcast',     label: 'Broadcast', icon: <Radio size={13}/>, ket: 'Pengumuman ke semua pemakai.' },
-        { id: 'email-notif',   label: 'Email',     icon: <Mail size={13}/>,  ket: 'Pengaturan dan log email notifikasi.' },
-        { id: 'rima-feedback', label: 'RIMA',      icon: <MessageSquareWarning size={13}/>, ket: 'Pertanyaan yang gagal dijawab RIMA.' },
+        { id: 'broadcast',     label: 'Pengumuman', icon: <Radio size={13}/>, ket: 'Kirim pengumuman ke semua pengguna.' },
+        { id: 'email-notif',   label: 'Email',     icon: <Mail size={13}/>,  ket: 'Pengaturan dan riwayat email notifikasi.' },
+        { id: 'rima-feedback', label: 'RIMA',      icon: <MessageSquareWarning size={13}/>, ket: 'Pertanyaan yang belum bisa dijawab RIMA.' },
       ]},
     ]},
   ];

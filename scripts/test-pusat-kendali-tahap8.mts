@@ -152,7 +152,9 @@ const online: SakelarSebelum = { nilai: 'online', pesan: '', sampai: '' }
   cek('B19 tab: keluar otomatis didahulukan', tab.includes('if (!hitung && beku) {'))
   const kartu = kode('app/(dashboard)/admin/_panels/KartuPembekuan.tsx')
   for (const [n, t] of [['tab', tab], ['panel', kartu]] as const) {
-    cek(`B20 ${n}: menyebut tidak berlaku untuk SUPER_ADMIN`, t.includes('tidak berlaku untuk akun SUPER_ADMIN'))
+    // Panel SA berbunyi sehari-hari sejak perapian kalimat 7 Des; modal di tab pemakai tetap kalimat lamanya.
+    cek(`B20 ${n}: menyebut tidak berlaku untuk SUPER_ADMIN`,
+      t.includes(n === 'panel' ? 'Akun Super Admin tetap bisa menyimpan.' : 'tidak berlaku untuk akun SUPER_ADMIN'))
     // Aturan pemilik: kata "beku" tidak tampil di layar (nama di kode boleh).
     // Teks = literal berspasi (tanpa sisipan `${…}`) + teks JSX di antara tag (tanpa `{…}`); nama kelas `pml-beku` bukan teks.
     const tanpaSisipan = (x: string) => x.replace(/\$\{[^}]*\}/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/\\n/g, ' ')

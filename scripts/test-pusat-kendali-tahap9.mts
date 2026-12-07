@@ -48,7 +48,7 @@ const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[
   const st = kode('app/api/admin/system-status/route.ts')
   cek('A6 R2: dari information_schema, LIMIT lewat sqlInt, tak terbaca = null', /FROM information_schema\.TABLES/.test(st)
     && /LIMIT \$\{sqlInt\(JUMLAH_TABEL_TERBESAR\)\}/.test(st) && /\} catch \{ return null; \}/.test(st) && /tabel,\n\s*\}\);/.test(st))
-  cek('A7 R2: kartu Status menyebut jumlah baris perkiraan', kode('app/(dashboard)/admin/_panels/TabSecurityStatus.tsx').includes('Jumlah baris perkiraan MySQL'))
+  cek('A7 R2: kartu Status menyebut jumlah baris perkiraan', kode('app/(dashboard)/admin/_panels/TabSecurityStatus.tsx').includes('Jumlah baris adalah perkiraan MySQL'))
 }
 
 // ─── B. J1 unduh Excel & J2 detail ───────────────────────────────────────────

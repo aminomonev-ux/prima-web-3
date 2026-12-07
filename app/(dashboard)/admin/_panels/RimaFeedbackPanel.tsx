@@ -106,7 +106,7 @@ export function RimaFeedbackPanel() {
     if (!res.ok || !json?.ok) {
       toast.error(json?.message || 'Gagal menyimpan label.');
     } else {
-      toast.success(action === 'LABEL' ? `Dilabeli → ${intent}` : 'Diabaikan.');
+      toast.success(action === 'LABEL' ? `Diberi label: ${intent}` : 'Diabaikan.');
       setRows(prev => prev.filter(r => r.question !== question));
     }
     setSaving(null);
@@ -114,14 +114,14 @@ export function RimaFeedbackPanel() {
 
   const onLabel = useCallback((r: LabelRow) => {
     const intent = (draft[r.question] ?? r.usul_intent ?? suggest[r.question] ?? '').trim();
-    if (!intent) { toast.error('Isi intent tujuannya dulu.'); return; }
+    if (!intent) { toast.error('Isi dulu maksud (intent) pertanyaannya.'); return; }
     void patchLabel(r.question, 'LABEL', intent);
   }, [draft, patchLabel, suggest]);
 
   const onAbaikan = useCallback(async (r: LabelRow) => {
     if (!(await confirmDialog({
       title: 'Abaikan pertanyaan ini?',
-      message: `"${r.question}" tidak akan masuk dataset training.`,
+      message: `"${r.question}" tidak akan dipakai sebagai bahan latihan RIMA.`,
       variant: 'danger',
     }))) return;
     void patchLabel(r.question, 'ABAIKAN');
@@ -150,7 +150,7 @@ export function RimaFeedbackPanel() {
     a.href = url; a.download = `rima-labeled-${tanggalHariIniWIB()}.jsonl`;
     a.click();
     URL.revokeObjectURL(url);
-    toast.success(`${data.length} baris dataset diekspor.`);
+    toast.success(`${data.length} baris bahan latihan diekspor.`);
   }, []);
 
   const th = { padding: '10px 14px', color: 'var(--ma-dim)', fontWeight: 600, letterSpacing: 0.5 } as const;
@@ -164,7 +164,7 @@ export function RimaFeedbackPanel() {
           <div>
             <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ma-fg)', letterSpacing: 0.5 }}>Masukan RIMA: Pelabelan</div>
             <div style={{ fontSize: 11, color: 'var(--ma-dim)', marginTop: 2 }}>
-              Label pertanyaan gagal → dataset training (jalankan <code>npm run rima:train</code>). Sudah diredaksi privasi.
+              Beri label pada pertanyaan yang belum bisa dijawab supaya menjadi bahan latihan RIMA (jalankan <code>npm run rima:train</code>). Data pribadi sudah disamarkan.
             </div>
           </div>
         </div>
@@ -227,7 +227,7 @@ export function RimaFeedbackPanel() {
                       <div style={{ fontSize: 10, color: 'var(--ma-dim)', marginTop: 3 }}>Saran otomatis RIMA. Koreksi kalau keliru.</div>
                     )}
                     {draft[r.question] === undefined && r.usul_intent && (
-                      <div style={{ fontSize: 10, color: 'var(--ma-dim)', marginTop: 3 }}>👆 dari kandidat yang dipilih pemakai</div>
+                      <div style={{ fontSize: 10, color: 'var(--ma-dim)', marginTop: 3 }}>Dari pilihan yang ditekan pengguna</div>
                     )}
                   </td>
                   <td style={td}>
@@ -236,7 +236,7 @@ export function RimaFeedbackPanel() {
                         type="button"
                         disabled={saving === r.question}
                         onClick={() => onLabel(r)}
-                        data-tooltip="Simpan label → dataset training"
+                        data-tooltip="Simpan label sebagai bahan latihan"
                         style={{
                           padding: '5px 10px', borderRadius: 6, fontSize: 12, cursor: 'pointer',
                           background: 'var(--ap-ok)', color: 'var(--ap-on-aksen)', border: 'none',
@@ -246,7 +246,7 @@ export function RimaFeedbackPanel() {
                         type="button"
                         disabled={saving === r.question}
                         onClick={() => { void onAbaikan(r); }}
-                        data-tooltip="Buang dari antrean (bukan bahan training)"
+                        data-tooltip="Buang dari antrean (tidak dijadikan bahan latihan)"
                         style={{
                           padding: '5px 10px', borderRadius: 6, fontSize: 12, cursor: 'pointer',
                           background: 'transparent', color: 'var(--ma-dim)', border: '1px solid var(--ma-line-on)',

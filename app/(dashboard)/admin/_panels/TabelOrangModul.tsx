@@ -72,7 +72,7 @@ export function TabelOrangModul({ isSA, modulAwal, onBukaOrang, onKotor }: {
   async function gantiModul(app: string) {
     if (app === appKey) return;
     if (berubah.length && !(await confirmDialog({
-      title: 'Buang perubahan?', message: `${berubah.length} orang belum disimpan. Pindah modul membuang perubahannya.`,
+      title: 'Buang perubahan?', message: `Perubahan untuk ${berubah.length} orang belum disimpan. Kalau pindah modul, perubahan itu hilang.`,
       confirmLabel: 'Buang & pindah', variant: 'danger',
     }))) return;
     setAppKey(app);
@@ -166,9 +166,8 @@ export function TabelOrangModul({ isSA, modulAwal, onBukaOrang, onKotor }: {
       </div>
 
       <div style={{ fontSize: 11, color: 'var(--ap-dim)', marginBottom: 12, lineHeight: 1.7 }}>
-        Klik sel untuk mengganti <b>Ubah → Lihat → Tutup</b>. Sel pudar mengikuti perannya; sel tebal bertitik diatur
-        khusus untuk orang itu. Pilihan yang tidak akan berlaku untuk perannya tidak ditawarkan.
-        {onBukaOrang && <> Nama membuka berkas orangnya (peran, status, akses modul).</>}
+        Klik sel untuk mengganti <b>Ubah → Lihat → Tutup</b>. Sel pudar mengikuti perannya, sedangkan sel tebal bertitik diatur khusus untuk orang itu. Pilihan yang tidak berlaku untuk perannya tidak ditampilkan.
+        {onBukaOrang && <> Klik nama untuk membuka data orangnya (peran, status, akses modul).</>}
         {data && data.superAdmin > 0 && <> {data.superAdmin} Super Admin tidak dicantumkan (selalu boleh semua).</>}
       </div>
 

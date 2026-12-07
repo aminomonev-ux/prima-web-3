@@ -235,13 +235,13 @@ export function TabPusatAkses(
     // yang persis sedang dipindahkan ke dalam aplikasi.
     const catatan = await promptDialog({
       title: `Tolak permintaan ${q.username}?`,
-      message: `Ia meminta ${labelModul(q.appKey)} dengan alasan: "${q.alasan}".
+      message: `Orang ini meminta ${labelModul(q.appKey)} dengan alasan: "${q.alasan}".
 
 `
-        + 'Sebab penolakan di bawah akan dikirim apa adanya ke yang bersangkutan.',
-      label: 'Sebab penolakan',
-      placeholder: 'Mis. datanya cukup diminta ke Bagian Keuangan, tidak perlu akses modulnya',
-      confirmLabel: 'Tolak & kirim sebabnya',
+        + 'Alasan penolakan di bawah akan dikirim ke yang bersangkutan tanpa diubah.',
+      label: 'Alasan penolakan',
+      placeholder: 'Contoh: datanya cukup diminta ke Bagian Keuangan, tidak perlu akses modulnya',
+      confirmLabel: 'Tolak dan kirim alasannya',
       variant: 'danger',
       minLength: 10,
       maxLength: 255,
@@ -466,7 +466,7 @@ export function TabPusatAkses(
           alasanSiap ? 'Alasannya sudah diisi dari permintaan yang bersangkutan.' : '',
         ].filter(Boolean).join('\n\n'),
         label: 'Alasan',
-        placeholder: 'Mis. ditugaskan membantu Bendahara sampai akhir tahun',
+        placeholder: 'Contoh: ditugaskan membantu Bendahara sampai akhir tahun',
         confirmLabel: 'Simpan',
         variant: 'primary',
         // P4/§12 P9 — persetujuan permintaan TIDAK ditanya alasannya lagi: kalimatnya
@@ -565,7 +565,7 @@ export function TabPusatAkses(
       const rincian = jj && jj.totalKehilangan > 0
         ? `\n\n${jj.totalKehilangan.toLocaleString('id-ID')} baris akan kehilangan pemiliknya:\n`
           + teksPerModul(jj.kehilanganPemilik)
-        : '\n\nTidak ada satu pun baris yang kehilangan pemiliknya.';
+        : '\n\nTidak ada data yang kehilangan pemiliknya.';
       const ikut = jj && jj.totalTerhapus > 0
         ? `\n\n${jj.totalTerhapus.toLocaleString('id-ID')} baris IKUT TERHAPUS bersama akunnya: `
           + teksPerModul(jj.ikutTerhapus)
@@ -583,9 +583,9 @@ export function TabPusatAkses(
       // diketik tanpa tahu 247 baris akan kehilangan pemiliknya bukan alasan.
       const sebab = await promptDialog({
         title: `Alasan menghapus ${u.username}`,
-        message: 'Tercatat di jejak audit, dan itu satu-satunya yang tersisa sesudah akunnya hilang.',
+        message: 'Alasan ini tercatat di Jejak Audit dan menjadi satu-satunya catatan yang tersisa setelah akunnya dihapus.',
         label: 'Alasan',
-        placeholder: 'Mis. akun uji yang dibuat 2 Sep, belum pernah dipakai',
+        placeholder: 'Contoh: akun uji yang dibuat 2 Sep, belum pernah dipakai',
         confirmLabel: 'Hapus permanen',
         variant: 'danger',
       });
@@ -595,7 +595,7 @@ export function TabPusatAkses(
       const ya = await confirmDialog({
         title: `Arsipkan ${u.username}?`,
         message: 'Akunnya dinonaktifkan permanen dan sesinya dihentikan sekarang juga. '
-          + 'Catatan siapa menyimpan apa tetap utuh. Data pribadinya disamarkan otomatis setelah 5 tahun.',
+          + 'Catatan tentang siapa menyimpan apa tetap utuh. Data pribadinya disamarkan otomatis setelah 5 tahun.',
         confirmLabel: 'Arsipkan',
         variant: 'warning',
       });
@@ -729,7 +729,7 @@ export function TabPusatAkses(
         {!u && (
           <div className="ap-pa-kosong-besar">
             <UserPlus size={22}/>
-            <div>Pilih satu orang di sebelah kiri untuk melihat dan mengatur wewenangnya.</div>
+            <div>Pilih satu orang di sebelah kiri untuk melihat dan mengatur aksesnya.</div>
           </div>
         )}
 
@@ -809,7 +809,7 @@ export function TabPusatAkses(
                     Peran akan diubah {ROLE_LABELS[u.role] ?? u.role} → {ROLE_LABELS[draRole] ?? draRole}.
                     {hilang.length === 0
                       ? ' Orang ini tidak punya pengaturan menu khusus.'
-                      : <> Pengaturan menu khusus diberikan untuk jabatan, jadi ikut dihapus:
+                      : <> Pengaturan menu khusus berlaku untuk jabatan lama, jadi ikut dihapus:
                         <ul className="ap-pa-hilang">
                           {hilang.map(h => (
                             <li key={h.kunci}>{h.teks}{h.baru ? <> → peran baru: <b>{LABEL_IZIN[h.baru]}</b>{h.sama ? ' (sudah sama)' : ''}</> : null}</li>
@@ -854,7 +854,7 @@ export function TabPusatAkses(
                 <span style={{ flex: 1 }}>
                   {mubazirDraf.length} pemberian akses tidak menambah apa-apa:{' '}
                   <b>{mubazirDraf.map(k => pintuDraf.find(b => b.kunci === k)?.label ?? k).join(', ')}</b>.
-                  {' '}Akses itu sudah didapat dari perannya, jadi melepas centangnya tidak menutup apa pun.
+                  {' '}Akses itu sudah didapat dari perannya, jadi melepas centangnya tidak menutup akses apa pun.
                 </span>
                 <PrimaButton variant="ghost" size="sm" disabled={sibuk}
                   onClick={() => setDraGrant(g => g.filter(k => !mubazirDraf.includes(k)))}>
@@ -876,7 +876,7 @@ export function TabPusatAkses(
               </button>
             </div>
             {saring === 'beda' && pintuBerbeda.length === 0 && (
-              <div className="ap-pa-catatan"><Info size={13}/> Orang ini sepenuhnya mengikuti perannya: tidak ada modul yang diberikan khusus dan tidak ada menu yang diatur khusus.</div>
+              <div className="ap-pa-catatan"><Info size={13}/> Orang ini sepenuhnya mengikuti perannya. Tidak ada modul yang diberikan khusus dan tidak ada menu yang diatur khusus.</div>
             )}
 
             <div className="ap-pa-pintu">
@@ -931,14 +931,14 @@ export function TabPusatAkses(
                                   onChange={e => geserJangka(b.kunci, { berakhir: e.target.value })}/>
                                 <label className="ap-sk-lbl">Alasan peminjaman</label>
                                 <input className="ap-input" type="text" maxLength={255}
-                                  placeholder="Mis. pengganti Bu Sari selama cuti melahirkan"
+                                  placeholder="Contoh: pengganti Bu Sari selama cuti melahirkan"
                                   value={j?.alasan ?? ''}
                                   onChange={e => geserJangka(b.kunci, { alasan: e.target.value })}/>
                                 {/* Disebut di layar, bukan cuma di kode: orang yang tahu
                                     pengingatnya berbunyi H-3 tidak perlu meminta jangka
                                     yang kepanjangan-panjangan "supaya aman". */}
                                 <div className="ap-pa-jangka-nota">
-                                  Dicabut otomatis pada hari setelah tanggal itu. Anda &amp; pemegangnya
+                                  Dicabut otomatis pada hari setelah tanggal itu. Anda dan pemegangnya
                                   diingatkan {HARI_PERINGATAN} hari sebelumnya.
                                 </div>
                                 <div className="ap-row" style={{ gap: 6 }}>
@@ -1042,7 +1042,7 @@ export function TabPusatAkses(
                 <div className="ap-section-title" style={{ margin: 0, border: 'none', padding: 0 }}>WEWENANG KHUSUS</div>
                 <div className="ap-pa-wewenang-sebab">
                   Karena perannya {ROLE_LABELS[u.role] ?? u.role}, orang ini juga boleh:
-                  {draRole !== u.role && ' (dihitung dari peran yang tersimpan; peran baru membawa daftarnya sendiri sesudah Simpan)'}
+                  {draRole !== u.role && ' (berdasarkan peran yang tersimpan. Daftar untuk peran baru muncul setelah disimpan)'}
                 </div>
                 <ul>
                   {berkas.wewenang.map(w => (
@@ -1073,13 +1073,12 @@ export function TabPusatAkses(
                       pada pertanyaan yang paling penting. */}
                   <div className="ap-pa-catatan">
                     <Info size={13}/>
-                    Jejak perubahan akses yang lebih tua dari {garisBulan % 12 === 0 ? `${garisBulan / 12} tahun` : `${garisBulan} bulan`} dipangkas
-                    otomatis. Yang lebih lama dari itu memang sudah tidak ada, bukan berarti tidak pernah terjadi.
+                    Jejak perubahan akses yang lebih tua dari {garisBulan % 12 === 0 ? `${garisBulan / 12} tahun` : `${garisBulan} bulan`} dihapus otomatis. Jadi kalau tidak ada catatan sebelum itu, belum tentu tidak pernah ada perubahan.
                   </div>
 
                   {garis.length === 0 ? (
                     <div className="ap-sk-kosong" style={{ padding: '10px 2px' }}>
-                      Belum ada perubahan wewenang yang tercatat untuk orang ini.
+                      Belum ada perubahan akses yang tercatat untuk orang ini.
                     </div>
                   ) : (
                     <ol className="ap-pa-peristiwa">
@@ -1250,7 +1249,7 @@ function KelolaPaket(
         <div className="ap-pa-form">
           <label className="ap-sk-lbl">Simpan pengaturan akun ini sebagai paket</label>
           <input className="ap-input" value={nama} onChange={e => setNama(e.target.value)}
-            placeholder="Mis. Bendahara Pengeluaran"/>
+            placeholder="Contoh: Bendahara Pengeluaran"/>
           <input className="ap-input" value={ket} onChange={e => setKet(e.target.value)}
             placeholder="Keterangan singkat (opsional)"/>
           <div className="ap-pa-k-sub">
@@ -1283,7 +1282,7 @@ function KelolaPaket(
                     onClick={async () => {
                       if (!(await confirmDialog({
                         title: `Hapus paket "${p.nama}"?`,
-                        message: 'Akses orang yang sudah memakai paket ini tidak ikut berubah. Paket hanya titik awal pengisian.',
+                        message: 'Akses orang yang sudah memakai paket ini tidak ikut berubah. Paket hanya dipakai untuk mengisi pengaturan awal.',
                         confirmLabel: 'Hapus paket',
                       }))) return;
                       await kirim({ aksi: 'hapus-paket', nama: p.nama }, `Paket "${p.nama}" dihapus.`);
@@ -1371,7 +1370,7 @@ async function resetSandi(id: number, username: string, setSibuk: (v: boolean) =
   const ya = await confirmDialog({
     title: `Reset kata sandi ${username}?`,
     message: 'Kata sandi sementara akan dibuat acak dan ditampilkan SATU KALI. '
-      + 'Semua sesi orang ini ikut dihentikan, dan ia harus menggantinya sendiri setelah masuk.',
+      + 'Semua sesi orang ini ikut dihentikan, dan orang ini harus mengganti kata sandinya sendiri setelah masuk.',
     confirmLabel: 'Buat kata sandi sementara',
     variant: 'warning',
   });

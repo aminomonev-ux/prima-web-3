@@ -140,7 +140,7 @@ export function TabAppControl({ isSA }: { isSA:boolean }) {
       <div className="ap-sk-ingat">
         <Clock size={14}/>
         <span>
-          Tugas terjadwal (cadangan database, salinan laporan ke Drive, retensi) <b>tetap berjalan</b> walau
+          Tugas terjadwal (cadangan database, salinan laporan ke Drive, pembersihan data lama) <b>tetap berjalan</b> walau
           modulnya atau seluruh aplikasi dimatikan di sini.
         </span>
       </div>
@@ -278,7 +278,7 @@ export function TabAppControl({ isSA }: { isSA:boolean }) {
                     className="ap-input ap-sk-area"
                     maxLength={PESAN_MAKS}
                     rows={3}
-                    placeholder="Mis. Perbaikan rumus rekap. Bisa dipakai lagi Senin pagi. Tanya Bagian Program kalau mendesak."
+                    placeholder="Contoh: Perbaikan rumus rekap. Bisa dipakai lagi Senin pagi. Tanya Bagian Program kalau mendesak."
                     value={d.pesan}
                     onChange={e=>setDraf(p=>({...p,[s.kunci]:{...p[s.kunci],pesan:e.target.value}}))}
                   />

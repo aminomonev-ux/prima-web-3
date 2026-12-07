@@ -109,7 +109,7 @@ export function temuanSistem(f: FaktaSistem): Temuan[] {
     judul: 'Tugas terjadwal berhenti atau terlambat',
     jumlah: mati.length + telat.length,
     keparahan: mati.length ? 'merah' : telat.length ? 'kuning' : 'aman',
-    ringkas: 'Tugas yang menyalin ke Drive, mencabut akses berjangka, dan membersihkan data lama. Tugas yang mati tidak menampilkan galat apa pun di layar modul.',
+    ringkas: 'Tugas yang menyalin ke Drive, mencabut akses berjangka, dan membersihkan data lama. Tugas yang mati tidak menampilkan pesan galat di layar modul, jadi hanya terlihat di sini.',
     tindakan: 'Buka tab Tugas terjadwal, lalu periksa tugasnya di Task Scheduler server.',
     contoh: potong([...mati, ...telat].map((t) => `${t.label}: ${t.kalimat}`)),
     kabar: mati.length
@@ -187,7 +187,7 @@ export function temuanSistem(f: FaktaSistem): Temuan[] {
     judul: 'Laporan Buku Besar Aset di Drive ditahan atau gagal',
     jumlah: bba.lama.length + bba.galat.length,
     keparahan: bba.lama.length + bba.galat.length ? 'kuning' : 'aman',
-    ringkas: `Berkas yang disunting di Drive ditahan sampai ditinjau di BBA; lewat ${BATAS_TAHAN_BBA_HARI} hari salinan Drive-nya makin tertinggal dari PRIMA.`,
+    ringkas: `Berkas yang disunting di Drive ditahan sampai ditinjau di BBA. Lewat ${BATAS_TAHAN_BBA_HARI} hari, salinan di Drive makin tertinggal dari PRIMA.`,
     tindakan: 'Minta pemegang akses BBA membuka Buku Besar Aset → spanduk perubahan Drive, lalu tinjau atau timpa.',
     contoh: potong([
       ...bba.lama.map((b) => `${b.judul}: ditahan ${b.hari_ditahan === null ? 'sejak waktu tak terbaca' : `${b.hari_ditahan} hari`}${b.oleh ? ` (disunting ${b.oleh})` : ''}`),

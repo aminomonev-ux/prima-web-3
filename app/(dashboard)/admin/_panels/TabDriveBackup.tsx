@@ -37,8 +37,7 @@ function HasilBerbagi({ b }: { b: NonNullable<HasilUji['berbagi']> }) {
     <div style={{ marginTop: 12 }}>
       {b.publik.length > 0 ? (
         <Banner warna="merah">
-          <b>{b.publik.length} folder dibagikan &quot;Siapa saja yang memiliki link&quot;.</b> Berkas di Drive tidak tunduk pada hak akses PRIMA:
-          siapa pun yang memegang tautannya bisa membuka isinya. Buka foldernya di Drive → Bagikan → ubah &quot;Akses umum&quot; jadi
+          <b>{b.publik.length} folder dibagikan &quot;Siapa saja yang memiliki link&quot;.</b> Berkas di Drive tidak mengikuti hak akses PRIMA. Siapa pun yang memegang tautannya bisa membuka isinya. Buka foldernya di Drive → Bagikan → ubah &quot;Akses umum&quot; jadi
           <b> Dibatasi</b>, lalu bagikan ke akun Google tertentu saja.
           <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
             {b.publik.map((f) => (
@@ -54,7 +53,7 @@ function HasilBerbagi({ b }: { b: NonNullable<HasilUji['berbagi']> }) {
       )}
       {b.takTerbaca > 0 && (
         <div style={{ fontSize: 11.5, color: 'var(--ap-dim)', marginTop: 4 }}>
-          {b.takTerbaca} folder tidak bisa diperiksa izin berbaginya oleh akun PRIMA (biasanya folder induk buatan Anda sendiri). Periksa manual di Drive.
+          {b.takTerbaca} folder tidak bisa diperiksa izin berbaginya oleh akun PRIMA, biasanya karena folder induk itu Anda buat sendiri. Periksa langsung di Drive.
         </div>
       )}
     </div>
@@ -97,9 +96,9 @@ function ArsipFolder({ a }: { a: StatusArsip | null }) {
     <div style={{ fontSize: 12, lineHeight: 1.6 }}>
       <div><b>{a.rapi}</b> rapi · <b>{a.menunggu}</b> menunggu{a.galat ? <> · <b style={{ color: 'var(--ap-bad-fg)' }}>{a.galat} gagal</b></> : null}</div>
       <div style={{ color: 'var(--ap-dim)' }}>
-        Lampiran BBA (surat penawaran, rencana, buku aset), Usulan, dan LKJIP (gambar, arsip versi). Dirapikan cron <code>/api/cron/drive-arsip</code> tiap 6 menit
-        (≤ 200 langkah / 90 detik per putaran, berkas lama ikut bertahap), hanya di mode folder induk.
-        Tidak pernah menghapus berkas; berkas yang dipakai dua catatan mendapat pintasan di catatan kedua.
+        Lampiran BBA (surat penawaran, rencana, buku aset), Usulan, dan LKJIP (gambar, arsip versi) dirapikan otomatis oleh tugas <code>/api/cron/drive-arsip</code> tiap 6 menit,
+        sedikit demi sedikit (paling banyak 200 langkah atau 90 detik sekali jalan), dan hanya bila folder induk dipakai. Berkas lama ikut dirapikan bertahap.
+        Tidak ada berkas yang dihapus. Berkas yang dipakai dua catatan mendapat pintasan di catatan kedua.
       </div>
       {a.contohGalat.map((g, i) => <div key={i} style={{ color: 'var(--ap-bad-fg)' }}>{g}</div>)}
     </div>
@@ -176,12 +175,11 @@ function LaporanModul({ l, onUbah }: { l: StatusLaporanModul | null; onUbah: (l:
         </PrimaButton>
       </div>
       <div style={{ color: 'var(--ap-dim)', marginTop: 8 }}>
-        Salinan satu arah: Excel/Word modul disalin cron <code>/api/cron/drive-laporan</code> tiap 10 menit ke <b>08 Laporan Modul/&lt;Modul&gt;/&lt;Tahun&gt;</b>,
-        hanya bila isinya berubah dan sudah diam 2 menit. Tahun lalu masih diperbarui sampai 31 Maret, sesudahnya tidak diubah lagi. Catatan yang dihapus di PRIMA → berkasnya dipindah ke <b>_Dihapus</b>, tidak dihapus.
+        Salinannya satu arah. Berkas Excel dan Word tiap modul disalin oleh tugas <code>/api/cron/drive-laporan</code> tiap 10 menit ke <b>08 Laporan Modul/&lt;Modul&gt;/&lt;Tahun&gt;</b>,
+        hanya bila isinya berubah dan sudah tidak disentuh selama 2 menit. Laporan tahun lalu masih diperbarui sampai 31 Maret, setelah itu tidak diubah lagi. Kalau sebuah catatan dihapus di PRIMA, berkasnya dipindah ke <b>_Dihapus</b>, tidak dihapus.
       </div>
       <div style={{ color: 'var(--ap-warn-fg)', marginTop: 6 }}>
-        Berkas di Drive tidak tunduk pada hak akses PRIMA. Bagikan tiap folder modul hanya ke orang yang berhak, sebagai <b>Viewer</b> bila tidak boleh menyunting.
-        Suntingan di Drive tertimpa kiriman berikutnya.
+        Berkas di Drive tidak mengikuti hak akses PRIMA. Bagikan tiap folder modul hanya kepada orang yang berhak, sebagai <b>Viewer</b> bila tidak boleh menyunting. Perubahan yang dibuat di Drive akan tertimpa kiriman berikutnya.
       </div>
     </div>
   );
@@ -225,7 +223,7 @@ function SalinanLampiran({ r }: { r: RingkasSalinan | null }) {
       )}
       {r.pesan ? <div style={{ marginTop: 6, color: 'var(--ap-dim)' }}>{r.pesan}</div> : null}
       <div style={{ fontSize: 11.5, color: 'var(--ap-dim)', marginTop: 8 }}>
-        Salinan di laptop selamat kalau akun Google bermasalah; salinan di Drive selamat kalau berkas aslinya terhapus.
+        Salinan di laptop tetap aman kalau akun Google bermasalah. Salinan di Drive tetap aman kalau berkas aslinya terhapus.
         Berkas di laptop tidak terenkripsi, jadi folder itu jangan dibagikan. Cadangan JSON BLUD tidak ikut karena isinya sudah ada di backup database.
       </div>
     </div>
@@ -311,7 +309,7 @@ export function TabDriveBackup() {
     const ok = await confirmDialog({
       title: v ? 'Pakai folder induk ini?' : 'Kosongkan folder induk?',
       message: v
-        ? 'Unggahan & backup BERIKUTNYA masuk subfolder di dalam folder ini (dibuat sendiri). Berkas lama tidak dipindah dan tetap terbuka.\n\nPastikan foldernya "Restricted" di Google Drive, karena subfolder mewarisi aksesnya.'
+        ? 'Unggahan dan backup berikutnya akan masuk ke subfolder di dalam folder ini, yang dibuat otomatis. Berkas lama tidak dipindah dan tetap bisa dibuka.\n\nPastikan akses folder ini "Dibatasi" (Restricted) di Google Drive, karena subfolder mengikuti aksesnya.'
         : 'Isian panel dihapus. PRIMA kembali memakai GOOGLE_DRIVE_FOLDER_ID_ROOT di .env.local, atau folder per tujuan bila itu juga kosong.',
       confirmLabel: v ? 'Pakai' : 'Kosongkan',
     });
@@ -339,7 +337,7 @@ export function TabDriveBackup() {
       {!s.tabelAda && (
         <Banner warna="kuning">
           Tabel catatan Drive belum ada. Jalankan <code>docs/migrations/migration-drive-arsip.sql</code> di MySQL server.
-          Sampai itu, unggahan tetap jalan tapi kesehatan & daftar backup di bawah kosong.
+          Sebelum itu dijalankan, unggahan tetap berjalan, tetapi kesehatan dan daftar backup di bawah masih kosong.
         </Banner>
       )}
       {s.backup.tingkat !== 'aman' && (
@@ -366,7 +364,7 @@ export function TabDriveBackup() {
           )}
         </div>
         <div style={{ fontSize: 11.5, color: 'var(--ap-dim)', marginTop: 8 }}>
-          Berkas lama tidak dipindah: dibuka lewat ID-nya, jadi tetap terbaca. Atur foldernya &quot;Restricted&quot; di Drive: subfolder mewarisi aksesnya.
+          Berkas lama tidak dipindah dan tetap bisa dibuka. Atur akses folder ini menjadi &quot;Dibatasi&quot; (Restricted) di Drive, karena subfolder mengikuti aksesnya.
         </div>
       </div>
 
@@ -387,8 +385,7 @@ export function TabDriveBackup() {
           </> : 'Belum pernah diuji.'}
         </div>
         <div style={{ fontSize: 11.5, color: 'var(--ap-dim)', marginTop: 6 }}>
-          Uji menulis, membaca, lalu menghapus satu berkas kecil di tiap folder, dan memeriksa berkas LAMA tertua & terbaru masih terbaca.
-          Dengan folder induk, subfolder yang belum ada ikut dibuat.
+          Uji ini menulis, membaca, lalu menghapus satu berkas kecil di tiap folder, dan memastikan berkas lama masih bisa dibaca. Kalau folder induk dipakai, subfolder yang belum ada ikut dibuat.
         </div>
         {uji_?.berbagi && <HasilBerbagi b={uji_.berbagi} />}
         {uji_ && <HasilUjiTabel hasil={uji_} />}
@@ -463,7 +460,7 @@ export function TabDriveBackup() {
               </table>
             </div>}
         <div style={{ fontSize: 11.5, color: 'var(--ap-dim)', marginTop: 8 }}>
-          Memulihkan: unduh berkasnya dari Drive lalu ikuti <code>docs/panduan/PANDUAN-instalasi-prima.md</code> §15.3. Uji restore minimal tiap 6 bulan.
+          Untuk memulihkan, unduh berkasnya dari Drive lalu ikuti <code>docs/panduan/PANDUAN-instalasi-prima.md</code> §15.3. Coba pulihkan setidaknya tiap 6 bulan.
         </div>
       </div>
     </div>

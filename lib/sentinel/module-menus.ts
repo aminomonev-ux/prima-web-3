@@ -48,7 +48,7 @@ export function moduleMenusFor(moduleId: string, role: Role | null): string[] {
       // RIMA menyuruh orang mencari tab yang tidak ada. `test-tahap-16.mts` mencocokkannya
       // ke label rel `admin-client.tsx` apa adanya.
       // Rel diringkas 2026-12-07: sepuluh menu, tujuan di dalamnya disebut dalam kurung (deret tombol di atas isi).
-      return ['Pusat Akses (Satu orang, Semua orang, Tinjauan, Promosi)', 'Peran', 'Sakelar & Pemeliharaan (Sakelar, Pemeliharaan)', 'Pemeriksaan (Status)', 'Tugas terjadwal', 'Drive & Backup', 'Sesi Aktif', 'Insiden', 'Jejak Audit', 'Komunikasi (Broadcast, Email, RIMA)']
+      return ['Pusat Akses (Satu orang, Semua orang, Tinjauan, Promosi)', 'Peran', 'Sakelar & Pemeliharaan (Sakelar, Pemeliharaan)', 'Pemeriksaan (Status)', 'Tugas terjadwal', 'Drive & Backup', 'Sesi Aktif', 'Insiden', 'Jejak Audit', 'Komunikasi (Pengumuman, Email, RIMA)']
     default:
       return []
   }
