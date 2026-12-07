@@ -1,6 +1,7 @@
 // lib/admin/folder-drive-tinjauan.ts — W5: siapa memegang folder laporan di Drive (Pusat Kendali §2.4).
 // MURNI (tanpa impor server): dipakai route Tinjauan dan uji. Sumbernya hasil Uji Drive terakhir —
 // PRIMA tidak memanggil Google saat Tinjauan dibuka, dan mencabut aksesnya tetap di Drive.
+import { sisaTakTerbaca, type IndukDisimpulkan } from '@/lib/services/drive-status'
 
 export type TandaPemegang = 'akun-drive' | 'asing' | 'nonaktif' | 'diarsipkan' | null
 
@@ -30,12 +31,13 @@ export interface AkunEmail { email: string | null; username: string; status: str
 interface UjiSumber {
   waktu?: string
   akun?: { email?: string | null } | null
-  berbagi?: { takTerbaca?: number; pemegang?: { nama: string; folderId: string; email: string[] }[] }
+  berbagi?: { takTerbaca?: number; indukDisimpulkan?: IndukDisimpulkan; pemegang?: { nama: string; folderId: string; email: string[] }[] }
 }
 
 export function tinjauFolderDrive(uji: UjiSumber | null, akun: readonly AkunEmail[]): FolderDriveTinjauan {
   const kosong: FolderDriveTinjauan = {
-    waktu: uji?.waktu ?? null, adaData: false, folder: [], takTerbaca: uji?.berbagi?.takTerbaca ?? 0,
+    // Folder induk yang disimpulkan dari subfoldernya tidak dihitung "tak terbaca": pemegangnya ikut terlihat di subfolder.
+    waktu: uji?.waktu ?? null, adaData: false, folder: [], takTerbaca: sisaTakTerbaca(uji?.berbagi ?? {}),
     jumlahAsing: 0, jumlahNonaktif: 0,
   }
   const pemegang = uji?.berbagi?.pemegang

@@ -176,7 +176,8 @@ export function temuanSistem(f: FaktaSistem): Temuan[] {
     keparahan: berbagi.nada === 'bahaya' ? 'merah' : berbagi.nada === 'ok' ? 'aman' : 'kuning',
     ringkas: 'Folder Drive yang dibagikan "siapa saja yang memiliki link" membuka seluruh cadangan dan laporan ke luar kantor.',
     tindakan: berbagi.catatan ?? 'Tekan Uji di tab Drive & Backup.',
-    contoh: berbagi.nada === 'ok' ? [] : [berbagi.nilai],
+    // Hijau karena disimpulkan (bukan dibaca langsung) tetap menyebut dasarnya — tindakan tidak digambar untuk yang aman.
+    contoh: berbagi.nada === 'ok' ? (berbagi.catatan ? [berbagi.catatan] : []) : [berbagi.nilai],
     kabar: berbagi.nada === 'bahaya' ? `Folder Drive dibuka publik: ${berbagi.nilai}.` : undefined,
   });
 

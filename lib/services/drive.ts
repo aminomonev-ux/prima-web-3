@@ -224,3 +224,11 @@ export async function aksesFolderDrive(folderId: string): Promise<{ semua: boole
     return { semua: p.some(x => x.type === 'anyone'), email: p.map(x => (x.emailAddress ?? '').toLowerCase()).filter(Boolean) };
   } catch { return null; }
 }
+
+/** Folder induk LANGSUNG sebuah folder. `null` = tidak bisa dibaca. Dipakai Uji untuk memastikan subfolder masih di dalam folder induk. */
+export async function indukFolderDrive(folderId: string): Promise<string[] | null> {
+  try {
+    const r = await getDriveClient().files.get({ fileId: folderId, fields: 'parents' }, { timeout: BATAS_WAKTU_DRIVE_MS });
+    return r.data.parents ?? [];
+  } catch { return null; }
+}

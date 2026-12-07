@@ -7,6 +7,7 @@ import {
   BCRYPT_COST, LOCK_DURATION_MINUTES, LOGIN_IP_BURST, MAX_LOGIN_ATTEMPTS,
   RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_SECONDS, SESSION_ABSOLUTE_LIFETIME_HOURS, SESSION_INACTIVE_MINUTES,
 } from '@/lib/constants';
+import { putusanInduk, sisaTakTerbaca, type IndukDisimpulkan } from '@/lib/services/drive-status';
 
 export type Nada = 'ok' | 'waspada' | 'bahaya' | 'catatan';
 
@@ -14,6 +15,7 @@ export interface BarisStatus { kunci: string; label: string; nada: Nada; nilai: 
 
 export interface PeriksaBerbagiTersimpan {
   diperiksa: number; takTerbaca: number; publik: { nama: string; folderId: string }[];
+  indukDisimpulkan?: IndukDisimpulkan;
 }
 
 export interface FaktaServer {
@@ -54,23 +56,31 @@ export function barisBerbagiDrive(f: Pick<FaktaServer, 'driveUji' | 'sekarang'>)
     return { ...dasar, nada: 'waspada', nilai: 'belum diperiksa', catatan: 'Uji terakhir dibuat sebelum pemeriksaan berbagi ada. Tekan Uji lagi.' };
   }
   const b = u.berbagi;
+  const induk = putusanInduk(b.indukDisimpulkan);
   if (b.publik.length > 0) {
+    // Semua saksi melaporkannya (≥ 2) = hampir pasti folder INDUK yang dibuka; menutup subfolder satu per satu tidak menolong.
+    const dariInduk = induk === 'publik' && (b.indukDisimpulkan?.anak ?? 0) >= 2
+      ? ' Semua subfolder melaporkannya, jadi kemungkinan folder induknya yang dibuka. Tutup di folder induk.' : '';
     return {
       ...dasar, nada: 'bahaya', nilai: `${b.publik.length} folder publik`,
-      catatan: `Dibagikan "siapa saja yang memiliki link": ${b.publik.map((p) => p.nama).join(', ')}. Ubah ke Restricted di Drive.`,
+      catatan: `Dibagikan "siapa saja yang memiliki link": ${b.publik.map((p) => p.nama).join(', ')}. Ubah ke Restricted di Drive.${dariInduk}`,
     };
   }
   const umur = selisihHari(u.waktu, f.sekarang);
   if (umur !== null && umur > BATAS_UMUR_UJI_DRIVE_HARI) {
     return { ...dasar, nada: 'waspada', nilai: `uji ${umur} hari lalu`, catatan: 'Izin berbagi bisa diubah di Drive kapan saja. Tekan Uji lagi.' };
   }
-  if (b.takTerbaca > 0) {
+  const sisa = sisaTakTerbaca(b);
+  if (sisa > 0) {
     return {
-      ...dasar, nada: 'waspada', nilai: `${b.takTerbaca} folder tidak terbaca`,
-      catatan: 'Biasanya folder induk yang dibuat pemiliknya sendiri, sehingga akun PRIMA tidak bisa membaca izinnya. Periksa langsung di Drive.',
+      ...dasar, nada: 'waspada', nilai: `${sisa} folder tidak terbaca`,
+      catatan: 'Akun PRIMA tidak bisa membaca izin folder ini, dan izinnya tidak bisa disimpulkan dari subfoldernya. Tekan Uji lagi. Kalau tetap begini, periksa langsung di Drive.',
     };
   }
-  return { ...dasar, nada: 'ok', nilai: `${b.diperiksa} folder tertutup` };
+  // Di sini tidak ada folder publik sama sekali, jadi semua saksi bersih: jumlahnya = `anak`.
+  return induk === 'tertutup'
+    ? { ...dasar, nada: 'ok', nilai: `${b.diperiksa} folder tertutup`, catatan: `Folder induk disimpulkan tertutup dari ${b.indukDisimpulkan!.anak} subfoldernya (izin folder menurun ke isinya).` }
+    : { ...dasar, nada: 'ok', nilai: `${b.diperiksa} folder tertutup` };
 }
 
 export function susunStatusKeamanan(f: FaktaServer, h: FaktaHeader | null): BarisStatus[] {

@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
-import { LABEL_TUJUAN, SARAN_KODE, bacaIdFolder, ukuranBerkas, type KodeUji } from '@/lib/services/drive-status';
+import { LABEL_TUJUAN, SARAN_KODE, bacaIdFolder, putusanInduk, sisaTakTerbaca, ukuranBerkas, type KodeUji } from '@/lib/services/drive-status';
 import type { HasilUji, RingkasSalinan, StatusDrive } from '@/lib/services/drive-uji';
 import type { StatusArsip } from '@/lib/data/arsip-folder';
 import type { HasilKirimLaporan, StatusModulLaporan } from '@/lib/data/laporan-drive';
@@ -33,12 +33,15 @@ function Banner({ warna, children }: { warna: 'merah' | 'kuning' | 'info'; child
 
 /** Folder yang dibagikan "siapa saja yang memiliki link" (konsep laporan modul §8) — dari Uji terakhir. */
 function HasilBerbagi({ b }: { b: NonNullable<HasilUji['berbagi']> }) {
+  const induk = putusanInduk(b.indukDisimpulkan);
+  const sisa = sisaTakTerbaca(b);
   return (
     <div style={{ marginTop: 12 }}>
       {b.publik.length > 0 ? (
         <Banner warna="merah">
           <b>{b.publik.length} folder dibagikan &quot;Siapa saja yang memiliki link&quot;.</b> Berkas di Drive tidak mengikuti hak akses PRIMA. Siapa pun yang memegang tautannya bisa membuka isinya. Buka foldernya di Drive → Bagikan → ubah &quot;Akses umum&quot; jadi
           <b> Dibatasi</b>, lalu bagikan ke akun Google tertentu saja.
+          {induk === 'publik' && (b.indukDisimpulkan?.anak ?? 0) >= 2 && <> Semua subfolder melaporkannya, jadi kemungkinan <b>folder induknya</b> yang dibuka. Tutup di folder induk.</>}
           <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
             {b.publik.map((f) => (
               <li key={f.folderId}><a href={tautanFolder(f.folderId)} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>{f.nama}</a></li>
@@ -51,9 +54,14 @@ function HasilBerbagi({ b }: { b: NonNullable<HasilUji['berbagi']> }) {
           {b.diperiksa - b.takTerbaca} folder diperiksa, tidak ada yang dibagikan &quot;siapa saja yang memiliki link&quot;.
         </div>
       )}
-      {b.takTerbaca > 0 && (
+      {induk === 'tertutup' && (
         <div style={{ fontSize: 11.5, color: 'var(--ap-dim)', marginTop: 4 }}>
-          {b.takTerbaca} folder tidak bisa diperiksa izin berbaginya oleh akun PRIMA, biasanya karena folder induk itu Anda buat sendiri. Periksa langsung di Drive.
+          Folder induk tidak bisa dibaca langsung oleh akun PRIMA. Izin folder menurun ke isinya, dan {b.indukDisimpulkan!.anak - b.indukDisimpulkan!.publik} subfoldernya tidak melaporkan &quot;siapa saja yang memiliki link&quot;, jadi folder induk juga tertutup.
+        </div>
+      )}
+      {sisa > 0 && (
+        <div style={{ fontSize: 11.5, color: 'var(--ap-dim)', marginTop: 4 }}>
+          {sisa} folder tidak bisa diperiksa izin berbaginya oleh akun PRIMA, dan tidak bisa disimpulkan dari subfoldernya. Periksa langsung di Drive.
         </div>
       )}
     </div>

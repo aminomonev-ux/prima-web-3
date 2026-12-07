@@ -947,3 +947,51 @@ Regresi: `npx tsx --env-file=.env.local scripts/test-backup-tahan-boot.mts` (40;
 sungguhan ke port tertutup lalu port asli, bagian D MySQL — baris uji `UJI-TAHAN-BOOT-*`, baris `drive_health`
 backup dipulihkan), 25 uji mutasi tertangkap. Dicoba juga skrip aslinya dengan `MYSQL_PORT=1`: menunggu, lalu
 FATAL, kode keluar 1, kunci `backups-pending/.lock` dilepas.
+
+## 22. Folder induk tak terbaca disimpulkan dari subfoldernya (7 Desember 2026)
+
+**Masalah.** Folder induk dibuat pemilik akun Drive sendiri; token aplikasi ber-scope `drive.file` hanya menjangkau
+berkas buatannya, jadi `permissions.list` atas folder induk 404. Kartu "Berbagi folder Drive" karena itu kuning
+selamanya ("1 folder tidak terbaca") — dan kuning yang tidak bisa dihijaukan melatih orang mengabaikannya.
+
+**Yang dibuktikan di Drive sungguhan** (folder uji kosong milik aplikasi, dihapus sesudahnya):
+
+| Percobaan | Hasil |
+|---|---|
+| Induk dibuka "siapa saja yang memiliki link" | subfolder DAN sub-subfolder melaporkan `anyone` dalam ±2 detik |
+| Subfolder dibuat sesudah induk terbuka | langsung melaporkannya (0,3 detik) |
+| Induk ditutup lagi | laporan hilang dalam ±2 detik |
+| Pewarisan subfolder diputus (`inheritedPermissionsDisabled`) | subfolder TETAP melaporkan `anyone` (bertanda putus) |
+| Subfolder aplikasi di dalam folder buatan pemilik (bentuk kantor) | izin & `parents`-nya terbaca, izin warisan ikut terdaftar |
+
+Jadi **satu subfolder langsung yang bersih membuktikan induknya tertutup**. Percobaan terakhir sekaligus menemukan
+hal nyata: folder `GOOGLE_DRIVE_FOLDER_ID` laptop pengembang ternyata terbuka untuk umum — pemeriksaan lama hanya
+bisa berbunyi "tidak terbaca".
+
+**Aturan** (MURNI, `lib/services/drive-status.ts`): `putusanInduk({ anak, publik })` — `anak` = subfolder
+langsung yang izinnya terbaca, `publik` = di antaranya yang melaporkan "siapa saja".
+- `anak` 0 → `tak-tahu` (kartu tetap kuning).
+- ada saksi bersih → `tertutup`. Satu subfolder publik sendirian tidak menuduh induk: ia bisa dibagikan langsung.
+- SEMUA saksi publik → `publik`; bila saksinya ≥ 2, kartu merah menambahkan "kemungkinan folder induknya yang
+  dibuka" — menutup subfolder satu per satu tidak menolong.
+- `sisaTakTerbaca` = folder yang tetap tidak diketahui sesudah induk disimpulkan. Dipakai kartu Pemeriksaan/Status
+  (`barisBerbagiDrive`), tab Drive & Backup, dan Tinjauan Akses → Folder Drive — jangan membaca `takTerbaca` mentah.
+
+**Uji Drive** (`periksaBerbagi` → `saksiInduk`): hanya bila folder induk tak terbaca. Saksi = folder tujuan yang
+izinnya terbaca DAN `parents`-nya (dibaca ulang dari Drive lewat `indukFolderDrive`) memuat folder induk. Subfolder
+yang dipindah orang keluar dari induk tidak lagi mewarisi izinnya, jadi bukan saksi. Hasilnya `indukDisimpulkan` di
+hasil Uji tersimpan; Uji lama tanpa kunci itu tetap kuning sampai tombol Uji ditekan lagi. Hijau karena disimpulkan
+selalu menyebut dasarnya ("disimpulkan tertutup dari n subfoldernya").
+
+**Batas yang diketahui.**
+- Arah "induk publik → subfolder melapor" dibuktikan pada induk buatan aplikasi; pada induk buatan pemilik yang
+  dibuktikan hanya bahwa subfoldernya terbaca dan membawa izin warisan (membuka folder kerja untuk umum demi uji
+  tidak dilakukan).
+- Tanpa folder induk (folder per tujuan dari env, buatan pemilik) penyimpulan tidak berlaku: tiap folder tetap
+  "tidak terbaca". Jalan lanjutannya ada — berkas uji yang ditulis Uji di tiap folder juga mewarisi izin foldernya —
+  belum dikerjakan.
+- Tanda manual "sudah saya periksa" TIDAK dibuat: ia pernyataan orang, bukan pemeriksaan.
+
+Regresi: `test-drive-terpusat.mts` D20–D24 (Uji dengan Drive tiruan: bersih, semua publik, satu publik, subfolder
+dipindah, induk terbaca), `test-pusat-kendali-tahap1.mts` D16–D16j, `test-pusat-kendali-tahap6b.mts` D10–D11a;
+19 uji mutasi: 18 tertangkap, 1 menunjuk kode mati yang lalu dibuang.

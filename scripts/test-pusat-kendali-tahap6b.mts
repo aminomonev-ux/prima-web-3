@@ -143,9 +143,18 @@ const POLA_PINTU = /_ALLOWED_ROLES$/ // pintu modul (`peranBawaanModul`) — tam
   cek('D7 akun diarsipkan ditandai (bukan asing)', tanda['b:arsip@kantor.go.id'] === 'diarsipkan')
   cek('D8 email kembar dalam satu folder disatukan', h.folder[1].pemegang.length === 2)
   cek('D9 hitungan per email, bukan per folder', h.jumlahAsing === 1 && h.jumlahNonaktif === 2 && h.adaData && h.takTerbaca === 1)
-  cek('D10 berkas murni (tanpa impor)', !/^import /m.test(baca('lib/admin/folder-drive-tinjauan.ts')))
+  // Satu-satunya impor yang boleh: aturan penyimpulan folder induk, dari berkas yang SENDIRINYA tanpa impor saat jalan.
+  cek('D10 berkas murni: hanya mengimpor aturan drive-status, yang sendirinya tanpa impor saat jalan',
+    (() => {
+      const impor = baca('lib/admin/folder-drive-tinjauan.ts').split(/\r?\n/).filter((b) => /^import /.test(b))
+      const status = baca('lib/services/drive-status.ts').split(/\r?\n/).filter((b) => /^import /.test(b))
+      return impor.length === 1 && impor[0].includes("from '@/lib/services/drive-status'") && status.every((b) => /^import type /.test(b))
+    })())
   const u = kode('lib/services/drive-uji.ts')
-  cek('D11 Uji mencatat email pemegang tiap folder yang terbaca', u.includes('h.pemegang!.push({ nama, folderId, email: [...new Set(a.email)].sort() });') && u.includes('if (!a) { h.takTerbaca++; continue; }'))
+  cek('D11 Uji mencatat email pemegang tiap folder yang terbaca', u.includes('h.pemegang!.push({ nama, folderId, email: [...new Set(a.email)].sort() });') && u.includes('if (!a) { h.takTerbaca++; if (folderId === induk) indukTakTerbaca = true; continue; }'))
+  cek('D11a folder induk yang disimpulkan dari subfoldernya tidak dihitung "tak terbaca" di Tinjauan',
+    tinjauFolderDrive({ waktu: '2026-12-07 08:00:00', berbagi: { takTerbaca: 1, indukDisimpulkan: { anak: 8, publik: 0 } } }, akun).takTerbaca === 0
+    && tinjauFolderDrive({ waktu: '2026-12-07 08:00:00', berbagi: { takTerbaca: 1, indukDisimpulkan: { anak: 0, publik: 0 } } }, akun).takTerbaca === 1)
   cek('D12 route Tinjauan memulangkan folderDrive', kode('app/api/admin/tinjauan/route.ts').includes('return NextResponse.json({ ok: true, data, bulan: BULAN_TINJAUAN, folderDrive })'))
   cek('D13 layar Tinjauan menampilkan bagiannya', kode('app/(dashboard)/admin/_panels/TabTinjauan.tsx').includes('{folderDrive && <BagianFolderDrive data={folderDrive} />}'))
 }

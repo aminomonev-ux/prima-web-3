@@ -80,6 +80,29 @@ export function bacaIdFolder(teks: string): string {
   return dariUrl ?? t;
 }
 
+/**
+ * Folder induk buatan pemilik tidak bisa dibaca izinnya (token ber-scope `drive.file`), tetapi izin folder menurun
+ * ke isinya: dibuktikan di Drive sungguhan 7 Des 2026 — induk dibuka "siapa saja yang memiliki link" → subfolder dan
+ * sub-subfolder melaporkannya dalam ±2 detik, hilang lagi ±2 detik sesudah ditutup, dan subfolder yang pewarisannya
+ * diputus pun tetap melaporkannya. Jadi SATU subfolder langsung yang bersih membuktikan induknya tertutup.
+ * `anak` = subfolder langsung yang izinnya terbaca; `publik` = di antaranya yang melaporkan "siapa saja".
+ */
+export interface IndukDisimpulkan { anak: number; publik: number }
+
+export type PutusanInduk = 'tertutup' | 'publik' | 'tak-tahu';
+
+/** `publik` hanya bila SEMUA saksi melaporkannya: satu subfolder publik sendirian bisa dibagikan langsung, bukan dari induk. */
+export function putusanInduk(d: IndukDisimpulkan | null | undefined): PutusanInduk {
+  if (!d || d.anak < 1) return 'tak-tahu';
+  return d.publik < d.anak ? 'tertutup' : 'publik';
+}
+
+/** Folder yang izinnya TETAP tidak diketahui sesudah folder induk disimpulkan. */
+export function sisaTakTerbaca(b: { takTerbaca?: number; indukDisimpulkan?: IndukDisimpulkan | null }): number {
+  const n = b.takTerbaca ?? 0;
+  return putusanInduk(b.indukDisimpulkan) === 'tak-tahu' ? n : Math.max(0, n - 1);
+}
+
 /** Ukuran byte → teks pendek ("3,2 GB"). */
 export function ukuranBerkas(b: number | null): string {
   if (b == null || !Number.isFinite(b)) return '—';
