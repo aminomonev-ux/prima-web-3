@@ -23,6 +23,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: ['192.168.4.64', '10.24.100.240'],
+  // unzipper ≥ 0.12 (dibawa exceljs; versi lama kena GHSA-2756-j7rr-9464) memuat `@aws-sdk/client-s3` di dalam satu
+  // fungsi yang tidak pernah dipanggil. Pustaka itu sengaja tidak dipasang, jadi namanya dialihkan ke modul kosong —
+  // tanpa ini `next build` dan `next dev` gagal "Module not found". JANGAN dihapus selama override unzipper ada.
+  turbopack: { resolveAlias: { '@aws-sdk/client-s3': './lib/shared/modul-kosong.ts' } },
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }];
   },
