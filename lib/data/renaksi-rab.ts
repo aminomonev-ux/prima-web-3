@@ -1,0 +1,242 @@
+// lib/data/renaksi-rab.ts — lapis data RAB sub kegiatan (docs/konsep/renaksi/CONCEPT-renaksi-rab.md §5–§6).
+// Semua jalur tulis: `kunciTahunRenaksi` sebagai perintah PERTAMA (L84) — Simpan membaca sub kegiatan setahun, dan
+// ganti nama di Data Entry memegang kunci yang sama.
+import { sql, sqlInt, queryMany, withTransaction, bulkInsert, type Penanya, type TxSql } from '@/lib/data/db';
+import { kunciTahunRenaksi } from '@/lib/data/rencana-aksi';
+import { statusPaguPerubahan } from '@/lib/data/renaksi-pagu';
+import {
+  AMBANG_TURUN_RAB, alasanTolakRab, bakukanBaris, bakukanKop, jumlahRincian, sidikRab,
+  type BarisRab, type FaktorKoefisien, type JenisRab, type KopRab, type StatusRab,
+} from '@/lib/renaksi/rab';
+import type { BuatRabInput, SimpanRabInput } from '@/lib/data/renaksi-rab-schemas';
+
+export class RabError extends Error {
+  constructor(public readonly kode: string, pesan: string, public readonly status = 409, public readonly data: Record<string, unknown> = {}) {
+    super(pesan);
+    this.name = 'RabError';
+  }
+}
+
+export interface DokumenRab {
+  id: number;
+  tahun: number;
+  program: string;
+  kegiatan: string;
+  sub_kegiatan: string;
+  judul: string;
+  jenis: JenisRab;
+  sumber: string;
+  pagu: number | null;
+  status: StatusRab;
+  catatan: string | null;
+  version: number;
+  total: number;
+  rincian: number;
+  diubah_pada: string | null;
+  diubah_oleh: string | null;
+  /** Sub kegiatannya tidak ada (lagi) di Renaksi tahun itu. */
+  yatim: boolean;
+}
+
+type BarisDb = Record<string, unknown>;
+const angka = (v: unknown): number | null => (v == null ? null : Number(v));
+
+function keDokumen(r: BarisDb): DokumenRab {
+  return {
+    id: Number(r.id), tahun: Number(r.tahun),
+    program: String(r.program), kegiatan: String(r.kegiatan ?? ''), sub_kegiatan: String(r.sub_kegiatan),
+    judul: String(r.judul ?? ''), jenis: r.jenis as JenisRab, sumber: String(r.sumber ?? ''),
+    pagu: angka(r.pagu), status: r.status as StatusRab, catatan: (r.catatan as string | null) ?? null,
+    version: Number(r.version), total: Number(r.total ?? 0), rincian: Number(r.rincian ?? 0),
+    diubah_pada: (r.diubah_pada as string | null) ?? null, diubah_oleh: (r.diubah_oleh as string | null) ?? null,
+    yatim: Number(r.yatim ?? 0) === 1,
+  };
+}
+
+function keKoefisien(v: unknown): FaktorKoefisien[] | null {
+  let isi = v;
+  if (typeof isi === 'string') { try { isi = JSON.parse(isi); } catch { return null; } }
+  if (!Array.isArray(isi)) return null;
+  const sah = isi.filter((f): f is FaktorKoefisien => !!f && typeof f.n === 'number' && typeof f.s === 'string');
+  return sah.length ? sah : null;
+}
+
+function keBaris(r: BarisDb): BarisRab {
+  return {
+    tipe: r.tipe as BarisRab['tipe'], uraian: String(r.uraian),
+    rekening_kode: (r.rekening_kode as string | null) ?? null, rekening_nama: (r.rekening_nama as string | null) ?? null,
+    koefisien: keKoefisien(r.koefisien), volume: angka(r.volume), satuan: (r.satuan as string | null) ?? null,
+    harga_satuan: angka(r.harga_satuan), keterangan: (r.keterangan as string | null) ?? null,
+  };
+}
+
+/** Kolom + turunan (total, jumlah rincian, yatim) yang sama untuk daftar dan satu dokumen. */
+async function pilihDokumen(q: Penanya, tahun: number, id: number | null): Promise<DokumenRab[]> {
+  const rows = await q`
+    SELECT d.id, d.tahun, d.program, d.kegiatan, d.sub_kegiatan, d.judul, d.jenis, d.sumber, d.pagu, d.status, d.catatan, d.version,
+           COALESCE(t.total, 0) AS total, COALESCE(t.rincian, 0) AS rincian,
+           DATE_FORMAT(d.updated_at, '%Y-%m-%d %H:%i') AS diubah_pada, u.username AS diubah_oleh,
+           NOT EXISTS (
+             SELECT 1 FROM rencana_aksi r
+             WHERE r.tahun = d.tahun AND r.level = 'sub-kegiatan' AND r.program = d.program
+               AND COALESCE(r.kegiatan, '') = d.kegiatan AND COALESCE(r.sub_kegiatan, '') = d.sub_kegiatan
+           ) AS yatim
+    FROM renaksi_rab d
+    LEFT JOIN (
+      SELECT rab_id, SUM(jumlah) AS total, SUM(tipe = 'RINCIAN') AS rincian FROM renaksi_rab_baris GROUP BY rab_id
+    ) t ON t.rab_id = d.id
+    LEFT JOIN users u ON u.id = d.updated_by
+    WHERE d.tahun = ${tahun} AND (${id} IS NULL OR d.id = ${id})
+    ORDER BY d.program, d.kegiatan, d.sub_kegiatan, d.judul, d.id
+  ` as BarisDb[];
+  return rows.map(keDokumen);
+}
+
+export function daftarRab(tahun: number): Promise<DokumenRab[]> {
+  return pilihDokumen(sql, tahun, null);
+}
+
+export async function bacaRab(tahun: number, id: number): Promise<{ dokumen: DokumenRab; baris: BarisRab[] } | null> {
+  const [dokumen] = await pilihDokumen(sql, tahun, id);
+  if (!dokumen) return null;
+  const baris = await queryMany<BarisDb>(sql`
+    SELECT tipe, uraian, rekening_kode, rekening_nama, koefisien, volume, satuan, harga_satuan, keterangan
+    FROM renaksi_rab_baris WHERE rab_id = ${id} ORDER BY urutan, id
+  `);
+  return { dokumen, baris: baris.map(keBaris) };
+}
+
+async function assertJudulBelumAda(
+  tx: TxSql, d: { tahun: number; program: string; kegiatan: string; sub_kegiatan: string; jenis: JenisRab }, judul: string, kecuali: number,
+): Promise<void> {
+  const [kembar] = await tx`
+    SELECT id FROM renaksi_rab
+    WHERE tahun = ${d.tahun} AND program = ${d.program} AND kegiatan = ${d.kegiatan} AND sub_kegiatan = ${d.sub_kegiatan}
+      AND jenis = ${d.jenis} AND judul = ${judul} AND id <> ${kecuali}
+    LIMIT 1
+  ` as { id: number }[];
+  if (kembar) {
+    throw new RabError('JUDUL_KEMBAR', judul
+      ? `Sub kegiatan ini sudah punya dokumen RAB berjudul "${judul}". Pakai judul lain.`
+      : 'Sub kegiatan ini sudah punya dokumen RAB tanpa judul. Beri judul supaya keduanya bisa dibedakan.', 409);
+  }
+}
+
+export async function buatRab(input: BuatRabInput, userId: number): Promise<number> {
+  const kop = bakukanKop({ judul: input.judul, sumber: input.sumber, pagu: input.pagu, catatan: null });
+  return withTransaction(async ({ tx }) => {
+    await kunciTahunRenaksi(tx, input.tahun);
+    // L68: nama sub kegiatan dari klien hanya teks — yang menentukan ada-tidaknya Renaksi.
+    const [ada] = await tx`
+      SELECT id FROM rencana_aksi
+      WHERE tahun = ${input.tahun} AND level = 'sub-kegiatan' AND program = ${input.program}
+        AND COALESCE(kegiatan, '') = ${input.kegiatan} AND COALESCE(sub_kegiatan, '') = ${input.sub_kegiatan}
+      LIMIT 1 FOR SHARE
+    ` as { id: number }[];
+    if (!ada) throw new RabError('SUB_TIDAK_ADA', 'Sub kegiatan ini tidak ada di Rencana Aksi tahun itu. Muat ulang halaman, lalu pilih lagi.', 400);
+    if (input.jenis === 'PERUBAHAN' && !(await statusPaguPerubahan(tx, input.tahun)).aktif) {
+      throw new RabError('PERUBAHAN_BELUM_MULAI', 'Anggaran perubahan tahun ini belum dimulai, jadi RAB Perubahan belum bisa dibuat.', 400);
+    }
+    await assertJudulBelumAda(tx, input, kop.judul, 0);
+    const hasil = await tx`
+      INSERT INTO renaksi_rab (tahun, program, kegiatan, sub_kegiatan, judul, jenis, sumber, pagu, created_by, updated_by)
+      VALUES (${input.tahun}, ${input.program}, ${input.kegiatan}, ${input.sub_kegiatan}, ${kop.judul}, ${input.jenis}, ${kop.sumber}, ${kop.pagu}, ${userId}, ${userId})
+    ` as { insertId?: number }[];
+    return Number(hasil[0]?.insertId ?? 0);
+  });
+}
+
+const KOLOM_BARIS = ['rab_id', 'urutan', 'tipe', 'uraian', 'rekening_kode', 'rekening_nama', 'koefisien', 'volume', 'satuan', 'harga_satuan', 'jumlah', 'keterangan'] as const;
+
+async function kunciDokumen(tx: TxSql, tahun: number, id: number, expected: number): Promise<BarisDb> {
+  const [d] = await tx`
+    SELECT id, tahun, program, kegiatan, sub_kegiatan, judul, jenis, sumber, pagu, status, catatan, version
+    FROM renaksi_rab WHERE id = ${id} AND tahun = ${tahun} FOR UPDATE
+  ` as BarisDb[];
+  if (!d) throw new RabError('TIDAK_ADA', 'Dokumen RAB ini tidak ditemukan. Mungkin sudah dihapus orang lain.', 404);
+  if (Number(d.version) !== expected) {
+    throw new RabError('VERSION_CONFLICT', 'Dokumen RAB ini sudah disimpan orang lain sejak Anda membukanya.', 409);
+  }
+  return d;
+}
+
+export interface HasilSimpanRab { berubah: boolean; version: number; total: number; barisLama: number; barisBaru: number }
+
+export async function simpanRab(input: SimpanRabInput, userId: number): Promise<HasilSimpanRab> {
+  const kop: KopRab = bakukanKop({ judul: input.judul, sumber: input.sumber, pagu: input.pagu, catatan: input.catatan ?? null });
+  const baris = (input.baris as BarisRab[]).map(b => bakukanBaris({
+    ...b, rekening_kode: b.rekening_kode ?? null, rekening_nama: b.rekening_nama ?? null, koefisien: b.koefisien ?? null,
+    volume: b.volume ?? null, satuan: b.satuan ?? null, harga_satuan: b.harga_satuan ?? null, keterangan: b.keterangan ?? null,
+  }));
+  const tolak = alasanTolakRab(kop, baris);
+  if (tolak) throw new RabError('ISI_TIDAK_SAH', tolak, 400);
+
+  return withTransaction(async ({ tx, conn }) => {
+    await kunciTahunRenaksi(tx, input.tahun);
+    const d = await kunciDokumen(tx, input.tahun, input.id, input.expected_version);
+    if (d.status === 'FINAL') throw new RabError('RAB_FINAL', 'Dokumen RAB ini sudah final, jadi tidak bisa diubah.', 409);
+    const identitas = {
+      tahun: input.tahun, program: String(d.program), kegiatan: String(d.kegiatan ?? ''),
+      sub_kegiatan: String(d.sub_kegiatan), jenis: d.jenis as JenisRab,
+    };
+    await assertJudulBelumAda(tx, identitas, kop.judul, input.id);
+
+    const lama = (await tx`
+      SELECT tipe, uraian, rekening_kode, rekening_nama, koefisien, volume, satuan, harga_satuan, keterangan
+      FROM renaksi_rab_baris WHERE rab_id = ${input.id} ORDER BY urutan, id
+    ` as BarisDb[]).map(keBaris);
+    const total = baris.reduce((a, b) => a + (jumlahRincian(b) ?? 0), 0);
+    const kopLama: KopRab = { judul: String(d.judul ?? ''), sumber: String(d.sumber ?? ''), pagu: angka(d.pagu), catatan: (d.catatan as string | null) ?? null };
+    if (sidikRab(kopLama, lama) === sidikRab(kop, baris)) {
+      return { berubah: false, version: input.expected_version, total, barisLama: lama.length, barisBaru: baris.length };
+    }
+
+    // L87: pagar dibaca SEBELUM DELETE. Simpan itu hapus-lalu-tulis-ulang; larik kosong atau yang menyusut
+    // lebih dari separuh ditanyakan dulu, bukan diam-diam menghapus isi dokumen.
+    const kosong = baris.length === 0 && lama.length > 0;
+    const menyusut = lama.length >= AMBANG_TURUN_RAB && baris.length < lama.length / 2;
+    if ((kosong || menyusut) && !input.force) {
+      throw new RabError('BARIS_BERKURANG', 'Baris dokumen ini berkurang banyak.', 409, { existing: lama.length, incoming: baris.length });
+    }
+
+    await tx`DELETE FROM renaksi_rab_baris WHERE rab_id = ${input.id}`;
+    if (baris.length) {
+      await bulkInsert('renaksi_rab_baris', KOLOM_BARIS, baris.map((b, i) => [
+        input.id, i + 1, b.tipe, b.uraian, b.rekening_kode, b.rekening_nama,
+        b.koefisien ? JSON.stringify(b.koefisien) : null, b.volume, b.satuan, b.harga_satuan, jumlahRincian(b), b.keterangan,
+      ]), conn);
+    }
+    await tx`
+      UPDATE renaksi_rab SET judul = ${kop.judul}, sumber = ${kop.sumber}, pagu = ${kop.pagu}, catatan = ${kop.catatan},
+        version = version + 1, updated_by = ${userId}
+      WHERE id = ${input.id}
+    `;
+    return { berubah: true, version: input.expected_version + 1, total, barisLama: lama.length, barisBaru: baris.length };
+  });
+}
+
+/** Hapus dokumen DRAFT. FINAL ditolak di sini — membukanya kembali urusan Finalisasi (tahap berikutnya). */
+export async function hapusRab(tahun: number, id: number, expected: number): Promise<{ label: string; baris: number }> {
+  return withTransaction(async ({ tx }) => {
+    await kunciTahunRenaksi(tx, tahun);
+    const d = await kunciDokumen(tx, tahun, id, expected);
+    if (d.status === 'FINAL') throw new RabError('RAB_FINAL', 'Dokumen RAB yang sudah final tidak bisa dihapus.', 409);
+    const [n] = await tx`SELECT COUNT(*) AS n FROM renaksi_rab_baris WHERE rab_id = ${id}` as { n: number }[];
+    await tx`DELETE FROM renaksi_rab WHERE id = ${id}`;
+    return { label: `${d.sub_kegiatan}${d.judul ? ` — ${d.judul}` : ''}`, baris: Number(n?.n ?? 0) };
+  });
+}
+
+const BATAS_SARAN = 20;
+
+/** Saran kode rekening dari Master Akun BLUD — kode + uraian saja, supaya pemegang RAB tidak perlu akses modul BLUD. */
+export async function saranRekening(cari: string): Promise<{ kode: string; uraian: string }[]> {
+  const pola = `%${cari.replace(/[\\%_]/g, m => `\\${m}`)}%`;
+  const rows = await queryMany<{ kode: string; uraian: string }>(sql`
+    SELECT kode, uraian FROM master_akun
+    WHERE kode <> '' AND (kode LIKE ${pola} OR uraian LIKE ${pola})
+    ORDER BY (kode LIKE ${`${cari.replace(/[\\%_]/g, m => `\\${m}`)}%`}) DESC, urutan, id
+    LIMIT ${sqlInt(BATAS_SARAN)}
+  `);
+  return rows.map(r => ({ kode: String(r.kode), uraian: String(r.uraian) }));
+}

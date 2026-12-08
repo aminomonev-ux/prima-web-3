@@ -16,6 +16,7 @@
 import type { PoolConnection } from 'mysql2/promise';
 import { sql, withTransaction, type Penanya } from '@/lib/data/db';
 import { assertPeriodeTerbuka, catatGantiNama, jalarkanGantiNama, kunciTahunRenaksi } from '@/lib/data/rencana-aksi';
+import { rabYatim, tolakRabJadiYatim } from '@/lib/data/renaksi-rab-kait';
 import type { RaLevel } from '@/lib/data/rencana-aksi-schemas';
 import { kunciPersis, selaraskanImpor, type BarisTersimpan } from './induk-impor';
 import { rencanaGantiNamaImpor, turunanTertinggal, type BarisBerindikator, type GantiNama } from './ganti-nama';
@@ -241,6 +242,7 @@ export async function commitImportRenaksi(
   return withTransaction(async ({ tx, conn }) => {
     await kunciTahunRenaksi(tx, tahun);
     const paguSebelum = await potretPaguRenaksi(tx, tahun);
+    const rabYatimSebelum = await rabYatim(tx, tahun);
     const siap = await siapkanImpor(tahun, mode, rows, tx);
     const { tersimpan, layak, ditahan, disesuaikan, levelsDiFile, gantiNama, dampak } = siap;
 
@@ -330,6 +332,8 @@ export async function commitImportRenaksi(
     }
 
     if (mode === 'ganti') { ditambah = akanTulis.length; diperbarui = 0; }
+    // Sub kegiatan ber-RAB yang lenyap atau berganti nama tanpa dijalarkan menggagalkan impor (konsep RAB §6).
+    await tolakRabJadiYatim(tx, tahun, rabYatimSebelum);
     // Tahap D: impor (terutama mode ganti, atau angka Anggaran berkas yang lebih kecil) bisa
     // menurunkan pagu di bawah RKO — aturan & kunci yang sama dengan Data Entry dan Simpan RKO.
     const paguDitembus = await pagarPaguRenaksi(tx, tahun, paguSebelum, alasanPagu, 'renaksi');

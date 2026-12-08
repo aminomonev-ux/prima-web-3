@@ -18,6 +18,7 @@ import { parseRenaksiFile, type ColOverrides } from '@/lib/renaksi/import-renaks
 import { commitImportRenaksi, dampakTurunanImpor } from '@/lib/renaksi/import-data';
 import { RaPeriodLockedError } from '@/lib/data/rencana-aksi';
 import { RaPaguError } from '@/lib/data/renaksi-pagu';
+import { RaRabJadiYatimError } from '@/lib/data/renaksi-rab-kait';
 import { PaguRenaksiTerlampauiError, detailPaguDitembus, jawabPaguTerlampaui } from '@/lib/data/pagu-renaksi-rko';
 import { guard, tolakKecualiEdit } from '../_guard';
 
@@ -158,6 +159,9 @@ async function handleCommit(req: NextRequest, session: { userId: number; usernam
       return NextResponse.json({ ok: false, error: e.message, code: e.kode }, { status: e.kode === 'PAGU_TIDAK_SAH' ? 400 : 409 });
     }
     if (e instanceof PaguRenaksiTerlampauiError) return jawabPaguTerlampaui(e, 'error');
+    if (e instanceof RaRabJadiYatimError) {
+      return NextResponse.json({ ok: false, error: e.message, code: 'RAB_JADI_YATIM' }, { status: 409 });
+    }
     console.error('[RA IMPORT COMMIT]', e);
     return NextResponse.json({ ok: false, error: 'Gagal menyimpan hasil import.' }, { status: 500 });
   }

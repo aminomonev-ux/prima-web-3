@@ -1450,6 +1450,8 @@ supaya PDF Perjanjian Kinerja bisa dibuat; tidak perlu build ulang untuk itu.
   izin BBA sendiri; hak Ubah Rencana/Pengadaan dari Admin Panel disalin jadi Ubah Penawaran — tanpa ini petugas Pengadaan
   per orang kehilangan hak mengubah Penawaran). Sesudahnya tambah tugas `drive-arsip` (§9.2).
   Laporan modul di Drive (sesudahnya, kapan saja): `migration-drive-laporan.sql` (tabel baru, aman diulang) → tugas `drive-laporan` (§9.2).
+  RAB sub kegiatan Rencana Aksi (2026-12-08): `migration-renaksi-rab.sql` (dua tabel baru, aman diulang) — jalankan SEBELUM
+  kodenya dipasang: menu RAB, hapus indikator sub kegiatan, ganti nama di Data Entry, dan Impor Renaksi membaca tabelnya.
 - Isian `.env.local` bukan SQL — jangan dijalankan di HeidiSQL (§6).
 - Migrasi perbaikan akses 2026-09-14 — keduanya aman diulang:
   `migration-hapus-sakelar-yatim.sql` (buang tiga sakelar tanpa modul) dan

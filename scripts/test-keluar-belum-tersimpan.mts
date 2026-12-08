@@ -88,6 +88,16 @@ const PASANGAN: Record<string, string> = {
   'app/(dashboard)/admin/_panels/TabPusatAkses.tsx':       'components/ui/UserBadge.tsx',
   // Lembar keputusan anggaran BBA (CONCEPT-bba-revamp-alur §3.2) — Keluar & Menu lewat lencana profil bersama.
   'app/(dashboard)/buku-besar-aset/buku-besar-aset-client.tsx': 'components/ui/UserBadge.tsx',
+  // Editor RAB sub kegiatan (CONCEPT-renaksi-rab §10.3) — Renaksi punya kepala halaman sendiri.
+  'app/(dashboard)/rencana-aksi/_components/RabEditor.tsx': 'app/(dashboard)/rencana-aksi/ra-client.tsx',
+}
+// B2b — Menu & Ganti Password di kepala Renaksi bukan <a href>; tanpa bertanya, isian editor RAB hilang diam-diam.
+{
+  const header = kode('app/(dashboard)/rencana-aksi/_components/Header.tsx')
+  cek('B2b Header Renaksi: Menu & Ganti Password lewat pindah() yang bertanya dulu',
+    urut(badan(header, 'const pindah = async'), 'if (await bolehTinggalkanHalaman()) router.push(ke)')
+    && header.includes("void pindah('/menu')") && header.includes("void pindah('/profil')")
+    && !header.includes("router.push('/menu')") && !header.includes("router.push('/profil')"))
 }
 {
   const pemakai = SUMBER.filter(p => kode(p).includes('useIngatkanBelumTersimpan(')).sort()

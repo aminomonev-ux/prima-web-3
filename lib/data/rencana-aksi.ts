@@ -13,6 +13,7 @@ import type { RincianPagu } from '@/lib/renaksi/pagu';
 import { muatRincianPagu, statusPaguPerubahan, tulisRincianPagu, RaPaguError } from './renaksi-pagu';
 import { pagarPaguRenaksi, potretPaguRenaksi } from './pagu-renaksi-rko';
 import type { PelanggaranPagu } from '@/lib/kinerja/pagu-renaksi';
+import { jalarkanNamaRab, rabMilikSub, RaMasihPunyaRabError } from './renaksi-rab-kait';
 
 /** Tautan indikator induk yang tidak sah — 400, bukan 500: yang salah pilihannya, bukan servernya. */
 export class RaIndukIndikatorError extends Error {
@@ -301,6 +302,8 @@ export async function getRencanaAksiById(id: number): Promise<RaRow | null> {
  * NOT NULL, jadi `=` cukup.
  */
 export async function jalarkanGantiNama(tx: TxSql, tahun: number, g: GantiNama): Promise<void> {
+  // Dokumen RAB menyimpan nama program/kegiatan/sub kegiatan yang sama — ikut di transaksi ini (L69).
+  await jalarkanNamaRab(tx, tahun, g);
   if (g.level === 'tujuan') {
     await tx`
       UPDATE rencana_aksi SET program = ${g.ke}, version = version + 1, updated_at = updated_at
@@ -681,6 +684,23 @@ async function assertTidakPunyaAnak(q: Penanya, row: RaRow): Promise<void> {
 }
 
 /**
+ * Baris indikator TERAKHIR sebuah sub kegiatan tidak boleh dihapus selama sub kegiatan itu masih punya dokumen
+ * RAB — dokumennya akan kehilangan sub kegiatannya. Indikator lain di sub kegiatan yang sama bebas dihapus.
+ * Dua hapus berbarengan sudah diantrekan `kunciTahunRenaksi`.
+ */
+async function assertTidakPunyaRab(tx: TxSql, row: RaRow): Promise<void> {
+  if (row.level !== 'sub-kegiatan') return;
+  const [sisa] = await tx`
+    SELECT COUNT(*) AS n FROM rencana_aksi
+    WHERE tahun = ${row.tahun} AND level = 'sub-kegiatan' AND program = ${row.program}
+      AND kegiatan <=> ${row.kegiatan} AND sub_kegiatan <=> ${row.sub_kegiatan} AND id <> ${row.id}
+  ` as { n: number }[];
+  if (Number(sisa?.n ?? 0) > 0) return;
+  const dokumen = await rabMilikSub(tx, Number(row.tahun), row);
+  if (dokumen.length) throw new RaMasihPunyaRabError(dokumen.length, dokumen);
+}
+
+/**
  * Kunci SEMUA baris yang memikul nama entitas baris ini (urut id → dua hapus selalu mengantre di baris
  * yang sama, tanpa buntu). Tanpa ini dua orang yang menghapus dua indikator terakhir satu entitas
  * berbarengan sama-sama melihat "masih ada saudara", dua-duanya lolos, dan anaknya yatim.
@@ -720,6 +740,7 @@ export async function deleteRencanaAksi(
     // Tahap D: menghapus indikator sub kegiatan ikut membuang pagunya (CASCADE rincian).
     const paguSebelum = row.level === 'sub-kegiatan' ? await potretPaguRenaksi(tx, Number(row.tahun)) : null;
     await assertTidakPunyaAnak(tx, row);
+    await assertTidakPunyaRab(tx, row);
     const penunjuk = await tx`
       SELECT id, level, program, kegiatan, sub_kegiatan, tujuan, sasaran, indikator, induk_indikator_id
       FROM rencana_aksi WHERE tahun = ${row.tahun} AND induk_indikator_id = ${row.id}

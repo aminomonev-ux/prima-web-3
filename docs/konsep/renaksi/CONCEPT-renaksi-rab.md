@@ -1,0 +1,452 @@
+# CONCEPT — RAB (Rencana Anggaran Biaya) per sub kegiatan di Rencana Aksi
+
+> Status: **KONSEP, belum dieksekusi** (7 Desember 2026). Menunggu jawaban §14 dari pemilik.
+> Bahan: dua contoh RAB kantor tahun 2027 (Program Pemberdayaan Masyarakat Bidang Kesehatan, pagu Rp 210.000.000;
+> Sub Kegiatan Operasional Pelayanan Rumah Sakit, pagu Rp 100.000.000).
+
+## 1. Masalah
+
+Rencana Aksi sudah menyimpan **pagu** tiap sub kegiatan (per sumber dana, Murni dan Perubahan), tetapi tidak
+menyimpan **untuk apa** pagu itu dipakai. Rinciannya (snack 720 OK × Rp 15.000, uang harian 96 OH × Rp 370.000,
+sewa tenda, narasumber, dan seterusnya) hidup di berkas Excel masing-masing penyusun. Akibatnya:
+
+- jumlah RAB tidak pernah dibandingkan dengan pagu di PRIMA — selisih baru ketahuan saat diperiksa orang;
+- tiap orang punya bentuk berkas sendiri, harga satuan yang sama diketik berbeda di tiap berkas;
+- berkasnya tidak ikut ke Drive bersama laporan Renaksi lain, dan tidak ada jejak siapa mengubah apa.
+
+## 2. Yang dibangun, dalam satu kalimat
+
+Menu **RAB** di modul Rencana Aksi: tiap sub kegiatan bisa punya satu atau beberapa dokumen RAB berisi
+kelompok dan rincian (volume × harga satuan), dijumlah dan dibandingkan dengan pagu secara langsung, lalu
+diunduh sebagai Excel/PDF **bergaya seragam PRIMA dengan isi seperti berkas kantor** dan disalin otomatis ke Drive.
+
+## 3. Istilah
+
+| Istilah | Arti |
+|---|---|
+| Dokumen RAB | Satu lembar RAB: kop (program, kegiatan, sub kegiatan), pagu, dan tabel rincian. |
+| Kelompok | Baris judul berwarna di dalam tabel: "A. Media Promosi Kesehatan", "Saksi Ahli", "Pokir 3 titik". |
+| Rincian | Baris belanja: uraian, volume, satuan, harga satuan, jumlah. |
+| Pagu dokumen | Angka "PAGU ANGGARAN" di kop. Batas untuk dokumen itu. |
+| Pagu Renaksi | Pagu sub kegiatan yang sudah ada di Renaksi (`rencana_aksi_pagu`), per sumber dana. |
+
+## 4. Keputusan rancangan (dan alasannya)
+
+**4.1 Satu sub kegiatan boleh punya BANYAK dokumen RAB.** Contoh kedua membuktikannya: "Operasional Pelayanan
+Rumah Sakit" berpagu puluhan miliar, sedangkan RAB-nya Rp 100.000.000 — itu RAB satu rangkaian kegiatan, bukan
+seluruh sub kegiatan. Jadi tiap dokumen punya **judul** dan **pagu dokumen** sendiri, dan yang dijaga adalah
+jumlah seluruh dokumen terhadap pagu Renaksi.
+
+**4.2 RAB menempel pada ENTITAS sub kegiatan, bukan pada baris indikator.** Pagu Renaksi milik baris indikator,
+tetapi RAB kantor ditulis per sub kegiatan. Identitas entitas di Renaksi adalah nama (program › kegiatan › sub
+kegiatan), jadi dokumen RAB menyimpan ketiga nama itu, dan **ganti nama / pindah induk di Data Entry menjalar ke
+dokumen RAB di transaksi yang sama** (L69). Beda dengan E-Anggaran/PK yang berada di modul lain dan hanya
+"diberi tahu": RAB ada di modul yang sama, jadi boleh dan wajib ikut ditulis.
+
+**4.3 Dua tingkat saja: kelompok → rincian.** Kedua contoh tidak lebih dalam dari itu. Rincian milik baris
+kelompok terdekat **di atasnya** (`kelompokkanRab`). Rancangan awal menyimpan nomor kelompok per baris; dibuang saat
+dieksekusi karena urutan baris di sini **ditulis PRIMA sendiri** (hapus-tulis-ulang berurutan), jadi ia memang
+pohonnya. Pelajaran impor DPA ("urutan bukan pohon") berlaku untuk berkas dari luar, dan itu urusan pembaca impor
+(Tahap 3), bukan tabel ini. Dua sumber kebenaran untuk hal yang sama hanya menunggu saat berbeda pendapat.
+
+**4.4 `jumlah = volume × harga satuan`, dihitung satu fungsi.** `jumlahRincian()` MURNI dipakai layar dan server;
+server menghitung ulang saat Simpan dan mengabaikan angka `jumlah` kiriman klien. Rupiah bulat (`BIGINT`),
+volume boleh dua angka di belakang koma (`bulatkanDesimal`). Total kelompok dan total dokumen **tidak disimpan**:
+dijumlah saat dibaca.
+
+**4.5 Pagu membandingkan, tidak membungkam.**
+- Dokumen: total rincian ≠ pagu dokumen → ditandai (sisa / lebih). Boleh disimpan sebagai draf.
+- Sub kegiatan: Σ pagu dokumen > pagu Renaksi (per sumber dana bila dokumennya bersumber) → pita peringatan.
+- Yang menahan hanya **Finalisasi**: dokumen yang totalnya melebihi pagu dokumen tidak bisa difinalkan.
+  Kurang dari pagu boleh, dengan konfirmasi yang menyebut sisanya.
+- Babak Perubahan mengikuti aturan yang sudah ada ("murni dengan murni"): RAB Murni dibanding pagu Murni,
+  RAB Perubahan dibanding pagu berlaku — lewat `paguSubKegiatan(rows, jenis)` yang sudah ada, tanpa rumus kedua.
+
+**4.6 Berhenti di form.** Impor Excel, tempel dari Excel, "Salin dari RAB lain", dan saran harga hanya mengisi
+layar. Yang menulis ke basis data tetap SATU tombol Simpan (L78/L80). Nol jalur tulis kedua.
+
+**4.7 Tanpa master harga di tahap awal.** PRIMA belum punya master standar harga. Saran uraian/satuan/harga
+diambil dari rincian RAB yang sudah tersimpan (tahun ini dan tahun lalu) — pola yang sama dengan saran rekanan
+di Penawaran BBA. Master standar harga bisa menyusul tanpa mengubah tabel RAB.
+
+**4.8 Koefisien yang menghitung volume (K7, keputusan pemilik 7 Des).** Tiap rincian boleh membawa koefisien:
+sampai empat faktor, masing-masing angka + satuan, dikalikan — `240 orang × 3 kali` = volume 720. Istilah dan
+bentuknya sama dengan kolom Koefisien di RKA/SIPD.
+- Koefisien terisi → **volume dihitung server** (hasil kali faktor, dibulatkan 2 desimal) dan sel Volume hanya
+  baca. Koefisien kosong → volume diketik seperti biasa. Satu aturan `volumeDariKoefisien()` untuk layar dan server.
+- Satuan volume tetap isian sendiri (OK, OH, paket): hasil "orang × kali" tidak selalu punya nama baku.
+- Yang disimpan koefisiennya **dan** volumenya (volume dipakai penjumlahan SQL; satu penulis, server).
+- Unduhan: kolom Koefisien ikut dicetak di antara Kegiatan dan Volume, bisa dimatikan per dokumen.
+- Impor berkas kantor yang tidak punya koefisien tetap masuk sebagai volume ketikan.
+
+**4.9 Kode rekening belanja (K8, hasil telusur web 7 Des — belum diputuskan).** Kode rekening belanja daerah
+memang baku nasional: Permendagri 90/2019 (klasifikasi, kodefikasi, nomenklatur) dengan lampiran yang
+dimutakhirkan lewat Kepmendagri (050-3708/2020, 050-5889/2021, lalu perubahan-perubahannya: 900.1.15.5-1317/2023,
+900.1.15.5-3406/2024, dan menurut satu sumber 900.1.15.5-2850/2025). Bentuknya enam ruas, misalnya
+`5.1.02.01.01.0052` Belanja Makanan dan Minuman Rapat (terkonfirmasi di sebuah Perbup 2023).
+- Lampirannya beredar sebagai PDF ribuan baris; berkas Excel resminya tidak ditemukan lewat pencarian.
+- PRIMA **sudah** memegang daftar berkode sama: Master Akun BLUD (yang 1 Des dipakai mengisi 572 jenis Modal BBA)
+  dan Rekening E-Anggaran. Mengimpor lampiran Permendagri sebagai master ketiga berarti tiga daftar untuk hal yang
+  sama.
+- **Keputusan pemilik (7 Des): dibuat, sementara dalam bentuk ini.** Tiap rincian punya dua isian tidak wajib,
+  kode rekening dan nama rekening. Mengetik memunculkan saran dari Master Akun BLUD (cari kode atau nama); memilih
+  saran mengisi keduanya. **Boleh diketik sendiri** di luar Master — kode yang tidak ada di Master diberi tanda
+  kecil, tidak ditolak.
+- Yang disimpan **teksnya** (kode + nama), bukan id Master Akun: Master Akun ditulis ulang seluruhnya tiap Simpan
+  (id berganti), dan RAB yang sudah final tidak boleh ikut berubah bila Master dirapikan.
+- Saran dibaca lewat endpoint Renaksi sendiri yang memulangkan kode + uraian saja, berpagar izin Lihat menu RAB —
+  pemegang RAB tidak perlu punya akses modul BLUD.
+- Unduhan: lembar "Rekap per rekening" (kode · nama · jumlah, rincian tanpa rekening dijumlah di baris "Belum
+  berekening") di Excel per dokumen dan di Rekap RAB tahunan. Kolom rekening di lembar utama bisa dimatikan.
+- Tetap tanpa kirim otomatis ke RKO/DPA.
+
+## 5. Data
+
+Migrasi `docs/migrations/migration-renaksi-rab.sql` (**wajib dijalankan sebelum kodenya dipasang**) + entri
+`MIGRASI_WAJIB` + `docs/schema-mysql.sql`.
+
+```sql
+CREATE TABLE renaksi_rab (
+  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tahun         SMALLINT UNSIGNED NOT NULL,
+  program       VARCHAR(255) NOT NULL,
+  kegiatan      VARCHAR(255) NOT NULL,
+  sub_kegiatan  VARCHAR(255) NOT NULL,
+  judul         VARCHAR(200) NOT NULL DEFAULT '' COMMENT 'Nama rangkaian kegiatan; kosong = RAB utama sub kegiatan',
+  jenis         ENUM('MURNI','PERUBAHAN') NOT NULL DEFAULT 'MURNI',
+  sumber        VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'Sumber dana; kosong = tidak dibedakan',
+  pagu          BIGINT NULL COMMENT 'Pagu dokumen (Rp); NULL = belum diisi',
+  status        ENUM('DRAFT','FINAL') NOT NULL DEFAULT 'DRAFT',
+  catatan       VARCHAR(500) NULL,
+  version       INT NOT NULL DEFAULT 0,
+  final_pada    DATETIME NULL,
+  final_oleh    INT NULL,
+  created_by INT NULL, updated_by INT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_rab_tahun_sub (tahun, sub_kegiatan(100))
+);
+
+CREATE TABLE renaksi_rab_baris (
+  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  rab_id        INT UNSIGNED NOT NULL,
+  urutan        INT NOT NULL,
+  tipe          ENUM('KELOMPOK','RINCIAN') NOT NULL,
+  uraian        VARCHAR(500) NOT NULL,
+  rekening_kode VARCHAR(64) NULL COMMENT 'Kode rekening belanja; teks, dari Master Akun atau ketikan',
+  rekening_nama VARCHAR(255) NULL,
+  koefisien     JSON NULL COMMENT '[{"n":240,"s":"orang"},{"n":3,"s":"kali"}], maks 4 faktor; NULL = volume diketik',
+  volume        DECIMAL(14,2) NULL COMMENT 'Hasil kali koefisien bila ada (ditulis server), kalau tidak isian',
+  satuan        VARCHAR(50) NULL,
+  harga_satuan  BIGINT NULL,
+  jumlah        BIGINT NULL COMMENT '= ROUND(volume × harga_satuan), ditulis server',
+  keterangan    VARCHAR(255) NULL,
+  CONSTRAINT fk_rab_baris FOREIGN KEY (rab_id) REFERENCES renaksi_rab(id) ON DELETE CASCADE,
+  INDEX idx_rab_baris (rab_id, urutan)
+);
+```
+
+Judul kembar (sub kegiatan + jenis + judul yang sama) dijaga `assertJudulBelumAda` di bawah `kunciTahunRenaksi`,
+bukan indeks unik: kunci tahun sudah mengantrekan semua jalur tulis RAB, dan indeks atas tiga kolom nama 255 huruf
+melewati batas panjang kunci. Kolom bantu `kunci_sub` dari rancangan awal dibuang bersama indeksnya — ia harus
+dihitung ulang di tiap ganti nama, satu tempat lagi yang bisa tertinggal.
+
+Penomoran kelompok ("A.", "B.") **dihitung saat digambar**, tidak disimpan (pola penanda matriks Renaksi).
+Sakelar per dokumen menentukan bentuknya: huruf, angka, atau tanpa nomor (contoh kedua tanpa nomor).
+
+## 6. Jalur tulis dan pagarnya
+
+| Aksi | Route | Pagar |
+|---|---|---|
+| Daftar & isi dokumen | `GET /api/rencana-aksi/rab` | `guard()` modul + Lihat menu RAB |
+| Buat / Simpan | `POST`, `PUT /api/rencana-aksi/rab` | `guard()` → `tolakKecualiEdit(s, 'rab')` → batas laju → Zod |
+| Hapus dokumen | `DELETE` | sama; dokumen FINAL ditolak (membukanya kembali urusan Finalisasi, Tahap 3) |
+| Finalisasi / buka kembali | `POST`, `DELETE …/rab/[id]/final` | `tolakKecualiEdit(s, 'rab-final')`; buka kembali lantai SA/ADMIN |
+| Baca berkas Excel | `POST …/rab/impor` (pembaca saja) | Ubah menu RAB; tidak menulis apa pun |
+| Catat unduhan | `POST …/rab/unduh-log` | Lihat menu RAB |
+
+Aturan Simpan (`simpanRab`, satu transaksi `withTransaction` + `bulkInsert`):
+
+1. `kunciTahunRenaksi(tx, tahun)` sebagai perintah PERTAMA (L84) — Simpan RAB membaca sub kegiatan dan pagu
+   setahun, dan ganti nama di Data Entry memegang kunci yang sama. Tanpa ini RAB bisa tersimpan di bawah nama
+   yang sedang diganti.
+2. Sub kegiatan harus ADA di Renaksi tahun itu (soft-FK diperiksa, L68). Dokumen baru untuk sub kegiatan yang
+   tidak ada ditolak.
+3. Angka kunci dokumen (`version`, L48/L51). Basi → 409 `VERSION_CONFLICT`. Tahap 1: layar menawarkan memuat versi
+   terbaru (ketikan di layar hilang, dan itu disebut di dialognya). Menggabung seperti Realisasi E-Anggaran menyusul.
+4. Isi sama persis dengan yang tersimpan → tidak menulis apa pun (tanpa naik versi, tanpa audit).
+5. Pagar L87 **sebelum** DELETE: larik kosong, atau baris turun lebih dari separuh pada dokumen ≥ 10 baris → 409
+   `BARIS_BERKURANG` (membawa jumlah lama dan baru), ditanyakan lalu diulang dengan `force`. Kodenya sengaja bukan
+   `PENURUNAN_DRASTIS`: `konfirmasiPenurunan()` milik E-Anggaran dan kalimatnya menyebut Riwayat Simpan, yang RAB
+   belum punya.
+6. Status FINAL → ditolak (409 `RAB_FINAL`).
+7. DELETE baris lama, `bulkInsert` baris baru dengan `jumlah` hasil hitung server, `version + 1`.
+
+Yang ikut disesuaikan di jalur Renaksi yang sudah ada (L69):
+
+- **Ganti nama & pindah induk** (`jalarkanGantiNama`, Data Entry dan Impor): program/kegiatan/sub kegiatan di
+  `renaksi_rab` ikut ditulis di transaksi yang sama (`jalarkanNamaRab`), tanpa menaikkan `version` dokumen.
+- **Hapus sub kegiatan** (baris indikator terakhir entitasnya): ditolak 400 `MASIH_PUNYA_RAB` dengan daftar
+  dokumennya; tidak ada hapus diam-diam. Impor yang membuat dokumen RAB kehilangan sub kegiatannya ditolak 409
+  `RAB_JADI_YATIM` dan seluruh impornya digulung (dokumen yang sudah yatim sebelumnya tidak dihitung).
+- **Duplikasi Tahun**: pilihan baru "ikut salin RAB" (bawaan tidak). Salinannya DRAFT, `jenis` MURNI, pagu
+  dokumen dikosongkan — pagu tahun baru belum tentu sama.
+- **Sub kegiatan yang lenyap** lewat jalur yang tidak terduga: dokumennya menjadi **yatim** — tetap ada, ditandai
+  di daftar, tidak pernah dihapus otomatis.
+
+## 7. Izin dan Admin Panel
+
+Menu Renaksi bertambah dua (`lib/renaksi/peran.ts`, lewat `buatAturanMenu` yang sudah ada). **Tahap 1 hanya
+memasang menu RAB**; menu Finalisasi RAB lahir bersama fiturnya (Tahap 3) — menu izin tanpa layar hanya membuat
+Admin Panel menawarkan sakelar yang tidak mengubah apa pun.
+
+| Menu | Kunci registry | Bawaan | Catatan |
+|---|---|---|---|
+| RAB | `rencana_aksi.rab` | semua pemegang akses **Ubah** | Lihat = boleh membuka dan mengunduh; Tutup = menu hilang dari sidebar |
+| Finalisasi RAB | `rencana_aksi.rab_final` | semua pemegang akses **Ubah** | Buka kembali FINAL tetap lantai SA/ADMIN |
+
+Karena registry `MENU_APPS` dibaca langsung oleh Admin Panel, yang berikut **ikut tanpa menyentuh berkas admin**:
+matriks Peran, Pusat Akses (Satu orang dan Semua orang), Excel "Siapa bisa apa", Tinjauan Akses.
+Yang harus disunting tangan:
+
+- `TUGAS_RENAKSI`: tugas baru **Penyusun RAB** (Ubah: RAB) dan **Penyusun & Pengesah RAB** (Ubah: RAB,
+  Finalisasi RAB); "Penyusun Renaksi" tidak diubah; "Pemantau" otomatis Lihat.
+- `MENU_AKSI`/pemindai `scripts/_pagar-menu.mjs`: route RAB baru wajib terbaca memanggil pagar menunya.
+- Jenis audit baru (≤ 64 huruf, awalan `RA_` sudah dikenal): `RA_RAB_SIMPAN`, `RA_RAB_HAPUS`, `RA_RAB_FINAL`,
+  `RA_RAB_BUKA`, `RA_RAB_IMPOR`, `RA_RAB_UNDUH`. Tiap jenis **wajib digolongkan** di `RETENSI_PERISTIWA`
+  (perubahan data = 5 tahun) dan `GOLONGAN_PANTAU` — `tsc` menolak yang lupa.
+- Layar: `useIzinRenaksi` + `KunciMenu` (menu Lihat mengunci tombol tulis dan menyebut sebabnya); sidebar tidak
+  menggambar menu RAB yang ditutup; `?menu=rab` tidak membuka menu bertanda Tutup.
+- Sakelar modul Renaksi (PEMELIHARAAN / HANYA BACA) berlaku apa adanya: semua route lewat `guard()` lebih dulu
+  (gate G), layar lewat `KunciTulis`.
+
+## 8. Unduhan: gaya seragam PRIMA, isi seperti berkas kantor
+
+**Keputusan pemilik (K1, 7 Des): digabung.** Tampilannya gaya seragam PRIMA yang dipakai modul lain (kop instansi,
+kepala tabel navy, nomor kolom, baris total amber, A4 dengan kepala berulang), sedangkan **isinya** mengikuti berkas
+kantor: baris Program, Kegiatan, Sub Kegiatan, pagu anggaran, dan susunan kolomnya.
+
+Satu penyusun `susunRab()` (MURNI, `lib/renaksi/rab-cetak.ts`) menghasilkan `DokTabel` yang ditulis
+`tulisTabelExcel`/`gambarTabelPdf` (`lib/shared/tabel-dokumen.ts`) — layar pratinjau, tombol Unduh, dan salinan
+Drive memanggil penyusun yang sama (L78). RAB **tidak** menulis kop, warna, atau format angka sendiri.
+
+Susunannya:
+
+1. Kop: nama instansi, lalu `RENCANA ANGGARAN BIAYA KEGIATAN TAHUN {tahun}`.
+2. Baris identitas: `Program …`, `Kegiatan …`, `Sub Kegiatan …`; bila dokumen berjudul, `Rangkaian: {judul}`;
+   bila bersumber, `Sumber dana: …`.
+3. `PAGU ANGGARAN = Rp 210.000.000`.
+4. Kepala tabel: NO · KEGIATAN · RINCIAN (Volume · Satuan · Harga satuan (Rp)) · JUMLAH (Rp) · TOTAL (Rp), lalu
+   baris nomor kolom `(1) (2) …`.
+5. Baris kelompok berlatar (gaya "tingkat" penyusun bersama), totalnya di kolom TOTAL.
+6. Baris rincian: jumlah di kolom JUMLAH.
+7. Baris `JUMLAH` penutup bergaya baris total.
+
+Yang harus diperiksa saat eksekusi, **belum dibuktikan**: apakah `DokTabel` sudah mendukung (a) baris identitas
+lebih dari yang muat di kop lima baris, (b) kepala dua tingkat "RINCIAN", dan (c) baris kelompok berlatar di tengah
+badan. Kalau belum, yang diperluas penyusun bersamanya (pilihan baru, pemakai lama tidak tersentuh) — bukan RAB yang
+membuat gaya kedua.
+
+**Tanda tangan (K3, 7 Des).** Bawaan tanpa tanda tangan. Bila dicentang, yang menandatangani **Direktur saja**:
+nama, NIP, pangkat, dan jabatan dibaca dari Master Pejabat PK (`pk_pejabat`, unit akar `pk_unit_kerja` = Direktur,
+tahun yang sama dengan RAB, `is_active`).
+- Dibaca server lewat endpoint sempit yang memulangkan **Direktur saja** — pola `GET /api/blud/pejabat?untuk=cetak`.
+  Master Pejabat PK berisi data pribadi semua pejabat dan berlantai SA/ADMIN; RAB tidak boleh jadi pintu samping
+  ke daftar lengkapnya.
+- Pagarnya izin Lihat menu RAB. Pemegang RAB tidak perlu punya akses modul PK.
+- Direktur tahun itu belum diisi di PK → tanda tangan tidak dicetak dan layar menyebut sebabnya ("Direktur {tahun}
+  belum diisi di Master Pejabat PK"). Tidak ada nama karangan dan tidak jatuh diam-diam ke tahun lain.
+- Salinan Drive mengikuti setelan dokumen (centang tanda tangan disimpan per dokumen).
+- Catatan: BLUD punya sumber Direktur sendiri (Pengaturan Pejabat SPJ). Dua sumber untuk satu orang bisa berbeda
+  ejaan; RAB memakai PK sesuai keputusan pemilik, dan tidak menyalin datanya.
+
+Excel memuat **rumus hidup**: jumlah rincian `=ROUND(vol×harga,0)`, total kelompok `=SUM(…)`, JUMLAH akhir
+`=SUM` atas total kelompok. Rincian tanpa volume atau harga ditulis **angka**, bukan rumus (pelajaran `#VALUE!`
+di Dokumen DPA). Volume 0 ditulis "-" di kolom jumlah seperti contoh. PDF lewat jsPDF; semua teks wajib lolos
+gate F (glyph WinAnsi).
+
+Pilihan saat mengunduh: kertas A4/F4 tegak, tanda tangan (centang, bawaan mati), dan **Rekap RAB {tahun}** (satu
+workbook: lembar Rekap berisi sub kegiatan · pagu Renaksi · Σ pagu dokumen · Σ RAB · selisih, lalu satu lembar per
+dokumen).
+
+## 9. Google Drive
+
+Lewat mesin "Laporan modul di Drive" yang sudah ada (cron `drive-laporan`, penyedia `penyediaRenaksi`):
+
+```
+08 Laporan Modul / Rencana Aksi / 2027 /
+   Cetak Renaksi 2027.xlsx              (sudah ada)
+   Matriks Bulanan 2027.xlsx            (sudah ada)
+   Rekap RAB 2027.xlsx                  (baru)
+   RAB /
+      1.02.05.1.01.0005 Peningkatan Upaya Advokasi Kesehatan.xlsx
+      1.02.02.1.02.0001 Operasional Pelayanan Rumah Sakit - Saksi Ahli dan Home Visit.xlsx
+```
+
+- Kunci berkas `renaksi:{tahun}:rab:{id}` dan `renaksi:{tahun}:rab-rekap`; jejak = `version` + `updated_at`
+  dokumen. Isi yang sama tidak diunggah ulang (sidik isi sudah ditangani mesinnya).
+- Draf **ikut disalin** dan namanya diberi "(draf)"; begitu final, berkas yang sama berganti nama. (§14 K4)
+- Dokumen dihapus → berkasnya pindah ke `_Dihapus` (perilaku mesin).
+- `VERSI_PENYUSUN` Renaksi dinaikkan; keterangan modul di Admin → Drive & Backup (`ISI_MODUL_LAPORAN`) ditambah.
+- Tombol **Buka di Drive** (`components/drive/BukaDiDrive.tsx`) di editor dan di daftar, dengan kunci yang
+  persis sama dengan penyedia (dijaga uji `test-drive-laporan` H3). Tautan hanya untuk yang berizin Lihat RAB.
+- Jalur Simpan RAB **tidak pernah menyentuh Drive** (L84: satu panggilan Google yang lambat tidak boleh menahan
+  kunci setahun).
+
+## 10. Tampilan (UI/UX)
+
+Mengikuti `docs/design/DESIGN-SYSTEM.md`: `PrimaButton` (Simpan = primary, Tambah/Buat = purple, Finalisasi dan
+Excel = success, Hapus = danger + `DeleteButton`), angka rupiah `JetBrains Mono`, ikon `lucide-react`,
+konfirmasi `confirmDialog`, tooltip `data-tooltip`, tema gelap dan terang.
+
+### 10.1 Sidebar
+
+Grup baru **RAB** di antara Data Entry dan Cetak. Angka kecil di sebelahnya = jumlah sub kegiatan yang RAB-nya
+melebihi pagu (hilang bila nol).
+
+### 10.2 Daftar RAB (gambar 1)
+
+- Kepala: pemilih tahun (ikut tahun modul), chip babak Murni/Perubahan, tombol **Buat RAB**, **Unduh rekap**,
+  **Buka di Drive**.
+- Empat kartu angka: pagu Renaksi seluruh sub kegiatan · sudah dirinci di RAB · belum dirinci · sub kegiatan
+  yang melebihi pagu.
+- Chip saring: Semua · Belum punya RAB · Draf · Final · Melebihi pagu · Yatim.
+- Tabel pohon Program › Kegiatan › Sub kegiatan (bisa dilipat, seperti Data Entry). Tiap sub kegiatan: pagu
+  Renaksi (per sumber bila ada), batang keterisian, jumlah dokumen, total RAB, selisih. Dokumennya menjorok di
+  bawahnya: judul, sumber, pagu dokumen, total, status, penyunting terakhir.
+- Satu tombol langkah berikutnya per baris ("Buat RAB" bila belum ada, "Lanjutkan" untuk draf, "Buka" untuk
+  final) + menu ⋯ (Salin jadi draf baru, Unduh Excel, Unduh PDF, Hapus).
+- Ponsel: kartu per sub kegiatan, tanpa gulir mendatar.
+
+### 10.3 Editor RAB (gambar 2)
+
+- **Kop** (bisa dilipat): program, kegiatan, sub kegiatan (hanya baca, dari Renaksi), judul rangkaian, jenis,
+  sumber dana (pilihan = sumber yang ada di pagu sub kegiatan itu), pagu dokumen dengan tombol "Pakai pagu
+  Renaksi".
+- **Tabel**: kolom No · Uraian · Volume · Satuan · Harga satuan · Jumlah · Keterangan. Baris kelompok berlatar
+  dan menampilkan totalnya; rincian menjorok. Tiap baris ber-`memo`, hanya baris yang angkanya bergeser yang
+  digambar ulang (L81).
+- **Papan ketik seperti Excel**: Enter = rincian baru di bawah, Ctrl+Enter = kelompok baru, Tab antarsel,
+  Alt+↑/↓ memindah baris, tempel banyak baris langsung dari Excel (uraian · volume · satuan · harga).
+- **Saran**: mengetik uraian memunculkan uraian serupa dari RAB lain beserta satuan dan harga terakhirnya; memilih
+  mengisi tiga sel itu. Harga yang berbeda dari harga terakhir uraian yang sama diberi tanda kecil, tidak ditolak.
+- **Bilah bawah menempel**: Pagu dokumen · Total RAB · Sisa (hijau pas, amber kurang, merah lebih) · tombol
+  Simpan · Finalisasi. Titik "belum tersimpan" dihitung dari isi layar terhadap isi tersimpan (L79b), dan
+  meninggalkan halaman ditanya lewat `useIngatkanBelumTersimpan` (didaftarkan di `test-keluar-belum-tersimpan`).
+- Peringatan sebaris, bukan dialog: volume 0, harga kosong, rincian di luar kelompok, uraian kembar dalam satu
+  kelompok.
+- Tombol bantu: **Impor Excel**, **Salin dari RAB lain**, **Urutkan nomor**, **Pratinjau cetak**.
+- Dokumen FINAL: seluruh isian hanya baca, spanduk menyebut siapa dan kapan memfinalkan.
+
+### 10.4 Pratinjau cetak dan keluaran (gambar 3)
+
+Panel kanan memperlihatkan lembar seperti hasil unduhan (kop gaya PRIMA, baris Program/Kegiatan/Sub Kegiatan, pagu,
+kelompok berlatar, baris JUMLAH). Panel kiri: kertas, bentuk nomor kelompok, tanda tangan Direktur, lalu **Unduh Excel**,
+**Unduh PDF**, **Buka di Drive**, dan keterangan kapan terakhir disalin ke Drive.
+
+### 10.5 Impor Excel RAB kantor
+
+Dua langkah seperti impor Renaksi: pilih berkas → pratinjau (kolom dikenali dari judulnya, kop dibaca untuk
+mencocokkan sub kegiatan, baris kelompok dikenali dari latar/tebal/tanpa volume, total berkas dibanding hasil
+baca) → **Masukkan ke form**. Pembaca lewat `lib/shared/excel-sel.ts` dan `lib/shared/impor-tabel.ts`; berkas
+unduhan PRIMA sendiri harus bisa diimpor balik (uji bolak-balik). Tidak menulis basis data.
+
+## 11. Modul lain yang tersentuh
+
+| Tempat | Perubahan | Tahap |
+|---|---|---|
+| Admin Panel — Peran, Pusat Akses, Tinjauan | otomatis dari registry; tugas baru ditulis tangan | 1 |
+| Jejak Audit, Insiden (pemantau), retensi | jenis `RA_RAB_*` digolongkan | 1 |
+| Admin → Pemeriksaan | entri `MIGRASI_WAJIB` | 1 |
+| Laporan modul di Drive + "Buka di Drive" | penyedia Renaksi bertambah berkas | 2 |
+| RIMA | `module-menus.ts` menyebut menu RAB; provider Renaksi menjawab "sub kegiatan mana yang RAB-nya melebihi pagu" | 3 |
+| LKJIP | sumber tabel tertaut baru **Renaksi · RAB** (satu dokumen jadi tabel, bisa di-Perbarui) | 3 |
+| E-Anggaran (RKO) | pita pagu Renaksi menambah satu baris baca-saja "RAB: n dokumen, Rp …" | 3 |
+| Dashboard | tidak berubah | — |
+| PK, IKI, BLUD, BBA, Usulan | tidak berubah | — |
+
+Sengaja **tidak** dikerjakan: mengirim rincian RAB menjadi baris RKO E-Anggaran atau DPA BLUD. Rincian RAB tidak
+berkode rekening, dan dua modul itu punya pagar tulisnya sendiri; menyambungnya berarti jalur tulis kedua.
+
+## 12. Uji
+
+- `scripts/test-renaksi-rab.mts`: aturan murni (jumlah, total, banding pagu Murni/Perubahan, penomoran kelompok,
+  yatim) + MySQL kotak pasir tahun 2069 (simpan, isi sama tidak menulis, bentrok versi, penurunan drastis,
+  final, ganti nama menjalar, hapus sub kegiatan ditolak, balapan Simpan × ganti nama lewat
+  `performance_schema.data_lock_waits`).
+- `scripts/test-renaksi-rab-cetak.mts`: Excel dan PDF sungguhan dibanding sel-per-sel dengan dua contoh kantor;
+  rumus dihitung ulang; impor balik berkas unduhan sendiri.
+- Disesuaikan: `test-pusat-kendali-tahap5a` (6 → 7 menu di Tahap 1, 8 saat Finalisasi), pemindai pagar
+  menu, `test-drive-laporan` (berkas baru + H3, Tahap 2), `test-keluar-belum-tersimpan`.
+- Uji mutasi untuk tiap pagar, dan cek peramban: gelap, terang, 375 px.
+
+## 13. Tahapan
+
+| Tahap | Isi | Migrasi |
+|---|---|---|
+| 1 | Tabel, daftar, editor (koefisien + kolom rekening), Simpan, izin menu RAB + Admin Panel, audit, penjalaran ganti nama, pagar hapus & impor | ya |
+| 2 | Unduh Excel/PDF bentuk kantor, pratinjau, Rekap RAB, salinan Drive + Buka di Drive | tidak |
+| 3 | Impor Excel, tempel dari Excel, saran harga, Finalisasi, Salin jadi draf, Duplikasi Tahun ikut RAB | tidak |
+| 4 | RIMA, LKJIP tabel tertaut, pita di RKO | tidak |
+
+Tiap tahap berdiri sendiri dan bisa dipasang di server tanpa menunggu tahap berikutnya.
+
+## 14. Keputusan pemilik
+
+Diputuskan 7 Desember 2026:
+
+| No | Pertanyaan | Keputusan |
+|---|---|---|
+| K1 | Bentuk unduhan | **Digabung**: gaya seragam PRIMA, isi seperti berkas kantor (Program, Kegiatan, Sub Kegiatan, pagu, kolom rincian). Lihat §8. |
+| K2 | Satu sub kegiatan boleh banyak dokumen RAB? | Ya. |
+| K3 | Tanda tangan | Bawaan tanpa tanda tangan. Bila dicentang: **Direktur saja**, nama/NIP/jabatan dari Master Pejabat PK. Lihat §8. |
+| K4 | Draf ikut ke Drive? | Ya, ditandai "(draf)". |
+| K5 | Total melebihi pagu | Diperingatkan; yang ditahan hanya Finalisasi. |
+| K6 | Siapa boleh menyusun secara bawaan | Semua pemegang akses Renaksi; dipersempit per orang di Pusat Akses. |
+
+| K7 | Asal angka volume | **Koefisien yang menghitung** (lihat §4.8). |
+| K8 | Kolom rekening belanja per rincian | **Dibuat**, tidak wajib: dipilih dari Master Akun yang ada **atau diketik sendiri**; lembar "Rekap per rekening" di unduhan; tanpa kirim otomatis ke RKO/DPA (lihat §4.9). "Sementara begini dulu." |
+
+Semua keputusan sudah terjawab; konsep siap dieksekusi per tahap (§13).
+
+## 15. Catatan pelaksanaan Tahap 1 (8 Desember 2026)
+
+**Yang terpasang.** Migrasi `migration-renaksi-rab.sql` (wajib sebelum kodenya dipasang; terdaftar di
+`MIGRASI_WAJIB`) · aturan murni `lib/renaksi/rab.ts` · lapis data `lib/data/renaksi-rab.ts` + kait
+`lib/data/renaksi-rab-kait.ts` (berkas daun, supaya `rencana-aksi.ts` dan `import-data.ts` bisa memanggilnya tanpa
+melingkar) · route `/api/rencana-aksi/rab` · menu izin `rab` + tugas "Penyusun RAB" · audit `RA_RAB_SIMPAN` /
+`RA_RAB_HAPUS` · layar `RabPanel.tsx` (daftar) dan `RabEditor.tsx` (satu dokumen) · sidebar "RAB Sub Kegiatan".
+
+**Yang berbeda dari rancangan, dan sebabnya** (rinciannya di bagian masing-masing):
+- Keanggotaan kelompok dari urutan baris, tanpa kolom `kelompok` (§4.3).
+- Tanpa kolom `kunci_sub` dan indeks uniknya; judul kembar dijaga di bawah kunci tahun (§5).
+- Hanya menu izin RAB; menu Finalisasi menyusul bersama fiturnya (§7).
+- Kode galat `BARIS_BERKURANG`, bukan `PENURUNAN_DRASTIS` (§6 no. 5).
+- Bentrok versi: tawaran muat ulang, belum penggabungan (§6 no. 3).
+- Kelompok daftar per Program › Kegiatan (dua baris kepala), bukan pohon tiga tingkat: kegiatan tanpa RAB sendiri
+  hanya menambah satu lipatan yang tidak memuat apa pun.
+
+**Ikut dibetulkan di shell Renaksi.** Editor RAB adalah layar pertama di modul ini yang menahan isian di form, jadi
+tombol Keluar kini bertanya **sebelum** sesi dimatikan lalu melepas pengingat, dan Menu, Ganti Password, ganti tahun,
+serta pindah menu di sidebar ikut bertanya (`bolehTinggalkanHalaman`). Dijaga `test-keluar-belum-tersimpan` (B1, B2,
+B2b).
+
+**Ketahuan saat dijalankan, bukan dari kode.**
+- `bacaRupiah("1.00")` memulangkan 1: menghapus satu angka dari "1.000" membuat harga seratus rupiah jadi satu rupiah.
+  Kini hanya koma yang dibaca sebagai pemisah sen.
+- Tombol tambah baris ikut bergulir mendatar bersama tabel (di layar 1024 px tombolnya hilang dari pandangan) —
+  dipindah ke luar wadah gulir.
+- Angka Total RAB sempat merah padahal rinciannya jauh di bawah pagu (yang berlebih pagu dokumennya); merah kini hanya
+  bila rinciannya sendiri melewati pagu, sisanya dijelaskan pita.
+
+**Belum dikerjakan (sengaja, tahap berikutnya).** Unduhan Excel/PDF, pratinjau cetak, salinan Drive (Tahap 2) ·
+Finalisasi + menu izinnya, impor Excel, tempel dari Excel, saran uraian/harga, "Salin jadi draf", Duplikasi Tahun
+ikut RAB, tanda kode rekening di luar Master Akun, penggabungan bentrok versi, Alt+↑/↓ (Tahap 3) · RIMA provider,
+LKJIP tabel tertaut, pita di RKO, angka "melebihi pagu" di sidebar (Tahap 4). Dokumen RAB Perubahan yang babaknya
+kemudian dibatalkan tetap ada dan tetap bisa dibuka; membuat yang baru ditolak.
+
+**Uji.** `npx tsx --env-file=.env.local scripts/test-renaksi-rab.mts` (85; bagian B MySQL kotak pasir 2069), 45 uji
+mutasi tertangkap — satu celah uji ketahuan dari situ: "larik kosong ditanyakan dulu" hanya diuji pada dokumen ≥ 10
+baris, di mana pagar "menyusut" menutupinya; kini diuji juga pada dokumen 7 baris. Diperiksa di peramban pada data
+kotak pasir 2044 (akun dummy): buat, isi lewat papan ketik, koefisien, simpan, ditanya saat pindah menu, pita
+melebihi pagu, hapus draf, tema gelap dan terang, 375 px.
