@@ -71,7 +71,7 @@ export const kunciBarisTangan = (id: string) => AWALAN_BARIS_TANGAN + id;
 export const adalahBarisTangan = (kunci: string | undefined): boolean => !!kunci && kunci.startsWith(AWALAN_BARIS_TANGAN);
 
 export interface Tautan {
-  sumber:      'kinerja-rekap' | 'renaksi-cetak' | 'kinerja-laporan' | 'blud-realisasi' | 'pk' | 'kinerja-detail';
+  sumber:      'kinerja-rekap' | 'renaksi-cetak' | 'kinerja-laporan' | 'blud-realisasi' | 'pk' | 'kinerja-detail' | 'renaksi-rab';
   setelan:     Record<string, unknown>;
   /** Sejajar dengan `kolom` tabel — pemetaan menempel pada KOLOM, bukan posisi. */
   kolom:       KolomTaut[];

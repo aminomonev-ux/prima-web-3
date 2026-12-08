@@ -13,6 +13,7 @@
 import { kunciNamaRenaksi } from './asal-renaksi';
 import { pickVersiAktif } from './versi';
 import { jumlahPerSumber, kunciSumber, labelSumber, rapikanSumber, type Pagu, type PaguSubRenaksi } from '@/lib/renaksi/pagu';
+import type { RabPerSub } from '@/lib/data/renaksi-rab';
 
 export interface BarisRkoPagu {
   /** Tab sumber E-Anggaran (GAJI, BLUD, …) — bukan sumber dana. */
@@ -348,4 +349,15 @@ export function kalimatLebih(b: BandingPaguSub): string {
   const bagian = b.lebih.map(l => `${labelSumber(l.sumber)} lebih ${rp(l.nilai)}`);
   if (b.lebihTotal > 0) bagian.push(`total lebih ${rp(b.lebihTotal)}`);
   return bagian.join(' · ');
+}
+
+/** "RAB: 2 dokumen (1 final), Rp 190.000.000" per sub kegiatan — Murni dan Perubahan disebut terpisah. Baca saja. */
+export function kalimatRabSub(rab: readonly RabPerSub[] | undefined, kunci: string): string {
+  const milik = (rab ?? []).filter(r => kunciSub(r.program, r.kegiatan, r.sub_kegiatan) === kunci);
+  return (['MURNI', 'PERUBAHAN'] as const).flatMap(j => {
+    const r = milik.filter(x => x.jenis === j);
+    if (!r.length) return [];
+    const dokumen = r.reduce((a, x) => a + x.dokumen, 0), final = r.reduce((a, x) => a + x.final, 0), total = r.reduce((a, x) => a + x.total, 0);
+    return [`${j === 'PERUBAHAN' ? 'RAB Perubahan' : 'RAB'}: ${dokumen} dokumen${final ? ` (${final} final)` : ''}, Rp ${total.toLocaleString('id-ID')}`];
+  }).join(' · ');
 }

@@ -226,7 +226,7 @@ export const buatCellSchema = (batasKolom: number) => z.union([
 ]).transform(c => (typeof c === 'string' ? { v: c } : c));
 const CellSchema = buatCellSchema(12);
 
-const SUMBER_TAUTAN = ['kinerja-rekap', 'renaksi-cetak', 'kinerja-laporan', 'blud-realisasi', 'pk', 'kinerja-detail'] as const;
+const SUMBER_TAUTAN = ['kinerja-rekap', 'renaksi-cetak', 'kinerja-laporan', 'blud-realisasi', 'pk', 'kinerja-detail', 'renaksi-rab'] as const;
 const SetelanTautanSchema = z.record(z.string(), z.unknown()).refine(s => JSON.stringify(s).length <= 4000, 'Setelan tautan terlalu besar');
 const FormatKolomSchema = z.enum(['teks', 'angka', 'rp', 'persen']);
 

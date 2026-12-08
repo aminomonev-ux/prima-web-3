@@ -9,14 +9,15 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fetchJson } from '@/lib/shared/api';
 import { uiTheme } from '@/lib/theme';
 import {
-  agregatRko, bandingDua, kalimatBelumPerubahan, kalimatLebih, kunciSub, melampaui, seragam,
+  agregatRko, bandingDua, kalimatBelumPerubahan, kalimatLebih, kalimatRabSub, kunciSub, melampaui, seragam,
   type AgregatRko, type BahanBandingPagu, type RekeningSumberDana,
 } from '@/lib/kinerja/pagu-renaksi';
 import { tulisPerSumber } from '@/lib/renaksi/pagu';
+import type { RabPerSub } from '@/lib/data/renaksi-rab';
 import { rapikanNamaEntitas } from '@/lib/shared/nama-resmi';
 import type { SskRow } from '@/app/(dashboard)/kinerja/_types';
 
-export type BahanPita = BahanBandingPagu & { rekening: RekeningSumberDana[] };
+export type BahanPita = BahanBandingPagu & { rekening: RekeningSumberDana[]; rab?: RabPerSub[] };
 
 /** Bahan pita dari server — dipakai juga dialog Buat Perubahan (apakah Renaksi sudah perubahan). */
 export function useBahanPaguRenaksi(tahun: string, muatUlang: number): BahanPita | null {
@@ -98,7 +99,9 @@ export default function PaguRenaksiPita({ tahun, tab, rows, bahan, versiTipe, la
           const lebih = melampaui(b);
           const rkoTanpaSumber = b.rko.perSumber.find(s => s.sumber === '')?.nilai ?? 0;
           const info = hasil.infoPerubahan.get(b.kunci);
-          const angka = (label: string, isi: ReactNode) => (
+          // Spasi tak-putus: di layar sempit "Rp" tertinggal di ujung baris, angkanya turun sendiri.
+          const rab = kalimatRabSub(bahan?.rab, b.kunci).replace(/Rp /g, 'Rp\u00a0');
+          const angka =(label: string, isi: ReactNode) => (
             <div style={{ minWidth: 150 }}>
               <div style={{ fontSize: 10.5, color: t.textSub }}>{label}</div>
               <div style={{ ...mono, fontSize: 12, fontWeight: 600 }}>{isi}</div>
@@ -124,6 +127,11 @@ export default function PaguRenaksiPita({ tahun, tab, rows, bahan, versiTipe, la
               {!b.renaksi && (
                 <div style={{ color: t.textSub, marginTop: 2 }}>
                   Pagu sub kegiatan ini belum diisi di Rencana Aksi, jadi RKO-nya belum bisa diperiksa.
+                </div>
+              )}
+              {rab && (
+                <div style={{ color: t.textSub, marginTop: 2 }}>
+                  Di Rencana Aksi — <span style={mono}>{rab}</span>. Hanya keterangan, tidak ikut dibandingkan.
                 </div>
               )}
               {b.renaksi && (b.renaksi.perSumber.some(s => s.sumber) || b.rko.perSumber.some(s => s.sumber)) && (

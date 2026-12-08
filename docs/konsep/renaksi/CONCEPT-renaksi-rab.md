@@ -955,5 +955,75 @@ tersalin:
 pembanding harga, tempel dari Excel, sambungan layar dan route, istilah SSK, acuan harga, kode di luar Master, Duplikasi
 ikut RAB.
 
-**Belum.** Tahap 4 (RIMA, LKJIP tabel tertaut, pita di RKO). Duplikasi ikut RAB belum punya uji balapan tersendiri: ia
-menumpang transaksi Duplikasi yang kuncinya sudah diuji (R14).
+**Belum.** Tahap 4 (RIMA, LKJIP tabel tertaut, pita di RKO) — dikerjakan di §22. Duplikasi ikut RAB belum punya uji
+balapan tersendiri: ia menumpang transaksi Duplikasi yang kuncinya sudah diuji (R14).
+
+## 22. Catatan pelaksanaan Tahap 4: RAB di modul lain (8 Desember 2026)
+
+Nol migrasi, nol route baru. Ketiganya **hanya membaca**; tidak ada yang mengirim rincian RAB menjadi baris RKO atau DPA
+(§11: itu jalur tulis kedua).
+
+**LKJIP — sumber tabel tertaut "Renaksi · RAB Sub Kegiatan"** (`lib/lkjip/sumber/renaksi-rab.ts`). Satu tabel = satu
+dokumen RAB.
+- Ditarik lewat GET menu RAB yang sudah ada, jadi pagar modul Rencana Aksi dan izin Lihat menu RAB berlaku sendiri;
+  tanpa izin, kalimatnya menyebut "Butuh akses Rencana Aksi (menu RAB)".
+- Setelannya **bukan id dokumen**: tahun + label "Sub Kegiatan — SSK" + versi (Berlaku = RAB Perubahan bila ada, kalau
+  tidak Murni) + tampilan. Dokumen dipilih ulang tiap Perbarui, jadi dokumen yang dibuat lagi atau RAB Perubahan yang
+  terbit belakangan ikut terbawa. Daftar dokumen baru diketahui sesudah menarik (pola Pihak Pertama PK).
+- Tampilan: Lengkap · Ringkas (kelompok terdekat + rincian) · Kelompok teratas saja. Jumlah kelompok dan jumlah rincian
+  menempati satu kolom "Jumlah (Rp)"; baris JUMLAH = total dokumen.
+- Kunci baris = `uid` baris RAB, yang bertahan lintas simpanan — baris yang disembunyikan dan isian tangan di LKJIP
+  tetap menempel sesudah dokumennya disimpan ulang.
+- "Sudah ada RAB Perubahan" masuk `info` (lencana biru), bukan catatan: ia tidak mengubah angka. "Masih draf" masuk
+  **catatan** di bawah tabel — semula ikut `info`, tetapi lencana `info` di editor selalu berbunyi "Ada versi lebih
+  baru", jadi RAB draf tampil dengan label yang salah (ketahuan saat dicoba di layar). Status draf/final juga tertulis
+  di baris "Tertaut: …", dan perubahannya (draf → final) terbaca sebagai "Data modul berubah".
+- Satu templat baru: "Rencana Anggaran Biaya (RAB)".
+
+**E-Anggaran — pita pagu di layar RKO.** Tiap sub kegiatan di pita mendapat satu baris keterangan: "RAB: 2 dokumen
+(1 final), Rp … · RAB Perubahan: 1 dokumen, Rp …". Datanya `ringkasRabPerSub`, menumpang balasan
+`GET /api/kinerja/pagu-renaksi` yang sudah ada (di balik sakelar dan akses E-Anggaran). **Hanya keterangan** — tidak
+masuk pembanding pagu, tidak menahan Simpan RKO.
+- Akun yang **menu RAB-nya ditutup** (`petaIzinRenaksi(...).rab === 'TIDAK'`) menerima `rab: []`. Bawaan menu itu
+  Ubah, jadi Tutup selalu disengaja — tanpa pagar ini pita RKO jadi jalan lain untuk melihat jumlah dan total RAB
+  (ketahuan saat dicoba dengan akun yang ditutup). Akun yang sekadar tidak memegang modul Rencana Aksi tetap melihat
+  keterangannya, sama seperti pagu Renaksi di pita yang memang ditampilkan untuk semua pemegang E-Anggaran.
+- "Rp" dan angkanya disambung spasi tak-putus: di layar sempit "Rp" tertinggal di ujung baris.
+
+**RIMA — "Tugasku".** Penyedia Rencana Aksi kini punya kabar: jumlah sub kegiatan tahun berjalan yang dokumen RAB-nya
+melebihi pagu Renaksi, beserta total kelebihannya. Aturannya `rabMelebihiPagu` (`lib/renaksi/rab.ts`) — `ringkasSub`
+yang sama dengan daftar RAB, RAB Murni lawan pagu Murni dan RAB Perubahan lawan pagu berlaku. Izin menu RAB diperiksa
+**sebelum** data dibaca; menu yang ditutup = tidak ada kabar.
+
+**Yang berbeda dari §11.** RIMA tidak diberi niat tanya baru ("sub kegiatan mana yang RAB-nya melebihi pagu"): itu
+butuh data latih dan jangkar NLU baru. Yang dipasang kabarnya di "Tugasku", lewat kait `inbox` yang sudah ada.
+
+**Uji.** `npx tsx --env-file=.env.local scripts/test-renaksi-rab-sambung.mts` (34; bagian D kotak pasir 2063): sumber
+LKJIP dengan penarik tiruan lalu ujung-ke-ujung ke lapis data, aturan melebihi pagu, kalimat pita, sambungan route dan
+layar. 31 uji mutasi: 30 tertangkap, satu lolos (dokumen tanpa baris tidak ada di data uji) lalu ditutup.
+`test-lkjip-angka-modul` dan `test-lkjip-tabel-dari-modul` disesuaikan (urutan pemilih sumber; butir E14 di berkas kedua
+ternyata sudah usang sejak 17 November dan ikut dibetulkan).
+
+Di peramban (kotak pasir 2044, akun dummy): di LKJIP, "Hubungkan ke Modul" → templat RAB → pilih dokumen → Tarik Ulang →
+pratinjau (kelompok A / B, rincian, JUMLAH) → Masukkan ke Tabel → tersimpan sebagai tabel tertaut berkunci `rab:<uid>`;
+`GET /api/kinerja/pagu-renaksi` membawa `rab`; `GET /api/rima/summary` tetap menjawab.
+
+Putaran kedua di peramban (kotak pasir 2044 dilengkapi tiga baris RKO, dua dokumen RAB Murni, lalu satu RAB Perubahan):
+- **Pita RKO**: baris keterangan muncul hanya di sub kegiatan yang punya RAB ("RAB: 2 dokumen (1 final), Rp 3.580.000",
+  lalu "… · RAB Perubahan: 1 dokumen, Rp 3.500.000"), terbaca di tema gelap dan terang, tidak melebarkan pita di 375 px.
+- **Perbarui tabel LKJIP**: sesudah RAB diubah (harga naik, satu baris dihapus, satu ditambah) lencana "Data modul
+  berubah" muncul sendiri dan dialognya menyebut "4 sel berubah · 1 baris baru (Poster) · 1 baris hilang (Banner)".
+- **Versi**: begitu RAB Perubahan terbit, tabel bersetelan Berlaku pindah ke dokumen Perubahan lewat Perbarui; tabel
+  bersetelan Murni tetap dan mendapat lencana "Ada versi lebih baru".
+- **Unduhan LKJIP**: Word memuat kedua tabel dengan angka dan rata kolom yang benar, keterangan tautan tidak ikut
+  tercetak; PDF (LibreOffice) 6 halaman, teks tabel di dalam margin. Kolom tabel bawaan sama lebar, jadi uraian yang
+  panjang patah dua baris sampai lebarnya diatur di editor — berlaku untuk semua tabel tertaut, bukan khas RAB.
+- **Akun tanpa izin**: menu RAB ditutup → GET RAB 403 `MENU_TERTUTUP`, Perbarui di LKJIP berbunyi "Butuh akses Rencana
+  Aksi (menu RAB) …", pengingat otomatis diam, pita RKO tanpa keterangan RAB. Tanpa akses modul Rencana Aksi sama
+  sekali → LKJIP sama tertahannya.
+
+Yang **tetap tidak** dilihat di peramban: kabar RIMA berisi — RIMA selalu membaca tahun berjalan, dan 2026 tidak punya
+dokumen RAB (aturannya diuji di bagian B dan D suite).
+
+**Belum.** Niat tanya RIMA khusus RAB; "Salin ke LKJIP" langsung dari editor RAB (sekarang lewat "Hubungkan ke Modul" di
+LKJIP).

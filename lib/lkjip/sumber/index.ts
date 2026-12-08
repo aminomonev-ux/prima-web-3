@@ -8,6 +8,7 @@ import { setelanKinerjaLaporan, tarikKinerjaLaporan, kolomBawaanLaporan, kolomLa
 import { setelanKinerjaDetail, tarikKinerjaDetail, KOLOM_KINERJA_DETAIL, KOLOM_BAWAAN_DETAIL } from './kinerja-detail';
 import { setelanRenaksiCetak, tarikRenaksiCetak, KOLOM_BAWAAN_RENAKSI, kolomRenaksi } from './renaksi-cetak';
 import { setelanPk, tarikPk, kolomPk, kolomBawaanPk } from './pk';
+import { setelanRenaksiRab, tarikRenaksiRab, KOLOM_RENAKSI_RAB, KOLOM_BAWAAN_RENAKSI_RAB } from './renaksi-rab';
 import { setelanBludRealisasi, tarikBludRealisasi, kolomBlud, kolomBawaanBlud } from './blud-realisasi';
 import type { KolomSumber } from '../tautan';
 
@@ -63,6 +64,15 @@ export const DAFTAR_SUMBER: Record<IdSumber, SumberTabel> = {
     kolom: () => kolomRenaksi(),
     kolomBawaan: () => KOLOM_BAWAAN_RENAKSI,
   },
+  'renaksi-rab': {
+    id: 'renaksi-rab',
+    label: 'Renaksi · RAB Sub Kegiatan',
+    modul: 'Rencana Aksi',
+    setelan: (raw, tahun) => ({ ...setelanRenaksiRab(raw, tahun) }),
+    tarik: (s, ambil, tahun) => tarikRenaksiRab(setelanRenaksiRab(s, tahun), ambil),
+    kolom: () => KOLOM_RENAKSI_RAB,
+    kolomBawaan: () => KOLOM_BAWAAN_RENAKSI_RAB,
+  },
   'blud-realisasi': {
     id: 'blud-realisasi',
     label: 'BLUD · Realisasi Anggaran',
@@ -83,4 +93,4 @@ export const DAFTAR_SUMBER: Record<IdSumber, SumberTabel> = {
   },
 };
 
-export const URUTAN_SUMBER: IdSumber[] = ['kinerja-rekap', 'kinerja-laporan', 'kinerja-detail', 'renaksi-cetak', 'blud-realisasi', 'pk'];
+export const URUTAN_SUMBER: IdSumber[] = ['kinerja-rekap', 'kinerja-laporan', 'kinerja-detail', 'renaksi-cetak', 'renaksi-rab', 'blud-realisasi', 'pk'];

@@ -2,7 +2,7 @@
 // Konsep: docs/konsep/renaksi/CONCEPT-renaksi-rab.md. Dipakai layar DAN server: satu rumus jumlah,
 // satu pengelompok, satu pembanding pagu.
 import { bulatkanDesimal } from '@/lib/shared/desimal';
-import { kunciSumber, type Pagu } from '@/lib/renaksi/pagu';
+import { kunciSumber, paguSubKegiatan, type BarisPagu, type Pagu } from '@/lib/renaksi/pagu';
 
 /** Baris tingkat akun ikut dihitung (berkas e-budgeting: 28 rincian = 112 baris), jadi batasnya longgar. */
 export const BATAS_BARIS_RAB = 2000;
@@ -373,6 +373,26 @@ export function ringkasSub(kunci: string, dokumen: readonly RingkasDokumen[], pa
 }
 
 export const subMelebihiPagu = (r: RingkasSub): boolean => r.lebihTotal > 0 || r.lebihSumber.length > 0;
+
+/**
+ * Sub kegiatan yang dokumen RAB-nya melebihi pagu Renaksi: RAB Murni dibanding pagu Murni, RAB Perubahan dibanding
+ * pagu berlaku — aturan yang sama dengan daftar RAB (`ringkasSub`). `lebih` = kelebihan terbesar di antara total dan
+ * tiap sumber dana (bukan dijumlahkan: rupiah yang sama bisa melanggar keduanya).
+ */
+export function rabMelebihiPagu(rows: readonly BarisPagu[], dokumen: readonly RingkasDokumen[]): { kunci: string; sub_kegiatan: string; jenis: JenisRab; lebih: number }[] {
+  const hasil: { kunci: string; sub_kegiatan: string; jenis: JenisRab; lebih: number }[] = [];
+  for (const jenis of ['MURNI', 'PERUBAHAN'] as const) {
+    const milik = dokumen.filter(d => d.jenis === jenis);
+    if (!milik.length) continue;
+    for (const s of paguSubKegiatan(rows, jenis === 'MURNI' ? 'murni' : 'berlaku')) {
+      const kunci = kunciSubRab(s.program, s.kegiatan, s.sub_kegiatan);
+      const r = ringkasSub(kunci, milik.filter(d => kunciSubRab(d.program, d.kegiatan, d.sub_kegiatan) === kunci), s.pagu);
+      if (!subMelebihiPagu(r)) continue;
+      hasil.push({ kunci, sub_kegiatan: s.sub_kegiatan, jenis, lebih: Math.max(r.lebihTotal, ...r.lebihSumber.map(x => x.beban - x.pagu)) });
+    }
+  }
+  return hasil;
+}
 
 /**
  * Ketikan rupiah → bilangan bulat. "15.000", "15000", "Rp 15.000,00" → 15000; kosong → null.

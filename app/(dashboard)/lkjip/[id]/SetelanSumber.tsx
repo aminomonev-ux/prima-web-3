@@ -7,6 +7,7 @@ import { LABEL_KEDALAMAN } from '@/lib/lkjip/sumber/kinerja-rekap';
 import { LABEL_LEVEL, type PilihanFokus } from '@/lib/lkjip/sumber/renaksi-cetak';
 import { KEDALAMAN_BLUD_MAKS } from '@/lib/lkjip/sumber/blud-realisasi';
 import { labelPilihanVersiDetail } from '@/lib/lkjip/sumber/kinerja-detail';
+import { LABEL_TAMPILAN_RAB } from '@/lib/lkjip/sumber/renaksi-rab';
 import type { HasilTarik } from '@/lib/lkjip/tautan';
 import { CRR_BULAN_LABELS, SUMBER_LIST } from '@/app/(dashboard)/kinerja/_utils';
 import { ALL_LEVELS } from '@/app/(dashboard)/rencana-aksi/_lib/cetak-filter';
@@ -120,6 +121,21 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
             </>
           )}
         </>
+      ) : sumberId === 'renaksi-rab' ? (
+        <>
+          <PilihDariTarikan kunci="dokumen" label="Dokumen RAB" kosong="Belum ada dokumen RAB" setelan={setelan} hasil={hasil} onUbah={onUbah} />
+          <label>Versi RAB
+            <select value={String(setelan.versi)} onChange={e => onUbah('versi', e.target.value)}>
+              <option value="berlaku">Berlaku (Perubahan bila ada)</option>
+              <option value="murni">Murni</option>
+            </select>
+          </label>
+          <label>Tampilan
+            <select value={String(setelan.tampilan)} onChange={e => onUbah('tampilan', e.target.value)}>
+              {Object.entries(LABEL_TAMPILAN_RAB).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </label>
+        </>
       ) : sumberId === 'pk' ? (
         <>
           <label>Tampilan
@@ -128,7 +144,7 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               <option value="anggaran">Anggaran (+ jumlah)</option>
             </select>
           </label>
-          <PilihPihak setelan={setelan} hasil={hasil} onUbah={onUbah} />
+          <PilihDariTarikan kunci="pihak" label="Pihak Pertama" kosong="Tidak ada PK FINAL" setelan={setelan} hasil={hasil} onUbah={onUbah} />
           <label>Versi PK
             <select value={String(setelan.versi)} onChange={e => onUbah('versi', e.target.value)}>
               <option value="berlaku">Berlaku (Perubahan bila ada)</option>
@@ -174,16 +190,19 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
   );
 }
 
-/** Daftar Pihak Pertama baru diketahui sesudah menarik (dokumen PK FINAL yang bisa dilihat akun ini). */
-function PilihPihak({ setelan, hasil, onUbah }: Pick<Props, 'setelan' | 'hasil' | 'onUbah'>) {
-  const terpilih = String(setelan.pihak ?? '');
-  const daftar = hasil?.pilihan?.pihak ?? [];
+/**
+ * Pilihan yang baru diketahui sesudah menarik (`HasilTarik.pilihan`): Pihak Pertama PK (dokumen FINAL yang bisa
+ * dilihat akun ini), dokumen RAB setahun.
+ */
+function PilihDariTarikan({ kunci, label, kosong, setelan, hasil, onUbah }: Pick<Props, 'setelan' | 'hasil' | 'onUbah'> & { kunci: string; label: string; kosong: string }) {
+  const terpilih = String(setelan[kunci] ?? '');
+  const daftar = hasil?.pilihan?.[kunci] ?? [];
   // Pilihan tersimpan tetap tampil walau belum ditarik / tidak ada lagi di daftar.
   const semua = terpilih && !daftar.includes(terpilih) ? [terpilih, ...daftar] : daftar;
   return (
-    <label>Pihak Pertama
-      <select value={terpilih} disabled={!hasil && !terpilih} onChange={e => onUbah('pihak', e.target.value)}>
-        <option value="">{hasil ? (daftar.length ? '— Pilih —' : 'Tidak ada PK FINAL') : 'Tarik data dulu'}</option>
+    <label>{label}
+      <select value={terpilih} disabled={!hasil && !terpilih} onChange={e => onUbah(kunci, e.target.value)}>
+        <option value="">{hasil ? (daftar.length ? '— Pilih —' : kosong) : 'Tarik data dulu'}</option>
         {semua.map(n => <option key={n} value={n}>{n}</option>)}
       </select>
     </label>

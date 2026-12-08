@@ -133,6 +133,23 @@ export async function bacaSemuaRab(tahun: number): Promise<{ dokumen: DokumenRab
   return { dokumen, baris };
 }
 
+/** Dokumen RAB satu sub kegiatan, dijumlah per jenis — untuk pita di layar RKO E-Anggaran (baca saja). */
+export interface RabPerSub { program: string; kegiatan: string; sub_kegiatan: string; jenis: JenisRab; dokumen: number; final: number; total: number }
+
+export async function ringkasRabPerSub(tahun: number): Promise<RabPerSub[]> {
+  const rows = await queryMany<BarisDb>(sql`
+    SELECT d.program, d.kegiatan, d.sub_kegiatan, d.jenis, COUNT(*) AS dokumen, SUM(d.status = 'FINAL') AS final, COALESCE(SUM(t.total), 0) AS total
+    FROM renaksi_rab d
+    LEFT JOIN (SELECT rab_id, SUM(jumlah) AS total FROM renaksi_rab_baris GROUP BY rab_id) t ON t.rab_id = d.id
+    WHERE d.tahun = ${tahun}
+    GROUP BY d.program, d.kegiatan, d.sub_kegiatan, d.jenis
+  `);
+  return rows.map(r => ({
+    program: String(r.program), kegiatan: String(r.kegiatan ?? ''), sub_kegiatan: String(r.sub_kegiatan), jenis: r.jenis as JenisRab,
+    dokumen: Number(r.dokumen ?? 0), final: Number(r.final ?? 0), total: Number(r.total ?? 0),
+  }));
+}
+
 export interface DirekturRab { nama: string; jabatan: string; pangkat: string | null; nip: string | null }
 
 /**
