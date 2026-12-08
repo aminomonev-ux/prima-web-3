@@ -225,7 +225,7 @@ console.log('\nF. Route dan layar')
   ok('F7 editor: hasil impor hanya mengganti isi layar — sasaran, angka kunci, dan "asal" penggabungan tidak disentuh, tiap baris diberi uid',
     masuk.includes('setBaris(dariBerkas.map(b => ({ ...b, uid: uidBaris(), kid: kidBaru() })));') && !/setVersion|setAsal|setDasar|kirim\(|setDokumen/.test(masuk))
   ok('F8 tampilan ringkas: baris yang dilipat tidak digambar, susunan dikunci, tombol tambah & impor hilang',
-    ed.includes('{baris.map((b, i) => (lipatan && !lipatan.tampil[i] ? null : (') && ed.includes('const tombolBaris = !mati && !ringkas && (') && ed.includes("if (e.key !== 'Enter' || mati || ringkas) return;") && ed.includes('{!mati && !ringkas && ('))
+    ed.includes('{baris.map((b, i) => (lipatan && !lipatan.tampil[i] ? null : (') && ed.includes('const tombolBaris = !mati && !ringkas && (') && urut(ed, 'if (mati || ringkas) return;', "if (e.key !== 'Enter') return;") && ed.includes('{!mati && !ringkas && ('))
   ok('F9 simpanan dari tab sendiri tidak disebut "orang lain"; sesi berakhir punya kalimat sendiri',
     ed.includes('terbaru.dokumen.diubah_oleh === namaSaya') && ed.includes('e.status === 401') && kode('app/(dashboard)/rencana-aksi/ra-client.tsx').includes('namaSaya={username}'))
   ok('F10 pagu Renaksi dimuat ulang saat dokumen dibuka, sesudah simpan, dan saat tab kembali dilihat',

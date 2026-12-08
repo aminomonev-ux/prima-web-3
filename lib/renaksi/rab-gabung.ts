@@ -40,7 +40,7 @@ const LABEL_KOLOM: Record<Kolom, string> = {
 };
 type IsianKop = keyof KopRab;
 const ISIAN_KOP: readonly IsianKop[] = ['judul', 'sumber', 'pagu', 'catatan'];
-const LABEL_KOP: Record<IsianKop, string> = { judul: 'Judul rangkaian', sumber: 'Sumber dana', pagu: 'Pagu dokumen', catatan: 'Catatan' };
+const LABEL_KOP: Record<IsianKop, string> = { judul: 'Sub sub kegiatan', sumber: 'Sumber dana', pagu: 'Pagu dokumen', catatan: 'Catatan' };
 
 const sama = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const samaBaris = (a: BarisRab, b: BarisRab) => KOLOM.every(k => sama(a[k], b[k]));

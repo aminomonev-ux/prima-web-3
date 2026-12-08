@@ -25,6 +25,7 @@ diunduh sebagai Excel/PDF **bergaya seragam PRIMA dengan isi seperti berkas kant
 | Istilah | Arti |
 |---|---|
 | Dokumen RAB | Satu lembar RAB: kop (program, kegiatan, sub kegiatan), pagu, dan tabel rincian. |
+| Sub sub kegiatan (SSK) | Nama dokumen RAB di dalam satu sub kegiatan ("Saksi Ahli dan Home Visit"). Kosong = RAB utama sub kegiatan itu. Sampai 8 Des 2026 layar menyebutnya "Judul rangkaian"; kolomnya di basis data tetap `judul`. |
 | Kelompok | Baris judul berwarna di dalam tabel: "A. Media Promosi Kesehatan", "Saksi Ahli", "Pokir 3 titik". |
 | Rincian | Baris belanja: uraian, volume, satuan, harga satuan, jumlah. |
 | Pagu dokumen | Angka "PAGU ANGGARAN" di kop. Batas untuk dokumen itu. |
@@ -903,5 +904,56 @@ di daftar, baris dokumen, dan editor (catatan Drive tiruan); akun yang hanya bol
 Direktur terbaca empat isian saja sementara daftar pejabat PK tetap 403; tema terang, 375 px. Yang **tidak** dicoba:
 kiriman sungguhan ke Google Drive (penyedianya hanya diuji menyusun berkas), dan membuka berkasnya di Microsoft Excel.
 
-**Belum.** Impor jadi dokumen baru dari daftar, saran harga, tanda kode rekening di luar Master Akun, Tahap 4 (RIMA,
-LKJIP tabel tertaut, pita di RKO).
+**Belum.** Saran harga, tanda kode rekening di luar Master Akun, dan sisa Tahap 3 lain — dikerjakan di §21. Tahap 4
+(RIMA, LKJIP tabel tertaut, pita di RKO).
+
+## 21. Catatan pelaksanaan sisa Tahap 3: alat bantu editor, Duplikasi Tahun ikut RAB, istilah SSK (8 Desember 2026)
+
+Nol migrasi, nol route baru (dua mode GET di route RAB, satu isian baru di body Duplikasi).
+
+**Istilah (permintaan pemilik).** "Judul rangkaian" diganti **Sub sub kegiatan (SSK)** di semua teks yang dibaca
+pemakai: form Buat RAB, kop editor, pencarian daftar, baris identitas unduhan ("Sub Sub Kegiatan : …"), kepala kolom
+Rekap RAB, dialog bentrok, dan pesan dokumen kembar. Kolom basis datanya tetap `judul` — mengganti nama kolom berarti
+migrasi untuk hal yang tidak terlihat pemakai. Dokumen tanpa SSK tetap disebut "RAB utama".
+
+**Tempel dari Excel** (`barisDariTempel`, `lib/renaksi/rab-impor.ts`). Menempel banyak sel di kolom uraian menyisipkan
+baris sesudah baris itu (baris kosong digantikan); menempel satu sel tetap tempel biasa. Bila judul kolomnya ikut
+tersalin, dibaca penyusun impor; kalau tidak, urutannya yang dipegang: `[No] · Uraian · [Koefisien] · Volume · Satuan ·
+Harga · [Jumlah]`. Baris tanpa angka = kelompok (tingkat dari nomor A / A.1), baris JUMLAH dilewati, sel ber-Alt+Enter
+tetap satu baris. Angka dibaca gaya Indonesia. Hanya di tampilan Lengkap, dan berhenti di form.
+
+**Saran uraian dan pembanding harga** (`lib/renaksi/rab-saran.ts`, murni). Acuannya rincian berharga dari dokumen RAB
+**lain**, tahun ini dan tahun lalu, satu per uraian (yang terbaru menang), dimuat **sekali** saat dokumen dibuka
+(`GET rab?acuan=id`) lalu dicari di peramban — mengetik tidak menembak server. Memilih saran mengisi uraian, satuan, dan
+harga. Rincian yang harganya berbeda dari harga terakhir uraian yang sama diberi tanda kecil "terakhir Rp …"; hanya
+pengingat.
+
+**Kode rekening di luar Master Akun** diberi tanda kecil, tidak ditolak (`GET rab?kode=…` → `rekeningDiLuarMaster`).
+Tiap kode ditanyakan sekali, sesudah ketikan berhenti. Master Akun yang masih kosong = tidak ada yang ditandai; tanpa
+pembanding semua kode akan tertuduh.
+
+**Salin dari RAB lain** (`RabSalinModal`). Memilih dokumen lain (tahun ini atau tahun lalu) mengganti isi layar dengan
+isinya, ditanya dulu bila layar berisi. Pagu, SSK, dan angka kunci dokumen ini tidak disentuh.
+
+**Alt+↑ / Alt+↓** memindah baris dari papan ketik.
+
+**Duplikasi Tahun ikut RAB** (`salinRabTahun`, `lib/data/renaksi-rab-kait.ts`). Centang baru "Ikut salin dokumen RAB",
+bawaan tidak. Dijalankan di transaksi Duplikasi yang sama, sesudah kunci tahun tujuan dan sesudah baris Renaksi
+tersalin:
+- salinannya **draf**, jenis **Murni**, pagu dokumen **dikosongkan**, angka kunci 0 — termasuk yang asalnya final;
+- dari Murni dan Perubahan untuk sub kegiatan + SSK yang sama, yang disalin **Perubahan** (rencana terakhirnya);
+- dokumen yang sub kegiatannya tidak ada di tahun tujuan tidak disalin dan dilaporkan "dilewati";
+- butuh izin Ubah menu RAB di samping izin Pengaturan (yang ditulis memang dokumen RAB).
+
+**Sengaja tidak dikerjakan, dengan sebabnya.**
+- "Salin jadi draf baru" dan "Impor jadi dokumen baru" langsung dari daftar: keduanya butuh jalur tulis kedua (buat
+  lalu isi dalam satu langkah). Hasil yang sama didapat dengan Buat RAB lalu Salin dari RAB lain / Impor berkas, dan
+  yang menulis tetap satu tombol Simpan.
+- "Urutkan nomor": nomor kelompok dan rincian memang dihitung saat digambar, tidak disimpan — tidak ada yang diurutkan.
+
+**Uji.** `npx tsx --env-file=.env.local scripts/test-renaksi-rab-bantu.mts` (bagian D kotak pasir 2064–2066): saran dan
+pembanding harga, tempel dari Excel, sambungan layar dan route, istilah SSK, acuan harga, kode di luar Master, Duplikasi
+ikut RAB.
+
+**Belum.** Tahap 4 (RIMA, LKJIP tabel tertaut, pita di RKO). Duplikasi ikut RAB belum punya uji balapan tersendiri: ia
+menumpang transaksi Duplikasi yang kuncinya sudah diuji (R14).

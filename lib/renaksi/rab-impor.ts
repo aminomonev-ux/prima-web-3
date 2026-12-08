@@ -7,6 +7,7 @@ import {
   type BarisRab, type FaktorKoefisien,
 } from '@/lib/renaksi/rab';
 import { buangBintangUjung } from '@/lib/shared/nama-resmi';
+import { parseTSV } from '@/lib/lkjip/tabel';
 
 /** Cara angka ditulis di sumbernya: `mesin` = angka JS (Excel), `id` = 1.250.000,5 (HTML), `en` = 1,250,000.5 (PDF). */
 export type GayaAngka = 'mesin' | 'id' | 'en';
@@ -337,4 +338,56 @@ export function kisiDariHtml(html: string): string[][] {
     }
   }
   return kisi;
+}
+
+const NOMOR_TEMPEL = /^(\d{1,3}[.)]?|[A-Za-z]{1,2}(\.\d+)*[.)]?|[-•*])$/;
+
+/**
+ * Tempel banyak baris dari Excel ke tabel editor (konsep §10.3, §21). Bila baris pertamanya judul kolom, dibaca penyusun
+ * impor biasa. Tanpa judul kolom, urutannya yang dipakai: [No] · Uraian · [Koefisien] · Volume · Satuan · Harga · [Jumlah].
+ * Angka gaya Indonesia (cara Excel berbahasa Indonesia menyalin sel). Baris tanpa angka = kelompok.
+ * Sel ber-Alt+Enter datang terkutip — dibaca `parseTSV`, kalau dipecah per baris satu uraian jadi dua.
+ */
+export function barisDariTempel(teks: string): BarisRab[] {
+  const kisi = parseTSV(teks).map(b => b.map(x => rapi(x.v ?? ''))).filter(b => b.some(Boolean));
+  if (!kisi.length) return [];
+  try { return susunRabDariKisi(kisi, 'id').baris; } catch { /* tanpa judul kolom: dibaca menurut urutannya */ }
+
+  const baris: BarisRab[] = [];
+  for (const sel of kisi) {
+    if (baris.length >= BATAS_BARIS_RAB) break;
+    const c = [...sel];
+    let nomor = '';
+    if (c.length > 1 && NOMOR_TEMPEL.test(c[0]) && c[1] && angkaBerkas(c[1], 'id') == null) nomor = c.shift()!;
+    while (c.length && !c[0]) c.shift();
+    const uraian = c.shift() ?? '';
+    if (!uraian || /^(jumlah|total)\b/i.test(uraian)) continue;
+    let koefisien: FaktorKoefisien[] | null = null;
+    let satuan = '', keterangan = '';
+    const angka: number[] = [];
+    for (const x of c) {
+      if (!x) continue;
+      const n = angkaBerkas(x, 'id');
+      if (n != null) { angka.push(n); continue; }
+      const k = /[x×*]/i.test(x) ? koefisienDariTeks(x, 'id') : null;
+      if (k && !koefisien && !angka.length) { koefisien = k; continue; }
+      if (!satuan && angka.length === 1) satuan = x; else keterangan = keterangan ? `${keterangan} ${x}` : x;
+    }
+    if (!angka.length && !koefisien) {
+      const m = NOMOR_KELOMPOK.exec(nomor.replace(/[.)]$/, ''));
+      baris.push({
+        uid: '', tipe: 'KELOMPOK', tingkat: m ? 1 + (m[1].match(/\./g)?.length ?? 0) : 1, uraian: potong(uraian, 500),
+        rekening_kode: null, rekening_nama: null, koefisien: null, volume: null, satuan: null, harga_satuan: null, keterangan: potong(keterangan, 255) || null,
+      });
+      continue;
+    }
+    // Berkoefisien: volumenya hasil hitung, jadi angka yang tertulis sesudahnya = volume (diabaikan) lalu harga.
+    const harga = koefisien ? (angka.length >= 2 ? angka[1] : angka[0]) : angka[1];
+    baris.push({
+      uid: '', tipe: 'RINCIAN', tingkat: 1, uraian: potong(uraian, 500), rekening_kode: null, rekening_nama: null,
+      koefisien, volume: koefisien ? null : angka[0] ?? null, satuan: potong(satuan, 50) || null,
+      harga_satuan: harga == null ? null : Math.round(harga), keterangan: potong(keterangan, 255) || null,
+    });
+  }
+  return bakukanIsi(baris);
 }

@@ -4,7 +4,7 @@
 // "belum tersimpan" dihitung dari isi layar terhadap isi tersimpan (L79b), bukan bendera yang disetel tangan.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ArrowDown, ArrowUp, Calculator, ChevronLeft, ChevronRight, Download, FileUp, FolderPlus, Lock, Plus, Save, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Calculator, ChevronLeft, ChevronRight, Copy, Download, FileUp, FolderPlus, Lock, Plus, Save, X } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DeleteButton from '@/components/ui/DeleteButton';
 import SoftSelect from '@/components/ui/SoftSelect';
@@ -20,9 +20,12 @@ import {
   type BarisRab, type FaktorKoefisien, type KopRab, type TampilanRab,
 } from '@/lib/renaksi/rab';
 import { gabungRab, kalimatGabung, type BentrokRab, type HasilGabungRab, type IsiRab, type PihakRab } from '@/lib/renaksi/rab-gabung';
+import { barisDariTempel } from '@/lib/renaksi/rab-impor';
+import { cariSaranUraian, hargaBerbeda, kunciKodeRekening, petaAcuan, type AcuanHarga } from '@/lib/renaksi/rab-saran';
 import type { DokumenRab } from '@/lib/data/renaksi-rab';
-import { RabApiError, apiList, apiRabBaca, apiRabBuat, apiRabBuka, apiRabFinal, apiRabSaranRekening, apiRabSimpan } from '../_lib/api';
+import { RabApiError, apiList, apiRabAcuan, apiRabBaca, apiRabBuat, apiRabBuka, apiRabFinal, apiRabKodeAsing, apiRabSaranRekening, apiRabSimpan } from '../_lib/api';
 import RabImporModal from './RabImporModal';
+import RabSalinModal from './RabSalinModal';
 import RabUnduhModal from './RabUnduhModal';
 
 type Notify = (pesan: string, jenis?: 'success' | 'info' | 'warning' | 'error') => void;
@@ -45,6 +48,8 @@ interface Aksi {
   geser: (kid: number, arah: -1 | 1) => void;
   tingkat: (kid: number, arah: -1 | 1) => void;
   sisip: (sesudahKid: number | null, tipe: BarisRab['tipe']) => void;
+  /** Banyak sel dari Excel ditempel di baris ini: disisipkan sesudahnya (baris kosong digantikan). */
+  tempel: (kid: number, teks: string) => void;
   bukaKoefisien: (kid: number | null) => void;
 }
 
@@ -71,8 +76,11 @@ function SelAngka({ nilai, rupiah, onUbah, mati, label, hanyaBaca }: {
 }
 
 /** Kode rekening dengan saran dari Master Akun. Boleh diketik sendiri — sarannya tidak mengikat. */
-function IsianRekening({ kode, nama, mati, onUbah }: {
-  kode: string | null; nama: string | null; mati: boolean; onUbah: (kode: string | null, nama: string | null) => void;
+function IsianRekening({ kode, nama, mati, asing, onUbah }: {
+  kode: string | null; nama: string | null; mati: boolean;
+  /** Kodenya tidak ada di Master Akun — ditandai, tidak ditolak. */
+  asing: boolean;
+  onUbah: (kode: string | null, nama: string | null) => void;
 }) {
   const [saran, setSaran] = useState<{ kode: string; uraian: string }[]>([]);
   const [letak, setLetak] = useState<{ kiri: number; atas: number; lebar: number } | null>(null);
@@ -99,16 +107,16 @@ function IsianRekening({ kode, nama, mati, onUbah }: {
   const wadah = typeof document === 'undefined' ? null : document.querySelector('.ra-scope');
 
   return (
-    <div ref={kotak} className="mt-1 flex gap-1.5">
+    <div ref={kotak} className="mt-1 flex flex-wrap gap-1.5">
       <input
         type="text" aria-label="Kode rekening" placeholder="Kode rekening" maxLength={64}
-        className={`${SEL} w-44 shrink-0`} style={MONO} value={kode ?? ''} disabled={mati}
+        className={`${SEL} w-44 shrink-0 ${asing ? 'border-[#BA7517]' : ''}`} style={MONO} value={kode ?? ''} disabled={mati}
         onChange={e => { onUbah(e.target.value || null, nama); cari(e.target.value, e.target); }}
         onBlur={() => window.setTimeout(tutup, 150)}
       />
       <input
         type="text" aria-label="Nama rekening" placeholder="Nama rekening" maxLength={255}
-        className={SEL} value={nama ?? ''} disabled={mati}
+        className={`${SEL} min-w-0 flex-1`} value={nama ?? ''} disabled={mati}
         onChange={e => { onUbah(kode, e.target.value || null); cari(e.target.value, e.target); }}
         onBlur={() => window.setTimeout(tutup, 150)}
       />
@@ -129,7 +137,44 @@ function IsianRekening({ kode, nama, mati, onUbah }: {
           ))}
           <div className="px-2.5 pt-1 text-[11px] text-slate-400">Dari Master Akun. Boleh diketik sendiri.</div>
         </div>, wadah)}
+      {asing && <div className="w-full text-[11px] text-[#BA7517]">Kode ini tidak ada di Master Akun. Tetap bisa disimpan.</div>}
     </div>
+  );
+}
+
+/** Uraian rincian dengan saran dari RAB lain (dicari di peramban dari acuan yang sudah dimuat) + tempel banyak sel. */
+function IsianUraian({ kid, nilai, mati, acuan, onUbah, onPilih, onKeyDown, onTempel }: {
+  kid: number; nilai: string; mati: boolean; acuan: readonly AcuanHarga[];
+  onUbah: (uraian: string) => void; onPilih: (a: AcuanHarga) => void;
+  onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void; onTempel: (e: React.ClipboardEvent<HTMLInputElement>) => void;
+}) {
+  const [letak, setLetak] = useState<{ kiri: number; atas: number; lebar: number } | null>(null);
+  const saran = letak ? cariSaranUraian(acuan, nilai) : [];
+  const buka = (el: HTMLInputElement) => { const r = el.getBoundingClientRect(); setLetak({ kiri: r.left, atas: r.bottom + 2, lebar: Math.max(r.width, 340) }); };
+  const wadah = typeof document === 'undefined' ? null : document.querySelector('.ra-scope');
+  return (
+    <>
+      <input type="text" data-rab-uraian={kid} aria-label="Uraian rincian" placeholder="Uraian belanja" maxLength={500}
+        className={SEL} value={nilai} disabled={mati} autoComplete="off"
+        onChange={e => { onUbah(e.target.value); buka(e.target); }}
+        onBlur={() => window.setTimeout(() => setLetak(null), 150)}
+        onKeyDown={e => { if (e.key === 'Escape') setLetak(null); onKeyDown(e); }} onPaste={onTempel} />
+      {letak && saran.length > 0 && wadah && createPortal(
+        <div className="fixed z-[70] max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl"
+          style={{ left: Math.min(letak.kiri, window.innerWidth - letak.lebar - 8), top: letak.atas, width: letak.lebar }}>
+          {saran.map(a => (
+            <button key={a.uraian} type="button"
+              className="flex w-full cursor-pointer items-baseline gap-2 px-2.5 py-1.5 text-left text-[12px] text-slate-700 hover:bg-[#EF9F27]/10"
+              onMouseDown={e => { e.preventDefault(); onPilih(a); setLetak(null); }}>
+              <span className="min-w-0 flex-1 truncate">{a.uraian}</span>
+              <span className="shrink-0 text-slate-500">{a.satuan ?? ''}</span>
+              <span className="shrink-0 tabular-nums text-slate-700" style={MONO}>{tulisRupiah(a.harga)}</span>
+              <span className="shrink-0 text-[11px] text-slate-400">{a.tahun}</span>
+            </button>
+          ))}
+          <div className="px-2.5 pt-1 text-[11px] text-slate-400">Dari RAB lain yang sudah tersimpan. Memilih mengisi uraian, satuan, dan harga.</div>
+        </div>, wadah)}
+    </>
   );
 }
 
@@ -173,11 +218,16 @@ interface PropsBaris {
   /** Tampilan ringkas: isi rincian tetap bisa diubah, tetapi susunan (pindah, tingkat, hapus, sisip) hanya di Lengkap. */
   ringkas: boolean;
   tampilRekening: boolean; koefisienTerbuka: boolean; pertama: boolean; terakhir: boolean; aksi: Aksi;
+  /** Acuan uraian · satuan · harga dari RAB lain (larik yang sama untuk semua baris — identitasnya tetap). */
+  acuan: readonly AcuanHarga[];
+  /** Harga baris ini berbeda dari harga terakhir uraian yang sama; null = sama / tak ada pembanding. */
+  hargaLain: AcuanHarga | null;
+  rekeningAsing: boolean;
 }
 
 const TOMBOL_KECIL = 'cursor-pointer rounded-md p-1 text-slate-400 hover:bg-[#EF9F27]/10 disabled:cursor-default disabled:opacity-30';
 
-const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, mati, dalam, bisaMasuk, ringkas, tampilRekening, koefisienTerbuka, pertama, terakhir, aksi }: PropsBaris) {
+const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, mati, dalam, bisaMasuk, ringkas, tampilRekening, koefisienTerbuka, pertama, terakhir, aksi, acuan, hargaLain, rekeningAsing }: PropsBaris) {
   const tombolBaris = !mati && !ringkas && (
     <div className="flex items-center justify-end gap-0.5">
       {b.tipe === 'KELOMPOK' && (
@@ -194,9 +244,24 @@ const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, ma
     </div>
   );
   const tekan = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter' || mati || ringkas) return;
+    if (mati || ringkas) return;
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      const el = e.currentTarget;
+      aksi.geser(b.kid, e.key === 'ArrowUp' ? -1 : 1);
+      window.setTimeout(() => el.focus(), 0);
+      return;
+    }
+    if (e.key !== 'Enter') return;
     e.preventDefault();
     aksi.sisip(b.kid, e.ctrlKey || e.metaKey ? 'KELOMPOK' : 'RINCIAN');
+  };
+  // Satu sel = tempel biasa. Banyak sel (ada tab atau baris baru) = baris RAB; hanya di tampilan Lengkap.
+  const tempel = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const teks = e.clipboardData.getData('text');
+    if (mati || ringkas || !/[\t\n]/.test(teks.replace(/[\r\n]+$/, ''))) return;
+    e.preventDefault();
+    aksi.tempel(b.kid, teks);
   };
   const jorok = { paddingLeft: 8 + Math.max(0, dalam - 1) * 18 };
 
@@ -207,7 +272,7 @@ const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, ma
         <td className="py-1.5 pr-2" colSpan={4} style={jorok}>
           <input type="text" data-rab-uraian={b.kid} aria-label="Nama kelompok" placeholder="Nama kelompok, misalnya Media Promosi Kesehatan"
             maxLength={500} className={`${SEL} ${dalam === 1 ? 'font-bold' : 'font-semibold'}`} value={b.uraian} disabled={mati || ringkas}
-            onChange={e => aksi.ubah(b.kid, { uraian: e.target.value })} onKeyDown={tekan} />
+            onChange={e => aksi.ubah(b.kid, { uraian: e.target.value })} onKeyDown={tekan} onPaste={tempel} />
           {ingat && <div className="mt-1 text-[11.5px] text-slate-500">{ingat}</div>}
         </td>
         <td className="px-2 py-1.5 text-right text-[12.5px] font-bold tabular-nums text-slate-800" style={MONO}>{tulisRupiah(totalKelompok)}</td>
@@ -222,11 +287,11 @@ const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, ma
     <tr className="border-t border-slate-100 align-top">
       <td className="px-2 py-1.5" />
       <td className="py-1.5 pr-2" style={jorok}>
-        <input type="text" data-rab-uraian={b.kid} aria-label="Uraian rincian" placeholder="Uraian belanja" maxLength={500}
-          className={SEL} value={b.uraian} disabled={mati}
-          onChange={e => aksi.ubah(b.kid, { uraian: e.target.value })} onKeyDown={tekan} />
+        <IsianUraian kid={b.kid} nilai={b.uraian} mati={mati} acuan={acuan} onKeyDown={tekan} onTempel={tempel}
+          onUbah={uraian => aksi.ubah(b.kid, { uraian })}
+          onPilih={a => aksi.ubah(b.kid, { uraian: a.uraian, satuan: a.satuan, harga_satuan: a.harga })} />
         {tampilRekening && (
-          <IsianRekening kode={b.rekening_kode} nama={b.rekening_nama} mati={mati}
+          <IsianRekening kode={b.rekening_kode} nama={b.rekening_nama} mati={mati} asing={rekeningAsing}
             onUbah={(kode, nama) => aksi.ubah(b.kid, { rekening_kode: kode, rekening_nama: nama })} />
         )}
         {koefisienTerbuka && (
@@ -258,6 +323,11 @@ const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, ma
       </td>
       <td className="px-1 py-1.5">
         <SelAngka nilai={b.harga_satuan} rupiah onUbah={n => aksi.ubah(b.kid, { harga_satuan: n })} mati={mati} label="Harga satuan" />
+        {hargaLain && (
+          <div className="mt-0.5 text-right text-[10.5px] text-[#BA7517]" data-tooltip={`Uraian yang sama di RAB lain (${hargaLain.tahun}) memakai harga ini. Hanya pengingat.`}>
+            terakhir {tulisRupiah(hargaLain.harga)}
+          </div>
+        )}
       </td>
       <td className="px-2 py-2.5 text-right text-[12.5px] tabular-nums text-slate-800" style={MONO}>{jumlah == null ? '—' : tulisRupiah(jumlah)}</td>
       <td className="px-1 py-1.5">{tombolBaris}</td>
@@ -356,7 +426,20 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
   const [tampilan, setTampilan] = useState<TampilanRab>('lengkap');
   const [unduhBuka, setUnduhBuka] = useState(false);
   const [imporBuka, setImporBuka] = useState(false);
+  const [salinBuka, setSalinBuka] = useState(false);
   const [pagu, setPagu] = useState<Pagu | null>(paguRenaksi);
+  const [acuan, setAcuan] = useState<AcuanHarga[]>([]);
+  const [kodeAsing, setKodeAsing] = useState<ReadonlySet<string>>(new Set());
+  const kodeDicek = useRef(new Set<string>());
+  const kabar = useRef(notify);
+  useEffect(() => { kabar.current = notify; }, [notify]);
+
+  // Acuan saran & pembanding harga: sekali per dokumen. Gagal = editor tetap jalan tanpa saran.
+  useEffect(() => {
+    const ctrl = new AbortController();
+    apiRabAcuan(tahun, id, ctrl.signal).then(a => { if (!ctrl.signal.aborted) setAcuan(a); }).catch(() => {});
+    return () => ctrl.abort();
+  }, [tahun, id]);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -411,6 +494,24 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
   }, [isi]);
   const banding = bandingPaguDokumen(total, kop.pagu);
   const tampilRekening = rekeningDibuka || isi.some(b => b.rekening_kode || b.rekening_nama);
+  const petaHarga = useMemo(() => petaAcuan(acuan), [acuan]);
+
+  // Kode rekening yang belum pernah ditanyakan dicek ke Master Akun, sesudah ketikan berhenti sebentar.
+  const kodeUnik = useMemo(() => [...new Set(isi.map(b => (b.rekening_kode ?? '').trim()).filter(Boolean))].join('\u0000'), [isi]);
+  useEffect(() => {
+    const baru = kodeUnik.split('\u0000').filter(k => k && !kodeDicek.current.has(kunciKodeRekening(k)));
+    if (!baru.length) return;
+    const t = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const asing = await apiRabKodeAsing(baru);
+          for (const k of baru) kodeDicek.current.add(kunciKodeRekening(k));
+          if (asing.length) setKodeAsing(prev => new Set([...prev, ...asing.map(kunciKodeRekening)]));
+        } catch { /* tanda ini hanya bantuan */ }
+      })();
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [kodeUnik]);
 
   const aksi = useMemo<Aksi>(() => ({
     ubah: (kid, tambal) => setBaris(prev => prev.map(b => (b.kid === kid ? { ...b, ...tambal } : b))),
@@ -439,6 +540,20 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
         return baru;
       });
       window.setTimeout(() => document.querySelector<HTMLInputElement>(`[data-rab-uraian="${kid}"]`)?.focus(), 30);
+    },
+    tempel: (kid, teks) => {
+      const dibaca = barisDariTempel(teks).map(b => ({ ...b, uid: uidBaris(), kid: kidBaru() }));
+      if (!dibaca.length) { kabar.current('Tempelan itu tidak memuat baris yang bisa dibaca.', 'warning'); return; }
+      setBaris(prev => {
+        const i = prev.findIndex(b => b.kid === kid);
+        if (i < 0) return prev;
+        const kosong = !adaIsi(prev[i]);
+        const muat = Math.max(0, BATAS_BARIS_RAB - prev.length + (kosong ? 1 : 0));
+        const hasil = [...prev];
+        hasil.splice(kosong ? i : i + 1, kosong ? 1 : 0, ...dibaca.slice(0, muat));
+        return rapikanTingkat(hasil) as BarisForm[];
+      });
+      kabar.current(`${dibaca.length} baris ditempel. Periksa, lalu Simpan.`, 'info');
     },
     bukaKoefisien: kid => setKoefisienKid(kid),
   }), []);
@@ -662,7 +777,7 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
             <div className="text-[12px] text-slate-500">{dokumen.program}{dokumen.kegiatan ? ` › ${dokumen.kegiatan}` : ''}</div>
           </div>
           <label className="block">
-            <span className="text-[11.5px] font-semibold text-slate-500">Judul rangkaian</span>
+            <span className="text-[11.5px] font-semibold text-slate-500">Sub sub kegiatan (SSK)</span>
             <input type="text" maxLength={200} placeholder="Kosongkan untuk RAB utama" className={SEL} value={kop.judul} disabled={mati}
               onChange={e => setKop(k => ({ ...k, judul: e.target.value }))} />
           </label>
@@ -708,6 +823,8 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
                   ingat={b.uraian.trim() || b.tipe === 'KELOMPOK' ? ingat.get(i) ?? '' : ''}
                   tampilRekening={tampilRekening} koefisienTerbuka={koefisienKid === b.kid}
                   pertama={i === 0} terakhir={i === baris.length - 1}
+                  acuan={acuan} hargaLain={b.tipe === 'RINCIAN' ? hargaBerbeda(petaHarga, b) : null}
+                  rekeningAsing={!!b.rekening_kode && kodeAsing.has(kunciKodeRekening(b.rekening_kode))}
                 />
               )))}
               {baris.length === 0 && (
@@ -738,12 +855,13 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
               <PrimaButton variant="purple" size="sm" iconLeft={<FolderPlus size={13} />} onClick={() => aksi.sisip(null, 'KELOMPOK')}>Kelompok</PrimaButton>
               <PrimaButton variant="purple" size="sm" iconLeft={<Plus size={13} />} onClick={() => aksi.sisip(null, 'RINCIAN')}>Rincian</PrimaButton>
               <PrimaButton variant="ghost" size="sm" iconLeft={<FileUp size={13} />} onClick={() => setImporBuka(true)}>Impor berkas</PrimaButton>
+              <PrimaButton variant="ghost" size="sm" iconLeft={<Copy size={13} />} onClick={() => setSalinBuka(true)}>Salin dari RAB lain</PrimaButton>
               <label className="ml-2 flex cursor-pointer items-center gap-1.5 text-[12px] text-slate-600">
                 <input type="checkbox" checked={tampilRekening} disabled={isi.some(b => b.rekening_kode || b.rekening_nama)}
                   onChange={e => setRekeningDibuka(e.target.checked)} />
                 Kode rekening
               </label>
-              <span className="ml-auto text-[11.5px] text-slate-400">Enter = rincian baru di bawahnya · Ctrl+Enter = kelompok baru</span>
+              <span className="ml-auto text-[11.5px] text-slate-400">Enter = rincian baru · Ctrl+Enter = kelompok baru · Alt+↑↓ = pindah baris · tempel dari Excel di kolom uraian</span>
             </div>
           )}
         </div>
@@ -798,6 +916,15 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
             if (paguBerkas != null) setKop(k => ({ ...k, pagu: paguBerkas }));
             setKoefisienKid(null); setImporBuka(false);
             notify(`Isi "${nama}" masuk ke layar. Periksa, lalu Simpan.`, 'info');
+          }} />
+      )}
+      {salinBuka && (
+        <RabSalinModal tahun={tahun} kecualiId={id} barisDiLayar={isi.filter(adaIsi).length} onTutup={() => setSalinBuka(false)}
+          onMasuk={(dariLain, nama) => {
+            // Sama dengan impor: isi layar saja yang berganti. Pagu dokumen ini tidak ikut disalin.
+            setBaris(dariLain.map(b => ({ ...b, uid: uidBaris(), kid: kidBaru() })));
+            setKoefisienKid(null); setSalinBuka(false);
+            notify(`Isi "${nama}" disalin ke layar. Periksa, lalu Simpan.`, 'info');
           }} />
       )}
       {unduhBuka && (

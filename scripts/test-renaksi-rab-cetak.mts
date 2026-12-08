@@ -94,8 +94,8 @@ console.log('A. Penyusun (murni)')
     ]), JSON.stringify(h.rumus))
 
   const id = identitasRab(DOK, '1.02.01')
-  ok('A10 identitas: Program, Kegiatan, Sub Kegiatan (berkode), Rangkaian, Sumber Dana, Pagu — bintang penanda dibuang',
-    id.map(t => `${t.label}=${t.nilai}`).join('|') === 'Program=UJI PROGRAM|Kegiatan=UJI Kegiatan|Sub Kegiatan=1.02.01 - UJI Sub Kegiatan|Rangkaian=Saksi Ahli|Sumber Dana=BLUD|Pagu Anggaran=Rp 6.000.000',
+  ok('A10 identitas: Program, Kegiatan, Sub Kegiatan (berkode), Sub Sub Kegiatan, Sumber Dana, Pagu — bintang penanda dibuang',
+    id.map(t => `${t.label}=${t.nilai}`).join('|') === 'Program=UJI PROGRAM|Kegiatan=UJI Kegiatan|Sub Kegiatan=1.02.01 - UJI Sub Kegiatan|Sub Sub Kegiatan=Saksi Ahli|Sumber Dana=BLUD|Pagu Anggaran=Rp 6.000.000',
     id.map(t => `${t.label}=${t.nilai}`).join('|'))
   ok('A11 identitas tanpa judul/sumber/pagu/kode tidak menulis baris kosong',
     identitasRab({ ...DOK, judul: '', sumber: '', pagu: null, kegiatan: '' }).map(t => t.label).join('|') === 'Program|Sub Kegiatan')

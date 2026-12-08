@@ -3,13 +3,15 @@
 //   GET    ?tahun=&id=        satu dokumen + barisnya
 //   GET    ?tahun=&semua=1    semua dokumen + barisnya (bahan Rekap RAB)
 //   GET    ?tahun=&direktur=1 Direktur tahun itu dari Master Pejabat PK (tanda tangan unduhan) — hanya dia
+//   GET    ?tahun=&acuan=id   uraian · satuan · harga terakhir dari dokumen lain (saran & pembanding harga)
+//   GET    ?kode=a&kode=b     kode rekening yang TIDAK ada di Master Akun (tanda kecil di editor)
 //   GET    ?rekening=teks     saran kode rekening dari Master Akun (kode + uraian saja)
 //   POST   buat dokumen · PUT simpan (hapus-tulis-ulang baris, ber-angka-kunci) · DELETE hapus dokumen draf
 import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { TahunSchema, rencanaAksiRateLimit } from '@/lib/data/rencana-aksi-schemas';
 import { BuatRabSchema, HapusRabSchema, SimpanRabSchema } from '@/lib/data/renaksi-rab-schemas';
-import { RabError, bacaRab, bacaSemuaRab, buatRab, daftarRab, direkturPk, hapusRab, saranRekening, simpanRab } from '@/lib/data/renaksi-rab';
+import { RabError, acuanHarga, bacaRab, bacaSemuaRab, buatRab, daftarRab, direkturPk, hapusRab, rekeningDiLuarMaster, saranRekening, simpanRab } from '@/lib/data/renaksi-rab';
 import { guard, tolakKecualiEdit, tolakKecualiLihat } from '../_guard';
 
 export const dynamic = 'force-dynamic';
@@ -36,8 +38,16 @@ export async function GET(req: NextRequest) {
       const teks = cari.trim().slice(0, 64);
       return NextResponse.json({ ok: true, saran: teks.length >= 2 ? await saranRekening(teks) : [] });
     }
+    if (sp.get('kode') !== null) {
+      const kode = sp.getAll('kode').map(k => k.trim().slice(0, 64)).filter(Boolean).slice(0, 300);
+      return NextResponse.json({ ok: true, asing: await rekeningDiLuarMaster(kode) });
+    }
     const tahun = TahunSchema.safeParse(sp.get('tahun'));
     if (!tahun.success) return NextResponse.json({ ok: false, error: 'Tahun tidak valid' }, { status: 400 });
+    if (sp.get('acuan') !== null) {
+      const kecuali = Number(sp.get('acuan'));
+      return NextResponse.json({ ok: true, acuan: await acuanHarga(tahun.data, Number.isInteger(kecuali) && kecuali > 0 ? kecuali : 0) });
+    }
     if (sp.get('id') !== null) {
       const id = Number(sp.get('id'));
       if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ ok: false, error: 'id tidak valid' }, { status: 400 });

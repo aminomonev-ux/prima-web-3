@@ -9,6 +9,7 @@ import {
   type BarisRab, type FaktorKoefisien, type JenisRab, type KopRab, type StatusRab,
 } from '@/lib/renaksi/rab';
 import type { BuatRabInput, SimpanRabInput } from '@/lib/data/renaksi-rab-schemas';
+import { kunciKodeRekening, susunAcuan, type AcuanHarga } from '@/lib/renaksi/rab-saran';
 
 export class RabError extends Error {
   constructor(public readonly kode: string, pesan: string, public readonly status = 409, public readonly data: Record<string, unknown> = {}) {
@@ -160,8 +161,8 @@ async function assertJudulBelumAda(
   ` as { id: number }[];
   if (kembar) {
     throw new RabError('JUDUL_KEMBAR', judul
-      ? `Sub kegiatan ini sudah punya dokumen RAB berjudul "${judul}". Pakai judul lain.`
-      : 'Sub kegiatan ini sudah punya dokumen RAB tanpa judul. Beri judul supaya keduanya bisa dibedakan.', 409);
+      ? `Sub kegiatan ini sudah punya dokumen RAB untuk sub sub kegiatan "${judul}". Pakai nama lain.`
+      : 'Sub kegiatan ini sudah punya dokumen RAB tanpa sub sub kegiatan. Isi sub sub kegiatannya supaya keduanya bisa dibedakan.', 409);
   }
 }
 
@@ -328,6 +329,39 @@ export async function hapusRab(tahun: number, id: number, expected: number): Pro
 const BATAS_SARAN = 20;
 
 /** Saran kode rekening dari Master Akun BLUD — kode + uraian saja, supaya pemegang RAB tidak perlu akses modul BLUD. */
+const BATAS_BARIS_ACUAN = 6000;
+
+/**
+ * Bahan saran uraian & pembanding harga: rincian berharga dari dokumen LAIN, tahun ini dan tahun lalu, terbaru dulu —
+ * diringkas jadi satu acuan per uraian (`susunAcuan`). Dokumen yang sedang dibuka dikecualikan: harganya sendiri bukan
+ * pembanding.
+ */
+export async function acuanHarga(tahun: number, kecualiId: number): Promise<AcuanHarga[]> {
+  const rows = await queryMany<{ uraian: string; satuan: string | null; harga: unknown; tahun: unknown }>(sql`
+    SELECT b.uraian, b.satuan, b.harga_satuan AS harga, d.tahun
+    FROM renaksi_rab_baris b JOIN renaksi_rab d ON d.id = b.rab_id
+    WHERE d.tahun IN (${tahun}, ${tahun - 1}) AND d.id <> ${kecualiId} AND b.tipe = 'RINCIAN' AND b.harga_satuan IS NOT NULL AND b.uraian <> ''
+    ORDER BY d.tahun DESC, d.updated_at DESC, d.id DESC, b.urutan
+    LIMIT ${sqlInt(BATAS_BARIS_ACUAN)}
+  `);
+  return susunAcuan(rows.map(r => ({ uraian: String(r.uraian), satuan: r.satuan, harga: Number(r.harga), tahun: Number(r.tahun) })));
+}
+
+/**
+ * Dari kode yang ditanyakan, mana yang TIDAK ada di Master Akun — untuk tanda kecil di editor (kode di luar Master
+ * tetap boleh). Master Akun yang masih kosong = tidak ada yang ditandai: tanpa pembanding, semua kode akan tertuduh.
+ */
+export async function rekeningDiLuarMaster(kode: readonly string[]): Promise<string[]> {
+  const unik = [...new Map(kode.map(k => [kunciKodeRekening(k), k.trim()])).entries()].filter(([k]) => k).slice(0, 300);
+  if (!unik.length) return [];
+  const [isi] = await sql`SELECT COUNT(*) AS n FROM master_akun WHERE kode <> ''` as { n: unknown }[];
+  if (Number(isi?.n ?? 0) === 0) return [];
+  const ada = new Set((await queryMany<{ kode: string }>(sql`
+    SELECT DISTINCT kode FROM master_akun WHERE REPLACE(LOWER(kode), ' ', '') IN (${unik.map(([k]) => k)})
+  `)).map(r => kunciKodeRekening(r.kode)));
+  return unik.filter(([k]) => !ada.has(k)).map(([, asli]) => asli);
+}
+
 export async function saranRekening(cari: string): Promise<{ kode: string; uraian: string }[]> {
   const pola = `%${cari.replace(/[\\%_]/g, m => `\\${m}`)}%`;
   const rows = await queryMany<{ kode: string; uraian: string }>(sql`

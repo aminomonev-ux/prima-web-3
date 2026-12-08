@@ -81,3 +81,53 @@ export async function tolakRabJadiYatim(tx: TxSql, tahun: number, sebelum: Reado
   const baru = [...(await rabYatim(tx, tahun))].filter(([id]) => !sebelum.has(id)).map(([, label]) => label);
   if (baru.length) throw new RaRabJadiYatimError(baru);
 }
+
+/**
+ * Duplikasi Tahun "ikut salin RAB" (konsep §6, §21). Dipanggil SESUDAH baris Renaksi tahun tujuan tersalin, di transaksi
+ * yang memegang kunci tahun tujuan. Salinannya DRAFT, jenis MURNI, pagu dokumen DIKOSONGKAN (pagu tahun baru belum tentu
+ * sama). Dari dua dokumen satu sub kegiatan + judul (Murni dan Perubahan) yang diambil Perubahan — rencana terakhirnya.
+ * Tidak disalin: dokumen yang sub kegiatannya tidak ada di tahun tujuan, dan yang kembarannya sudah ada di sana.
+ */
+// Kunci peta lokal — berkas ini sengaja DAUN (lihat kepala berkas), jadi tidak mengimpor `lib/renaksi/rab`.
+const kunciSub = (program: string, kegiatan: string, sub: string) => `${program}\u0000${kegiatan}\u0000${sub}`;
+
+export async function salinRabTahun(tx: TxSql, fromTahun: number, toTahun: number, userId: number): Promise<{ dokumen: number; baris: number; dilewati: number }> {
+  const asal = await tx`
+    SELECT id, program, kegiatan, sub_kegiatan, judul, jenis FROM renaksi_rab WHERE tahun = ${fromTahun} ORDER BY id
+  ` as { id: number; program: string; kegiatan: string; sub_kegiatan: string; judul: string; jenis: string }[];
+  if (!asal.length) return { dokumen: 0, baris: 0, dilewati: 0 };
+  const sub = new Set((await tx`
+    SELECT DISTINCT program, COALESCE(kegiatan, '') AS kegiatan, COALESCE(sub_kegiatan, '') AS sub_kegiatan
+    FROM rencana_aksi WHERE tahun = ${toTahun} AND level = 'sub-kegiatan'
+  ` as { program: string; kegiatan: string; sub_kegiatan: string }[]).map(r => kunciSub(r.program, r.kegiatan, r.sub_kegiatan)));
+  const kunci = (r: { program: string; kegiatan: string; sub_kegiatan: string; judul: string }) => `${kunciSub(r.program, r.kegiatan, r.sub_kegiatan)}\u0000${r.judul}`;
+  const sudahAda = new Set((await tx`
+    SELECT program, kegiatan, sub_kegiatan, judul FROM renaksi_rab WHERE tahun = ${toTahun} AND jenis = 'MURNI'
+  ` as { program: string; kegiatan: string; sub_kegiatan: string; judul: string }[]).map(kunci));
+
+  const pilih = new Map<string, { id: number; jenis: string }>();
+  for (const d of asal) {
+    if (!sub.has(kunciSub(d.program, d.kegiatan, d.sub_kegiatan)) || sudahAda.has(kunci(d))) continue;
+    const ada = pilih.get(kunci(d));
+    if (!ada || (d.jenis === 'PERUBAHAN' && ada.jenis !== 'PERUBAHAN')) pilih.set(kunci(d), { id: Number(d.id), jenis: d.jenis });
+  }
+  const ids = [...pilih.values()].map(p => p.id);
+  if (!ids.length) return { dokumen: 0, baris: 0, dilewati: asal.length };
+
+  const dok = await tx`
+    INSERT INTO renaksi_rab (tahun, program, kegiatan, sub_kegiatan, judul, jenis, sumber, pagu, status, catatan, version, created_by, updated_by)
+    SELECT ${toTahun}, program, kegiatan, sub_kegiatan, judul, 'MURNI', sumber, NULL, 'DRAFT', catatan, 0, ${userId}, ${userId}
+    FROM renaksi_rab WHERE id IN (${ids}) ORDER BY id
+  ` as unknown as Array<{ affectedRows?: number }>;
+  // Pasangan asal → salinan lewat nama + judul: di tahun tujuan tiap (sub kegiatan, judul) Murni tunggal — yang
+  // kembarannya sudah ada tadi dilewati, jadi yang cocok di sini pasti salinan yang baru dibuat.
+  const baris = await tx`
+    INSERT INTO renaksi_rab_baris (rab_id, urutan, uid, tipe, tingkat, uraian, rekening_kode, rekening_nama, koefisien, volume, satuan, harga_satuan, jumlah, keterangan)
+    SELECT baru.id, b.urutan, b.uid, b.tipe, b.tingkat, b.uraian, b.rekening_kode, b.rekening_nama, b.koefisien, b.volume, b.satuan, b.harga_satuan, b.jumlah, b.keterangan
+    FROM renaksi_rab_baris b
+    JOIN renaksi_rab asal ON asal.id = b.rab_id AND asal.id IN (${ids})
+    JOIN renaksi_rab baru ON baru.tahun = ${toTahun} AND baru.jenis = 'MURNI' AND baru.program = asal.program AND baru.kegiatan = asal.kegiatan
+      AND baru.sub_kegiatan = asal.sub_kegiatan AND baru.judul = asal.judul
+  ` as unknown as Array<{ affectedRows?: number }>;
+  return { dokumen: dok[0]?.affectedRows ?? 0, baris: baris[0]?.affectedRows ?? 0, dilewati: asal.length - ids.length };
+}

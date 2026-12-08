@@ -151,11 +151,11 @@ function ModalBuat({ tahun, sub, jenis, onTutup, onJadi, notify }: {
             <p className="text-[11.5px] text-slate-500">{sub.program}{sub.kegiatan ? ` › ${sub.kegiatan}` : ''}</p>
           </div>
           <label className="block">
-            <span className="text-[11.5px] font-semibold text-slate-500">Judul rangkaian</span>
+            <span className="text-[11.5px] font-semibold text-slate-500">Sub sub kegiatan (SSK)</span>
             <input type="text" autoFocus maxLength={PANJANG_JUDUL_RAB} className={ISIAN} value={judul} onChange={e => setJudul(e.target.value)}
               placeholder={sub.dokumen.length ? 'Misalnya Promosi Kesehatan Jiwa' : 'Kosongkan untuk RAB utama sub kegiatan ini'}
               onKeyDown={e => { if (e.key === 'Enter') void buat(); }} />
-            {judulWajib && <span className="mt-1 block text-[11.5px] text-[#BA7517]">Sub kegiatan ini sudah punya RAB tanpa judul. Beri judul supaya keduanya bisa dibedakan.</span>}
+            {judulWajib && <span className="mt-1 block text-[11.5px] text-[#BA7517]">Sub kegiatan ini sudah punya RAB tanpa sub sub kegiatan. Isi sub sub kegiatannya supaya keduanya bisa dibedakan.</span>}
           </label>
           {sumberPilihan.length > 0 && (
             <div className="ra-cascade-cell">
@@ -375,7 +375,7 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
         {daftar.yatim.length > 0 && chip('yatim', 'Tanpa sub kegiatan', daftar.yatim.length)}
         <label className="relative ml-auto block w-full sm:w-64">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-          <input type="text" aria-label="Cari sub kegiatan atau judul RAB" placeholder="Cari sub kegiatan atau judul" value={cari}
+          <input type="text" aria-label="Cari sub kegiatan atau sub sub kegiatan" placeholder="Cari sub kegiatan atau SSK" value={cari}
             onChange={e => setCari(e.target.value)} className={`${ISIAN} pl-8`} />
         </label>
       </div>

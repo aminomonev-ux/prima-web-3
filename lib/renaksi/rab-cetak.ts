@@ -104,7 +104,7 @@ export function identitasRab(d: DokCetakRab, kodeSub?: string | null): Identitas
     { label: 'Program', nilai: rapikanNamaEntitas(d.program) },
     ...(d.kegiatan ? [{ label: 'Kegiatan', nilai: rapikanNamaEntitas(d.kegiatan) }] : []),
     { label: 'Sub Kegiatan', nilai: kodeSub ? `${kodeSub} - ${sub}` : sub },
-    ...(d.judul ? [{ label: 'Rangkaian', nilai: d.judul }] : []),
+    ...(d.judul ? [{ label: 'Sub Sub Kegiatan', nilai: d.judul }] : []),
     ...(d.sumber ? [{ label: 'Sumber Dana', nilai: labelSumber(d.sumber) }] : []),
     ...(d.pagu != null ? [{ label: 'Pagu Anggaran', nilai: rupiah(d.pagu) }] : []),
   ];
@@ -323,7 +323,7 @@ export function susunRekapTahun(tahun: number, sub: readonly SubRekapRab[]): Dok
   return {
     kop: { judul: 'REKAP RENCANA ANGGARAN BIAYA', subjudul: 'RENCANA AKSI & KINERJA', periode: periodeTahun(tahun), keterangan: `${sub.length} sub kegiatan · ${nDok} dokumen RAB`, modul: MODUL_RAB },
     kolom: [
-      { judul: 'No', jenis: 'nomor', lebar: 6 }, { judul: 'Sub Kegiatan / Dokumen', jenis: 'uraian', lebar: 54 }, { judul: 'Dokumen', jenis: 'angka', lebar: 10 },
+      { judul: 'No', jenis: 'nomor', lebar: 6 }, { judul: 'Sub Kegiatan / Sub Sub Kegiatan', jenis: 'uraian', lebar: 54 }, { judul: 'Dokumen', jenis: 'angka', lebar: 10 },
       { judul: 'Pagu Renaksi (Rp)', jenis: 'rupiah', lebar: 18 }, { judul: 'Pagu Dokumen (Rp)', jenis: 'rupiah', lebar: 18 }, { judul: 'Total RAB (Rp)', jenis: 'rupiah', lebar: 18 },
       { judul: 'Sisa (Rp)', jenis: 'rupiah', lebar: 18 }, { judul: 'Keterangan', jenis: 'teks', lebar: 20 },
     ],
@@ -335,7 +335,7 @@ export function susunRekapTahun(tahun: number, sub: readonly SubRekapRab[]): Dok
 
 const bersihNama = (s: string) => s.replace(/[\\/:*?"<>|[\]\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** Nama berkas tanpa akhiran: "[kode] Sub Kegiatan - Judul (perubahan) (draf)". Dipakai tombol Unduh DAN salinan Drive. */
+/** Nama berkas tanpa akhiran: "[kode] Sub Kegiatan - Sub Sub Kegiatan (perubahan) (draf)". Dipakai tombol Unduh DAN salinan Drive. */
 export function namaBerkasRab(d: Pick<DokCetakRab, 'sub_kegiatan' | 'judul' | 'jenis' | 'status'>, kodeSub?: string | null): string {
   const inti = bersihNama(`${kodeSub ? `${kodeSub} ` : ''}${rapikanNamaEntitas(d.sub_kegiatan)}${d.judul ? ` - ${d.judul}` : ''}`).slice(0, 150).trim();
   return `${inti}${d.jenis === 'PERUBAHAN' ? ' (perubahan)' : ''}${d.status === 'DRAFT' ? ' (draf)' : ''}`;

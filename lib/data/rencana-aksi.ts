@@ -13,7 +13,7 @@ import type { RincianPagu } from '@/lib/renaksi/pagu';
 import { muatRincianPagu, statusPaguPerubahan, tulisRincianPagu, RaPaguError } from './renaksi-pagu';
 import { pagarPaguRenaksi, potretPaguRenaksi } from './pagu-renaksi-rko';
 import type { PelanggaranPagu } from '@/lib/kinerja/pagu-renaksi';
-import { jalarkanNamaRab, rabMilikSub, RaMasihPunyaRabError } from './renaksi-rab-kait';
+import { jalarkanNamaRab, rabMilikSub, salinRabTahun, RaMasihPunyaRabError } from './renaksi-rab-kait';
 
 /** Tautan indikator induk yang tidak sah — 400, bukan 500: yang salah pilihannya, bukan servernya. */
 export class RaIndukIndikatorError extends Error {
@@ -1074,9 +1074,10 @@ export async function ubahPaguPerubahan(
 // ─── Duplikasi struktur + target ke tahun baru (realisasi kosong) ────────────
 
 export async function duplicateYear(
-  fromTahun: number, toTahun: number, userId: number,
-): Promise<{ inserted: number }> {
+  fromTahun: number, toTahun: number, userId: number, opsi: { ikutRab?: boolean } = {},
+): Promise<{ inserted: number; rab: { dokumen: number; baris: number; dilewati: number } | null }> {
   let inserted = 0;
+  let rab: { dokumen: number; baris: number; dilewati: number } | null = null;
   await withTransaction(async ({ tx }) => {
     // T10 / L69(a): `SELECT … FOR UPDATE` pada tahun tujuan yang MASIH KOSONG tidak
     // mengunci apa pun — tidak ada baris untuk dikunci. Dulu dua klik hampir
@@ -1146,7 +1147,9 @@ export async function duplicateYear(
           SELECT id FROM (SELECT id FROM rencana_aksi WHERE tahun = ${toTahun}) AS s
         )
     `;
+
+    if (opsi.ikutRab && inserted > 0) rab = await salinRabTahun(tx, fromTahun, toTahun, userId);
   });
-  return { inserted };
+  return { inserted, rab };
 }
 

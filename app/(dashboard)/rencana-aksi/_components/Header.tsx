@@ -56,6 +56,7 @@ export default function Header({
   const [dupOpen, setDupOpen] = useState(false);
   const [dupDari, setDupDari] = useState(selectedYear);
   const [dupKe, setDupKe] = useState(selectedYear + 1);
+  const [dupRab, setDupRab] = useState(false);
   const [dupBusy, setDupBusy] = useState(false);
   const [lockOpen, setLockOpen] = useState(false);
   const [lockBulan, setLockBulan] = useState(0);
@@ -65,6 +66,7 @@ export default function Header({
   const openDup = () => {
     setDupDari(selectedYear);
     setDupKe(Math.min(selectedYear + 1, YEAR_RANGE[YEAR_RANGE.length - 1]));
+    setDupRab(false);
     setDupOpen(true);
   };
 
@@ -77,9 +79,10 @@ export default function Header({
     if (dupBusy || dupDari === dupKe) return;
     setDupBusy(true);
     try {
-      const inserted = await apiDuplikasiTahun(dupDari, dupKe);
+      const { inserted, rab } = await apiDuplikasiTahun(dupDari, dupKe, dupRab);
       setDupOpen(false);
-      notify?.(`${inserted} indikator tersalin dari ${dupDari} ke ${dupKe} — realisasi mulai dari kosong`, 'success');
+      notify?.(`${inserted} indikator tersalin dari ${dupDari} ke ${dupKe} — realisasi mulai dari kosong`
+        + (rab ? `. ${rab.dokumen} dokumen RAB ikut disalin sebagai draf, pagu dokumennya dikosongkan${rab.dilewati ? ` (${rab.dilewati} dilewati)` : ''}.` : ''), 'success');
       void onYearChange(dupKe);
     } catch (e) {
       notify?.((e as Error).message || 'Gagal duplikasi tahun', 'error');
@@ -323,6 +326,13 @@ export default function Header({
               {dupDari === dupKe && (
                 <p className="text-[11px] text-[#E24B4A] font-medium">Tahun sumber dan tujuan harus berbeda.</p>
               )}
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
+                <input type="checkbox" className="mt-0.5" checked={dupRab} onChange={(e) => setDupRab(e.target.checked)} />
+                <span>
+                  <strong className="font-semibold text-slate-700">Ikut salin dokumen RAB</strong> sebagai draf. Pagu dokumennya dikosongkan,
+                  karena pagu tahun baru belum tentu sama.
+                </span>
+              </label>
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
                 <PrimaButton variant="ghost" size="sm" onClick={() => setDupOpen(false)}>Batal</PrimaButton>
                 <PrimaButton variant="purple" size="sm" disabled={dupBusy || dupDari === dupKe} onClick={() => { void handleDuplikasi(); }}>

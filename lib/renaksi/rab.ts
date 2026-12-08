@@ -259,7 +259,7 @@ export function hurufKelompok(nomor: number): string {
 
 /** Isian yang membuat dokumen tidak bisa disimpan. null = sah. Dipakai server (penentu) dan layar. */
 export function alasanTolakRab(kop: KopRab, baris: readonly BarisRab[]): string | null {
-  if (teks(kop.judul).length > PANJANG_JUDUL_RAB) return `Judul paling panjang ${PANJANG_JUDUL_RAB} huruf.`;
+  if (teks(kop.judul).length > PANJANG_JUDUL_RAB) return `Nama sub sub kegiatan paling panjang ${PANJANG_JUDUL_RAB} huruf.`;
   if (kop.pagu != null && (!Number.isFinite(kop.pagu) || kop.pagu < 0)) return 'Pagu dokumen harus rupiah bulat, tidak negatif.';
   if (baris.length > BATAS_BARIS_RAB) return `Paling banyak ${BATAS_BARIS_RAB} baris per dokumen.`;
   for (let i = 0; i < baris.length; i++) {
