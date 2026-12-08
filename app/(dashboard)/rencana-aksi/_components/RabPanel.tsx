@@ -180,8 +180,8 @@ function ModalBuat({ tahun, sub, jenis, onTutup, onJadi, notify }: {
   );
 }
 
-export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, notify }: {
-  tahun: number; bolehUbah: boolean;
+export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, namaSaya, notify }: {
+  tahun: number; bolehUbah: boolean; namaSaya: string;
   /** Menu Finalisasi RAB untuk akun ini (lihat RabEditor). */
   izinFinal: 'tutup' | 'lihat' | 'ubah'; bolehBukaFinal: boolean;
   notify: Notify;
@@ -263,7 +263,7 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
       .find(s => kunciSubRab(s.program, s.kegiatan, s.sub_kegiatan) === kunci)?.pagu ?? null;
     return (
       <RabEditor key={buka.id} tahun={tahun} id={buka.id} bolehUbah={bolehUbah} izinFinal={izinFinal} bolehBukaFinal={bolehBukaFinal}
-        paguRenaksi={paguDokumen} notify={notify}
+        namaSaya={namaSaya} paguRenaksi={paguDokumen} notify={notify}
         onKembali={() => { setBuka(null); setMuatKe(n => n + 1); }}
         onGanti={idBaru => setBuka({ ...buka, id: idBaru })} />
     );

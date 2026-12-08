@@ -4,7 +4,7 @@
 // "belum tersimpan" dihitung dari isi layar terhadap isi tersimpan (L79b), bukan bendera yang disetel tangan.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ArrowDown, ArrowUp, Calculator, ChevronLeft, ChevronRight, FolderPlus, Lock, Plus, Save, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Calculator, ChevronLeft, ChevronRight, FileUp, FolderPlus, Lock, Plus, Save, X } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DeleteButton from '@/components/ui/DeleteButton';
 import SoftSelect from '@/components/ui/SoftSelect';
@@ -12,15 +12,16 @@ import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import { KunciMenu } from '@/components/ui/KunciTulis';
 import { useIngatkanBelumTersimpan, bolehTinggalkanHalaman } from '@/lib/shared/belum-tersimpan';
 import { bacaDesimal, bersihkanKetikan, tulisDesimal } from '@/lib/shared/desimal';
-import { kunciSumber, labelSumber, type Pagu } from '@/lib/renaksi/pagu';
+import { kunciSumber, labelSumber, paguSubKegiatan, type Pagu } from '@/lib/renaksi/pagu';
 import {
   BATAS_BARIS_RAB, BATAS_FAKTOR, BATAS_TINGKAT_RAB, alasanTolakRab, bacaRupiah, bandingPaguDokumen, barisBaru,
-  jumlahRincian, kelompokkanRab, peringatanRab, rapikanTingkat, sidikRab, totalRab, tulisKoefisien, tulisRupiah, uidBaris, volumeBaris,
-  type BarisRab, type FaktorKoefisien, type KopRab,
+  jumlahRincian, kelompokkanRab, kunciSubRab, lipatRab, peringatanRab, rapikanTingkat, sidikRab, totalRab, tulisKoefisien, tulisRupiah, uidBaris, volumeBaris,
+  type BarisRab, type FaktorKoefisien, type KopRab, type TampilanRab,
 } from '@/lib/renaksi/rab';
 import { gabungRab, kalimatGabung, type BentrokRab, type HasilGabungRab, type IsiRab, type PihakRab } from '@/lib/renaksi/rab-gabung';
 import type { DokumenRab } from '@/lib/data/renaksi-rab';
-import { RabApiError, apiRabBaca, apiRabBuat, apiRabBuka, apiRabFinal, apiRabSaranRekening, apiRabSimpan } from '../_lib/api';
+import { RabApiError, apiList, apiRabBaca, apiRabBuat, apiRabBuka, apiRabFinal, apiRabSaranRekening, apiRabSimpan } from '../_lib/api';
+import RabImporModal from './RabImporModal';
 
 type Notify = (pesan: string, jenis?: 'success' | 'info' | 'warning' | 'error') => void;
 type BarisForm = BarisRab & { kid: number };
@@ -167,13 +168,15 @@ interface PropsBaris {
   b: BarisForm; nomor: string; totalKelompok: number; ingat: string; mati: boolean;
   /** Kedalaman tampil: kelompok = tingkatnya; rincian = tingkat kelompok pemiliknya + 1. */
   dalam: number; bisaMasuk: boolean;
+  /** Tampilan ringkas: isi rincian tetap bisa diubah, tetapi susunan (pindah, tingkat, hapus, sisip) hanya di Lengkap. */
+  ringkas: boolean;
   tampilRekening: boolean; koefisienTerbuka: boolean; pertama: boolean; terakhir: boolean; aksi: Aksi;
 }
 
 const TOMBOL_KECIL = 'cursor-pointer rounded-md p-1 text-slate-400 hover:bg-[#EF9F27]/10 disabled:cursor-default disabled:opacity-30';
 
-const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, mati, dalam, bisaMasuk, tampilRekening, koefisienTerbuka, pertama, terakhir, aksi }: PropsBaris) {
-  const tombolBaris = !mati && (
+const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, mati, dalam, bisaMasuk, ringkas, tampilRekening, koefisienTerbuka, pertama, terakhir, aksi }: PropsBaris) {
+  const tombolBaris = !mati && !ringkas && (
     <div className="flex items-center justify-end gap-0.5">
       {b.tipe === 'KELOMPOK' && (
         <>
@@ -189,7 +192,7 @@ const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, ma
     </div>
   );
   const tekan = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter' || mati) return;
+    if (e.key !== 'Enter' || mati || ringkas) return;
     e.preventDefault();
     aksi.sisip(b.kid, e.ctrlKey || e.metaKey ? 'KELOMPOK' : 'RINCIAN');
   };
@@ -197,11 +200,11 @@ const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, ma
 
   if (b.tipe === 'KELOMPOK') {
     return (
-      <tr className={`border-t border-slate-200 ${b.tingkat === 1 ? 'bg-[#EF9F27]/10' : 'bg-[#EF9F27]/5'}`}>
+      <tr className={`border-t border-slate-200 ${dalam === 1 ? 'bg-[#EF9F27]/10' : 'bg-[#EF9F27]/5'}`}>
         <td className="whitespace-nowrap px-2 py-1.5 text-center text-[12px] font-bold text-slate-700">{nomor}</td>
         <td className="py-1.5 pr-2" colSpan={4} style={jorok}>
           <input type="text" data-rab-uraian={b.kid} aria-label="Nama kelompok" placeholder="Nama kelompok, misalnya Media Promosi Kesehatan"
-            maxLength={500} className={`${SEL} ${b.tingkat === 1 ? 'font-bold' : 'font-semibold'}`} value={b.uraian} disabled={mati}
+            maxLength={500} className={`${SEL} ${dalam === 1 ? 'font-bold' : 'font-semibold'}`} value={b.uraian} disabled={mati || ringkas}
             onChange={e => aksi.ubah(b.kid, { uraian: e.target.value })} onKeyDown={tekan} />
           {ingat && <div className="mt-1 text-[11.5px] text-slate-500">{ingat}</div>}
         </td>
@@ -261,8 +264,8 @@ const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, ma
 });
 
 /** Yang diubah dua orang di tempat yang sama: dipilih satu per satu, tidak ada bawaan yang diam-diam menang. */
-function ModalBentrok({ bentrok, oleh, onBatal, onTerapkan }: {
-  bentrok: BentrokRab[]; oleh: string | null; onBatal: () => void; onTerapkan: (p: Record<string, PihakRab>) => void;
+function ModalBentrok({ bentrok, oleh, olehSaya, onBatal, onTerapkan }: {
+  bentrok: BentrokRab[]; oleh: string | null; olehSaya: boolean; onBatal: () => void; onTerapkan: (p: Record<string, PihakRab>) => void;
 }) {
   const [pilihan, setPilihan] = useState<Record<string, PihakRab>>({});
   const semua = (p: PihakRab) => setPilihan(Object.fromEntries(bentrok.map(b => [b.kunci, p])));
@@ -283,9 +286,9 @@ function ModalBentrok({ bentrok, oleh, onBatal, onTerapkan }: {
       <div className="relative flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-2xl" role="dialog" aria-label="Pilih isi yang dipakai">
         <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-[#EF9F27] to-[#BA7517]" />
         <div className="shrink-0 px-5 pt-4">
-          <h3 className="text-base font-bold text-slate-800">{bentrok.length} tempat diubah dua orang</h3>
+          <h3 className="text-base font-bold text-slate-800">{bentrok.length} tempat diubah {olehSaya ? 'di dua tempat' : 'dua orang'}</h3>
           <p className="mt-1 text-[12.5px] text-slate-500">
-            Dokumen ini sudah disimpan {oleh ?? 'orang lain'} sejak Anda membukanya. Perubahan di tempat yang berbeda sudah digabung sendiri;
+            {olehSaya ? 'Dokumen ini sudah Anda simpan dari tab atau perangkat lain sejak layar ini dibuka.' : `Dokumen ini sudah disimpan ${oleh ?? 'orang lain'} sejak Anda membukanya.`} Perubahan di tempat yang berbeda sudah digabung sendiri;
             untuk yang di bawah ini, pilih mana yang dipakai. Belum ada yang disimpan sampai Anda menekan Simpan.
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -318,8 +321,10 @@ function ModalBentrok({ bentrok, oleh, onBatal, onTerapkan }: {
 
 const kopDari = (d: DokumenRab): KopRab => ({ judul: d.judul, sumber: d.sumber, pagu: d.pagu, catatan: d.catatan });
 
-export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFinal, paguRenaksi, notify, onKembali, onGanti }: {
+export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFinal, namaSaya, paguRenaksi, notify, onKembali, onGanti }: {
   tahun: number; id: number; bolehUbah: boolean;
+  /** Nama akun yang sedang masuk — supaya simpanan dari tab sendiri tidak disebut "orang lain". */
+  namaSaya: string;
   /** Menu Finalisasi RAB: 'tutup' = tombolnya tidak digambar, 'lihat' = mati dengan sebab, 'ubah' = hidup. */
   izinFinal: 'tutup' | 'lihat' | 'ubah';
   /** Membuka kembali dokumen final: lantai Admin + izin Ubah Finalisasi (route sama). */
@@ -339,10 +344,16 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
   const [asal, setAsal] = useState<IsiRab | null>(null);
   const [version, setVersion] = useState(0);
   const [menyimpan, setMenyimpan] = useState(false);
+  // Penjaga kirim ganda: tombol yang dimatikan lewat state baru berlaku sesudah render berikutnya, sedangkan dua
+  // tekanan beruntun bisa datang sebelum itu — keduanya terkirim, yang kedua pulang 409 atas simpanan sendiri.
+  const sedangKirim = useRef(false);
   const [rekeningDibuka, setRekeningDibuka] = useState(false);
   const [koefisienKid, setKoefisienKid] = useState<number | null>(null);
   const [muatKe, setMuatKe] = useState(0);
   const [tanya, setTanya] = useState<{ terbaru: { dokumen: DokumenRab; baris: BarisRab[] }; saya: IsiRab; bentrok: BentrokRab[] } | null>(null);
+  const [tampilan, setTampilan] = useState<TampilanRab>('lengkap');
+  const [imporBuka, setImporBuka] = useState(false);
+  const [pagu, setPagu] = useState<Pagu | null>(paguRenaksi);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -358,6 +369,29 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
     })();
     return () => ctrl.abort();
   }, [tahun, id, muatKe]);
+
+  // Pagu Renaksi bisa berubah selagi dokumen terbuka (Data Entry di tab lain): dimuat ulang saat dokumen dibuka,
+  // sesudah tiap simpan, dan saat tab ini kembali dilihat — paling sering sekali per 30 detik.
+  const subProgram = dokumen?.program, subKegiatan = dokumen?.kegiatan, subNama = dokumen?.sub_kegiatan, jenisDokumen = dokumen?.jenis;
+  useEffect(() => {
+    if (subProgram == null || subNama == null) return;
+    let batal = false, terakhir = 0;
+    const kunci = kunciSubRab(subProgram, subKegiatan ?? '', subNama);
+    const muat = async () => {
+      if (Date.now() - terakhir < 30_000) return;
+      terakhir = Date.now();
+      try {
+        const sub = await apiList(tahun, 'sub-kegiatan');
+        if (batal) return;
+        setPagu(paguSubKegiatan(sub, jenisDokumen === 'MURNI' ? 'murni' : 'berlaku').find(s => kunciSubRab(s.program, s.kegiatan, s.sub_kegiatan) === kunci)?.pagu ?? null);
+      } catch { /* pembanding pagu hanya bantuan; yang lama tetap dipakai */ }
+    };
+    void muat();
+    const lihat = () => { if (document.visibilityState === 'visible') void muat(); };
+    document.addEventListener('visibilitychange', lihat);
+    window.addEventListener('focus', lihat);
+    return () => { batal = true; document.removeEventListener('visibilitychange', lihat); window.removeEventListener('focus', lihat); };
+  }, [tahun, subProgram, subKegiatan, subNama, jenisDokumen, version]);
 
   const isi = useMemo(() => baris.map(lepasKid), [baris]);
   const kotor = dokumen !== null && sidikRab(kop, isi.filter(adaIsi)) !== dasar;
@@ -415,7 +449,7 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
     setDokumen(terbaru.dokumen); setKop(g.isi.kop); setBaris(g.isi.baris.map(b => ({ ...b, kid: kidBaru() })));
     // Angka kunci & pembanding "belum tersimpan" dari muatan TERBARU (L77): hasil gabungan memang belum tersimpan.
     setVersion(terbaru.dokumen.version); setDasar(sidikRab(km, terbaru.baris)); setAsal({ kop: km, baris: terbaru.baris }); setTanya(null);
-    notify(kalimatGabung(g.ringkas, terbaru.dokumen.diubah_oleh), 'info');
+    notify(kalimatGabung(g.ringkas, terbaru.dokumen.diubah_oleh, terbaru.dokumen.diubah_oleh === namaSaya), 'info');
   }
 
   /** Dokumennya sudah dihapus orang lain: ketikan tidak dibuang, ditawarkan jadi dokumen baru lewat jalur Buat yang ada. */
@@ -462,10 +496,11 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
   }
 
   async function simpan(force = false): Promise<void> {
-    if (!dokumen) return;
+    if (!dokumen || sedangKirim.current) return;
     const bersih = isi.filter(adaIsi);
     const tolak = alasanTolakRab(kop, bersih);
     if (tolak) { notify(tolak, 'error'); return; }
+    sedangKirim.current = true;
     setMenyimpan(true);
     try {
       const h = await kirim(id, version, bersih, force);
@@ -483,7 +518,7 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
             + 'Simpan mengganti seluruh isi dokumen, dan RAB belum punya riwayat untuk mengembalikannya. Kalau tabelnya tadi belum selesai termuat, batalkan lalu muat ulang.',
           variant: 'danger', confirmLabel: 'Ya, simpan apa adanya',
         });
-        if (lanjut) { setMenyimpan(false); await simpan(true); return; }
+        if (lanjut) { sedangKirim.current = false; setMenyimpan(false); await simpan(true); return; }
       } else if (kode === 'VERSION_CONFLICT') {
         await gabungDenganTerbaru(bersih);
       } else if (kode === 'TIDAK_ADA') {
@@ -491,16 +526,19 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
       } else if (kode === 'RAB_FINAL') {
         notify('Dokumen ini sudah difinalkan, jadi perubahan Anda tidak bisa disimpan.', 'warning');
         setMuatKe(n => n + 1);
+      } else if (e instanceof RabApiError && e.status === 401) {
+        notify('Sesi Anda sudah berakhir, jadi belum tersimpan. Masuk lagi di tab lain, lalu tekan Simpan di sini — isian di layar ini tidak hilang.', 'warning');
       } else {
         notify((e as Error).message || 'RAB gagal disimpan.', 'error');
       }
     } finally {
+      sedangKirim.current = false;
       setMenyimpan(false);
     }
   }
 
   async function finalkan() {
-    if (!dokumen || kotor || menyimpan) return;
+    if (!dokumen || kotor || menyimpan || sedangKirim.current) return;
     const soalPagu = banding.keadaan === 'tanpa-pagu' ? 'Dokumen ini tidak punya pagu dokumen.'
       : banding.keadaan === 'pas' ? 'Totalnya pas dengan pagu dokumen.'
       : banding.keadaan === 'kurang' ? `Masih ada sisa Rp ${tulisRupiah(banding.selisih)} dari pagu dokumen Rp ${tulisRupiah(kop.pagu)}.`
@@ -525,7 +563,7 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
   }
 
   async function bukaKembali() {
-    if (!dokumen || menyimpan) return;
+    if (!dokumen || menyimpan || sedangKirim.current) return;
     const alasan = await promptDialog({
       title: 'Buka kembali dokumen final ini?',
       message: 'Dokumen kembali menjadi draf dan bisa diubah lagi. Pembukaan ini tercatat di jejak audit beserta alasannya.',
@@ -567,10 +605,14 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
     if (k) { bisaMasuk[i] = k.tingkat <= tingkatKini && k.tingkat < BATAS_TINGKAT_RAB; tingkatKini = k.tingkat; dalamBaris[i] = k.tingkat; }
     else { bisaMasuk[i] = false; dalamBaris[i] = tingkatKini + 1; }
   });
-  const sumberPilihan = [...new Set([kop.sumber, ...(paguRenaksi?.perSumber.map(s => s.sumber) ?? [])].filter(Boolean))];
+  const tingkatTerdalam = kelompok.reduce((a, k) => Math.max(a, k.tingkat), 0);
+  // Dokumen yang tinggal satu tingkat tidak punya apa pun untuk dilipat.
+  const lipatan = tingkatTerdalam > 1 ? lipatRab(isi, tampilan) : null;
+  const ringkas = lipatan !== null;
+  const sumberPilihan = [...new Set([kop.sumber, ...(pagu?.perSumber.map(s => s.sumber) ?? [])].filter(Boolean))];
   const paguSaran = kop.sumber
-    ? paguRenaksi?.perSumber.find(s => kunciSumber(s.sumber) === kunciSumber(kop.sumber))?.nilai ?? null
-    : paguRenaksi?.total ?? null;
+    ? pagu?.perSumber.find(s => kunciSumber(s.sumber) === kunciSumber(kop.sumber))?.nilai ?? null
+    : pagu?.total ?? null;
   const warnaSisa = banding.keadaan === 'lebih' ? 'text-[#E24B4A]' : banding.keadaan === 'pas' ? 'text-[#1D9E75]' : 'text-[#EF9F27]';
   const sebabFinalMati = kotor ? 'Simpan dulu perubahannya' : dokumen.yatim ? 'Sub kegiatannya tidak ada lagi di Rencana Aksi' : undefined;
 
@@ -652,17 +694,17 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
               </tr>
             </thead>
             <tbody>
-              {baris.map((b, i) => (
+              {baris.map((b, i) => (lipatan && !lipatan.tampil[i] ? null : (
                 <BarisTabel
-                  key={b.kid} b={b} aksi={aksi} mati={mati}
-                  nomor={petaKelompok.get(i)?.nomor ?? ''}
-                  totalKelompok={petaKelompok.get(i)?.total ?? 0}
-                  dalam={dalamBaris[i] ?? 1} bisaMasuk={bisaMasuk[i] ?? false}
+                  key={b.kid} b={b} aksi={aksi} mati={mati} ringkas={ringkas}
+                  nomor={(lipatan ? lipatan.kepala.get(i)?.nomor : petaKelompok.get(i)?.nomor) ?? ''}
+                  totalKelompok={(lipatan ? lipatan.kepala.get(i)?.total : petaKelompok.get(i)?.total) ?? 0}
+                  dalam={lipatan ? (b.tipe === 'KELOMPOK' ? 1 : 2) : dalamBaris[i] ?? 1} bisaMasuk={bisaMasuk[i] ?? false}
                   ingat={b.uraian.trim() || b.tipe === 'KELOMPOK' ? ingat.get(i) ?? '' : ''}
                   tampilRekening={tampilRekening} koefisienTerbuka={koefisienKid === b.kid}
                   pertama={i === 0} terakhir={i === baris.length - 1}
                 />
-              ))}
+              )))}
               {baris.length === 0 && (
                 <tr><td colSpan={7} className="px-4 py-8 text-center text-[13px] text-slate-500">
                   Dokumen ini masih kosong. Mulai dengan menambah kelompok, lalu rinciannya.
@@ -671,10 +713,26 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
             </tbody>
           </table>
           </div>
-          {!mati && (
+          {(!mati || tingkatTerdalam > 1) && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-3 py-2.5">
+              {tingkatTerdalam > 1 && (
+                <div className="ra-cascade-cell w-56">
+                  <SoftSelect<string> value={String(tampilan)} onChange={v => setTampilan(v === 'lengkap' || v === 'terdekat' ? v : Number(v))}
+                    options={[
+                      { value: 'lengkap', label: 'Tampilan: Lengkap' },
+                      { value: 'terdekat', label: 'Ringkas: kelompok terdekat' },
+                      ...Array.from({ length: tingkatTerdalam - 1 }, (_, n) => ({ value: String(n + 1), label: `Ringkas: tingkat ${n + 1}` })),
+                    ]} />
+                </div>
+              )}
+              {ringkas && <span className="text-[11.5px] text-slate-500">Tampilan ringkas melipat tingkat lain tanpa mengubah isinya. Susunan baris diubah di tampilan Lengkap.</span>}
+            </div>
+          )}
+          {!mati && !ringkas && (
             <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-3 py-2.5">
               <PrimaButton variant="purple" size="sm" iconLeft={<FolderPlus size={13} />} onClick={() => aksi.sisip(null, 'KELOMPOK')}>Kelompok</PrimaButton>
               <PrimaButton variant="purple" size="sm" iconLeft={<Plus size={13} />} onClick={() => aksi.sisip(null, 'RINCIAN')}>Rincian</PrimaButton>
+              <PrimaButton variant="ghost" size="sm" iconLeft={<FileUp size={13} />} onClick={() => setImporBuka(true)}>Impor berkas</PrimaButton>
               <label className="ml-2 flex cursor-pointer items-center gap-1.5 text-[12px] text-slate-600">
                 <input type="checkbox" checked={tampilRekening} disabled={isi.some(b => b.rekening_kode || b.rekening_nama)}
                   onChange={e => setRekeningDibuka(e.target.checked)} />
@@ -722,8 +780,20 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
         </div>
       </div>
 
+      {imporBuka && (
+        <RabImporModal subKegiatan={dokumen.sub_kegiatan} barisDiLayar={isi.filter(adaIsi).length} paguKosong={kop.pagu == null}
+          onTutup={() => setImporBuka(false)}
+          onMasuk={(dariBerkas, paguBerkas, nama) => {
+            // Berhenti di form (L78): mengganti isi layar saja; sasaran, angka kunci, dan "asal" penggabungan tidak disentuh.
+            setBaris(dariBerkas.map(b => ({ ...b, uid: uidBaris(), kid: kidBaru() })));
+            if (paguBerkas != null) setKop(k => ({ ...k, pagu: paguBerkas }));
+            setKoefisienKid(null); setImporBuka(false);
+            notify(`Isi "${nama}" masuk ke layar. Periksa, lalu Simpan.`, 'info');
+          }} />
+      )}
       {tanya && (
-        <ModalBentrok bentrok={tanya.bentrok} oleh={tanya.terbaru.dokumen.diubah_oleh} onBatal={() => setTanya(null)}
+        <ModalBentrok bentrok={tanya.bentrok} oleh={tanya.terbaru.dokumen.diubah_oleh === namaSaya ? null : tanya.terbaru.dokumen.diubah_oleh}
+          olehSaya={tanya.terbaru.dokumen.diubah_oleh === namaSaya} onBatal={() => setTanya(null)}
           onTerapkan={putusan => terapkanGabung(
             gabungRab(asal ?? { kop: kopDari(tanya.terbaru.dokumen), baris: tanya.terbaru.baris }, tanya.saya, { kop: kopDari(tanya.terbaru.dokumen), baris: tanya.terbaru.baris }, putusan),
             tanya.terbaru,

@@ -4,6 +4,7 @@ import type { RincianPagu } from '@/lib/renaksi/pagu';
 import type { BandingPaguSub } from '@/lib/kinerja/pagu-renaksi';
 import type { BarisRab, JenisRab } from '@/lib/renaksi/rab';
 import type { DokumenRab } from '@/lib/data/renaksi-rab';
+import type { HasilBerkasRab } from '@/lib/renaksi/rab-baca-berkas';
 
 export type AgregatSubRko = BandingPaguSub;
 
@@ -228,7 +229,7 @@ export async function apiSetLock(tahun: number, bulan: number): Promise<void> {
 
 /** Galat RAB yang layarnya punya jawaban sendiri (bentrok versi, baris berkurang banyak). */
 export class RabApiError extends Error {
-  constructor(message: string, public readonly kode: string, public readonly data: Record<string, unknown>) {
+  constructor(message: string, public readonly kode: string, public readonly data: Record<string, unknown>, public readonly status = 0) {
     super(message); this.name = 'RabApiError';
   }
 }
@@ -236,7 +237,7 @@ export class RabApiError extends Error {
 async function rabJson<T>(r: Response): Promise<T> {
   let body: { ok?: boolean; error?: string; code?: string; [k: string]: unknown } = {};
   try { body = await r.json(); } catch {/* dijawab di bawah */}
-  if (!r.ok || body.ok === false) throw new RabApiError(body.error || `HTTP ${r.status}`, body.code ?? '', body);
+  if (!r.ok || body.ok === false) throw new RabApiError(body.error || `HTTP ${r.status}`, body.code ?? '', body, r.status);
   return body as unknown as T;
 }
 
@@ -290,6 +291,16 @@ export async function apiRabBuka(tahun: number, id: number, expected_version: nu
     method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tahun, id, expected_version, alasan }),
   });
   return (await rabJson<{ version: number }>(r)).version;
+}
+
+export type HasilImporRab = HasilBerkasRab & { nama: string };
+
+/** Membaca berkas di server dan memulangkan isinya; tidak menyimpan apa pun. */
+export async function apiRabImpor(file: File): Promise<HasilImporRab> {
+  const fd = new FormData();
+  fd.append('file', file);
+  const r = await fetch('/api/rencana-aksi/rab/impor', { method: 'POST', body: fd });
+  return rabJson<HasilImporRab>(r);
 }
 
 export async function apiRabSaranRekening(cari: string, signal?: AbortSignal): Promise<{ kode: string; uraian: string }[]> {

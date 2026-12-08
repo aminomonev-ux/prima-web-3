@@ -741,3 +741,74 @@ dua pihak mengubah baris berbeda → nol pertanyaan, isi sama dari arah mana pun
 `test-renaksi-rab-balapan.mts` (23; kotak pasir 2068). 48 uji mutasi tertangkap. Di peramban (kotak pasir 2044, akun
 dummy): pohon A / A.1 / A.2 / B dengan jumlah naik ke induk, tombol tingkat, gabung tanpa tabrakan, gabung dengan
 dialog, Finalkan, Buka kembali, tema terang, 375 px.
+
+## 19. Catatan pelaksanaan: impor berkas, tampilan Ringkas / Lengkap, sisa peta balapan (8 Desember 2026)
+
+Nol migrasi. Satu route baru (`POST /api/rencana-aksi/rab/impor`) — **pembaca saja**.
+
+**Impor berkas.** Tiga pembaca, satu penyusun (§16.2):
+
+| Berkas | Dikenali dari | Pembaca | Gaya angka |
+|---|---|---|---|
+| Excel `.xlsx` | byte awal `PK` | exceljs lewat `sheetToGrid` (pembaca sel bersama), lembar yang paling menyerupai tabel rincian | angka mesin |
+| Ekspor e-budgeting ber-akhiran `.xls` | isinya tabel HTML | `kisiDariHtml` (rowspan/colspan per tabel, tag dibuang) | Indonesia |
+| PDF digital | `%PDF-` | pdfjs, tiap kode rekening di tepi kiri membuka satu rekaman | Inggris |
+
+Jenis ditentukan dari **isi**, bukan akhiran nama. `.xls` biner lama dan PDF hasil pindai ditolak dengan jalan keluarnya
+(simpan sebagai `.xlsx`; unggah PDF asli). Batas: 5 MB, 60 halaman PDF, kisi 3.000 × 60.
+
+Ketiganya bermuara di `susunRabDariKisi` (`lib/renaksi/rab-impor.ts`, murni) yang mengenali dua bentuk:
+- **e-budgeting** (ada kolom Kode Rekening): tingkat kelompok = kedalaman kode, rincian = baris bervolume atau berharga,
+  rekening rincian = akun enam ruas terdekat di atasnya (disimpan sebagai teks), baris "indikator - komponen" dipecah —
+  komponennya jadi nama kelompok, indikatornya masuk keterangan kelompok, kolom Alamat masuk keterangan rincian. Tidak
+  ada yang dibuang.
+- **umum** (RAB kantor): kelompok = baris tanpa volume dan harga, tingkat dari nomornya (`A` = 1, `A.1` = 2), koefisien
+  "240 orang x 3 kali" dibaca dan menghitung volume.
+
+Angka berkas yang tidak cocok **disebut, tidak dibetulkan diam-diam**: volume × harga ≠ jumlah, jumlah kelompok ≠ isinya,
+total berkas ≠ hasil baca. Sub kegiatan di kop dicocokkan dengan dokumen (`cocokSubKegiatan`: kode dan bintang penanda
+dibuang dulu) — sama / berbeda / berkas tidak menyebutnya; berbeda = tombol Masukkan mati sampai dicentang "tetap
+masukkan".
+
+Modalnya **berhenti di form** (L78): isi berkas mengganti isi layar (ditanya dulu bila layar berisi), tiap baris diberi
+`uid` baru, sasaran dan angka kunci tidak disentuh, yang menulis tetap tombol Simpan. Route-nya tidak mengimpor lapis
+data RAB sama sekali; izinnya Ubah menu `rab`; audit `RA_RAB_IMPOR`.
+
+**Yang berbeda dari rancangan §16.**
+- Impor selalu membawa **seluruh tingkat**. "Ringkas" bukan pilihan saat impor, melainkan pilihan tampilan — membuang
+  tingkat saat masuk berarti unduhan tidak bisa lagi menyamai berkas asalnya.
+- Impor hanya dari **dalam editor** (dokumen dibuat dulu). "Impor jadi dokumen baru" dari daftar belum ada.
+- PDF yang dibaca hanya bentuk e-budgeting (berjangkar kode rekening). PDF RAB kantor bentuk umum belum.
+
+**Tampilan Ringkas / Lengkap.** `lipatRab(baris, tampilan)` di `lib/renaksi/rab.ts` — melipat **tanpa mengubah isi**:
+"kelompok terdekat" menampilkan hanya kelompok yang langsung memegang rincian (dinomori ulang A, B, C; jumlahnya rincian
+langsungnya), "tingkat N" menampilkan kelompok sampai tingkat N dengan jumlah termasuk anak kelompoknya. Pilihan hanya
+muncul bila dokumen punya lebih dari satu tingkat, tidak diingat, dan di tampilan ringkas susunan dikunci (tombol
+tambah, hapus, naik-turun, Impor, dan Enter mati) — susunan diubah di Lengkap. Unduhan belum mengikuti sakelar ini
+karena unduhannya sendiri belum ada.
+
+**Sisa peta balapan §17.3.**
+- **R9–R10 (klik ganda) — §18 keliru menyebutnya "dijaga React".** Dicoba di peramban: tiga tekanan Simpan beruntun
+  mengirim **tiga** PUT; yang kedua dan ketiga pulang 409 atas simpanan sendiri lalu masuk jalur gabung. Tombol yang
+  dimatikan lewat state baru berlaku sesudah render berikutnya. Kini `simpan` dijaga ref (`sedangKirim`), dipasang
+  sebelum kirim dan dilepas di `finally`; percobaan yang sama mengirim satu PUT.
+- **R12 (pagu Renaksi berubah selagi editor terbuka):** pagu dimuat ulang saat dokumen dibuka, sesudah tiap simpan, dan
+  saat tab kembali dilihat (paling sering 30 detik sekali).
+- **Simpanan dari tab sendiri** tidak lagi disebut "orang lain": "dari simpanan Anda di tab atau perangkat lain".
+- **R13:** sesi berakhir (401) punya kalimat sendiri dan isian di layar tidak dibuang. Izin dicabut selagi editor
+  terbuka masih menampilkan kalimat server apa adanya.
+
+**Uji.** `npx tsx scripts/test-renaksi-rab-impor.mts [folder-contoh]` (68): angka tiga gaya, HTML, penyusun dua bentuk,
+Excel / HTML / PDF **buatan uji** yang wajib terbaca identik, tampilan ringkas (300 dokumen acak), sambungan route dan
+layar. Bagian K (kalibrasi) hanya jalan bila folder contoh ada — bawaan `docs/referensi/rab`, **tidak ikut repo**:
+kesembilan berkas pemilik terbaca (28 / 15 / 3 rincian; total 77.145.537.000 / 59.126.735.000 / 3.000.000.000; nol
+peringatan) dan tiap dokumen identik di tiga bentuknya. 37 uji mutasi: 36 tertangkap, satu lolos (baris total PDF menelan
+tanda tangan — berkas pemilik kebetulan tidak punya teks di kolom itu) lalu ditutup dengan PDF buatan uji.
+
+Di peramban (kotak pasir 2044, akun dummy, berkas uji disisipkan ke `input[type=file]`): impor berkas berlapis lima
+tingkat → form, sub kegiatan berbeda + selisih total, tanya sebelum mengganti isi layar, Ringkas ⇄ Lengkap, tiga klik
+Simpan, bentrok dari tab sendiri, pagu disegarkan sesudah simpan, dokumen dihapus dari luar → "Buat lagi", akun yang
+izinnya hanya Lihat (semua isian mati; PUT, impor, final, hapus dijawab 403 `MENU_BACA_SAJA`), tema terang, 375 px.
+
+**Belum.** Unduhan Excel / PDF + salinan Drive (dan sakelar Ringkas / Lengkap di unduhan), impor jadi dokumen baru dari
+daftar, saran harga dari RAB lain, tanda kode rekening di luar Master Akun.

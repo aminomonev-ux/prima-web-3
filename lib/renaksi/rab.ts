@@ -216,6 +216,36 @@ export function kelompokkanRab(baris: readonly BarisRab[]): KelompokRab[] {
   return hasil;
 }
 
+/** `lengkap` = semua tingkat; `terdekat` = hanya kelompok yang langsung memegang rincian; angka = kelompok pada tingkat itu. */
+export type TampilanRab = 'lengkap' | 'terdekat' | number;
+
+export interface LipatanRab {
+  /** Baris mana yang digambar pada tampilan ringkas. */
+  tampil: boolean[];
+  /** Kelompok yang jadi kepala: nomor urut tampil + jumlah rincian yang dipegangnya di tampilan ini. */
+  kepala: Map<number, { nomor: string; total: number }>;
+}
+
+/**
+ * Melipat dokumen berlapis jadi dua tingkat (kepala → rincian) TANPA mengubah isinya. Tiap rincian dihitung tepat
+ * sekali: di kepala bertingkat N yang menaunginya, atau — bila kelompok pemiliknya lebih dangkal dari N — di kelompok
+ * pemiliknya sendiri. Jadi jumlah semua kepala (+ rincian tanpa kelompok) selalu = total dokumen.
+ */
+export function lipatRab(baris: readonly BarisRab[], tampilan: TampilanRab): LipatanRab | null {
+  if (tampilan === 'lengkap') return null;
+  const tampil = baris.map(b => b.tipe === 'RINCIAN');
+  const kepala: LipatanRab['kepala'] = new Map();
+  let urut = 0;
+  for (const k of kelompokkanRab(baris)) {
+    if (k.indeks < 0) continue;
+    const utuh = tampilan !== 'terdekat' && k.tingkat === tampilan;
+    if (!utuh && !(k.rincian.length > 0 && (tampilan === 'terdekat' || k.tingkat < tampilan))) continue;
+    tampil[k.indeks] = true;
+    kepala.set(k.indeks, { nomor: hurufKelompok(urut++), total: utuh ? k.total : k.rincian.reduce((a, i) => a + (jumlahRincian(baris[i]) ?? 0), 0) });
+  }
+  return { tampil, kepala };
+}
+
 export function totalRab(baris: readonly BarisRab[]): number {
   return baris.reduce((a, b) => a + (jumlahRincian(b) ?? 0), 0);
 }

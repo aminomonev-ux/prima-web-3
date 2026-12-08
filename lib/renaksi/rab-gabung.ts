@@ -160,8 +160,9 @@ export function gabungRab(asal: IsiRab, saya: IsiRab, mereka: IsiRab, putusan: P
 }
 
 /** "3 perubahan Anda dan 5 perubahan dari versi tersimpan digabung." — satu kalimat untuk toast. */
-export function kalimatGabung(r: HasilGabungRab['ringkas'], oleh: string | null): string {
-  const mereka = oleh ? `dari ${oleh}` : 'dari versi tersimpan';
+export function kalimatGabung(r: HasilGabungRab['ringkas'], oleh: string | null, olehSaya = false): string {
+  // Tab kedua milik sendiri: menyebut nama akunnya sendiri sebagai "orang lain" itu benar tapi membingungkan.
+  const mereka = olehSaya ? 'dari simpanan Anda di tab atau perangkat lain' : oleh ? `dari ${oleh}` : 'dari versi tersimpan';
   return `Digabung: ${r.dariSaya} baris membawa perubahan Anda, ${r.dariMereka} baris ${mereka}.`
     + (r.urutanMereka ? ' Urutan baris mengikuti versi tersimpan.' : '')
     + ' Periksa hasilnya, lalu Simpan.';

@@ -64,7 +64,7 @@ function cellText(cell: ExcelJS.Cell): string {
 
 // ─── XLSX ───────────────────────────────────────────────────────────────────
 
-function sheetToGrid(ws: ExcelJS.Worksheet): Omit<GridResult, 'source' | 'kind'> {
+export function sheetToGrid(ws: ExcelJS.Worksheet): Omit<GridResult, 'source' | 'kind'> {
   const grid: Grid = [];
   const raw: Grid = [];
   const percent = new Set<string>();

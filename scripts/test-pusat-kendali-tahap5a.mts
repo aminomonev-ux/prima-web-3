@@ -68,11 +68,11 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
 // ── C. Route ─────────────────────────────────────────────────────────────────
 {
   const r = periksaPagarMenu('rencana_aksi')
-  cek(`C1 semua handler tulis (${r.handler.length}) berpagar menu`, r.handler.length === 12 && r.salah.length === 0, r.salah.join('; '))
+  cek(`C1 semua handler tulis (${r.handler.length}) berpagar menu`, r.handler.length === 13 && r.salah.length === 0, r.salah.join('; '))
   const HARAP: Record<string, string> = {
     '. POST': "'data-entry'", '. DELETE': "'data-entry'", '. PATCH': 'MENU_AKSI_PATCH[action]',
     'duplikasi POST': "'pengaturan'", 'lock POST': "'pengaturan'", 'pagu-perubahan POST': "'pagu-perubahan'", 'import POST': "'impor'",
-    'rab POST': "'rab'", 'rab PUT': "'rab'", 'rab DELETE': "'rab'", 'rab/final POST': "'rab-final'", 'rab/final DELETE': "'rab-final'",
+    'rab POST': "'rab'", 'rab PUT': "'rab'", 'rab DELETE': "'rab'", 'rab/final POST': "'rab-final'", 'rab/final DELETE': "'rab-final'", 'rab/impor POST': "'rab'",
   }
   const salah = r.handler.filter((h) => !h.badan.includes(`tolakKecualiEdit(g.session, ${HARAP[h.id]})`)).map((h) => h.id)
   cek('C2 tiap handler memakai menu yang benar', salah.length === 0, salah.join(','))
