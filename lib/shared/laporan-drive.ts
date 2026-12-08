@@ -24,7 +24,7 @@ export const MODUL_MANUAL: ReadonlySet<ModulLaporan> = new Set<ModulLaporan>(['l
 export const ISI_MODUL_LAPORAN: Record<ModulLaporan, string> = {
   blud: 'DPA, DPA Perubahan, Pergeseran, Rekap PJ, Realisasi per PJ, SPJ per bulan',
   kinerja: 'Rekap (berlaku dan Murni), Realisasi per sumber dana, RKO per sumber (berlaku dan Murni)',
-  renaksi: 'Cetak gabungan (setelan bawaan), Matriks Bulanan sub kegiatan',
+  renaksi: 'Cetak gabungan (setelan bawaan), Matriks Bulanan sub kegiatan, Rekap RAB dan tiap dokumen RAB (draf ikut)',
   pk: 'Dokumen FINAL (Word)',
   iki: 'Tiap dokumen, Murni dan Perubahan',
   lkjip: 'Word terkini (Simpan Versi), Word + PDF FINAL (Finalisasi)',

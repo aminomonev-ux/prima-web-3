@@ -810,5 +810,98 @@ tingkat → form, sub kegiatan berbeda + selisih total, tanya sebelum mengganti 
 Simpan, bentrok dari tab sendiri, pagu disegarkan sesudah simpan, dokumen dihapus dari luar → "Buat lagi", akun yang
 izinnya hanya Lihat (semua isian mati; PUT, impor, final, hapus dijawab 403 `MENU_BACA_SAJA`), tema terang, 375 px.
 
-**Belum.** Unduhan Excel / PDF + salinan Drive (dan sakelar Ringkas / Lengkap di unduhan), impor jadi dokumen baru dari
-daftar, saran harga dari RAB lain, tanda kode rekening di luar Master Akun.
+**Belum.** Unduhan Excel / PDF + salinan Drive (dan sakelar Ringkas / Lengkap di unduhan) — dikerjakan di §20. Impor
+jadi dokumen baru dari daftar, saran harga dari RAB lain, tanda kode rekening di luar Master Akun.
+
+## 20. Catatan pelaksanaan Tahap 2: unduhan Excel / PDF, Rekap RAB, salinan Drive (8 Desember 2026)
+
+Nol migrasi, nol route baru (dua mode GET di route RAB: `?semua=1` dan `?direktur=1`, keduanya di balik izin Lihat menu
+RAB).
+
+**Tiga hal yang di §8 "belum dibuktikan".** (b) kepala dua tingkat dan (c) baris kelompok berlatar sudah didukung
+penulis bersama. (a) baris identitas belum — jadi yang diperluas penulis bersamanya, bukan RAB yang membuat gaya kedua:
+`DokTabel.identitas` (`lib/shared/tabel-dokumen.ts`, digambar `identitasExcel` / `identitasPdf` di `gaya-dokumen.ts`).
+Baris identitas duduk di antara garis kop dan kepala tabel, dan menggeser kepala ke bawah sebanyak jumlahnya + satu baris
+jeda. Dokumen tanpa `identitas` tidak berubah: kepala tetap di baris 7.
+
+**Susunan** (`lib/renaksi/rab-cetak.ts`, murni — satu `susunRab` untuk Excel, PDF, dan salinan Drive):
+
+```
+RENCANA ANGGARAN BIAYA KEGIATAN · RSJD … · TAHUN ANGGARAN 2027 [- PERUBAHAN] · [DRAF - belum difinalkan]
+Program : …   Kegiatan : …   Sub Kegiatan : kode - nama   [Rangkaian : …]   [Sumber Dana : …]   [Pagu Anggaran : Rp …]
+NO · URAIAN KEGIATAN · [KOEFISIEN] · RINCIAN (VOLUME · SATUAN · HARGA SATUAN) · JUMLAH · TOTAL · [REKENING BELANJA] · [KETERANGAN]
+```
+
+- Kelompok membawa jumlahnya di kolom TOTAL, rincian di kolom JUMLAH, baris penutup `JUMLAH` menjumlah seluruh dokumen.
+  Kelompok bernomor `A`, `A.1`; rincian bernomor urut di dalam kelompoknya.
+- Judul kolomnya **URAIAN KEGIATAN**, bukan "KEGIATAN" seperti §8: pembaca impor mengenali kolom dari kata "Uraian",
+  dan "Kegiatan" sendirian bertabrakan dengan baris kop "Kegiatan : …" (alasan alias itu dibuang di §19).
+- Kolom Koefisien, Rekening Belanja, dan Keterangan hanya ditawarkan dan dicetak bila memang ada isinya.
+- Tampilan Ringkas memakai `lipatRab` yang sama dengan layar. Bintang penanda matriks dibuang dari nama.
+- Kertas A4 atau F4. Tegak; **mendatar sendiri bila kolomnya lebih dari delapan** (§8 menulis "tegak" saja — sepuluh
+  kolom di kertas tegak tidak terbaca).
+
+**Rumus hidup** dipasang `pasangRumus` (`lib/renaksi/rab-ekspor.ts`) di atas angka yang sudah ditulis: jumlah rincian
+`=ROUND(volume × harga, 0)`, jumlah kelompok dan baris penutup `=SUM` kolom JUMLAH pada rentang isinya (bukan "SUM atas
+total kelompok" seperti §8 — rincian yang berdiri sebelum kelompok pertama akan terlewat). Rincian yang belum punya
+volume atau harga ditulis kosong, tanpa rumus, dan disebut di catatan bawah tabel.
+
+**Tanda tangan.** Bawaan tanpa. Bila dicentang: Direktur tahun itu dari Master Pejabat PK, lewat `direkturPk(tahun)` —
+unit akar Master Unit, tahun itu saja, satu baris. Belum diisi → layar menyebutnya dan tanda tangan tidak dicetak.
+
+**Berkas.** Excel per dokumen = lembar `RAB` (+ `Rekap per rekening` bila ada rincian berekening). PDF = tabel yang sama
+(+ halaman rekap rekening). **Rekap RAB {tahun}** = lembar `Rekap` (tiap sub kegiatan: pagu Renaksi · pagu dokumen ·
+total RAB · sisa, lalu dokumennya; RAB Murni dibanding pagu Murni, RAB Perubahan dibanding pagu berlaku; baris JUMLAH
+hanya babak Murni) + satu lembar per dokumen.
+
+**Unduhan bisa dimasukkan lagi.** Excel unduhan terbaca balik identik lewat "Impor berkas" — tingkat, koefisien,
+rekening, keterangan, dan rincian yang belum lengkap. Untuk itu pembaca impor diperluas:
+- kolom **Total** terpisah dari Jumlah (jumlah kelompok dan baris penutup dibaca dari Total, lalu diperiksa);
+- kolom **Rekening Belanja** ("kode - nama", kode saja, atau nama saja);
+- kop **satu sel** "Sub Kegiatan : kode - nama" (dulu hanya label dan nilai di sel terpisah);
+- di berkas yang menomori kelompok dengan huruf dan **semua** rincian dengan angka, baris bernomor angka tanpa volume dan
+  harga = rincian yang belum lengkap. Berkas kantor "A → 1 → rincian tak bernomor" tidak berubah bacaannya.
+- Koefisien ditulis ke berkas **tanpa pemisah ribuan** ("1250 orang × 2,5 kali"): "1.250" terbaca 1,25 saat diimpor.
+
+PDF unduhan PRIMA tidak untuk diimpor; pembaca menolaknya dengan kalimat.
+
+**Salinan Drive** (penyedia Renaksi, mesin "Laporan modul di Drive"):
+
+```
+08 Laporan Modul / Rencana Aksi / 2027 /
+   Rekap RAB 2027.xlsx                                       renaksi:2027:rab-rekap
+   RAB / 1.02.02.2.01.0001 Nama Sub Kegiatan - Judul (draf).xlsx   renaksi:2027:rab:{id}
+```
+
+- Penyusunnya penyusun tombol Unduh dengan setelan bawaan. Draf ikut, bertanda "(draf)"; RAB Perubahan bertanda
+  "(perubahan)". Difinalkan → nama berganti (mesin yang mengganti nama berkasnya).
+- Jejak dokumen = angka kunci + waktu ubah + status + **nama entitas + kode sub kegiatan**: ganti nama sub kegiatan
+  menjalar ke dokumen tanpa menaikkan angka kuncinya. Jejak Rekap = jejak Renaksi tahun itu + jejak semua dokumen.
+- `VERSI_PENYUSUN` Renaksi **tidak** dinaikkan: berkas lama (Cetak, Matriks) tidak berubah bentuk, dan berkas baru belum
+  punya catatan sehingga terkirim sendiri.
+- "Buka di Drive": di editor, di tiap baris dokumen pada daftar, dan di samping tombol Rekap. Tautannya ikut izin menu
+  RAB. Jalur Simpan RAB tidak menyentuh Drive.
+
+**Yang berbeda dari rancangan §8–§9, dengan sebabnya.**
+- Centang tanda tangan **tidak disimpan per dokumen** (butuh kolom baru; tahap ini nol migrasi). Akibatnya salinan Drive
+  selalu tanpa tanda tangan, Lengkap, A4. Tanda tangan dipilih saat mengunduh.
+- Tidak ada layar pratinjau tersendiri: editornya sudah menampilkan isi yang sama, dan PDF-nya bisa dibuka langsung.
+- Yang diunduh **isi tersimpan**. Selama ada perubahan belum tersimpan tombol Unduh mati dan menyebut sebabnya — supaya
+  unduhan dan salinan Drive tidak pernah berbeda isi.
+- Unduhan tidak dicatat di jejak audit; unduhan Renaksi yang lain juga tidak.
+
+**Uji.** `npx tsx --env-file=.env.local scripts/test-renaksi-rab-cetak.mts` (73; bagian F kotak pasir 2067): penyusun,
+berkas Excel sungguhan (5.014 rumus pada 120 dokumen acak × tiap tampilan dihitung ulang; 40 dokumen acak unduh → impor
+→ identik), PDF sungguhan dibaca teksnya, pembaca impor, sambungan, Direktur PK, penyedia Drive (hanya menyusun, tidak
+ke Google). 43 uji mutasi tertangkap. `test-drive-laporan` (104) dan `test-pusat-kendali-tahap5a` (39) disesuaikan: pagar
+tautan dan kunci layar RAB.
+
+Di peramban (kotak pasir 2044, akun dummy; unduhan disadap, tidak benar-benar disimpan): tombol Unduh mati saat dokumen
+kosong dan saat belum tersimpan lalu hidup sesudah Simpan; modal unduh (kolom tambahan hanya yang berisi, kertas, tanda
+tangan — "Direktur 2044 belum diisi"); Excel, PDF, dan Rekap RAB terbentuk dengan nama yang benar; tautan "Buka di Drive"
+di daftar, baris dokumen, dan editor (catatan Drive tiruan); akun yang hanya boleh Lihat tetap bisa mengunduh, dan
+Direktur terbaca empat isian saja sementara daftar pejabat PK tetap 403; tema terang, 375 px. Yang **tidak** dicoba:
+kiriman sungguhan ke Google Drive (penyedianya hanya diuji menyusun berkas), dan membuka berkasnya di Microsoft Excel.
+
+**Belum.** Impor jadi dokumen baru dari daftar, saran harga, tanda kode rekening di luar Master Akun, Tahap 4 (RIMA,
+LKJIP tabel tertaut, pita di RKO).

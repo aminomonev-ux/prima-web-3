@@ -132,9 +132,10 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
 // ── E. Pintu lain ────────────────────────────────────────────────────────────
 {
   const dt = kode('app/api/laporan-drive/tautan/route.ts')
-  cek('E1 "Buka di Drive" Cetak gabungan ikut menu Cetak, Matriks tetap',
-    dt.includes("return (kunci.split(':')[2] ?? '') !== 'cetak' || (await petaIzinRenaksi(s.userId, s.role)).cetak !== 'TIDAK';")
-    && dt.includes("modul === 'renaksi' ? `renaksi:${jenis === 'cetak' ? 'cetak' : 'lain'}`"))
+  cek('E1 "Buka di Drive" Cetak gabungan ikut menu Cetak, dokumen & Rekap RAB ikut menu RAB, Matriks tetap',
+    dt.includes("return jenis === 'cetak' ? 'cetak' : jenis === 'rab' || jenis === 'rab-rekap' ? 'rab' : null;")
+    && dt.includes("return menu === null || (await petaIzinRenaksi(s.userId, s.role))[menu] !== 'TIDAK';")
+    && dt.includes("modul === 'renaksi' ? `renaksi:${menuRenaksi(jenis) ?? 'lain'}`"))
 }
 
 // ── F. DB sungguhan ──────────────────────────────────────────────────────────

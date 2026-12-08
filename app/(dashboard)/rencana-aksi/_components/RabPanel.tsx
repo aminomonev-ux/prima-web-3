@@ -4,11 +4,12 @@
 // yang sama untuk kartu ringkas, pita "melebihi pagu", dan saringan.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ChevronDown, ChevronRight, FileText, Plus, Search } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, FileSpreadsheet, FileText, Plus, Search } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DeleteButton from '@/components/ui/DeleteButton';
 import SoftSelect from '@/components/ui/SoftSelect';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import { kunciSumber, labelSumber, paguSubKegiatan, tulisPerSumber, type Pagu } from '@/lib/renaksi/pagu';
 import {
   PANJANG_JUDUL_RAB, bacaRupiah, kunciSubRab, ringkasSub, subMelebihiPagu, tulisRupiah,
@@ -16,8 +17,11 @@ import {
 } from '@/lib/renaksi/rab';
 import type { DokumenRab } from '@/lib/data/renaksi-rab';
 import type { RaRow } from '../_lib/types';
-import { apiList, apiPaguPerubahan, apiRabBuat, apiRabDaftar, apiRabHapus } from '../_lib/api';
+import { subRekapRab } from '@/lib/renaksi/rab-cetak';
+import { buatWorkbookRekapRab } from '@/lib/renaksi/rab-ekspor';
+import { apiList, apiPaguPerubahan, apiRabBuat, apiRabDaftar, apiRabHapus, apiRabSemua } from '../_lib/api';
 import RabEditor from './RabEditor';
+import { simpanBerkas } from './RabUnduhModal';
 
 type Notify = (pesan: string, jenis?: 'success' | 'info' | 'warning' | 'error') => void;
 type Saring = 'semua' | 'belum' | 'draf' | 'final' | 'lebih' | 'yatim';
@@ -98,6 +102,7 @@ function BarisDokumen({ d, bolehUbah, onBuka, onHapus }: { d: DokumenRab; bolehU
         <div className={`text-[12.5px] font-bold tabular-nums ${lebih ? 'text-[#E24B4A]' : 'text-slate-800'}`} style={MONO}>{tulisRupiah(d.total)}</div>
       </div>
       <div className="flex items-center gap-1.5">
+        <BukaDiDrive kunci={`renaksi:${d.tahun}:rab:${d.id}`} ringkas posTooltip="left" />
         <PrimaButton variant="ghost" size="sm" onClick={onBuka}>{d.status === 'FINAL' || !bolehUbah ? 'Buka' : 'Lanjutkan'}</PrimaButton>
         {bolehUbah && d.status === 'DRAFT' && <DeleteButton aria-label={`Hapus dokumen ${namaDokumen(d)}`} onClick={onHapus} />}
       </div>
@@ -198,6 +203,25 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
   const [dilipat, setDilipat] = useState<ReadonlySet<string>>(new Set());
   const [buatUntuk, setBuatUntuk] = useState<string | null>(null);
   const [buka, setBuka] = useState<Terbuka | null>(null);
+  const [menyusunRekap, setMenyusunRekap] = useState(false);
+
+  // Rekap setahun: dokumen & sub kegiatan dimuat SEGAR bersama-sama, supaya lembar Rekap dan lembar tiap dokumen
+  // berasal dari keadaan yang sama (daftar di layar bisa sudah beberapa menit umurnya).
+  const unduhRekap = async () => {
+    if (menyusunRekap) return;
+    setMenyusunRekap(true);
+    try {
+      const [semua, sub] = await Promise.all([apiRabSemua(tahun), apiList(tahun, 'sub-kegiatan')]);
+      if (!semua.dokumen.length) { notify('Belum ada dokumen RAB di tahun ini.', 'info'); return; }
+      const wb = await buatWorkbookRekapRab(tahun, subRekapRab(sub, semua.dokumen),
+        semua.dokumen.map(d => ({ dokumen: d, baris: semua.baris[String(d.id)] ?? [], kodeSub: d.kode_sub })));
+      simpanBerkas(new Blob([await wb.xlsx.writeBuffer()]), `Rekap RAB ${tahun}.xlsx`);
+    } catch (e) {
+      notify((e as Error).message || 'Rekap RAB gagal disusun.', 'error');
+    } finally {
+      setMenyusunRekap(false);
+    }
+  };
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -315,6 +339,13 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
           </div>
         )}
         {!bolehUbah && <span className="text-[12px] text-slate-500">Izin Anda di menu RAB hanya melihat.</span>}
+        <div className="ml-auto flex flex-wrap items-center gap-2.5">
+          <BukaDiDrive kunci={`renaksi:${tahun}:rab-rekap`} />
+          <PrimaButton variant="success" size="sm" iconLeft={<FileSpreadsheet size={13} />} disabled={menyusunRekap || dokumen.length === 0} onClick={() => void unduhRekap()}
+            data-tooltip={dokumen.length === 0 ? 'Belum ada dokumen RAB di tahun ini' : 'Rekap semua sub kegiatan + satu lembar per dokumen'} data-tooltip-pos="left">
+            {menyusunRekap ? 'Menyusun…' : `Rekap RAB ${tahun}`}
+          </PrimaButton>
+        </div>
       </div>
       <p className="mb-3 max-w-3xl text-[12.5px] text-slate-500">
         Rincian belanja tiap sub kegiatan: kelompok, uraian, volume, harga satuan. Sub kegiatan dan pagunya diambil dari Rencana Aksi

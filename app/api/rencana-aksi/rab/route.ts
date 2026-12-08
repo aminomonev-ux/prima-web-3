@@ -1,13 +1,15 @@
 // app/api/rencana-aksi/rab/route.ts — RAB sub kegiatan (docs/konsep/renaksi/CONCEPT-renaksi-rab.md §6).
 //   GET    ?tahun=            daftar dokumen setahun
 //   GET    ?tahun=&id=        satu dokumen + barisnya
+//   GET    ?tahun=&semua=1    semua dokumen + barisnya (bahan Rekap RAB)
+//   GET    ?tahun=&direktur=1 Direktur tahun itu dari Master Pejabat PK (tanda tangan unduhan) — hanya dia
 //   GET    ?rekening=teks     saran kode rekening dari Master Akun (kode + uraian saja)
 //   POST   buat dokumen · PUT simpan (hapus-tulis-ulang baris, ber-angka-kunci) · DELETE hapus dokumen draf
 import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { TahunSchema, rencanaAksiRateLimit } from '@/lib/data/rencana-aksi-schemas';
 import { BuatRabSchema, HapusRabSchema, SimpanRabSchema } from '@/lib/data/renaksi-rab-schemas';
-import { RabError, bacaRab, buatRab, daftarRab, hapusRab, saranRekening, simpanRab } from '@/lib/data/renaksi-rab';
+import { RabError, bacaRab, bacaSemuaRab, buatRab, daftarRab, direkturPk, hapusRab, saranRekening, simpanRab } from '@/lib/data/renaksi-rab';
 import { guard, tolakKecualiEdit, tolakKecualiLihat } from '../_guard';
 
 export const dynamic = 'force-dynamic';
@@ -42,6 +44,13 @@ export async function GET(req: NextRequest) {
       const isi = await bacaRab(tahun.data, id);
       if (!isi) return NextResponse.json({ ok: false, error: 'Dokumen RAB tidak ditemukan', code: 'TIDAK_ADA' }, { status: 404 });
       return NextResponse.json({ ok: true, ...isi });
+    }
+    if (sp.get('direktur') !== null) return NextResponse.json({ ok: true, direktur: await direkturPk(tahun.data) });
+    if (sp.get('semua') !== null) {
+      const limited = await rencanaAksiRateLimit(g.session.userId, 'rab-rekap', 20);
+      if (limited) return limited;
+      const { dokumen, baris } = await bacaSemuaRab(tahun.data);
+      return NextResponse.json({ ok: true, dokumen, baris: Object.fromEntries(baris) });
     }
     return NextResponse.json({ ok: true, data: await daftarRab(tahun.data) });
   } catch (e) {

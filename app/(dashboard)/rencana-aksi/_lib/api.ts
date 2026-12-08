@@ -3,7 +3,7 @@ import type { JenisPerubahan, PemakaiNama } from '@/lib/renaksi/pemakai';
 import type { RincianPagu } from '@/lib/renaksi/pagu';
 import type { BandingPaguSub } from '@/lib/kinerja/pagu-renaksi';
 import type { BarisRab, JenisRab } from '@/lib/renaksi/rab';
-import type { DokumenRab } from '@/lib/data/renaksi-rab';
+import type { DirekturRab, DokumenRab } from '@/lib/data/renaksi-rab';
 import type { HasilBerkasRab } from '@/lib/renaksi/rab-baca-berkas';
 
 export type AgregatSubRko = BandingPaguSub;
@@ -249,6 +249,18 @@ export async function apiRabDaftar(tahun: number, signal?: AbortSignal): Promise
 export async function apiRabBaca(tahun: number, id: number, signal?: AbortSignal): Promise<{ dokumen: DokumenRab; baris: BarisRab[] }> {
   const r = await fetch(`/api/rencana-aksi/rab?tahun=${tahun}&id=${id}`, { cache: 'no-store', signal });
   return rabJson<{ dokumen: DokumenRab; baris: BarisRab[] }>(r);
+}
+
+/** Semua dokumen setahun + barisnya — bahan Rekap RAB. */
+export async function apiRabSemua(tahun: number): Promise<{ dokumen: DokumenRab[]; baris: Record<string, BarisRab[]> }> {
+  const r = await fetch(`/api/rencana-aksi/rab?tahun=${tahun}&semua=1`, { cache: 'no-store' });
+  return rabJson<{ dokumen: DokumenRab[]; baris: Record<string, BarisRab[]> }>(r);
+}
+
+/** Direktur tahun itu dari Master Pejabat PK; null = belum diisi. */
+export async function apiRabDirektur(tahun: number): Promise<DirekturRab | null> {
+  const r = await fetch(`/api/rencana-aksi/rab?tahun=${tahun}&direktur=1`, { cache: 'no-store' });
+  return (await rabJson<{ direktur: DirekturRab | null }>(r)).direktur;
 }
 
 export interface BuatRabPayload {

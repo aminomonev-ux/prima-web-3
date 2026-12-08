@@ -14,8 +14,8 @@ import {
   argb, rgb, teksNomorKolom, kopDokExcel, gayaKepalaExcel, nomorKolomExcel, hiasSelData,
   warnaiTingkatExcel, hiasBarisTotalExcel, catatanExcel, blokTtdExcel, aturCetakExcel,
   kopDokPdf, catatanPdf, blokTtdPdf, gayaTingkatPdf, gayaTotalPdf, rupiahPdf, isiBlokTtd,
-  latarTingkat, RUPIAH, BARIS_KEPALA,
-  type KopDok, type Tingkat, type NamaWarna, type BlokTtd, type DokPdf, type SelAutoTable,
+  latarTingkat, RUPIAH, BARIS_KEPALA, identitasExcel, identitasPdf,
+  type KopDok, type Tingkat, type NamaWarna, type BlokTtd, type DokPdf, type SelAutoTable, type IdentitasDok,
 } from './gaya-dokumen'
 
 export type JenisKolom = 'teks' | 'uraian' | 'nomor' | 'kode' | 'rupiah' | 'angka' | 'desimal' | 'persen'
@@ -52,6 +52,11 @@ export interface SelKepala { teks: string; colSpan?: number; rowSpan?: number }
 
 export interface DokTabel {
   kop: KopDok
+  /**
+   * Baris identitas di antara kop dan kepala tabel ("Program : …"). Menggeser kepala ke bawah sebanyak
+   * jumlahnya + satu baris jeda; tanpa ini kepala tetap di baris 7.
+   */
+  identitas?: IdentitasDok[]
   kolom: KolomDok[]
   /** Kepala bertingkat; tanpa ini = satu baris dari `kolom[].judul`. */
   kepala?: SelKepala[][]
@@ -120,7 +125,8 @@ export function tulisTabelExcel(
   if (geser === 0) kopDokExcel(ws, kol, dok.kop, sanitizeCell)
   else tulisKopBergeser(ws, kol, dok.kop, geser)
 
-  const kepalaAwal = BARIS_KEPALA + geser
+  const identitas = dok.identitas ?? []
+  const kepalaAwal = BARIS_KEPALA + geser + (identitas.length ? identitas.length + 1 : 0)
   const kepala = kepalaDok(dok)
   for (const s of tataKepala(kepala)) {
     const sel = ws.getRow(kepalaAwal + s.r).getCell(s.c + 1)
@@ -186,6 +192,8 @@ export function tulisTabelExcel(
     const ingin = k.lebar ?? lebarBawaan(k)
     if (!w.width || w.width < ingin) w.width = ingin
   })
+  // Sesudah lebar kolom ditetapkan: tinggi baris identitas ditaksir dari lebar itu.
+  identitas.forEach((t, i) => identitasExcel(ws, BARIS_KEPALA + geser + i, kol, t, sanitizeCell))
   if (geser === 0) {
     aturCetakExcel(ws, { mendatar: dok.mendatar ?? kol > 6, kepalaAwal, kepalaAkhir, modul: dok.kop.modul })
   }
@@ -275,9 +283,9 @@ export function gambarTabelPdf<D extends object>(
 ): number {
   const d = doc as unknown as DokPdf
   if (opsi.halamanBaru) d.addPage()
-  const y = kopDokPdf(d, dok.kop)
   const L = d.internal.pageSize.getWidth()
   const tepi = 10
+  const y = identitasPdf(d, dok.identitas ?? [], kopDokPdf(d, dok.kop), tepi)
   const lebar = opsi.lebarKolom ?? lebarPdf(dok.kolom, L - 2 * tepi)
   const kepala = kepalaDok(dok)
   const head: Array<Array<{ content: string; colSpan?: number; rowSpan?: number }>> = kepala.map(b =>

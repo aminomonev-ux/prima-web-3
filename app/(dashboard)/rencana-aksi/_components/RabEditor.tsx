@@ -4,17 +4,18 @@
 // "belum tersimpan" dihitung dari isi layar terhadap isi tersimpan (L79b), bukan bendera yang disetel tangan.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ArrowDown, ArrowUp, Calculator, ChevronLeft, ChevronRight, FileUp, FolderPlus, Lock, Plus, Save, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Calculator, ChevronLeft, ChevronRight, Download, FileUp, FolderPlus, Lock, Plus, Save, X } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DeleteButton from '@/components/ui/DeleteButton';
 import SoftSelect from '@/components/ui/SoftSelect';
 import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import { KunciMenu } from '@/components/ui/KunciTulis';
+import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import { useIngatkanBelumTersimpan, bolehTinggalkanHalaman } from '@/lib/shared/belum-tersimpan';
 import { bacaDesimal, bersihkanKetikan, tulisDesimal } from '@/lib/shared/desimal';
 import { kunciSumber, labelSumber, paguSubKegiatan, type Pagu } from '@/lib/renaksi/pagu';
 import {
-  BATAS_BARIS_RAB, BATAS_FAKTOR, BATAS_TINGKAT_RAB, alasanTolakRab, bacaRupiah, bandingPaguDokumen, barisBaru,
+  BATAS_BARIS_RAB, BATAS_FAKTOR, BATAS_TINGKAT_RAB, alasanTolakRab, bacaRupiah, bakukanKop, bandingPaguDokumen, barisBaru,
   jumlahRincian, kelompokkanRab, kunciSubRab, lipatRab, peringatanRab, rapikanTingkat, sidikRab, totalRab, tulisKoefisien, tulisRupiah, uidBaris, volumeBaris,
   type BarisRab, type FaktorKoefisien, type KopRab, type TampilanRab,
 } from '@/lib/renaksi/rab';
@@ -22,6 +23,7 @@ import { gabungRab, kalimatGabung, type BentrokRab, type HasilGabungRab, type Is
 import type { DokumenRab } from '@/lib/data/renaksi-rab';
 import { RabApiError, apiList, apiRabBaca, apiRabBuat, apiRabBuka, apiRabFinal, apiRabSaranRekening, apiRabSimpan } from '../_lib/api';
 import RabImporModal from './RabImporModal';
+import RabUnduhModal from './RabUnduhModal';
 
 type Notify = (pesan: string, jenis?: 'success' | 'info' | 'warning' | 'error') => void;
 type BarisForm = BarisRab & { kid: number };
@@ -352,6 +354,7 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
   const [muatKe, setMuatKe] = useState(0);
   const [tanya, setTanya] = useState<{ terbaru: { dokumen: DokumenRab; baris: BarisRab[] }; saya: IsiRab; bentrok: BentrokRab[] } | null>(null);
   const [tampilan, setTampilan] = useState<TampilanRab>('lengkap');
+  const [unduhBuka, setUnduhBuka] = useState(false);
   const [imporBuka, setImporBuka] = useState(false);
   const [pagu, setPagu] = useState<Pagu | null>(paguRenaksi);
 
@@ -615,6 +618,8 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
     : pagu?.total ?? null;
   const warnaSisa = banding.keadaan === 'lebih' ? 'text-[#E24B4A]' : banding.keadaan === 'pas' ? 'text-[#1D9E75]' : 'text-[#EF9F27]';
   const sebabFinalMati = kotor ? 'Simpan dulu perubahannya' : dokumen.yatim ? 'Sub kegiatannya tidak ada lagi di Rencana Aksi' : undefined;
+  // Yang diunduh isi TERSIMPAN (sama dengan salinan Drive) — selama ada perubahan belum tersimpan tombolnya mati.
+  const sebabUnduhMati = kotor ? 'Simpan dulu — unduhan memuat isi yang tersimpan' : !isi.some(adaIsi) ? 'Dokumen ini masih kosong' : undefined;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -763,6 +768,10 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
         )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {!bolehUbah && <span className="text-[12px] text-slate-500">Izin Anda di menu RAB hanya melihat.</span>}
+          <BukaDiDrive kunci={`renaksi:${tahun}:rab:${id}`} />
+          <PrimaButton variant="ghost" iconLeft={<Download size={14} />} disabled={!!sebabUnduhMati} onClick={() => setUnduhBuka(true)} data-tooltip={sebabUnduhMati}>
+            Unduh
+          </PrimaButton>
           {!final && (
             <PrimaButton variant="primary" menulis iconLeft={<Save size={14} />} disabled={mati || !kotor} onClick={() => void simpan()}
               data-tooltip={!kotor ? 'Belum ada perubahan' : undefined}>
@@ -790,6 +799,10 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
             setKoefisienKid(null); setImporBuka(false);
             notify(`Isi "${nama}" masuk ke layar. Periksa, lalu Simpan.`, 'info');
           }} />
+      )}
+      {unduhBuka && (
+        <RabUnduhModal dokumen={{ ...dokumen, ...bakukanKop(kop) }} baris={isi.filter(adaIsi)} kodeSub={dokumen.kode_sub}
+          tampilanAwal={tampilan} tingkatTerdalam={tingkatTerdalam} onTutup={() => setUnduhBuka(false)} notify={notify} />
       )}
       {tanya && (
         <ModalBentrok bentrok={tanya.bentrok} oleh={tanya.terbaru.dokumen.diubah_oleh === namaSaya ? null : tanya.terbaru.dokumen.diubah_oleh}

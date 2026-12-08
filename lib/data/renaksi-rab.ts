@@ -38,6 +38,8 @@ export interface DokumenRab {
   final_oleh: string | null;
   /** Sub kegiatannya tidak ada (lagi) di Renaksi tahun itu. */
   yatim: boolean;
+  /** Kode nomenklatur sub kegiatannya di Renaksi (boleh kosong) — dicetak di unduhan dan nama berkas Drive. */
+  kode_sub: string | null;
 }
 
 type BarisDb = Record<string, unknown>;
@@ -53,6 +55,7 @@ function keDokumen(r: BarisDb): DokumenRab {
     diubah_pada: (r.diubah_pada as string | null) ?? null, diubah_oleh: (r.diubah_oleh as string | null) ?? null,
     final_pada: (r.final_pada as string | null) ?? null, final_oleh: (r.final_oleh as string | null) ?? null,
     yatim: Number(r.yatim ?? 0) === 1,
+    kode_sub: (r.kode_sub as string | null) || null,
   };
 }
 
@@ -84,7 +87,12 @@ async function pilihDokumen(q: Penanya, tahun: number, id: number | null): Promi
              SELECT 1 FROM rencana_aksi r
              WHERE r.tahun = d.tahun AND r.level = 'sub-kegiatan' AND r.program = d.program
                AND COALESCE(r.kegiatan, '') = d.kegiatan AND COALESCE(r.sub_kegiatan, '') = d.sub_kegiatan
-           ) AS yatim
+           ) AS yatim,
+           (
+             SELECT MAX(r.kode) FROM rencana_aksi r
+             WHERE r.tahun = d.tahun AND r.level = 'sub-kegiatan' AND r.program = d.program
+               AND COALESCE(r.kegiatan, '') = d.kegiatan AND COALESCE(r.sub_kegiatan, '') = d.sub_kegiatan
+           ) AS kode_sub
     FROM renaksi_rab d
     LEFT JOIN (
       SELECT rab_id, SUM(jumlah) AS total, SUM(tipe = 'RINCIAN') AS rincian FROM renaksi_rab_baris GROUP BY rab_id
@@ -105,9 +113,40 @@ export async function bacaRab(tahun: number, id: number): Promise<{ dokumen: Dok
   const [dokumen] = await pilihDokumen(sql, tahun, id);
   if (!dokumen) return null;
   const baris = await queryMany<BarisDb>(sql`
-    SELECT uid, tipe, tingkat, uraian, rekening_kode, rekening_nama, koefisien, volume, satuan, harga_satuan, keterangan FROM renaksi_rab_baris WHERE rab_id = ${id} ORDER BY urutan, id
+    SELECT uid, tipe, tingkat, uraian, rekening_kode, rekening_nama, koefisien, volume, satuan, harga_satuan, keterangan
+    FROM renaksi_rab_baris WHERE rab_id = ${id} ORDER BY urutan, id
   `);
   return { dokumen, baris: baris.map(keBaris) };
+}
+
+/** Semua dokumen setahun beserta barisnya — bahan Rekap RAB (tombol Unduh dan salinan Drive). Dua kueri, bukan satu per dokumen. */
+export async function bacaSemuaRab(tahun: number): Promise<{ dokumen: DokumenRab[]; baris: Map<number, BarisRab[]> }> {
+  const dokumen = await pilihDokumen(sql, tahun, null);
+  const rows = await queryMany<BarisDb>(sql`
+    SELECT b.rab_id, b.uid, b.tipe, b.tingkat, b.uraian, b.rekening_kode, b.rekening_nama, b.koefisien, b.volume, b.satuan, b.harga_satuan, b.keterangan
+    FROM renaksi_rab_baris b JOIN renaksi_rab d ON d.id = b.rab_id
+    WHERE d.tahun = ${tahun} ORDER BY b.rab_id, b.urutan, b.id
+  `);
+  const baris = new Map<number, BarisRab[]>(dokumen.map(d => [d.id, []]));
+  for (const r of rows) baris.get(Number(r.rab_id))?.push(keBaris(r));
+  return { dokumen, baris };
+}
+
+export interface DirekturRab { nama: string; jabatan: string; pangkat: string | null; nip: string | null }
+
+/**
+ * Direktur tahun itu dari Master Pejabat PK (unit akar `pk_unit_kerja`) — HANYA dia. Master Pejabat PK memuat data
+ * pribadi semua pejabat dan berlantai SA/ADMIN; RAB tidak boleh jadi pintu samping ke daftar lengkapnya (konsep §8).
+ * Tidak jatuh ke tahun lain: Direktur tahun itu belum diisi = null.
+ */
+export async function direkturPk(tahun: number): Promise<DirekturRab | null> {
+  const [r] = await sql`
+    SELECT p.nama, p.jabatan, p.pangkat, p.nip
+    FROM pk_pejabat p JOIN pk_unit_kerja u ON u.nama_unit = p.unit_kerja
+    WHERE (u.atasan_default IS NULL OR u.atasan_default = '') AND u.active = 1 AND p.tahun = ${String(tahun)} AND p.is_active = 1
+    ORDER BY u.urutan, p.id LIMIT 1
+  ` as { nama: string; jabatan: string; pangkat: string | null; nip: string | null }[];
+  return r ? { nama: r.nama, jabatan: r.jabatan, pangkat: r.pangkat || null, nip: r.nip || null } : null;
 }
 
 async function assertJudulBelumAda(

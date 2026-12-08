@@ -15,7 +15,9 @@ export const GARIS_ISI = '..............................'
 /**
  * Isi kop dokumen. Baris 1–4 diisi berurutan dari `judul`, `subjudul`, instansi, `periode`
  * (yang kosong dilewati, sisa baris dibiarkan kosong); baris 5 = `keterangan` (versi/acuan/
- * cakupan, miring). Kepala tabel SELALU di baris 7 — pembaca impor bergantung padanya.
+ * cakupan, miring). Kepala tabel di baris 7 — pembaca impor bergantung padanya. Satu-satunya
+ * yang menggesernya: `DokTabel.identitas` (baris "Program : …" di antara kop dan kepala);
+ * pembaca berkas semacam itu mencari kepala lewat teksnya (`cariBarisKepala`).
  */
 export interface KopDok {
   judul: string
@@ -116,6 +118,49 @@ export function kopDokExcel(
     isi(ws.getRow(6).getCell(c), 'amber')
   }
   ws.getRow(6).height = 3
+}
+
+/** Satu baris identitas dokumen ("Sub Kegiatan : …") — di antara garis kop dan kepala tabel. */
+export interface IdentitasDok { label: string; nilai: string }
+export const teksIdentitas = (t: IdentitasDok): string => `${t.label} : ${t.nilai}`
+
+/** Baris identitas di Excel: satu sel selebar tabel, rata kiri. Pembaca impor mengenali "Label : nilai". */
+export function identitasExcel(
+  ws: ExcelJS.Worksheet,
+  baris: number,
+  kolTerakhir: number,
+  t: IdentitasDok,
+  bersih: (s: string) => ExcelJS.CellValue,
+): void {
+  const sel = ws.getRow(baris).getCell(1)
+  sel.value = bersih(teksIdentitas(t))
+  if (kolTerakhir > 1) ws.mergeCells(baris, 1, baris, kolTerakhir)
+  sel.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: argb('navy') } }
+  sel.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true }
+  let lebar = 0
+  for (let c = 1; c <= kolTerakhir; c++) lebar += ws.getColumn(c).width ?? 10
+  const baris_ = Math.max(1, Math.ceil(teksIdentitas(t).length / Math.max(20, lebar * 1.05)))
+  ws.getRow(baris).height = 14 * baris_
+}
+
+/** Baris identitas di PDF: label, titik dua, nilai (dibungkus). Memulangkan Y sesudahnya. */
+export function identitasPdf(doc: DokPdf, daftar: readonly IdentitasDok[], y: number, tepi = 10): number {
+  if (!daftar.length) return y
+  const L = doc.internal.pageSize.getWidth()
+  doc.setFontSize(8.5); doc.setTextColor(...rgb('navy'))
+  doc.setFont('helvetica', 'bold')
+  const xTitik = tepi + 1 + Math.max(...daftar.map(t => doc.getTextWidth(t.label))) + 2
+  let yy = y
+  for (const t of daftar) {
+    doc.setFont('helvetica', 'bold')
+    doc.text(t.label, tepi + 1, yy)
+    doc.text(':', xTitik, yy)
+    const baris = doc.splitTextToSize(t.nilai, L - tepi - (xTitik + 2.5))
+    doc.text(baris, xTitik + 2.5, yy)
+    yy += Math.max(1, baris.length) * 4
+  }
+  doc.setTextColor(0)
+  return yy + 2
 }
 
 /** Gaya satu sel kepala tabel (navy, teks putih). */

@@ -596,7 +596,7 @@ if (c) {
       && !!tautan['renaksi:2060:cetak'].terkirim && (await LT.bacaTautanLaporan([])) !== null, JSON.stringify(tautan))
     const rute = tanpaKomentar(sumber('app/api/laporan-drive/tautan/route.ts'))
     ok('H2 pagar per modul = pagar Unduh + sakelar: BLUD per menu, PK menu Riwayat, E-Anggaran menu RKO/Cetak, Usulan admin + Telaah/Verifikasi, IKI & LKJIP menu Unduh; tanpa panggilan Google',
-      rute.includes("return (kunci.split(':')[2] ?? '') !== 'cetak' || (await petaIzinRenaksi(s.userId, s.role)).cetak !== 'TIDAK';") && rute.includes("return g.ok && (await petaIzinIki(s.userId, s.role)).unduh !== 'TIDAK';")
+      rute.includes("return menu === null || (await petaIzinRenaksi(s.userId, s.role))[menu] !== 'TIDAK';") && rute.includes("return jenis === 'cetak' ? 'cetak' : jenis === 'rab' || jenis === 'rab-rekap' ? 'rab' : null;") && rute.includes("return g.ok && (await petaIzinIki(s.userId, s.role)).unduh !== 'TIDAK';")
       && rute.includes("return g.ok && (await petaIzinLkjip(s.userId, s.role)).unduh !== 'TIDAK';") && rute.includes("if (await kinerjaMati(s.role) || !(await hasAppAccess(s.userId, s.role, isKinerjaRole))) return false;")
       && rute.includes("(await petaIzinKinerja(s.userId, s.role))[menuKinerja(kunci.split(':')[2] ?? '')] !== 'TIDAK'")
       && rute.includes("!(await pkMati(s.role)) && bolehBukaPk(s.userId, s.role, 'riwayat')")
@@ -612,6 +612,8 @@ if (c) {
       ['app/(dashboard)/kinerja/_tabs/SskTab.tsx', ['`kinerja:${tahun}:rko:${activeSumber}`', '`kinerja:${tahun}:rko-murni:${activeSumber}`']],
       ['app/(dashboard)/rencana-aksi/_components/CetakPanel.tsx', ['`renaksi:${tahun}:cetak`']],
       ['app/(dashboard)/rencana-aksi/_components/MatrixBulananModal.tsx', ['`renaksi:${tahun}:matriks`']],
+      ['app/(dashboard)/rencana-aksi/_components/RabEditor.tsx', ['`renaksi:${tahun}:rab:${id}`']],
+      ['app/(dashboard)/rencana-aksi/_components/RabPanel.tsx', ['`renaksi:${d.tahun}:rab:${d.id}`', '`renaksi:${tahun}:rab-rekap`']],
       ['app/(dashboard)/iki/[id]/editor-client.tsx', ['`iki:${doc.id}`']],
       ['app/(dashboard)/perjanjian-kinerja/riwayat/riwayat-client.tsx', ["r.status === 'FINAL' ? `pk:${r.id}` : null"]],
       ['app/(dashboard)/lkjip/lkjip-client.tsx', ["`lkjip:${d.id}:${d.status === 'FINAL' ? 'final' : 'terkini'}`"]],
@@ -626,7 +628,7 @@ if (c) {
     ok('H3 tiap layar memasang BukaDiDrive dengan kunci yang dipakai penyedianya',
       kurang.length === 0
       && ["`kinerja:${t.tahun}:rekap`", "`kinerja:${t.tahun}:rekap-murni`", "`kinerja:${t.tahun}:realisasi:${s}`", "`kinerja:${t.tahun}:rko:${s}`", "`kinerja:${t.tahun}:rko-murni:${s}`"].every(x => sumber('lib/data/laporan-drive-kinerja.ts').includes(x))
-      && ["`renaksi:${tahun}:cetak`", "`renaksi:${tahun}:matriks`"].every(x => sumber('lib/data/laporan-drive-renaksi.ts').includes(x))
+      && ["`renaksi:${tahun}:cetak`", "`renaksi:${tahun}:matriks`", "`renaksi:${tahun}:rab:${d.id}`", "`renaksi:${tahun}:rab-rekap`"].every(x => sumber('lib/data/laporan-drive-renaksi.ts').includes(x))
       && sumber('lib/data/laporan-drive-usulan.ts').includes('`usulan:${tahun}`')
       && ['`blud:${t.tahun}:dpa`', '`blud:${t.tahun}:dpa-perubahan`', '`blud:${t.tahun}:pergeseran`', '`blud:${t.tahun}:rekap-pj-dpa`', '`blud:${t.tahun}:rekap-pj-pergeseran`', '`blud:${t.tahun}:realisasi-pj`', '`blud:${t.tahun}:spj:${b}`'].every(x => sumber('lib/data/laporan-drive-blud.ts').includes(x))
       && sumber('lib/data/laporan-drive-lkjip.ts').includes(':terkini') && sumber('lib/data/laporan-drive-lkjip.ts').includes(':final'),

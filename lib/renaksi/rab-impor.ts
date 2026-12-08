@@ -96,7 +96,7 @@ export function cocokSubKegiatan(kop: KopBerkas | null, sub_kegiatan: string): C
   return kunciNamaSub(kop.sub_kegiatan) === kunciNamaSub(sub_kegiatan) ? 'sama' : 'beda';
 }
 
-type Peran = 'no' | 'kode' | 'uraian' | 'alamat' | 'koefisien' | 'volume' | 'satuan' | 'harga' | 'jumlah' | 'keterangan';
+type Peran = 'no' | 'kode' | 'uraian' | 'alamat' | 'koefisien' | 'volume' | 'satuan' | 'harga' | 'jumlah' | 'total' | 'rekening' | 'keterangan';
 function peranJudul(s: string): Peran | null {
   const k = kunci(s);
   if (!k) return null;
@@ -108,7 +108,10 @@ function peranJudul(s: string): Peran | null {
   if (k === 'volume' || k === 'vol') return 'volume';
   if (k === 'satuan') return 'satuan';
   if (k.startsWith('harga')) return 'harga';
-  if (k.startsWith('jumlah') || k.startsWith('total')) return 'jumlah';
+  if (k.startsWith('jumlah')) return 'jumlah';
+  // Berkas kantor dan unduhan PRIMA memisah JUMLAH (rincian) dari TOTAL (kelompok & penutup).
+  if (k.startsWith('total')) return 'total';
+  if (k.startsWith('rekening')) return 'rekening';
   if (k.startsWith('keterangan') || k === 'ket') return 'keterangan';
   return null;
 }
@@ -117,15 +120,23 @@ const LABEL_KOP: Record<string, keyof Omit<KopBerkas, 'kodeSub'>> = {
   program: 'program', kegiatan: 'kegiatan', 'sub kegiatan': 'sub_kegiatan', 'indikator kegiatan': 'indikator', indikator: 'indikator',
 };
 
-/** Baris "Program | 01 - …" di atas tabel. Hanya label yang berdiri sendiri di sel pertamanya yang dihitung. */
+/**
+ * Baris "Program | 01 - …" di atas tabel: label berdiri sendiri di sel pertamanya, atau label dan nilainya dalam
+ * SATU sel ("Program : 01 - …" — bentuk unduhan PRIMA dan banyak berkas kantor).
+ */
 function bacaKop(kisi: readonly string[][], sampai: number): KopBerkas | null {
   const kop: KopBerkas = { program: '', kegiatan: '', sub_kegiatan: '', kodeSub: '', indikator: '' };
   let ada = false;
   for (let r = 0; r < sampai; r++) {
     const sel = kisi[r].map(rapi).filter(Boolean);
-    const isian = LABEL_KOP[kunci(sel[0] ?? '').replace(/\s*:$/, '')];
-    if (!isian || sel.length < 2) continue;
-    const nilai = sel.slice(1).join(' ').replace(/^:\s*/, '');
+    let label = sel[0] ?? '', nilai = sel.slice(1).join(' ').replace(/^:\s*/, '');
+    if (sel.length === 1) {
+      const m = /^([^:]{3,30}?)\s*:\s*(.+)$/.exec(label);
+      if (!m) continue;
+      label = m[1]; nilai = m[2];
+    }
+    const isian = LABEL_KOP[kunci(label)];
+    if (!isian || !nilai) continue;
     if (isian === 'indikator') { kop.indikator = nilai; continue; }
     const { kode, nama } = pisahKodeNama(nilai);
     kop[isian] = nama;
@@ -136,6 +147,16 @@ function bacaKop(kisi: readonly string[][], sampai: number): KopBerkas | null {
 }
 
 const KODE = /^\d+(\.\d+)+$/;
+const NOMOR_KELOMPOK = /^[A-Z]{1,2}((\.\d+)*)$/;
+
+/** Sel "Rekening Belanja": "kode - nama", kode saja, atau nama saja. */
+function rekeningDariTeks(s: string): { kode: string; nama: string } | null {
+  const t = rapi(s);
+  if (!t) return null;
+  const p = pisahKodeNama(t);
+  if (p.kode) return p;
+  return /^[\d.]+$/.test(t) ? { kode: t, nama: '' } : { kode: '', nama: t };
+}
 
 /**
  * Kisi sel → isi dokumen. Kolom dikenali dari TEKS judulnya (boleh dua baris judul), bukan letaknya.
@@ -148,9 +169,11 @@ export function susunRabDariKisi(kisi: readonly string[][], gaya: GayaAngka): Ha
   for (let r = 0; r < Math.min(kisi.length, 80) && kepala < 0; r++) {
     const calon = new Map<Peran, number>();
     for (const rr of [r, r + 1]) (kisi[rr] ?? []).forEach((s, c) => { const p = peranJudul(s); if (p && !calon.has(p)) calon.set(p, c); });
-    if (calon.has('uraian') && (kisi[r] ?? []).some(s => peranJudul(s) === 'uraian') && calon.has('jumlah') && (calon.has('volume') || calon.has('harga'))) {
+    if (calon.has('uraian') && (kisi[r] ?? []).some(s => peranJudul(s) === 'uraian') && (calon.has('jumlah') || calon.has('total')) && (calon.has('volume') || calon.has('harga'))) {
       kepala = r;
       for (const [p, c] of calon) peta.set(p, c);
+      // Hanya satu kolom nilai dan judulnya "Total": itulah kolom jumlahnya.
+      if (!peta.has('jumlah')) { peta.set('jumlah', peta.get('total')!); peta.delete('total'); }
     }
   }
   if (kepala < 0) throw new BerkasRabError('Tabel rincian tidak ditemukan. Berkas harus punya kolom Uraian, Volume atau Harga Satuan, dan Jumlah.');
@@ -176,7 +199,7 @@ export function susunRabDariKisi(kisi: readonly string[][], gaya: GayaAngka): Ha
     const harga = angka(b, 'harga');
     return {
       uid: '', tipe: 'RINCIAN', tingkat: 1, uraian: potong(uraian, 500),
-      rekening_kode: rekening?.kode || null, rekening_nama: rekening ? potong(rekening.nama, 255) : null,
+      rekening_kode: rekening?.kode || null, rekening_nama: rekening?.nama ? potong(rekening.nama, 255) : null,
       koefisien, volume: angka(b, 'volume'), satuan: potong(sel(b, 'satuan'), 50) || null,
       harga_satuan: harga == null ? null : Math.round(harga), keterangan: potong(ket, 255) || null,
     };
@@ -209,17 +232,23 @@ export function susunRabDariKisi(kisi: readonly string[][], gaya: GayaAngka): Ha
       jumlahBerkas.push(angka(b, 'jumlah'));
     }
   } else {
+    const berangka = (b: readonly string[]) => angka(b, 'volume') != null || angka(b, 'harga') != null || !!koefisienDariTeks(sel(b, 'koefisien'), gaya);
+    // Unduhan PRIMA menomori kelompok dengan huruf (A, A.1) dan SEMUA rincian dengan angka. Di berkas berbentuk begitu,
+    // baris bernomor angka yang belum punya volume & harga adalah rincian yang belum lengkap — bukan kelompok.
+    const isi = data.filter(b => sel(b, 'uraian') && !/^(jumlah|total)\b/i.test(sel(b, 'uraian')));
+    const rincianBernomor = isi.some(b => !berangka(b) && NOMOR_KELOMPOK.test(sel(b, 'no')))
+      && isi.filter(berangka).length > 0 && isi.filter(berangka).every(b => /^\d+$/.test(sel(b, 'no')));
     for (const b of data) {
       const uraian = sel(b, 'uraian'), no = sel(b, 'no');
-      const vol = angka(b, 'volume'), harga = angka(b, 'harga'), jml = angka(b, 'jumlah');
+      const vol = angka(b, 'volume'), harga = angka(b, 'harga'), jml = angka(b, 'jumlah') ?? angka(b, 'total');
       if (/^(jumlah|total)\b/i.test(uraian) || (!uraian && /^(jumlah|total)\b/i.test(no))) { totalBerkas = jml; break; }
       if (!uraian) continue;
       if (/^\(?\d+\)?$/.test(uraian) && (b.filter(s => /^\(?\d+\)?$/.test(rapi(s))).length >= 3)) continue;   // baris nomor kolom (1) (2) (3)
-      if (vol != null || harga != null || koefisienDariTeks(sel(b, 'koefisien'), gaya)) {
+      if (vol != null || harga != null || koefisienDariTeks(sel(b, 'koefisien'), gaya) || (rincianBernomor && /^\d+$/.test(no))) {
         const kode = sel(b, 'kode');
-        baris.push(rincian(b, uraian, kode ? { kode, nama: '' } : null)); jumlahBerkas.push(jml);
+        baris.push(rincian(b, uraian, rekeningDariTeks(sel(b, 'rekening')) ?? (kode ? { kode, nama: '' } : null))); jumlahBerkas.push(jml);
       } else {
-        const m = /^[A-Z]{1,2}((\.\d+)*)$/.exec(no);
+        const m = NOMOR_KELOMPOK.exec(no);
         baris.push({ ...rincian(b, uraian, null), tipe: 'KELOMPOK', tingkat: m ? 1 + (m[1].match(/\./g)?.length ?? 0) : 1, satuan: null, keterangan: potong(sel(b, 'keterangan'), 255) || null });
         jumlahBerkas.push(jml);
       }
