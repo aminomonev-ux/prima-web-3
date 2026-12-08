@@ -1452,6 +1452,7 @@ supaya PDF Perjanjian Kinerja bisa dibuat; tidak perlu build ulang untuk itu.
   Laporan modul di Drive (sesudahnya, kapan saja): `migration-drive-laporan.sql` (tabel baru, aman diulang) → tugas `drive-laporan` (§9.2).
   RAB sub kegiatan Rencana Aksi (2026-12-08): `migration-renaksi-rab.sql` (dua tabel baru, aman diulang) — jalankan SEBELUM
   kodenya dipasang: menu RAB, hapus indikator sub kegiatan, ganti nama di Data Entry, dan Impor Renaksi membaca tabelnya.
+  Lalu `migration-renaksi-rab-uid-tingkat.sql` (kolom identitas & tingkat baris RAB; sekali saja — diulang = galat 1060, aman diabaikan).
 - Isian `.env.local` bukan SQL — jangan dijalankan di HeidiSQL (§6).
 - Migrasi perbaikan akses 2026-09-14 — keduanya aman diulang:
   `migration-hapus-sakelar-yatim.sql` (buang tiga sakelar tanpa modul) dan

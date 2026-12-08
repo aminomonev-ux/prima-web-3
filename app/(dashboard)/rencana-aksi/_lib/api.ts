@@ -278,6 +278,20 @@ export async function apiRabHapus(tahun: number, id: number, expected_version: n
   await rabJson(r);
 }
 
+export async function apiRabFinal(tahun: number, id: number, expected_version: number): Promise<number> {
+  const r = await fetch('/api/rencana-aksi/rab/final', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tahun, id, expected_version }),
+  });
+  return (await rabJson<{ version: number }>(r)).version;
+}
+
+export async function apiRabBuka(tahun: number, id: number, expected_version: number, alasan: string): Promise<number> {
+  const r = await fetch('/api/rencana-aksi/rab/final', {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tahun, id, expected_version, alasan }),
+  });
+  return (await rabJson<{ version: number }>(r)).version;
+}
+
 export async function apiRabSaranRekening(cari: string, signal?: AbortSignal): Promise<{ kode: string; uraian: string }[]> {
   const r = await fetch(`/api/rencana-aksi/rab?rekening=${encodeURIComponent(cari)}`, { cache: 'no-store', signal });
   return (await rabJson<{ saran: { kode: string; uraian: string }[] }>(r)).saran;

@@ -8,10 +8,11 @@ import { readFileSync } from 'node:fs'
 import { sql, queryOne } from '../lib/data/db'
 import {
   AMBANG_TURUN_RAB, BATAS_BARIS_RAB, alasanTolakRab, bacaRupiah, bakukanBaris, bandingPaguDokumen, barisBaru, bebanDokumen,
-  hurufKelompok, jumlahRincian, kelompokkanRab, kunciSubRab, peringatanRab, ringkasSub, sidikRab, subMelebihiPagu, totalRab,
-  tulisKoefisien, tulisRupiah, volumeBaris, volumeDariKoefisien, type BarisRab, type KopRab, type RingkasDokumen,
+  hurufKelompok, jumlahRincian, kelompokkanRab, kunciSubRab, pastikanUid, peringatanRab, rapikanTingkat, ringkasSub, sidikRab, subMelebihiPagu, totalRab,
+  tulisKoefisien, tulisRupiah, uidBaris, volumeBaris, volumeDariKoefisien, BATAS_TINGKAT_RAB, type BarisRab, type KopRab, type RingkasDokumen,
 } from '../lib/renaksi/rab'
-import { RabError, bacaRab, buatRab, daftarRab, hapusRab, saranRekening, simpanRab } from '../lib/data/renaksi-rab'
+import { RabError, bacaRab, buatRab, bukaRab, daftarRab, finalkanRab, hapusRab, saranRekening, simpanRab } from '../lib/data/renaksi-rab'
+import { RaPaguError } from '../lib/data/renaksi-pagu'
 import { RaMasihPunyaRabError, RaRabJadiYatimError } from '../lib/data/renaksi-rab-kait'
 import { upsertRencanaAksi, getRencanaAksiById, deleteRencanaAksi, ubahPaguPerubahan } from '../lib/data/rencana-aksi'
 import { commitImportRenaksi, type CommitRow } from '../lib/renaksi/import-data'
@@ -51,7 +52,7 @@ const urut = (teks: string, ...potongan: string[]) => {
 }
 
 const rincian = (uraian: string, isi: Partial<BarisRab> = {}): BarisRab => ({ ...barisBaru('RINCIAN'), uraian, ...isi })
-const kelompok = (uraian: string): BarisRab => ({ ...barisBaru('KELOMPOK'), uraian })
+const kelompok = (uraian: string, tingkat = 1): BarisRab => ({ ...barisBaru('KELOMPOK', tingkat), uraian })
 const KOP: KopRab = { judul: '', sumber: '', pagu: null, catatan: null }
 
 // ── A. Aturan murni ───────────────────────────────────────────────────────────
@@ -68,7 +69,7 @@ console.log('\nA. Aturan murni')
     && jumlahRincian(rincian('x', { volume: 0, harga_satuan: 5 })) === 0)
   ok('A6 baris kelompok tidak punya jumlah walau membawa angka', jumlahRincian({ ...kelompok('K'), volume: 2, harga_satuan: 5 }) === null)
 
-  const b = bakukanBaris({ tipe: 'RINCIAN', uraian: '  Snack   rapat ', rekening_kode: ' ', rekening_nama: null, koefisien: [{ n: 10, s: ' org ' }, { n: 0, s: 'x' }], volume: 777, satuan: ' OK ', harga_satuan: 15000.4, keterangan: '' })
+  const b = bakukanBaris({ uid: '', tingkat: 1, tipe: 'RINCIAN', uraian: '  Snack   rapat ', rekening_kode: ' ', rekening_nama: null, koefisien: [{ n: 10, s: ' org ' }, { n: 0, s: 'x' }], volume: 777, satuan: ' OK ', harga_satuan: 15000.4, keterangan: '' })
   ok('A7 bentuk baku: teks dirapikan, kosong jadi null, volume = hasil koefisien (isian klien diabaikan)',
     b.uraian === 'Snack rapat' && b.rekening_kode === null && b.volume === 10 && b.satuan === 'OK' && b.harga_satuan === 15000
     && b.keterangan === null && JSON.stringify(b.koefisien) === '[{"n":10,"s":"org"}]', JSON.stringify(b))
@@ -85,9 +86,9 @@ console.log('\nA. Aturan murni')
   const pohon = [rincian('lepas', { volume: 1, harga_satuan: 7 }), kelompok('A'), rincian('a1', { volume: 2, harga_satuan: 100 }), rincian('a2', { volume: 1, harga_satuan: 50 }), kelompok('B'), kelompok('C'), rincian('c1', { volume: 1, harga_satuan: 1 })]
   const kel = kelompokkanRab(pohon)
   ok('A11 rincian milik kelompok terdekat di atasnya; yang mendahului kelompok pertama berindeks -1',
-    kel.length === 4 && kel[0].indeks === -1 && kel[0].nomor === -1 && kel[0].total === 7
-    && kel[1].indeks === 1 && kel[1].nomor === 0 && JSON.stringify(kel[1].rincian) === '[2,3]' && kel[1].total === 250
-    && kel[2].rincian.length === 0 && kel[3].nomor === 2 && kel[3].total === 1, JSON.stringify(kel))
+    kel.length === 4 && kel[0].indeks === -1 && kel[0].nomor === '' && kel[0].total === 7
+    && kel[1].indeks === 1 && kel[1].nomor === 'A' && JSON.stringify(kel[1].rincian) === '[2,3]' && kel[1].total === 250
+    && kel[2].rincian.length === 0 && kel[3].nomor === 'C' && kel[3].total === 1, JSON.stringify(kel))
   ok('A12 total dokumen = jumlah semua rincian', totalRab(pohon) === 258)
   ok('A13 huruf kelompok A…Z, AA, AB', hurufKelompok(0) === 'A' && hurufKelompok(25) === 'Z' && hurufKelompok(26) === 'AA' && hurufKelompok(27) === 'AB')
   ok('A14 koefisien ditulis "240 orang × 3 kali"', tulisKoefisien([{ n: 240, s: 'orang' }, { n: 3, s: 'kali' }]) === '240 orang × 3 kali')
@@ -133,6 +134,37 @@ console.log('\nA. Aturan murni')
     bacaRupiah('15.000') === 15000 && bacaRupiah('Rp 15.000,00') === 15000 && bacaRupiah('15000') === 15000 && bacaRupiah('1.00') === 100
     && bacaRupiah('1.500,5') === 1501 && bacaRupiah('15,000') === 15000 && bacaRupiah('') === null && bacaRupiah('abc') === null
     && tulisRupiah(1250000) === '1.250.000' && tulisRupiah(null) === '')
+  // Dokumen bertingkat (konsep §18): kelompok di dalam kelompok, jumlah tiap tingkat.
+  const pohon2 = [
+    kelompok('Belanja Pegawai', 1), kelompok('Gaji dan Tunjangan', 2), kelompok('Gaji Pokok', 3), rincian('PNS', { volume: 1, harga_satuan: 100 }), rincian('PPPK', { volume: 1, harga_satuan: 50 }),
+    kelompok('Tunjangan Keluarga', 3), rincian('PNS', { volume: 2, harga_satuan: 10 }), kelompok('Tambahan Penghasilan', 2), rincian('TPP', { volume: 1, harga_satuan: 7 }),
+    rincian('langsung di tingkat 2', { volume: 1, harga_satuan: 3 }), kelompok('Belanja Modal', 1), rincian('Alat', { volume: 1, harga_satuan: 1000 }),
+  ]
+  const k2 = kelompokkanRab(pohon2)
+  const cari = (nama: string) => k2.find(k => k.indeks >= 0 && pohon2[k.indeks].uraian === nama)!
+  ok('A27 kelompok bertingkat: nomor A, A.1, A.1.1, A.1.2, A.2, B',
+    k2.map(k => k.nomor).join(' ') === 'A A.1 A.1.1 A.1.2 A.2 B', k2.map(k => k.nomor).join(' '))
+  ok('A28 jumlah kelompok memuat seluruh kelompok di bawahnya; rincian langsung hanya miliknya sendiri',
+    cari('Belanja Pegawai').total === 180 && cari('Gaji dan Tunjangan').total === 170 && cari('Gaji Pokok').total === 150 && cari('Tambahan Penghasilan').total === 10
+    && cari('Belanja Modal').total === 1000 && cari('Belanja Pegawai').rincian.length === 0 && cari('Tambahan Penghasilan').rincian.length === 2
+    && cari('Gaji Pokok').induk === cari('Gaji dan Tunjangan').indeks && cari('Belanja Pegawai').anak === 2 && totalRab(pohon2) === 1180,
+    JSON.stringify(k2.map(k => [k.nomor, k.total, k.rincian.length])))
+  ok('A29 kelompok yang hanya berisi anak kelompok tidak disebut "belum punya rincian"; yang benar-benar kosong tetap disebut',
+    !peringatanRab(pohon2).some(x => /belum punya rincian/.test(x.pesan))
+    && peringatanRab([kelompok('A', 1), kelompok('B', 2)]).filter(x => /belum punya rincian/.test(x.pesan)).map(x => x.indeks).join() === '1')
+  const lompat = rapikanTingkat([kelompok('x', 3), kelompok('y', 5), rincian('r'), kelompok('z', 2), kelompok('w', 99)])
+  ok('A30 tingkat tidak boleh melompat: yang pertama 1, berikutnya paling dalam satu di bawah kelompok sebelumnya',
+    lompat.filter(x => x.tipe === 'KELOMPOK').map(x => x.tingkat).join() === '1,2,2,3')
+  ok(`A31 tingkat dibatasi ${BATAS_TINGKAT_RAB} dan rincian selalu bertingkat 1 di bentuk baku`,
+    bakukanBaris(kelompok('x', 99)).tingkat === BATAS_TINGKAT_RAB && bakukanBaris(kelompok('x', 0)).tingkat === 1 && bakukanBaris({ ...rincian('r'), tingkat: 5 }).tingkat === 1)
+  ok('A32 sidik: uid bukan isi (tidak dianggap perubahan), tingkat adalah isi',
+    sidikRab(KOP, [{ ...kelompok('A'), uid: 'aaa' }]) === sidikRab(KOP, [{ ...kelompok('A'), uid: 'bbb' }])
+    && sidikRab(KOP, [kelompok('A', 1), kelompok('B', 1)]) !== sidikRab(KOP, [kelompok('A', 1), kelompok('B', 2)]))
+  const beruid = pastikanUid([{ ...rincian('a'), uid: 'tetap1' }, rincian('b'), { ...rincian('c'), uid: 'tetap1' }, { ...rincian('d'), uid: 'tetap2' }])
+  ok('A33 uid: yang kosong dan yang kembar diberi baru, yang sah tidak disentuh; bentuknya 12 huruf a-z0-9',
+    beruid[0].uid === 'tetap1' && beruid[3].uid === 'tetap2' && new Set(beruid.map(x => x.uid)).size === 4
+    && /^[a-z0-9]{12}$/.test(beruid[1].uid) && /^[a-z0-9]{12}$/.test(uidBaris()) && bakukanBaris({ ...rincian('x'), uid: 'ADA SPASI' }).uid === '')
+
   ok('A26 menu RAB: bawaan Ubah untuk semua peran, bisa dipersempit, bukan pintu modul',
     (MENU_RENAKSI as readonly string[]).includes('rab') && bolehEdit('PROGRAM', 'rab') && izinMenu('PROGRAM', 'rab', 'LIHAT') === 'LIHAT' && izinMenu('PROGRAM', 'rab', 'TIDAK') === 'TIDAK')
 }
@@ -198,6 +230,7 @@ if (adaDb) {
     ok('B8 volume ber-koefisien ditulis hasil kalinya, bukan kiriman klien; koefisien & rekening kembali utuh',
       t1.baris[1].volume === 720 && JSON.stringify(t1.baris[1].koefisien) === '[{"n":240,"s":"orang"},{"n":3,"s":"kali"}]'
       && t1.baris[1].rekening_kode === '5.1.02.01.01.0026' && t1.baris[2].volume === 2.5 && t1.baris[5].harga_satuan === null, JSON.stringify(t1.baris[1]))
+    ok('B8b tiap baris mendapat uid dari server (unik per dokumen) walau pengirim tidak membawanya', t1.baris.every(x => /^[a-z0-9]{12}$/.test(x.uid)) && new Set(t1.baris.map(x => x.uid)).size === t1.baris.length)
     ok('B9 daftar membawa total, jumlah rincian, pagu dokumen', t1.dokumen.total === s1.total && t1.dokumen.rincian === 4 && t1.dokumen.pagu === 2_000_000)
     const jumlahDb = await satu<{ j: number | null }>(sql`SELECT jumlah AS j FROM renaksi_rab_baris WHERE rab_id = ${id} AND uraian = 'Belum dihargai'`)
     ok('B10 rincian tanpa harga tersimpan berjumlah NULL, bukan 0', jumlahDb.j === null)
@@ -221,7 +254,16 @@ if (adaDb) {
     ok('B18b dokumen kecil (di bawah ambang) yang dikosongkan tetap ditanyakan dulu', await kodeGalat(() => simpan(id, s3.version + 1, [])) === 'BARIS_BERKURANG' && await barisDb(id) === 7)
     const s4 = await simpan(id, s3.version + 1, [], { force: true })
     ok('B19 dengan pernyataan sengaja (force) pengosongan diterima', s4.berubah && await barisDb(id) === 0 && s4.total === 0)
-    const s5 = await simpan(id, s4.version, banyak.slice(0, 3))
+    const s5a = await simpan(id, s4.version, [kelompok('Induk', 1), kelompok('Anak', 2), { ...rincian('Dalam', { volume: 1, harga_satuan: 5 }), uid: 'uidsendiri01' }, kelompok('Melompat', 7)])
+    const t5 = (await bacaRab(T, id))!.baris
+    ok('B19b tingkat kelompok tersimpan dan dirapikan server (7 sesudah 2 menjadi 3); uid kiriman layar dipertahankan',
+      s5a.berubah && t5.map(x => x.tingkat).join() === '1,2,1,3' && t5[2].uid === 'uidsendiri01', JSON.stringify(t5.map(x => [x.tingkat, x.uid])))
+    const s5b = await simpan(id, s5a.version, [t5[0], { ...t5[2], harga_satuan: 9 }, t5[1], t5[3]])
+    const t5b = (await bacaRab(T, id))!.baris
+    ok('B19c uid bertahan lintas simpanan walau baris berpindah dan isinya berubah', s5b.berubah && t5b[1].uid === 'uidsendiri01' && t5b[1].harga_satuan === 9 && t5b[2].uid === t5[1].uid)
+    ok('B19d uid kembar dalam satu dokumen ditolak indeks unik, bukan tertulis dua kali',
+      (await tangkap(async () => { await sql`INSERT INTO renaksi_rab_baris (rab_id, urutan, uid, tipe, uraian) VALUES (${id}, 99, 'uidsendiri01', 'RINCIAN', 'kembar')` }) as { code?: string })?.code === 'ER_DUP_ENTRY')
+    const s5 = await simpan(id, s5b.version, banyak.slice(0, 3))
 
     // Ganti nama di Data Entry menjalar ke dokumen RAB.
     const vS1 = (await getRencanaAksiById(idS1))!.version
@@ -258,14 +300,43 @@ if (adaDb) {
 
     // Hapus dokumen.
     ok('B29 hapus dengan angka kunci basi ditolak', await kodeGalat(() => hapusRab(T, id, 0)) === 'VERSION_CONFLICT' && !!(await dokDb(id)))
-    await sql`UPDATE renaksi_rab SET status = 'FINAL' WHERE id = ${id2}`
-    ok('B30 dokumen FINAL tidak bisa disimpan maupun dihapus',
-      await kodeGalat(() => simpan(id2, 0, [], { judul: 'Promosi Kesehatan', sumber: 'BLUD', pagu: 1 })) === 'RAB_FINAL' && await kodeGalat(() => hapusRab(T, id2, 0)) === 'RAB_FINAL')
-    await sql`UPDATE renaksi_rab SET status = 'DRAFT' WHERE id = ${id2}`
+    // Finalisasi (konsep §18): id2 berpagu 5.000.000, sumber BLUD.
+    const P = { judul: 'Promosi Kesehatan', sumber: 'BLUD', pagu: 5_000_000 }
+    ok('B30a dokumen tanpa rincian belum bisa difinalkan', await kodeGalat(() => finalkanRab(T, id2, 0, uid)) === 'RAB_KOSONG')
+    const f1 = await simpan(id2, 0, [kelompok('K'), rincian('lengkap', { volume: 2, harga_satuan: 1_000_000 }), rincian('belum', { volume: 1 })], P)
+    const eLengkap = await tangkap(() => finalkanRab(T, id2, f1.version, uid))
+    ok('B30b rincian yang jumlahnya belum bisa dihitung menahan finalisasi, menyebut jumlahnya', eLengkap instanceof RabError && eLengkap.kode === 'RINCIAN_BELUM_LENGKAP' && eLengkap.data.jumlah === 1, String(eLengkap))
+    const f2 = await simpan(id2, f1.version, [kelompok('K'), rincian('lengkap', { volume: 6, harga_satuan: 1_000_000 })], P)
+    const eLebih = await tangkap(() => finalkanRab(T, id2, f2.version, uid))
+    ok('B30c total melebihi pagu dokumen menahan finalisasi', eLebih instanceof RabError && eLebih.kode === 'MELEBIHI_PAGU' && eLebih.data.total === 6_000_000 && eLebih.data.pagu === 5_000_000, String(eLebih))
+    const f3 = await simpan(id2, f2.version, [kelompok('K'), rincian('lengkap', { volume: 4, harga_satuan: 1_000_000 })], P)
+    ok('B30d angka kunci basi menahan finalisasi', await kodeGalat(() => finalkanRab(T, id2, f2.version, uid)) === 'VERSION_CONFLICT')
+    await sql`UPDATE renaksi_rab SET updated_at = '2001-02-03 04:05:06' WHERE id = ${id2}`
+    const ubahSebelum = (await dokDb(id2))?.ubah
+    const fin = await finalkanRab(T, id2, f3.version, uid)
+    const dFin = (await bacaRab(T, id2))!.dokumen
+    ok('B30e total di bawah pagu boleh difinalkan: status FINAL, versi naik, pemfinal & waktunya tercatat, "diubah pada" tidak ikut bergeser',
+      fin.version === f3.version + 1 && fin.total === 4_000_000 && dFin.status === 'FINAL' && dFin.version === fin.version && !!dFin.final_pada && !!dFin.final_oleh
+      && (await dokDb(id2))?.ubah === ubahSebelum && String(ubahSebelum).startsWith('2001-02-03'), JSON.stringify(dFin))
+    ok('B30 dokumen FINAL tidak bisa disimpan, dihapus, maupun difinalkan lagi',
+      await kodeGalat(() => simpan(id2, fin.version, [], P)) === 'RAB_FINAL' && await kodeGalat(() => hapusRab(T, id2, fin.version)) === 'RAB_FINAL'
+      && await kodeGalat(() => finalkanRab(T, id2, fin.version, uid)) === 'RAB_FINAL')
+    ok('B30f simpanan dari tab yang dibuka sebelum finalisasi (angka kunci lama) tidak pernah mengubah dokumen final',
+      await kodeGalat(() => simpan(id2, f3.version, [rincian('menyelip', { volume: 1, harga_satuan: 1 })], P)) === 'VERSION_CONFLICT' && await barisDb(id2) === 2)
+    ok('B30g buka kembali: angka kunci basi ditolak; dokumen draf ditolak', await kodeGalat(() => bukaRab(T, id2, f3.version)) === 'VERSION_CONFLICT' && await kodeGalat(() => bukaRab(T, id, s6.version)) === 'BUKAN_FINAL')
+    await sql`UPDATE renaksi_rab SET updated_at = '2001-02-03 04:05:06' WHERE id = ${id2}`
+    const buka = await bukaRab(T, id2, fin.version)
+    const dBuka = (await bacaRab(T, id2))!.dokumen
+    ok('B30h buka kembali: jadi draf lagi, versi naik, jejak finalnya dikosongkan', buka.version === fin.version + 1 && dBuka.status === 'DRAFT' && dBuka.final_pada === null && dBuka.final_oleh === null && String((await dokDb(id2))?.ubah).startsWith('2001-02-03'))
+    const eBatal = await tangkap(() => ubahPaguPerubahan(T, 'batal', uid))
+    ok('B30i babak Perubahan tidak bisa dibatalkan selama ada dokumen RAB Perubahan (menyebut jumlahnya)',
+      eBatal instanceof RaPaguError && eBatal.kode === 'RAB_PERUBAHAN_ADA' && /1 dokumen RAB Perubahan/.test(eBatal.message), String(eBatal))
     const h = await hapusRab(T, id, s6.version)
     ok('B31 hapus draf membuang dokumen beserta barisnya dan memulangkan labelnya', h.baris === 3 && h.label === 'SUB RAB BARU' && !(await dokDb(id)) && await barisDb(id) === 0, JSON.stringify(h))
     ok('B32 dokumen yang sudah dihapus dijawab TIDAK_ADA', await kodeGalat(() => hapusRab(T, id, s6.version)) === 'TIDAK_ADA' && await bacaRab(T, id) === null)
-    await hapusRab(T, id2, 0); await hapusRab(T, idP, 0)
+    await hapusRab(T, id2, buka.version); await hapusRab(T, idP, 0)
+    const batal = await tangkap(() => ubahPaguPerubahan(T, 'batal', uid))
+    ok('B32b sesudah dokumen RAB Perubahan-nya dihapus, babak Perubahan bisa dibatalkan', !(batal instanceof Error) && (batal as { aktif: boolean }).aktif === false, String(batal))
     await deleteRencanaAksi((await getRencanaAksiById(idS1))!)
     ok('B33 sesudah semua dokumennya dihapus, indikator terakhir boleh dihapus', !(await getRencanaAksiById(idS1)))
 
@@ -275,6 +346,8 @@ if (adaDb) {
     await sql`DELETE FROM rencana_aksi WHERE id = ${idY}`
     const yatim = (await daftarRab(T)).find(d => d.id === idDokY)
     ok('B34 dokumen yang sub kegiatannya lenyap ditandai yatim, tidak dihapus', !!yatim && yatim.yatim === true, JSON.stringify(yatim))
+    const sy = await simpan(idDokY, 0, [kelompok('K'), rincian('lengkap', { volume: 1, harga_satuan: 10 })], { pagu: null })
+    ok('B34a dokumen yatim tetap bisa disimpan, tetapi tidak bisa difinalkan', sy.berubah && await kodeGalat(() => finalkanRab(T, idDokY, sy.version, uid)) === 'SUB_TIDAK_ADA')
 
     const susulan = await tangkap(() => commitImportRenaksi(T, 'upsert', [{ ...barisImpor, nama: 'SUB SUSULAN', indikator: 'IND SUSULAN' }], uid))
     ok('B34b dokumen yang sudah yatim SEBELUM impor tidak menggagalkan impor berikutnya', !(susulan instanceof Error) && (susulan as { ditambah: number }).ditambah === 1, String(susulan))
@@ -303,7 +376,7 @@ console.log('\nC. Sambungan')
   ok('C3 audit Simpan hanya bila ada yang ditulis', urut(badan(rt, 'export async function PUT('), 'if (hasil.berubah) {', "eventType: 'RA_RAB_SIMPAN'"))
 
   const dl = kode('lib/data/renaksi-rab.ts')
-  for (const f of ['buatRab', 'simpanRab', 'hapusRab']) {
+  for (const f of ['buatRab', 'simpanRab', 'hapusRab', 'finalkanRab', 'bukaRab']) {
     const b = badan(dl, `export async function ${f}(`)
     const tx = b.slice(b.indexOf('withTransaction('))
     ok(`C4 ${f}: kunci tahun Renaksi perintah PERTAMA transaksinya (L84)`, /^withTransaction\(async \(\{ tx(, conn)? \}\) => \{\s*await kunciTahunRenaksi\(tx, /.test(tx))
@@ -312,6 +385,16 @@ console.log('\nC. Sambungan')
   ok('C5 simpan: angka kunci → FINAL → isi sama → pagar baris berkurang → baru DELETE (L87)',
     urut(sr, 'await kunciDokumen(tx, input.tahun, input.id, input.expected_version)', "new RabError('RAB_FINAL'", 'if (sidikRab(kopLama, lama) === sidikRab(kop, baris)) {',
       'if ((kosong || menyusut) && !input.force) {', 'DELETE FROM renaksi_rab_baris WHERE rab_id', 'bulkInsert(', 'version = version + 1'))
+  const rf = kode('app/api/rencana-aksi/rab/final/route.ts')
+  ok('C5b finalkan: penjaga modul → izin Ubah menu Finalisasi → batas laju → isian',
+    urut(badan(rf, 'export async function POST('), 'await guard()', "tolakKecualiEdit(g.session, 'rab-final')", 'rencanaAksiRateLimit(', '.safeParse(await req.json()'))
+  ok('C5c buka kembali: penjaga modul → lantai Admin → izin Ubah menu Finalisasi → batas laju → isian (alasan wajib)',
+    urut(badan(rf, 'export async function DELETE('), 'await guard()', 'if (!bolehBatalkanFinal(g.session.role)) {', "tolakKecualiEdit(g.session, 'rab-final')", 'rencanaAksiRateLimit(', 'BukaRabSchema.safeParse(await req.json()')
+    && kode('lib/data/renaksi-rab-schemas.ts').includes('alasan: z.string().trim().min(PANJANG_ALASAN_BUKA_RAB.min'))
+  ok('C5d finalisasi: angka kunci → sudah final → sub kegiatan ada → kosong → belum lengkap → melebihi pagu → baru ditulis',
+    urut(badan(dl, 'export async function finalkanRab('), 'await kunciDokumen(tx, tahun, id, expected)', "new RabError('RAB_FINAL'", "new RabError('SUB_TIDAK_ADA'", "new RabError('RAB_KOSONG'", "new RabError('RINCIAN_BELUM_LENGKAP'", "new RabError('MELEBIHI_PAGU'", "SET status = 'FINAL'"))
+  ok('C5e batal babak Perubahan: hitung dokumen RAB Perubahan sebelum menghapus babaknya, di bawah kunci tahun',
+    urut(badan(kode('lib/data/rencana-aksi.ts'), 'export async function ubahPaguPerubahan('), 'await kunciTahunRenaksi(tx, tahun)', "FROM renaksi_rab WHERE tahun = ${tahun} AND jenis = 'PERUBAHAN'", "'RAB_PERUBAHAN_ADA'", 'DELETE FROM renaksi_pagu_perubahan'))
   ok('C6 kunci dokumen FOR UPDATE, versi dibandingkan di bawah kunci', urut(badan(dl, 'async function kunciDokumen('), 'FOR UPDATE', 'Number(d.version) !== expected'))
 
   const ra = kode('lib/data/rencana-aksi.ts')
@@ -325,7 +408,8 @@ console.log('\nC. Sambungan')
     kode('app/api/rencana-aksi/route.ts').includes("code: 'MASIH_PUNYA_RAB'") && kode('app/api/rencana-aksi/import/route.ts').includes("code: 'RAB_JADI_YATIM'"))
 
   ok('C11 migrasi wajib terdaftar & skema acuan memuat kedua tabel',
-    kode('lib/admin/migrasi-wajib.ts').includes("berkas: 'migration-renaksi-rab.sql'")
+    kode('lib/admin/migrasi-wajib.ts').includes("berkas: 'migration-renaksi-rab.sql'") && kode('lib/admin/migrasi-wajib.ts').includes("berkas: 'migration-renaksi-rab-uid-tingkat.sql'")
+    && /uid\s+CHAR\(12\) NOT NULL/.test(baca('docs/schema-mysql.sql')) && baca('docs/schema-mysql.sql').includes('UNIQUE KEY uq_rab_baris_uid (rab_id, uid)')
     && /CREATE TABLE IF NOT EXISTS renaksi_rab \(/.test(baca('docs/schema-mysql.sql')) && /CREATE TABLE IF NOT EXISTS renaksi_rab_baris \(/.test(baca('docs/schema-mysql.sql')))
 
   const ed = kode('app/(dashboard)/rencana-aksi/_components/RabEditor.tsx')
@@ -333,8 +417,11 @@ console.log('\nC. Sambungan')
   ok('C12 satu jalur tulis isi dokumen: apiRabSimpan dipanggil tepat sekali, di editor', ed.split('apiRabSimpan(').length - 1 === 1 && !pn.includes('apiRabSimpan'))
   ok('C13 "belum tersimpan" dihitung dari isi layar vs isi tersimpan, dan meninggalkan halaman ditanya',
     ed.includes('const kotor = dokumen !== null && sidikRab(kop, isi.filter(adaIsi)) !== dasar;') && ed.includes('useIngatkanBelumTersimpan(kotor ?'))
-  ok('C14 baris berkurang: dialog lalu diulang dengan force; bentrok versi: tawaran muat ulang',
-    urut(ed, "e.kode === 'BARIS_BERKURANG'", 'await confirmDialog(', 'await simpan(true)') && urut(ed, "e.kode === 'VERSION_CONFLICT'", 'setMuatKe('))
+  ok('C14 baris berkurang: dialog lalu diulang dengan force; bentrok versi: digabung, bukan dimuat ulang buta',
+    urut(ed, "kode === 'BARIS_BERKURANG'", 'await confirmDialog(', 'await simpan(true)') && urut(ed, "kode === 'VERSION_CONFLICT'", 'await gabungDenganTerbaru(bersih)'))
+  ok('C14b tombol Finalkan: ikut izin menu Finalisasi, mati selama ada perubahan belum tersimpan; Simpan hilang di dokumen final',
+    ed.includes('<KunciMenu boleh={izinFinal === \'ubah\'}') && ed.includes("const sebabFinalMati = kotor ? 'Simpan dulu perubahannya'") && ed.includes("{!final && izinFinal !== 'tutup' && (")
+    && kode('app/(dashboard)/rencana-aksi/ra-client.tsx').includes("bolehBukaFinal={isAdminTools && ubahMenu('rab-final')}"))
   ok('C15 daftar memakai pembanding pagu yang sama dengan aturan (ringkasSub + paguSubKegiatan per jenis)',
     pn.includes("paguSubKegiatan(subRows, jenis === 'MURNI' ? 'murni' : 'berlaku')") && pn.includes('ringkasSub(kunci, milik, s.pagu)'))
   ok('C16 tombol tulis ber-`menulis` (ikut izin menu & pembekuan); hapus hanya untuk draf yang boleh diubah',

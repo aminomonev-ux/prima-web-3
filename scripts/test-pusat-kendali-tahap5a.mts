@@ -26,14 +26,14 @@ const baca = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'u
 const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 const ALL_ROLES = Object.keys(ROLE_LABELS)
 const samaHimpunan = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x))
-const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubahan', 'rab']
+const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubahan', 'rab', 'rab-final']
 
 // ── A. Pembanding perilaku hari ini (§13.1 no. 1) ────────────────────────────
 {
-  cek('A1 tujuh menu: enam dari §13.2 + RAB (CONCEPT-renaksi-rab §7)', samaHimpunan(MENU_RENAKSI, [...TULIS, 'pengaturan', 'cetak']))
+  cek('A1 delapan menu: enam dari §13.2 + RAB + Finalisasi RAB (CONCEPT-renaksi-rab §7)', samaHimpunan(MENU_RENAKSI, [...TULIS, 'pengaturan', 'cetak']))
   cek('A2 lantai = PERAN_PEMBATAL_FINAL', samaHimpunan(PERAN_ADMIN_RENAKSI, PERAN_PEMBATAL_FINAL))
   const kunci = ALL_ROLES.filter((r) => TULIS.some((m) => !bolehEdit(r, m)))
-  cek(`A3 semua ${ALL_ROLES.length} peran tetap Ubah di Data Entry, Realisasi, Impor, Pagu Perubahan, RAB (tiap pemegang akses)`, kunci.length === 0, kunci.join(','))
+  cek(`A3 semua ${ALL_ROLES.length} peran tetap Ubah di Data Entry, Realisasi, Impor, Pagu Perubahan, RAB, Finalisasi RAB (tiap pemegang akses)`, kunci.length === 0, kunci.join(','))
   const pg = ALL_ROLES.filter((r) => ((PERAN_PEMBATAL_FINAL as readonly string[]).includes(r)
     ? !bolehEdit(r, 'pengaturan') : izinMenu(r, 'pengaturan') !== 'TIDAK'))
   cek('A4 Pengaturan: SA/ADMIN Ubah, lainnya tertutup (Kunci Periode & Duplikasi hari ini khusus Admin)', pg.length === 0, pg.join(','))
@@ -41,7 +41,7 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
   cek('A6 Realisasi (layar Indikator) pintu modul, tak bisa ditutup', bolehBuka('PROGRAM', 'realisasi', 'TIDAK') && !bolehBuka('PROGRAM', 'data-entry', 'TIDAK'))
   cek('A7 penimpa EDIT Pengaturan untuk PROGRAM tidak menembus lantai', izinMenu('PROGRAM', 'pengaturan', 'EDIT') === 'EDIT' && !bolehEdit('PROGRAM', 'pengaturan', 'EDIT'))
   cek('A8 tugas sesuai draf yang disetujui (keputusan #14)', JSON.stringify(TUGAS_RENAKSI.map((t) => [t.nama, [...t.edit]])) === JSON.stringify([
-    ['Penyusun Renaksi', ['data-entry', 'impor', 'pagu-perubahan']], ['Penyusun RAB', ['rab']], ['Pengisi Realisasi', ['realisasi']], ['Pemantau', []],
+    ['Penyusun Renaksi', ['data-entry', 'impor', 'pagu-perubahan']], ['Penyusun RAB', ['rab']], ['Penyusun & Pengesah RAB', ['rab', 'rab-final']], ['Pengisi Realisasi', ['realisasi']], ['Pemantau', []],
   ]))
   cek('A9 peran.ts daun', [...baca('lib/renaksi/peran.ts').matchAll(/^import .* from '([^']+)'/gm)].every((m) => m[1] === '@/lib/akses/aturan-menu'))
 }
@@ -49,7 +49,7 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
 // ── B. Registry & Admin Panel ────────────────────────────────────────────────
 {
   const app = aplikasiMenu('rencana_aksi')
-  cek('B1 terdaftar di MENU_APPS: 7 menu berkunci rencana_aksi.*', !!app && app.menus.length === 7
+  cek('B1 terdaftar di MENU_APPS: 8 menu berkunci rencana_aksi.*', !!app && app.menus.length === 8 && keyMenuRenaksi('rab-final') === 'rencana_aksi.rab_final'
     && app.menus.every((m) => m.key.startsWith('rencana_aksi.')) && keyMenuRenaksi('pagu-perubahan') === 'rencana_aksi.pagu_perubahan')
   const beda: string[] = []
   for (const r of ALL_ROLES) for (const m of MENU_RENAKSI) for (const p of [null, 'EDIT', 'LIHAT', 'TIDAK'] as (Izin | null)[]) {
@@ -68,15 +68,20 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
 // ── C. Route ─────────────────────────────────────────────────────────────────
 {
   const r = periksaPagarMenu('rencana_aksi')
-  cek(`C1 semua handler tulis (${r.handler.length}) berpagar menu`, r.handler.length === 10 && r.salah.length === 0, r.salah.join('; '))
+  cek(`C1 semua handler tulis (${r.handler.length}) berpagar menu`, r.handler.length === 12 && r.salah.length === 0, r.salah.join('; '))
   const HARAP: Record<string, string> = {
     '. POST': "'data-entry'", '. DELETE': "'data-entry'", '. PATCH': 'MENU_AKSI_PATCH[action]',
     'duplikasi POST': "'pengaturan'", 'lock POST': "'pengaturan'", 'pagu-perubahan POST': "'pagu-perubahan'", 'import POST': "'impor'",
-    'rab POST': "'rab'", 'rab PUT': "'rab'", 'rab DELETE': "'rab'",
+    'rab POST': "'rab'", 'rab PUT': "'rab'", 'rab DELETE': "'rab'", 'rab/final POST': "'rab-final'", 'rab/final DELETE': "'rab-final'",
   }
   const salah = r.handler.filter((h) => !h.badan.includes(`tolakKecualiEdit(g.session, ${HARAP[h.id]})`)).map((h) => h.id)
   cek('C2 tiap handler memakai menu yang benar', salah.length === 0, salah.join(','))
   const rt = kode('app/api/rencana-aksi/route.ts')
+  // Membuka kembali dokumen final = lantai Admin DAN izin Ubah Finalisasi; lantainya diperiksa lebih dulu.
+  const rf = kode('app/api/rencana-aksi/rab/final/route.ts')
+  cek('C2b buka kembali RAB final: lantai PERAN_PEMBATAL_FINAL sebelum izin menu, terdaftar di wewenang khusus',
+    rf.indexOf('if (!bolehBatalkanFinal(g.session.role)) {') > 0 && rf.indexOf('if (!bolehBatalkanFinal(g.session.role)) {') < rf.lastIndexOf("tolakKecualiEdit(g.session, 'rab-final')")
+    && kode('lib/akses/wewenang-khusus.ts').includes("kunci: 'renaksi-rab-buka', app: APP_RENAKSI, aksi: 'Buka kembali dokumen RAB yang sudah final', peran: PERAN_PEMBATAL_FINAL,"))
   cek('C3 PATCH: TW/bulanan/Matriks/Reset = Realisasi, target/jenis = Data Entry',
     rt.includes("quarter: 'realisasi', 'bulan-realisasi': 'realisasi', 'bulan-bulk': 'realisasi', 'reset-realisasi': 'realisasi',")
     && rt.includes("targets: 'data-entry', jenis: 'data-entry',"))

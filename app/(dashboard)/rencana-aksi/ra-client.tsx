@@ -636,7 +636,9 @@ export default function RaClient({
           <CetakPanel tahun={tahun} notify={notify} />
         ) : mode === 'rab' ? (
           <KunciMenu boleh={ubahMenu('rab')} sebab={sebabLihat('rab')}>
-            <RabPanel key={tahun} tahun={tahun} bolehUbah={ubahMenu('rab')} notify={notify} />
+            <RabPanel key={tahun} tahun={tahun} bolehUbah={ubahMenu('rab')} notify={notify}
+              izinFinal={!bukaMenu('rab-final') ? 'tutup' : ubahMenu('rab-final') ? 'ubah' : 'lihat'}
+              bolehBukaFinal={isAdminTools && ubahMenu('rab-final')} />
           </KunciMenu>
         ) : mode === 'data-entry' ? (
           <KunciMenu boleh={ubahMenu('data-entry')} sebab={sebabLihat('data-entry')}>

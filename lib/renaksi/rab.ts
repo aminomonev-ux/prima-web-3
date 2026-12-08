@@ -4,7 +4,11 @@
 import { bulatkanDesimal } from '@/lib/shared/desimal';
 import { kunciSumber, type Pagu } from '@/lib/renaksi/pagu';
 
-export const BATAS_BARIS_RAB = 500;
+/** Baris tingkat akun ikut dihitung (berkas e-budgeting: 28 rincian = 112 baris), jadi batasnya longgar. */
+export const BATAS_BARIS_RAB = 2000;
+/** Kedalaman baris kelompok. Rincian Anggaran Belanja e-budgeting memakai lima (akun ruas 3–6 + komponen). */
+export const BATAS_TINGKAT_RAB = 8;
+export const PANJANG_UID_RAB = 12;
 export const BATAS_FAKTOR = 4;
 export const PANJANG_JUDUL_RAB = 200;
 export const PANJANG_URAIAN_RAB = 500;
@@ -19,7 +23,14 @@ export type StatusRab = 'DRAFT' | 'FINAL';
 export interface FaktorKoefisien { n: number; s: string }
 
 export interface BarisRab {
+  /**
+   * Identitas baris yang bertahan lintas simpanan — bahan penggabungan bentrok (`rab-gabung.ts`). Dibuat layar untuk
+   * baris baru; '' = belum punya, server yang memberi. Tidak ikut `sidikRab`: identitas bukan isi.
+   */
+  uid: string;
   tipe: TipeBarisRab;
+  /** Kedalaman baris KELOMPOK, 1 = teratas. Rincian tidak memakainya: ia milik kelompok terdekat di atasnya. */
+  tingkat: number;
   uraian: string;
   rekening_kode: string | null;
   rekening_nama: string | null;
@@ -81,15 +92,18 @@ export function tulisKoefisien(k: readonly FaktorKoefisien[] | null | undefined)
  * tidak membawa angka; volume ber-koefisien selalu hasil hitung, isian kliennya diabaikan.
  */
 export function bakukanBaris(b: BarisRab): BarisRab {
+  const uid = /^[a-z0-9]{1,12}$/.test(b.uid ?? '') ? b.uid : '';
   if (b.tipe === 'KELOMPOK') {
+    const t = Math.trunc(Number(b.tingkat));
     return {
-      tipe: 'KELOMPOK', uraian: teks(b.uraian), rekening_kode: null, rekening_nama: null,
+      uid, tipe: 'KELOMPOK', tingkat: Number.isFinite(t) ? Math.min(Math.max(t, 1), BATAS_TINGKAT_RAB) : 1,
+      uraian: teks(b.uraian), rekening_kode: null, rekening_nama: null,
       koefisien: null, volume: null, satuan: null, harga_satuan: null, keterangan: teksAtauNull(b.keterangan),
     };
   }
   const koefisien = rapikanKoefisien(b.koefisien);
   return {
-    tipe: 'RINCIAN',
+    uid, tipe: 'RINCIAN', tingkat: 1,
     uraian: teks(b.uraian),
     rekening_kode: teksAtauNull(b.rekening_kode),
     rekening_nama: teksAtauNull(b.rekening_nama),
@@ -105,37 +119,99 @@ export function bakukanKop(k: KopRab): KopRab {
   return { judul: teks(k.judul), sumber: teks(k.sumber), pagu: k.pagu == null ? null : Math.round(k.pagu), catatan: teksAtauNull(k.catatan) };
 }
 
+/**
+ * Tingkat kelompok tidak boleh melompat: paling dalam satu di bawah kelompok sebelumnya, dan yang pertama selalu 1.
+ * Dirapikan, bukan ditolak — menaikkan tingkat satu kelompok di layar menggeser batas ini untuk kelompok di bawahnya,
+ * dan menolak Simpan karena itu hanya menyusahkan. Baris yang tingkatnya sudah sah tidak dikloning.
+ */
+export function rapikanTingkat(baris: readonly BarisRab[]): BarisRab[] {
+  let sebelum = 0;
+  return baris.map(b => {
+    if (b.tipe !== 'KELOMPOK') return b;
+    const t = Math.min(Math.max(Math.trunc(b.tingkat) || 1, 1), sebelum + 1, BATAS_TINGKAT_RAB);
+    sebelum = t;
+    return t === b.tingkat ? b : { ...b, tingkat: t };
+  });
+}
+
+/** Bentuk baku seluruh isi dokumen: tiap baris dibakukan, lalu tingkat kelompok dirapikan. */
+export function bakukanIsi(baris: readonly BarisRab[]): BarisRab[] {
+  return rapikanTingkat(baris.map(bakukanBaris));
+}
+
 /** Sidik isi dokumen — sama = Simpan tidak menulis apa pun, dan layar tidak menandai "belum tersimpan". */
 export function sidikRab(kop: KopRab, baris: readonly BarisRab[]): string {
-  return JSON.stringify([bakukanKop(kop), baris.map(bakukanBaris)]);
+  return JSON.stringify([bakukanKop(kop), bakukanIsi(baris).map(b => ({ ...b, uid: '' }))]);
+}
+
+/** uid acak 12 huruf (a–z, 0–9). `getRandomValues` ada di peramban tanpa HTTPS; `randomUUID` tidak. */
+export function uidBaris(): string {
+  const acak = new Uint8Array(8);
+  crypto.getRandomValues(acak);
+  return Array.from(acak, x => x.toString(36).padStart(2, '0')).join('').slice(0, PANJANG_UID_RAB);
+}
+
+/** Tiap baris punya uid dan tidak ada yang kembar dalam satu dokumen; yang sudah sah tidak disentuh. */
+export function pastikanUid(baris: readonly BarisRab[]): BarisRab[] {
+  const dipakai = new Set<string>();
+  return baris.map(b => {
+    if (b.uid && !dipakai.has(b.uid)) { dipakai.add(b.uid); return b; }
+    let uid = uidBaris();
+    while (dipakai.has(uid)) uid = uidBaris();
+    dipakai.add(uid);
+    return { ...b, uid };
+  });
 }
 
 export interface KelompokRab {
   /** Indeks baris KELOMPOK; -1 = rincian sebelum kelompok pertama. */
   indeks: number;
-  /** Urutan kelompok (0, 1, …) untuk penomoran A, B, C; -1 untuk yang tanpa kelompok. */
-  nomor: number;
+  /** "A", "A.1", "A.1.2" — dihitung saat digambar, tidak disimpan; '' untuk yang tanpa kelompok. */
+  nomor: string;
+  /** 0 untuk yang tanpa kelompok. */
+  tingkat: number;
+  /** Indeks baris kelompok induknya; -1 = teratas. */
+  induk: number;
+  /** Rincian LANGSUNG kelompok ini (bukan milik anak kelompoknya). */
   rincian: number[];
+  anak: number;
+  /** Jumlah rincian langsung DAN seluruh kelompok di bawahnya. */
   total: number;
 }
 
 /**
- * Rincian milik baris KELOMPOK terdekat DI ATASNYA. Urutan baris dipegang PRIMA (ditulis server berurutan), jadi
- * ia memang pohonnya — beda dengan berkas impor yang urutannya tidak bisa dipercaya.
+ * Rincian milik baris KELOMPOK terdekat DI ATASNYA; kelompok bertingkat t adalah anak kelompok terdekat di atasnya
+ * yang tingkatnya lebih kecil. Urutan baris dipegang PRIMA (ditulis server berurutan), jadi ia memang pohonnya —
+ * beda dengan berkas impor yang urutannya tidak bisa dipercaya.
  */
 export function kelompokkanRab(baris: readonly BarisRab[]): KelompokRab[] {
+  const rapi = rapikanTingkat(baris);
   const hasil: KelompokRab[] = [];
-  let kini: KelompokRab | null = null;
-  let nomor = 0;
-  baris.forEach((b, i) => {
+  const tumpukan: KelompokRab[] = [];
+  const urutAnak = new Map<number, number>();
+  let lepas: KelompokRab | null = null;
+  rapi.forEach((b, i) => {
     if (b.tipe === 'KELOMPOK') {
-      kini = { indeks: i, nomor: nomor++, rincian: [], total: 0 };
-      hasil.push(kini);
+      while (tumpukan.length && tumpukan[tumpukan.length - 1].tingkat >= b.tingkat) tumpukan.pop();
+      const induk = tumpukan[tumpukan.length - 1] ?? null;
+      const ke = urutAnak.get(induk?.indeks ?? -1) ?? 0;
+      urutAnak.set(induk?.indeks ?? -1, ke + 1);
+      if (induk) induk.anak++;
+      const k: KelompokRab = {
+        indeks: i, nomor: induk ? `${induk.nomor}.${ke + 1}` : hurufKelompok(ke), tingkat: b.tingkat,
+        induk: induk?.indeks ?? -1, rincian: [], anak: 0, total: 0,
+      };
+      hasil.push(k); tumpukan.push(k);
       return;
     }
-    if (!kini) { kini = { indeks: -1, nomor: -1, rincian: [], total: 0 }; hasil.push(kini); }
-    kini.rincian.push(i);
-    kini.total += jumlahRincian(b) ?? 0;
+    const j = jumlahRincian(b) ?? 0;
+    if (!tumpukan.length) {
+      if (!lepas) { lepas = { indeks: -1, nomor: '', tingkat: 0, induk: -1, rincian: [], anak: 0, total: 0 }; hasil.push(lepas); }
+      lepas.rincian.push(i); lepas.total += j;
+      return;
+    }
+    tumpukan[tumpukan.length - 1].rincian.push(i);
+    for (const k of tumpukan) k.total += j;
   });
   return hasil;
 }
@@ -179,7 +255,7 @@ export function peringatanRab(baris: readonly BarisRab[]): PeringatanRab[] {
   const p: PeringatanRab[] = [];
   for (const k of kelompokkanRab(baris)) {
     const dilihat = new Map<string, number>();
-    if (k.indeks >= 0 && k.rincian.length === 0) p.push({ indeks: k.indeks, pesan: 'Kelompok ini belum punya rincian.' });
+    if (k.indeks >= 0 && k.rincian.length === 0 && k.anak === 0) p.push({ indeks: k.indeks, pesan: 'Kelompok ini belum punya rincian.' });
     for (const i of k.rincian) {
       const b = baris[i];
       if (k.indeks < 0) p.push({ indeks: i, pesan: 'Rincian ini belum masuk kelompok mana pun.' });
@@ -285,6 +361,6 @@ export const tulisRupiah = (n: number | null | undefined): string =>
   n == null || !Number.isFinite(n) ? '' : Math.round(n).toLocaleString('id-ID');
 
 /** Baris kosong untuk form. */
-export const barisBaru = (tipe: TipeBarisRab): BarisRab => ({
-  tipe, uraian: '', rekening_kode: null, rekening_nama: null, koefisien: null, volume: null, satuan: null, harga_satuan: null, keterangan: null,
+export const barisBaru = (tipe: TipeBarisRab, tingkat = 1): BarisRab => ({
+  uid: '', tipe, tingkat, uraian: '', rekening_kode: null, rekening_nama: null, koefisien: null, volume: null, satuan: null, harga_satuan: null, keterangan: null,
 });

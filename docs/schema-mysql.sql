@@ -1205,7 +1205,9 @@ CREATE TABLE IF NOT EXISTS renaksi_rab_baris (
   id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   rab_id        INT UNSIGNED NOT NULL,
   urutan        INT NOT NULL,
+  uid           CHAR(12) NOT NULL DEFAULT '' COMMENT 'Identitas baris lintas simpanan (a-z0-9), unik per dokumen - bahan penggabungan bentrok',
   tipe          ENUM('KELOMPOK','RINCIAN') NOT NULL,
+  tingkat       TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Kedalaman baris KELOMPOK, 1 = teratas (rincian selalu 1)',
   uraian        VARCHAR(500) NOT NULL,
   rekening_kode VARCHAR(64) NULL COMMENT 'Kode rekening belanja; teks, dari Master Akun atau ketikan',
   rekening_nama VARCHAR(255) NULL,
@@ -1216,6 +1218,7 @@ CREATE TABLE IF NOT EXISTS renaksi_rab_baris (
   jumlah        BIGINT NULL COMMENT '= ROUND(volume x harga_satuan), ditulis server',
   keterangan    VARCHAR(255) NULL,
   INDEX idx_rab_baris (rab_id, urutan),
+  UNIQUE KEY uq_rab_baris_uid (rab_id, uid),
   CONSTRAINT fk_rab_baris FOREIGN KEY (rab_id) REFERENCES renaksi_rab(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Baris dokumen RAB: kelompok (judul) dan rincian (volume x harga); rincian milik kelompok terdekat di atasnya';

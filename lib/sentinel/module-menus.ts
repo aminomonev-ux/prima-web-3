@@ -38,7 +38,7 @@ export function moduleMenusFor(moduleId: string, role: Role | null): string[] {
     case 'perjanjian_kinerja': // pk-shell.tsx TILES
       return ['Beranda', 'Master Sasaran', 'Master Program', 'Form PK', 'Riwayat', 'Master Pejabat', 'Master Unit']
     case 'rencana_aksi': // rencana-aksi Sidebar.tsx (Indikator + Data Entry)
-      return ['Indikator Kinerja (Tujuan, Sasaran, Program, Kegiatan, Sub Kegiatan)', 'Data Entry (Tujuan, Sasaran, Program, Kegiatan, Sub Kegiatan)', 'RAB (rencana anggaran biaya sub kegiatan)']
+      return ['Indikator Kinerja (Tujuan, Sasaran, Program, Kegiatan, Sub Kegiatan)', 'Data Entry (Tujuan, Sasaran, Program, Kegiatan, Sub Kegiatan)', 'RAB (rencana anggaran biaya sub kegiatan, finalisasi)']
     case 'buku_besar_aset': // HALAMAN_BBA di buku-besar-aset/_components/BbaNav.tsx
       return ['Buku Aset', 'Rencana', 'Master', 'Cetak & Excel']
     case 'lkjip': // lkjip-client.tsx — daftar dokumen + editor kerangka

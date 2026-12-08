@@ -40,6 +40,7 @@ export const WEWENANG_KHUSUS: readonly WewenangKhusus[] = [
   { kunci: 'kinerja-hapus-master', app: APP_KINERJA, aksi: 'Hapus entri Master Rekening', peran: MASTER_HAPUS_ROLES, asal: 'MASTER_HAPUS_ROLES' },
   { kunci: 'renaksi-pengaturan', app: APP_RENAKSI, aksi: 'Ubah Pengaturan (Kunci Periode dan Duplikasi Tahun)', peran: PERAN_ADMIN_RENAKSI, asal: 'PERAN_ADMIN_RENAKSI' },
   { kunci: 'renaksi-reset', app: APP_RENAKSI, aksi: 'Reset Realisasi indikator', peran: PERAN_ADMIN_RENAKSI, asal: 'PERAN_ADMIN_RENAKSI' },
+  { kunci: 'renaksi-rab-buka', app: APP_RENAKSI, aksi: 'Buka kembali dokumen RAB yang sudah final', peran: PERAN_PEMBATAL_FINAL, asal: 'PERAN_PEMBATAL_FINAL' },
   { kunci: 'iki-final', app: APP_IKI, aksi: 'Buka FINAL dan hapus dokumen FINAL', peran: PERAN_PEMBATAL_FINAL, asal: 'PERAN_PEMBATAL_FINAL' },
   { kunci: 'bba-batal', app: APP_BBA, aksi: 'Batalkan penghapusan aset, hapus penerimaan final, hapus berantai, kirim ke Drive sekarang', peran: PERAN_PEMBATAL_FINAL, asal: 'PERAN_PEMBATAL_FINAL' },
 ]

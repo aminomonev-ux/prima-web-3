@@ -1055,6 +1055,16 @@ export async function ubahPaguPerubahan(
           'PAGU_PERUBAHAN_TERISI',
         );
       }
+      // Dokumen RAB Perubahan dibandingkan dengan pagu berlaku babak ini; membatalkan babaknya meninggalkan
+      // dokumen tanpa babak (konsep RAB §17.3 R7). Sama-sama di bawah kunci tahun, jadi Buat RAB tidak menyelip.
+      const [rab] = await tx`SELECT COUNT(*) AS n FROM renaksi_rab WHERE tahun = ${tahun} AND jenis = 'PERUBAHAN'` as Array<{ n: unknown }>;
+      const dokumen = Number(rab?.n ?? 0);
+      if (dokumen > 0) {
+        throw new RaPaguError(
+          `Anggaran perubahan ${tahun} tidak bisa dibatalkan karena sudah ada ${dokumen} dokumen RAB Perubahan. Hapus dulu dokumen itu di menu RAB.`,
+          'RAB_PERUBAHAN_ADA',
+        );
+      }
       await tx`DELETE FROM renaksi_pagu_perubahan WHERE tahun = ${tahun}`;
     }
     return { ...(await statusPaguPerubahan(tx, tahun)), berubah: true };

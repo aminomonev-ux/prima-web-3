@@ -2,7 +2,7 @@
 // `jumlah` tidak pernah diterima dari klien: server menghitungnya dari volume × harga.
 import { z } from 'zod';
 import { TahunSchema } from '@/lib/data/rencana-aksi-schemas';
-import { BATAS_BARIS_RAB, BATAS_FAKTOR, PANJANG_JUDUL_RAB, PANJANG_URAIAN_RAB } from '@/lib/renaksi/rab';
+import { BATAS_BARIS_RAB, BATAS_FAKTOR, BATAS_TINGKAT_RAB, PANJANG_JUDUL_RAB, PANJANG_UID_RAB, PANJANG_URAIAN_RAB } from '@/lib/renaksi/rab';
 import { PANJANG_SUMBER } from '@/lib/renaksi/pagu';
 
 const IdSchema = z.number().int().positive();
@@ -15,7 +15,10 @@ const FaktorSchema = z.object({
 });
 
 export const BarisRabSchema = z.object({
+  // Tidak dikirim (tab lama) = server memberi identitas baru; isian yang bukan bentuk uid ditolak, bukan dirapikan diam-diam.
+  uid: z.string().regex(new RegExp(`^[a-z0-9]{0,${PANJANG_UID_RAB}}$`), 'uid baris tidak sah').optional(),
   tipe: z.enum(['KELOMPOK', 'RINCIAN']),
+  tingkat: z.number().int().min(1).max(BATAS_TINGKAT_RAB).optional(),
   uraian: z.string().trim().min(1, 'Uraian belum diisi').max(PANJANG_URAIAN_RAB),
   rekening_kode: teksOpsional(64),
   rekening_nama: teksOpsional(255),
@@ -58,4 +61,11 @@ export const HapusRabSchema = z.object({
   id: IdSchema,
   tahun: TahunSchema,
   expected_version: z.number().int().min(0),
+});
+
+export const FinalRabSchema = HapusRabSchema;
+
+export const PANJANG_ALASAN_BUKA_RAB = { min: 10, maks: 300 } as const;
+export const BukaRabSchema = HapusRabSchema.extend({
+  alasan: z.string().trim().min(PANJANG_ALASAN_BUKA_RAB.min, `Alasan paling sedikit ${PANJANG_ALASAN_BUKA_RAB.min} huruf`).max(PANJANG_ALASAN_BUKA_RAB.maks),
 });

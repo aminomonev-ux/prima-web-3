@@ -180,7 +180,12 @@ function ModalBuat({ tahun, sub, jenis, onTutup, onJadi, notify }: {
   );
 }
 
-export default function RabPanel({ tahun, bolehUbah, notify }: { tahun: number; bolehUbah: boolean; notify: Notify }) {
+export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, notify }: {
+  tahun: number; bolehUbah: boolean;
+  /** Menu Finalisasi RAB untuk akun ini (lihat RabEditor). */
+  izinFinal: 'tutup' | 'lihat' | 'ubah'; bolehBukaFinal: boolean;
+  notify: Notify;
+}) {
   const [subRows, setSubRows] = useState<RaRow[]>([]);
   const [dokumen, setDokumen] = useState<DokumenRab[]>([]);
   const [perubahanAktif, setPerubahanAktif] = useState(false);
@@ -257,8 +262,10 @@ export default function RabPanel({ tahun, bolehUbah, notify }: { tahun: number; 
     const paguDokumen = paguSubKegiatan(subRows, buka.jenis === 'MURNI' ? 'murni' : 'berlaku')
       .find(s => kunciSubRab(s.program, s.kegiatan, s.sub_kegiatan) === kunci)?.pagu ?? null;
     return (
-      <RabEditor key={buka.id} tahun={tahun} id={buka.id} bolehUbah={bolehUbah} paguRenaksi={paguDokumen} notify={notify}
-        onKembali={() => { setBuka(null); setMuatKe(n => n + 1); }} />
+      <RabEditor key={buka.id} tahun={tahun} id={buka.id} bolehUbah={bolehUbah} izinFinal={izinFinal} bolehBukaFinal={bolehBukaFinal}
+        paguRenaksi={paguDokumen} notify={notify}
+        onKembali={() => { setBuka(null); setMuatKe(n => n + 1); }}
+        onGanti={idBaru => setBuka({ ...buka, id: idBaru })} />
     );
   }
 

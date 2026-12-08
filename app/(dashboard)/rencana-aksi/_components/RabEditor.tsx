@@ -4,21 +4,23 @@
 // "belum tersimpan" dihitung dari isi layar terhadap isi tersimpan (L79b), bukan bendera yang disetel tangan.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ArrowDown, ArrowUp, Calculator, ChevronLeft, FolderPlus, Plus, Save, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Calculator, ChevronLeft, ChevronRight, FolderPlus, Lock, Plus, Save, X } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DeleteButton from '@/components/ui/DeleteButton';
 import SoftSelect from '@/components/ui/SoftSelect';
-import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
+import { KunciMenu } from '@/components/ui/KunciTulis';
 import { useIngatkanBelumTersimpan, bolehTinggalkanHalaman } from '@/lib/shared/belum-tersimpan';
 import { bacaDesimal, bersihkanKetikan, tulisDesimal } from '@/lib/shared/desimal';
 import { kunciSumber, labelSumber, type Pagu } from '@/lib/renaksi/pagu';
 import {
-  BATAS_BARIS_RAB, BATAS_FAKTOR, alasanTolakRab, bacaRupiah, bandingPaguDokumen, barisBaru, hurufKelompok,
-  jumlahRincian, kelompokkanRab, peringatanRab, sidikRab, totalRab, tulisKoefisien, tulisRupiah, volumeBaris,
+  BATAS_BARIS_RAB, BATAS_FAKTOR, BATAS_TINGKAT_RAB, alasanTolakRab, bacaRupiah, bandingPaguDokumen, barisBaru,
+  jumlahRincian, kelompokkanRab, peringatanRab, rapikanTingkat, sidikRab, totalRab, tulisKoefisien, tulisRupiah, uidBaris, volumeBaris,
   type BarisRab, type FaktorKoefisien, type KopRab,
 } from '@/lib/renaksi/rab';
+import { gabungRab, kalimatGabung, type BentrokRab, type HasilGabungRab, type IsiRab, type PihakRab } from '@/lib/renaksi/rab-gabung';
 import type { DokumenRab } from '@/lib/data/renaksi-rab';
-import { RabApiError, apiRabBaca, apiRabSaranRekening, apiRabSimpan } from '../_lib/api';
+import { RabApiError, apiRabBaca, apiRabBuat, apiRabBuka, apiRabFinal, apiRabSaranRekening, apiRabSimpan } from '../_lib/api';
 
 type Notify = (pesan: string, jenis?: 'success' | 'info' | 'warning' | 'error') => void;
 type BarisForm = BarisRab & { kid: number };
@@ -26,7 +28,7 @@ type BarisForm = BarisRab & { kid: number };
 const MONO = { fontFamily: '"JetBrains Mono", ui-monospace, monospace' } as const;
 const SEL = 'w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[12.5px] text-slate-800 outline-none focus:border-[#EF9F27] disabled:opacity-60';
 const lepasKid = (b: BarisForm): BarisRab => ({
-  tipe: b.tipe, uraian: b.uraian, rekening_kode: b.rekening_kode, rekening_nama: b.rekening_nama, koefisien: b.koefisien,
+  uid: b.uid, tipe: b.tipe, tingkat: b.tingkat, uraian: b.uraian, rekening_kode: b.rekening_kode, rekening_nama: b.rekening_nama, koefisien: b.koefisien,
   volume: b.volume, satuan: b.satuan, harga_satuan: b.harga_satuan, keterangan: b.keterangan,
 });
 // Kunci React baris form — penghitung modul, bukan ref: `aksi` dioper ke baris saat render.
@@ -38,6 +40,7 @@ interface Aksi {
   ubah: (kid: number, tambal: Partial<BarisRab>) => void;
   hapus: (kid: number) => void;
   geser: (kid: number, arah: -1 | 1) => void;
+  tingkat: (kid: number, arah: -1 | 1) => void;
   sisip: (sesudahKid: number | null, tipe: BarisRab['tipe']) => void;
   bukaKoefisien: (kid: number | null) => void;
 }
@@ -162,16 +165,26 @@ function IsianKoefisien({ koefisien, mati, onUbah, onTutup }: {
 
 interface PropsBaris {
   b: BarisForm; nomor: string; totalKelompok: number; ingat: string; mati: boolean;
+  /** Kedalaman tampil: kelompok = tingkatnya; rincian = tingkat kelompok pemiliknya + 1. */
+  dalam: number; bisaMasuk: boolean;
   tampilRekening: boolean; koefisienTerbuka: boolean; pertama: boolean; terakhir: boolean; aksi: Aksi;
 }
 
-const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, mati, tampilRekening, koefisienTerbuka, pertama, terakhir, aksi }: PropsBaris) {
+const TOMBOL_KECIL = 'cursor-pointer rounded-md p-1 text-slate-400 hover:bg-[#EF9F27]/10 disabled:cursor-default disabled:opacity-30';
+
+const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, mati, dalam, bisaMasuk, tampilRekening, koefisienTerbuka, pertama, terakhir, aksi }: PropsBaris) {
   const tombolBaris = !mati && (
     <div className="flex items-center justify-end gap-0.5">
-      <button type="button" aria-label="Naikkan baris" disabled={pertama} onClick={() => aksi.geser(b.kid, -1)}
-        className="cursor-pointer rounded-md p-1 text-slate-400 hover:bg-[#EF9F27]/10 disabled:cursor-default disabled:opacity-30"><ArrowUp className="h-3.5 w-3.5" /></button>
-      <button type="button" aria-label="Turunkan baris" disabled={terakhir} onClick={() => aksi.geser(b.kid, 1)}
-        className="cursor-pointer rounded-md p-1 text-slate-400 hover:bg-[#EF9F27]/10 disabled:cursor-default disabled:opacity-30"><ArrowDown className="h-3.5 w-3.5" /></button>
+      {b.tipe === 'KELOMPOK' && (
+        <>
+          <button type="button" aria-label="Naikkan tingkat kelompok" data-tooltip="Keluarkan satu tingkat" disabled={b.tingkat <= 1}
+            onClick={() => aksi.tingkat(b.kid, -1)} className={TOMBOL_KECIL}><ChevronLeft className="h-3.5 w-3.5" /></button>
+          <button type="button" aria-label="Turunkan tingkat kelompok" data-tooltip="Jadikan anak kelompok di atasnya" disabled={!bisaMasuk}
+            onClick={() => aksi.tingkat(b.kid, 1)} className={TOMBOL_KECIL}><ChevronRight className="h-3.5 w-3.5" /></button>
+        </>
+      )}
+      <button type="button" aria-label="Naikkan baris" disabled={pertama} onClick={() => aksi.geser(b.kid, -1)} className={TOMBOL_KECIL}><ArrowUp className="h-3.5 w-3.5" /></button>
+      <button type="button" aria-label="Turunkan baris" disabled={terakhir} onClick={() => aksi.geser(b.kid, 1)} className={TOMBOL_KECIL}><ArrowDown className="h-3.5 w-3.5" /></button>
       <DeleteButton aria-label="Hapus baris" onClick={() => aksi.hapus(b.kid)} />
     </div>
   );
@@ -180,14 +193,15 @@ const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, ma
     e.preventDefault();
     aksi.sisip(b.kid, e.ctrlKey || e.metaKey ? 'KELOMPOK' : 'RINCIAN');
   };
+  const jorok = { paddingLeft: 8 + Math.max(0, dalam - 1) * 18 };
 
   if (b.tipe === 'KELOMPOK') {
     return (
-      <tr className="border-t border-slate-200 bg-[#EF9F27]/10">
-        <td className="px-2 py-1.5 text-center text-[12.5px] font-bold text-slate-700">{nomor}</td>
-        <td className="px-2 py-1.5" colSpan={4}>
+      <tr className={`border-t border-slate-200 ${b.tingkat === 1 ? 'bg-[#EF9F27]/10' : 'bg-[#EF9F27]/5'}`}>
+        <td className="whitespace-nowrap px-2 py-1.5 text-center text-[12px] font-bold text-slate-700">{nomor}</td>
+        <td className="py-1.5 pr-2" colSpan={4} style={jorok}>
           <input type="text" data-rab-uraian={b.kid} aria-label="Nama kelompok" placeholder="Nama kelompok, misalnya Media Promosi Kesehatan"
-            maxLength={500} className={`${SEL} font-bold`} value={b.uraian} disabled={mati}
+            maxLength={500} className={`${SEL} ${b.tingkat === 1 ? 'font-bold' : 'font-semibold'}`} value={b.uraian} disabled={mati}
             onChange={e => aksi.ubah(b.kid, { uraian: e.target.value })} onKeyDown={tekan} />
           {ingat && <div className="mt-1 text-[11.5px] text-slate-500">{ingat}</div>}
         </td>
@@ -202,7 +216,7 @@ const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, ma
   return (
     <tr className="border-t border-slate-100 align-top">
       <td className="px-2 py-1.5" />
-      <td className="px-2 py-1.5">
+      <td className="py-1.5 pr-2" style={jorok}>
         <input type="text" data-rab-uraian={b.kid} aria-label="Uraian rincian" placeholder="Uraian belanja" maxLength={500}
           className={SEL} value={b.uraian} disabled={mati}
           onChange={e => aksi.ubah(b.kid, { uraian: e.target.value })} onKeyDown={tekan} />
@@ -246,32 +260,98 @@ const BarisTabel = memo(function BarisTabel({ b, nomor, totalKelompok, ingat, ma
   );
 });
 
-export default function RabEditor({ tahun, id, bolehUbah, paguRenaksi, notify, onKembali }: {
+/** Yang diubah dua orang di tempat yang sama: dipilih satu per satu, tidak ada bawaan yang diam-diam menang. */
+function ModalBentrok({ bentrok, oleh, onBatal, onTerapkan }: {
+  bentrok: BentrokRab[]; oleh: string | null; onBatal: () => void; onTerapkan: (p: Record<string, PihakRab>) => void;
+}) {
+  const [pilihan, setPilihan] = useState<Record<string, PihakRab>>({});
+  const semua = (p: PihakRab) => setPilihan(Object.fromEntries(bentrok.map(b => [b.kunci, p])));
+  const lengkap = bentrok.every(b => pilihan[b.kunci]);
+  const wadah = typeof document === 'undefined' ? null : document.querySelector('.ra-scope') ?? document.body;
+  if (!wadah) return null;
+  const tombol = (b: BentrokRab, p: PihakRab, judul: string, isi: string) => (
+    <button type="button" onClick={() => setPilihan(v => ({ ...v, [b.kunci]: p }))} aria-pressed={pilihan[b.kunci] === p}
+      className={`min-w-0 flex-1 cursor-pointer rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
+        pilihan[b.kunci] === p ? 'border-[#EF9F27] bg-[#EF9F27]/15' : 'border-slate-200 hover:border-[#EF9F27]'}`}>
+      <span className="block text-[10.5px] font-bold uppercase tracking-wide text-slate-500">{judul}</span>
+      <span className="block break-words text-[12.5px] font-semibold text-slate-800">{isi}</span>
+    </button>
+  );
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-[#0f172a]/70" />
+      <div className="relative flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-2xl" role="dialog" aria-label="Pilih isi yang dipakai">
+        <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-[#EF9F27] to-[#BA7517]" />
+        <div className="shrink-0 px-5 pt-4">
+          <h3 className="text-base font-bold text-slate-800">{bentrok.length} tempat diubah dua orang</h3>
+          <p className="mt-1 text-[12.5px] text-slate-500">
+            Dokumen ini sudah disimpan {oleh ?? 'orang lain'} sejak Anda membukanya. Perubahan di tempat yang berbeda sudah digabung sendiri;
+            untuk yang di bawah ini, pilih mana yang dipakai. Belum ada yang disimpan sampai Anda menekan Simpan.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <PrimaButton variant="ghost" size="sm" onClick={() => semua('saya')}>Semua punya saya</PrimaButton>
+            <PrimaButton variant="ghost" size="sm" onClick={() => semua('mereka')}>Semua yang tersimpan</PrimaButton>
+          </div>
+        </div>
+        <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto px-5 pb-1">
+          {bentrok.map(b => (
+            <div key={b.kunci} className="rounded-xl border border-slate-200 p-2.5">
+              <div className="text-[12.5px] font-bold text-slate-800">{b.judul}</div>
+              <div className="mb-1.5 text-[11.5px] text-slate-500">{b.label}</div>
+              <div className="flex flex-wrap gap-2">
+                {tombol(b, 'saya', 'Punya saya', b.saya)}
+                {tombol(b, 'mereka', 'Yang tersimpan', b.mereka)}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 px-5 py-3">
+          <PrimaButton variant="ghost" size="sm" onClick={onBatal}>Batal</PrimaButton>
+          <PrimaButton variant="primary" size="sm" disabled={!lengkap} onClick={() => onTerapkan(pilihan)}
+            data-tooltip={lengkap ? undefined : 'Pilih dulu untuk tiap tempat'}>Pakai pilihan ini</PrimaButton>
+        </div>
+      </div>
+    </div>,
+    wadah,
+  );
+}
+
+const kopDari = (d: DokumenRab): KopRab => ({ judul: d.judul, sumber: d.sumber, pagu: d.pagu, catatan: d.catatan });
+
+export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFinal, paguRenaksi, notify, onKembali, onGanti }: {
   tahun: number; id: number; bolehUbah: boolean;
+  /** Menu Finalisasi RAB: 'tutup' = tombolnya tidak digambar, 'lihat' = mati dengan sebab, 'ubah' = hidup. */
+  izinFinal: 'tutup' | 'lihat' | 'ubah';
+  /** Membuka kembali dokumen final: lantai Admin + izin Ubah Finalisasi (route sama). */
+  bolehBukaFinal: boolean;
   /** Pagu Renaksi sub kegiatan dokumen ini pada jenisnya (murni/berlaku); null = belum berpagu. */
   paguRenaksi: Pagu | null;
   notify: Notify; onKembali: () => void;
+  /** Dokumen ini sudah dihapus orang lain dan isinya dibuat lagi sebagai dokumen baru. */
+  onGanti: (idBaru: number) => void;
 }) {
   const [dokumen, setDokumen] = useState<DokumenRab | null>(null);
   const [gagal, setGagal] = useState('');
   const [kop, setKop] = useState<KopRab>({ judul: '', sumber: '', pagu: null, catatan: null });
   const [baris, setBaris] = useState<BarisForm[]>([]);
   const [dasar, setDasar] = useState('');
+  // Isi saat dimuat/tersimpan terakhir — sisi "asal" penggabungan tiga sisi.
+  const [asal, setAsal] = useState<IsiRab | null>(null);
   const [version, setVersion] = useState(0);
   const [menyimpan, setMenyimpan] = useState(false);
   const [rekeningDibuka, setRekeningDibuka] = useState(false);
   const [koefisienKid, setKoefisienKid] = useState<number | null>(null);
   const [muatKe, setMuatKe] = useState(0);
+  const [tanya, setTanya] = useState<{ terbaru: { dokumen: DokumenRab; baris: BarisRab[] }; saya: IsiRab; bentrok: BentrokRab[] } | null>(null);
 
   useEffect(() => {
     const ctrl = new AbortController();
     void (async () => {
       try {
         const isi = await apiRabBaca(tahun, id, ctrl.signal);
-        const form = isi.baris.map(b => ({ ...b, kid: kidBaru() }));
-        const k: KopRab = { judul: isi.dokumen.judul, sumber: isi.dokumen.sumber, pagu: isi.dokumen.pagu, catatan: isi.dokumen.catatan };
-        setDokumen(isi.dokumen); setKop(k); setBaris(form); setVersion(isi.dokumen.version);
-        setDasar(sidikRab(k, isi.baris)); setGagal('');
+        const k = kopDari(isi.dokumen);
+        setDokumen(isi.dokumen); setKop(k); setBaris(isi.baris.map(b => ({ ...b, kid: kidBaru() }))); setVersion(isi.dokumen.version);
+        setDasar(sidikRab(k, isi.baris)); setAsal({ kop: k, baris: isi.baris }); setGagal(''); setTanya(null);
       } catch (e) {
         if ((e as Error).name !== 'AbortError') setGagal((e as Error).message || 'Dokumen RAB gagal dimuat.');
       }
@@ -283,7 +363,8 @@ export default function RabEditor({ tahun, id, bolehUbah, paguRenaksi, notify, o
   const kotor = dokumen !== null && sidikRab(kop, isi.filter(adaIsi)) !== dasar;
   useIngatkanBelumTersimpan(kotor ? 'Dokumen RAB ini punya perubahan yang belum disimpan.' : null);
 
-  const mati = !bolehUbah || dokumen?.status === 'FINAL' || menyimpan;
+  const final = dokumen?.status === 'FINAL';
+  const mati = !bolehUbah || final || menyimpan;
   const kelompok = useMemo(() => kelompokkanRab(isi), [isi]);
   const total = useMemo(() => totalRab(isi), [isi]);
   const ingat = useMemo(() => {
@@ -303,21 +384,82 @@ export default function RabEditor({ tahun, id, bolehUbah, paguRenaksi, notify, o
       if (i < 0 || j < 0 || j >= prev.length) return prev;
       const baru = [...prev];
       [baru[i], baru[j]] = [baru[j], baru[i]];
-      return baru;
+      return rapikanTingkat(baru) as BarisForm[];
     }),
+    tingkat: (kid, arah) => setBaris(prev => rapikanTingkat(prev.map(b => (
+      b.kid === kid && b.tipe === 'KELOMPOK' ? { ...b, tingkat: Math.min(Math.max(b.tingkat + arah, 1), BATAS_TINGKAT_RAB) } : b
+    ))) as BarisForm[]),
     sisip: (sesudahKid, tipe) => {
       const kid = kidBaru();
       setBaris(prev => {
         if (prev.length >= BATAS_BARIS_RAB) return prev;
         const i = sesudahKid == null ? prev.length - 1 : prev.findIndex(b => b.kid === sesudahKid);
+        // Kelompok baru sejajar dengan kelompok tempat kursor berada.
+        let tingkat = 1;
+        for (let j = i; j >= 0; j--) if (prev[j].tipe === 'KELOMPOK') { tingkat = prev[j].tingkat; break; }
         const baru = [...prev];
-        baru.splice(i + 1, 0, { ...barisBaru(tipe), kid });
+        baru.splice(i + 1, 0, { ...barisBaru(tipe, tipe === 'KELOMPOK' ? tingkat : 1), uid: uidBaris(), kid });
         return baru;
       });
       window.setTimeout(() => document.querySelector<HTMLInputElement>(`[data-rab-uraian="${kid}"]`)?.focus(), 30);
     },
     bukaKoefisien: kid => setKoefisienKid(kid),
   }), []);
+
+  // SATU pintu tulis isi dokumen (L78): Simpan, dan "Buat lagi" untuk dokumen yang sudah dihapus orang lain.
+  const kirim = (idTujuan: number, versi: number, bersih: BarisRab[], force = false) =>
+    apiRabSimpan({ id: idTujuan, tahun, expected_version: versi, ...kop, baris: bersih, ...(force ? { force: true } : {}) });
+
+  function terapkanGabung(g: HasilGabungRab, terbaru: { dokumen: DokumenRab; baris: BarisRab[] }) {
+    const km = kopDari(terbaru.dokumen);
+    setDokumen(terbaru.dokumen); setKop(g.isi.kop); setBaris(g.isi.baris.map(b => ({ ...b, kid: kidBaru() })));
+    // Angka kunci & pembanding "belum tersimpan" dari muatan TERBARU (L77): hasil gabungan memang belum tersimpan.
+    setVersion(terbaru.dokumen.version); setDasar(sidikRab(km, terbaru.baris)); setAsal({ kop: km, baris: terbaru.baris }); setTanya(null);
+    notify(kalimatGabung(g.ringkas, terbaru.dokumen.diubah_oleh), 'info');
+  }
+
+  /** Dokumennya sudah dihapus orang lain: ketikan tidak dibuang, ditawarkan jadi dokumen baru lewat jalur Buat yang ada. */
+  async function tawarkanBuatLagi(bersih: BarisRab[]) {
+    if (!dokumen) return;
+    const lagi = await confirmDialog({
+      title: 'Dokumen ini sudah dihapus orang lain',
+      message: 'Isi di layar Anda masih utuh, tetapi dokumennya tidak ada lagi. Buat lagi sebagai dokumen baru di sub kegiatan yang sama, berisi yang ada di layar ini?',
+      variant: 'warning', confirmLabel: 'Buat lagi', cancelLabel: 'Tetap di sini',
+    });
+    if (!lagi) return;
+    try {
+      const idBaru = await apiRabBuat({
+        tahun, program: dokumen.program, kegiatan: dokumen.kegiatan, sub_kegiatan: dokumen.sub_kegiatan, jenis: dokumen.jenis,
+        judul: kop.judul, sumber: kop.sumber, pagu: kop.pagu,
+      });
+      await kirim(idBaru, 0, bersih);
+      notify('Dibuat lagi sebagai dokumen baru dan tersimpan.', 'success');
+      onGanti(idBaru);
+    } catch (e) {
+      notify((e as Error).message || 'Dokumen baru gagal dibuat.', 'error');
+    }
+  }
+
+  async function gabungDenganTerbaru(bersih: BarisRab[]) {
+    let terbaru: { dokumen: DokumenRab; baris: BarisRab[] };
+    try {
+      terbaru = await apiRabBaca(tahun, id);
+    } catch (e) {
+      if (e instanceof RabApiError && e.kode === 'TIDAK_ADA') await tawarkanBuatLagi(bersih);
+      else notify((e as Error).message || 'Versi terbaru gagal dimuat.', 'error');
+      return;
+    }
+    if (terbaru.dokumen.status === 'FINAL') {
+      notify(`Dokumen ini sudah difinalkan${terbaru.dokumen.final_oleh ? ` oleh ${terbaru.dokumen.final_oleh}` : ''}, jadi perubahan Anda tidak bisa disimpan.`, 'warning');
+      setMuatKe(n => n + 1);
+      return;
+    }
+    const mereka: IsiRab = { kop: kopDari(terbaru.dokumen), baris: terbaru.baris };
+    const saya: IsiRab = { kop, baris: bersih };
+    const g = gabungRab(asal ?? mereka, saya, mereka);
+    if (g.bentrok.length) setTanya({ terbaru, saya, bentrok: g.bentrok });
+    else terapkanGabung(g, terbaru);
+  }
 
   async function simpan(force = false): Promise<void> {
     if (!dokumen) return;
@@ -326,13 +468,15 @@ export default function RabEditor({ tahun, id, bolehUbah, paguRenaksi, notify, o
     if (tolak) { notify(tolak, 'error'); return; }
     setMenyimpan(true);
     try {
-      const h = await apiRabSimpan({ id, tahun, expected_version: version, ...kop, baris: bersih, ...(force ? { force: true } : {}) });
+      const h = await kirim(id, version, bersih, force);
       setVersion(h.version);
       setDasar(sidikRab(kop, bersih));
+      setAsal({ kop, baris: bersih });
       setBaris(prev => prev.filter(adaIsi));
       notify(h.berubah ? `RAB tersimpan. Total Rp ${tulisRupiah(h.total)}.` : 'Tidak ada yang berubah, jadi tidak ada yang ditulis.', h.berubah ? 'success' : 'info');
     } catch (e) {
-      if (e instanceof RabApiError && e.kode === 'BARIS_BERKURANG') {
+      const kode = e instanceof RabApiError ? e.kode : '';
+      if (e instanceof RabApiError && kode === 'BARIS_BERKURANG') {
         const lanjut = await confirmDialog({
           title: 'Baris RAB akan berkurang banyak',
           message: `Tersimpan sekarang ${Number(e.data.existing ?? 0)} baris, yang akan ditulis ${Number(e.data.incoming ?? 0)} baris. `
@@ -340,18 +484,64 @@ export default function RabEditor({ tahun, id, bolehUbah, paguRenaksi, notify, o
           variant: 'danger', confirmLabel: 'Ya, simpan apa adanya',
         });
         if (lanjut) { setMenyimpan(false); await simpan(true); return; }
-      } else if (e instanceof RabApiError && e.kode === 'VERSION_CONFLICT') {
-        const muat = await confirmDialog({
-          title: 'Dokumen ini sudah disimpan orang lain',
-          message: 'Isi di layar Anda berpijak pada versi lama, jadi tidak bisa disimpan. Muat versi terbaru? Ketikan Anda di layar ini akan hilang.',
-          variant: 'danger', confirmLabel: 'Muat versi terbaru', cancelLabel: 'Tetap di sini',
-        });
-        if (muat) setMuatKe(n => n + 1);
+      } else if (kode === 'VERSION_CONFLICT') {
+        await gabungDenganTerbaru(bersih);
+      } else if (kode === 'TIDAK_ADA') {
+        await tawarkanBuatLagi(bersih);
+      } else if (kode === 'RAB_FINAL') {
+        notify('Dokumen ini sudah difinalkan, jadi perubahan Anda tidak bisa disimpan.', 'warning');
+        setMuatKe(n => n + 1);
       } else {
         notify((e as Error).message || 'RAB gagal disimpan.', 'error');
       }
     } finally {
       setMenyimpan(false);
+    }
+  }
+
+  async function finalkan() {
+    if (!dokumen || kotor || menyimpan) return;
+    const soalPagu = banding.keadaan === 'tanpa-pagu' ? 'Dokumen ini tidak punya pagu dokumen.'
+      : banding.keadaan === 'pas' ? 'Totalnya pas dengan pagu dokumen.'
+      : banding.keadaan === 'kurang' ? `Masih ada sisa Rp ${tulisRupiah(banding.selisih)} dari pagu dokumen Rp ${tulisRupiah(kop.pagu)}.`
+      : `Totalnya melebihi pagu dokumen Rp ${tulisRupiah(-banding.selisih)}.`;
+    const yakin = await confirmDialog({
+      title: 'Finalkan dokumen RAB ini?',
+      message: `Total RAB Rp ${tulisRupiah(total) || '0'}. ${soalPagu} Sesudah final, isinya tidak bisa diubah atau dihapus; membukanya kembali hanya bisa dilakukan Admin.`,
+      variant: 'success', confirmLabel: 'Finalkan',
+    });
+    if (!yakin) return;
+    setMenyimpan(true);
+    try {
+      await apiRabFinal(tahun, id, version);
+      notify('Dokumen RAB difinalkan.', 'success');
+    } catch (e) {
+      const basi = e instanceof RabApiError && e.kode === 'VERSION_CONFLICT';
+      notify(basi ? 'Dokumen ini sudah berubah sejak Anda membukanya, jadi belum difinalkan. Isi terbarunya dimuat; periksa lalu finalkan lagi.' : (e as Error).message || 'Gagal memfinalkan.', basi ? 'warning' : 'error');
+    } finally {
+      setMenyimpan(false);
+      setMuatKe(n => n + 1);
+    }
+  }
+
+  async function bukaKembali() {
+    if (!dokumen || menyimpan) return;
+    const alasan = await promptDialog({
+      title: 'Buka kembali dokumen final ini?',
+      message: 'Dokumen kembali menjadi draf dan bisa diubah lagi. Pembukaan ini tercatat di jejak audit beserta alasannya.',
+      label: 'Alasan membuka kembali', placeholder: 'Misalnya: harga satuan snack salah ketik', minLength: 10, maxLength: 300,
+      variant: 'warning', confirmLabel: 'Buka kembali',
+    });
+    if (!alasan) return;
+    setMenyimpan(true);
+    try {
+      await apiRabBuka(tahun, id, version, alasan);
+      notify('Dokumen dibuka kembali sebagai draf.', 'success');
+    } catch (e) {
+      notify((e as Error).message || 'Gagal membuka kembali.', 'error');
+    } finally {
+      setMenyimpan(false);
+      setMuatKe(n => n + 1);
     }
   }
 
@@ -367,12 +557,22 @@ export default function RabEditor({ tahun, id, bolehUbah, paguRenaksi, notify, o
   }
   if (!dokumen) return <div className="flex-1 p-6 text-[13px] text-slate-500">Memuat dokumen RAB…</div>;
 
-  const nomorKelompok = new Map(kelompok.filter(k => k.indeks >= 0).map(k => [k.indeks, k]));
+  const petaKelompok = new Map(kelompok.filter(k => k.indeks >= 0).map(k => [k.indeks, k]));
+  // Kedalaman tampil tiap baris + boleh-tidaknya sebuah kelompok dijadikan anak kelompok di atasnya.
+  const dalamBaris: number[] = [];
+  const bisaMasuk: boolean[] = [];
+  let tingkatKini = 0;
+  isi.forEach((b, i) => {
+    const k = petaKelompok.get(i);
+    if (k) { bisaMasuk[i] = k.tingkat <= tingkatKini && k.tingkat < BATAS_TINGKAT_RAB; tingkatKini = k.tingkat; dalamBaris[i] = k.tingkat; }
+    else { bisaMasuk[i] = false; dalamBaris[i] = tingkatKini + 1; }
+  });
   const sumberPilihan = [...new Set([kop.sumber, ...(paguRenaksi?.perSumber.map(s => s.sumber) ?? [])].filter(Boolean))];
   const paguSaran = kop.sumber
     ? paguRenaksi?.perSumber.find(s => kunciSumber(s.sumber) === kunciSumber(kop.sumber))?.nilai ?? null
     : paguRenaksi?.total ?? null;
   const warnaSisa = banding.keadaan === 'lebih' ? 'text-[#E24B4A]' : banding.keadaan === 'pas' ? 'text-[#1D9E75]' : 'text-[#EF9F27]';
+  const sebabFinalMati = kotor ? 'Simpan dulu perubahannya' : dokumen.yatim ? 'Sub kegiatannya tidak ada lagi di Rencana Aksi' : undefined;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -384,12 +584,22 @@ export default function RabEditor({ tahun, id, bolehUbah, paguRenaksi, notify, o
           </button>
           <span className="text-slate-300">/</span>
           <span className="text-[14px] font-bold text-slate-800">{kop.judul.trim() || 'RAB utama'}</span>
-          <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${dokumen.status === 'FINAL' ? 'bg-[#1D9E75]/15 text-[#1D9E75]' : 'bg-[#EF9F27]/15 text-[#EF9F27]'}`}>
-            {dokumen.status === 'FINAL' ? 'Final' : 'Draf'}
+          <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${final ? 'bg-[#1D9E75]/15 text-[#1D9E75]' : 'bg-[#EF9F27]/15 text-[#EF9F27]'}`}>
+            {final ? 'Final' : 'Draf'}
           </span>
           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{dokumen.jenis === 'PERUBAHAN' ? 'Perubahan' : 'Murni'}</span>
           {kotor && <span className="text-[11.5px] font-semibold text-[#EF9F27]">● Belum tersimpan</span>}
         </div>
+
+        {final && (
+          <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[#1D9E75]/40 bg-[#1D9E75]/10 p-3 text-[12.5px] text-slate-800">
+            <Lock className="h-4 w-4 shrink-0 text-[#1D9E75]" />
+            <span className="min-w-0 flex-1 basis-64">
+              Dokumen ini sudah final{dokumen.final_oleh ? `, difinalkan ${dokumen.final_oleh}` : ''}{dokumen.final_pada ? ` pada ${dokumen.final_pada}` : ''}. Isinya tidak bisa diubah.
+            </span>
+            {bolehBukaFinal && <PrimaButton variant="warning" size="sm" disabled={menyimpan} onClick={() => void bukaKembali()}>Buka kembali</PrimaButton>}
+          </div>
+        )}
 
         {dokumen.yatim && (
           <div className="mb-3 flex items-start gap-2 rounded-xl border border-[#EF9F27]/40 bg-[#EF9F27]/10 p-3 text-[12.5px] text-slate-800">
@@ -429,24 +639,25 @@ export default function RabEditor({ tahun, id, bolehUbah, paguRenaksi, notify, o
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           {/* Hanya tabelnya yang bergulir mendatar; tombol tambah baris di bawahnya tetap di tempat. */}
           <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse">
+          <table className="w-full min-w-[900px] border-collapse">
             <thead>
               <tr className="bg-slate-50 text-left text-[11.5px] font-bold uppercase tracking-wide text-slate-500">
-                <th className="w-10 px-2 py-2 text-center">No</th>
+                <th className="w-14 px-2 py-2 text-center">No</th>
                 <th className="px-2 py-2">Uraian</th>
                 <th className="w-36 px-1 py-2 text-right">Volume</th>
                 <th className="w-24 px-1 py-2">Satuan</th>
                 <th className="w-36 px-1 py-2 text-right">Harga satuan</th>
                 <th className="w-36 px-2 py-2 text-right">Jumlah (Rp)</th>
-                <th className="w-24 px-1 py-2" />
+                <th className="w-36 px-1 py-2" />
               </tr>
             </thead>
             <tbody>
               {baris.map((b, i) => (
                 <BarisTabel
                   key={b.kid} b={b} aksi={aksi} mati={mati}
-                  nomor={nomorKelompok.has(i) ? hurufKelompok(nomorKelompok.get(i)!.nomor) : ''}
-                  totalKelompok={nomorKelompok.get(i)?.total ?? 0}
+                  nomor={petaKelompok.get(i)?.nomor ?? ''}
+                  totalKelompok={petaKelompok.get(i)?.total ?? 0}
+                  dalam={dalamBaris[i] ?? 1} bisaMasuk={bisaMasuk[i] ?? false}
                   ingat={b.uraian.trim() || b.tipe === 'KELOMPOK' ? ingat.get(i) ?? '' : ''}
                   tampilRekening={tampilRekening} koefisienTerbuka={koefisienKid === b.kid}
                   pertama={i === 0} terakhir={i === baris.length - 1}
@@ -492,14 +703,32 @@ export default function RabEditor({ tahun, id, bolehUbah, paguRenaksi, notify, o
             </div>
           </div>
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {!bolehUbah && <span className="text-[12px] text-slate-500">Izin Anda di menu RAB hanya melihat.</span>}
-          <PrimaButton variant="primary" menulis iconLeft={<Save size={14} />} disabled={mati || !kotor} onClick={() => void simpan()}
-            data-tooltip={dokumen.status === 'FINAL' ? 'Dokumen sudah final' : !kotor ? 'Belum ada perubahan' : undefined}>
-            {menyimpan ? 'Menyimpan…' : 'Simpan'}
-          </PrimaButton>
+          {!final && (
+            <PrimaButton variant="primary" menulis iconLeft={<Save size={14} />} disabled={mati || !kotor} onClick={() => void simpan()}
+              data-tooltip={!kotor ? 'Belum ada perubahan' : undefined}>
+              {menyimpan ? 'Menyimpan…' : 'Simpan'}
+            </PrimaButton>
+          )}
+          {!final && izinFinal !== 'tutup' && (
+            <KunciMenu boleh={izinFinal === 'ubah'} sebab="Izin Anda di menu Finalisasi RAB hanya melihat.">
+              <PrimaButton variant="success" menulis iconLeft={<Lock size={14} />} disabled={menyimpan || !!sebabFinalMati} onClick={() => void finalkan()}
+                data-tooltip={sebabFinalMati}>
+                Finalkan
+              </PrimaButton>
+            </KunciMenu>
+          )}
         </div>
       </div>
+
+      {tanya && (
+        <ModalBentrok bentrok={tanya.bentrok} oleh={tanya.terbaru.dokumen.diubah_oleh} onBatal={() => setTanya(null)}
+          onTerapkan={putusan => terapkanGabung(
+            gabungRab(asal ?? { kop: kopDari(tanya.terbaru.dokumen), baris: tanya.terbaru.baris }, tanya.saya, { kop: kopDari(tanya.terbaru.dokumen), baris: tanya.terbaru.baris }, putusan),
+            tanya.terbaru,
+          )} />
+      )}
     </div>
   );
 }

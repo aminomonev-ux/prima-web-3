@@ -257,6 +257,8 @@ export type AuditEventType =
   | 'RA_PAGU_PERUBAHAN'       // POST /api/rencana-aksi/pagu-perubahan (mulai/batal babak Pagu Perubahan)
   | 'RA_RAB_SIMPAN'           // POST/PUT /api/rencana-aksi/rab (buat & simpan dokumen RAB sub kegiatan)
   | 'RA_RAB_HAPUS'            // DELETE /api/rencana-aksi/rab
+  | 'RA_RAB_FINAL'            // POST /api/rencana-aksi/rab/final (DRAFT → FINAL)
+  | 'RA_RAB_BUKA'             // DELETE /api/rencana-aksi/rab/final (FINAL → DRAFT, khusus Admin, beralasan)
   | 'PAGU_RENAKSI_DITEMBUS'   // simpanan RKO/Rekening/Renaksi yang melampaui pagu Rencana Aksi, diteruskan dengan alasan
   | 'RA_IMPORT_PREVIEW'       // POST /api/rencana-aksi/import?step=preview (parse file, tanpa tulis)
   | 'RA_IMPORT_COMMIT'        // POST /api/rencana-aksi/import?step=commit (tulis hasil preview)

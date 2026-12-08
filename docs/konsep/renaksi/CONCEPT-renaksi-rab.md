@@ -197,7 +197,7 @@ Yang ikut disesuaikan di jalur Renaksi yang sudah ada (L69):
 ## 7. Izin dan Admin Panel
 
 Menu Renaksi bertambah dua (`lib/renaksi/peran.ts`, lewat `buatAturanMenu` yang sudah ada). **Tahap 1 hanya
-memasang menu RAB**; menu Finalisasi RAB lahir bersama fiturnya (Tahap 3) — menu izin tanpa layar hanya membuat
+memasang menu RAB**; menu Finalisasi RAB lahir bersama fiturnya (dikerjakan 8 Desember, §18) — menu izin tanpa layar hanya membuat
 Admin Panel menawarkan sakelar yang tidak mengubah apa pun.
 
 | Menu | Kunci registry | Bawaan | Catatan |
@@ -346,6 +346,9 @@ kelompok berlatar, baris JUMLAH). Panel kiri: kertas, bentuk nomor kelompok, tan
 
 ### 10.5 Impor Excel RAB kantor
 
+**Rancangan terinci sesudah pemilik memberi contoh berkas ada di §16** (berkas e-budgeting ternyata HTML, bukan Excel;
+PDF wajib terbaca).
+
 Dua langkah seperti impor Renaksi: pilih berkas → pratinjau (kolom dikenali dari judulnya, kop dibaca untuk
 mencocokkan sub kegiatan, baris kelompok dikenali dari latar/tebal/tanpa volume, total berkas dibanding hasil
 baca) → **Masukkan ke form**. Pembaca lewat `lib/shared/excel-sel.ts` dan `lib/shared/impor-tabel.ts`; berkas
@@ -450,3 +453,291 @@ mutasi tertangkap — satu celah uji ketahuan dari situ: "larik kosong ditanyaka
 baris, di mana pagar "menyusut" menutupinya; kini diuji juga pada dokumen 7 baris. Diperiksa di peramban pada data
 kotak pasir 2044 (akun dummy): buat, isi lewat papan ketik, koefisien, simpan, ditanya saat pindah menu, pita
 melebihi pagu, hapus draf, tema gelap dan terang, 375 px.
+
+## 16. Impor RAB — rancangan dari contoh pemilik (8 Desember 2026, belum dieksekusi)
+
+Pemilik memberi tiga berkas contoh dan satu syarat: impor harus menerima berkas dari luar (**termasuk PDF**), bukan
+hanya unduhan PRIMA yang diunggah kembali. Salinan contohnya di `docs/referensi/rab/` — **lokal saja**, tidak ikut
+repo (memuat rincian anggaran dan NIP).
+
+### 16.1 Yang ditemukan di ketiga contoh
+
+| Berkas | Sub kegiatan | Baris berkode | Rincian | Total |
+|---|---|---|---|---|
+| Pelayanan dan Penunjang Pelayanan BLUD | `.1.10.0001` | 112 | 28 | 77.145.537.000 |
+| Penyediaan Gaji dan Tunjangan ASN | `.1.02.0001` | 62 | 15 | 59.126.735.000 |
+| Pengadaan Obat, BHP, BMHP, Vaksin, Makan-Minum | `.1.01.0027` | 8 | 3 | 3.000.000.000 |
+
+- **Berkasnya bukan Excel.** Akhirannya `.xls`, isinya **tabel HTML** (`<table>…`) ekspor e-budgeting provinsi
+  "RINCIAN ANGGARAN BELANJA". exceljs tidak bisa membukanya, dan pembaca `.xls` biner pun tidak. Yang dibutuhkan
+  pembaca HTML sendiri: teks saja, tanpa menjalankan apa pun dan tanpa mengambil gambar logo yang ditautkan berkasnya.
+- **Susunannya seragam di ketiganya:** kop tiga baris, lalu Program · Kegiatan · Indikator Kegiatan · Sub Kegiatan
+  (masing-masing "kode - nama"), lalu tabel tujuh kolom: Kode Rekening · Uraian · Alamat (hibah/bansos, kosong) ·
+  Volume · Satuan · Harga Satuan · Jumlah. Ditutup baris total dan tanda tangan Direktur.
+- **Pohonnya dari kode rekening**, 3 sampai 8 ruas: ruas 3–6 = akun (`5.1.2.1.1.37` Belanja Obat-Obatan), ruas 7 =
+  "indikator - komponen", ruas 8 = **rincian** (satu-satunya yang bervolume).
+- **Angkanya bersih:** di ke-46 rincian `volume × harga = jumlah` persis; ke-136 baris induk = jumlah anak
+  langsungnya; total berkas = jumlah akar. Harga ditulis polos (`300000000`), jumlah bertitik (`2.700.000.000`).
+- Lima rincian tanpa satuan. Tidak ada volume berkoma di contoh, tetapi pembaca tetap harus menerimanya.
+- **Ini rincian seluruh sub kegiatan**, bukan RAB satu rangkaian kegiatan seperti dua contoh gambar pertama. Jadi
+  satu berkas = satu dokumen "RAB utama" sub kegiatannya, dan totalnya memang setara pagunya.
+
+### 16.2 Empat bentuk masukan, satu hasil
+
+| Masukan | Pembaca | Catatan |
+|---|---|---|
+| HTML ber-akhiran `.xls`/`.html` (e-budgeting) | pembaca HTML baru (`lib/renaksi/rab-baca-html.ts`), teks saja | dikenali dari ISI (`<table`), bukan akhiran |
+| PDF digital laporan yang sama | `readGrid` (`lib/renaksi/grid.ts`, pdfjs teks + koordinat) | PDF hasil pindai ditolak, bukan OCR. **Butuh satu contoh PDF** untuk kalibrasi batas kolom |
+| `.xlsx` kantor bentuk kelompok → rincian | exceljs lewat `lib/shared/excel-sel.ts` + `impor-tabel.ts` | dua contoh gambar awal |
+| Unduhan PRIMA sendiri (Tahap 2) | pembaca `.xlsx` yang sama | bolak-balik wajib identik |
+
+Keempatnya bermuara ke SATU penyusun (`susunRabDariKisi`, murni): kisi sel → kop + baris RAB + laporan baca. Kolom
+dikenali dari teks judulnya, bukan letaknya. Hasilnya **hanya mengisi form** (L78); yang menulis tetap tombol Simpan.
+
+### 16.3 Pemetaan berkas e-budgeting ke dokumen RAB
+
+- **Rincian** (ruas 8) → baris RINCIAN: uraian, volume, satuan, harga satuan. `rekening_kode` + `rekening_nama`
+  diisi akun 6 ruas di atasnya (`5.1.2.1.1.37` · Belanja Obat-Obatan-Obat), apa adanya sebagai teks.
+- **Kelompok** → satu tingkat akun dijadikan baris KELOMPOK (lihat K9). Tingkat akun lain tidak disimpan: totalnya
+  bisa dihitung ulang, dan dipakai sebagai **pemeriksaan** (jumlah per akun hasil baca vs angka di berkas).
+- Teks ruas 7 ("indikator - komponen") → bagian sesudah " - " masuk `keterangan` rincian (lihat K11).
+- Total berkas → `pagu` dokumen, ditawarkan, bisa dikosongkan.
+- Kode Master Akun BLUD berbentuk lain (`5.1.02.99.99.9999.01.01.0037`), jadi kode dari berkas **tidak dipetakan** ke
+  Master; ia disimpan sebagai teks. Saran Master tetap tersedia saat menyunting.
+
+### 16.4 Mencocokkan sub kegiatan
+
+Kop berkas dibandingkan dengan Renaksi tahun yang dibuka: nama sesudah awalan "kode - " dibuang dan penanda matriks
+(bintang) dibuang (`lib/shared/nama-resmi.ts`). Kode menjadi penguat: `.1.10.0001` = akhiran `X.XX.01.1.10.0001` di
+`rencana_aksi.kode`. Ketiga contoh cocok dengan Renaksi 2026 lewat kedua cara.
+
+- Impor dibuka dari **dalam dokumen**: sub kegiatan dokumen itu yang jadi patokan. Kop berkas menyebut sub kegiatan
+  lain → peringatan merah + harus dinyatakan sengaja; tidak pernah memindah dokumen ke sub kegiatan lain.
+- Impor dari **daftar** (tombol baru "Impor berkas"): sub kegiatan dicari dari kop; ketemu satu → modal Buat RAB
+  terisi; tidak ketemu atau lebih dari satu → pemakai memilih.
+
+### 16.5 Pratinjau dan pagar
+
+- Dua langkah seperti impor Renaksi: pilih berkas → pratinjau (sub kegiatan yang terbaca, jumlah rincian, total
+  berkas vs total hasil baca, baris yang dilewati dan sebabnya) → **Masukkan ke form**.
+- Mengganti isi dokumen yang sudah berisi ditanya dulu dan menyebut jumlah baris yang hilang dari layar.
+- Selisih total berkas vs hasil baca ≠ 0 → ditampilkan merah; tombol Masukkan tetap ada (berkas bisa memang salah),
+  tetapi selisihnya ikut tertulis di audit.
+- Masukan tak tepercaya: ukuran ≤ 2 MB, ≤ 2.000 baris tabel, ≤ 40 lembar (L67), hasil ≤ 500 baris RAB
+  (`BATAS_BARIS_RAB`); HTML dibaca sebagai teks (tanpa DOM, tanpa skrip, tanpa mengambil tautan).
+- Route `POST /api/rencana-aksi/rab/impor` = **pembaca saja** (izin Ubah menu RAB, batas laju, audit `RA_RAB_IMPOR`);
+  tidak menulis basis data.
+
+### 16.6 Uji
+
+`scripts/test-renaksi-rab-impor.mts [folder contoh]`: kisi HTML buatan (rowspan/colspan, entitas, angka bertitik dan
+berkoma) + kalibrasi tiga berkas pemilik bila foldernya diberikan — jumlah rincian 28/15/3, total persis, tiap akun
+= jumlah anaknya. Bolak-balik unduhan PRIMA menunggu Tahap 2. Uji mutasi untuk tiap pagar.
+
+### 16.7 Yang perlu diputuskan pemilik
+
+| No | Pertanyaan | Saran |
+|---|---|---|
+| K9 | Akun tingkat berapa yang jadi **Kelompok**? | Ruas 4 (jenis: Belanja Gaji dan Tunjangan ASN, Belanja Barang, Belanja Jasa). Contoh BLUD jadi 6 kelompok / 28 rincian; ruas 6 membuat 28 kelompok berisi satu rincian. Bisa dipilih ulang di pratinjau. |
+| K10 | Contoh **PDF** | Mohon satu berkas PDF dari e-budgeting yang sama; tanpa itu pembaca PDF tidak bisa dikalibrasi. |
+| K11 | Teks "indikator - komponen" (ruas 7) | Komponennya masuk kolom keterangan; indikatornya dibuang (sudah ada di Renaksi). |
+| K12 | Urutan kerja | Impor (bagian Tahap 3) dikerjakan lebih dulu dari unduhan (Tahap 2)? Bolak-balik unduhan baru bisa diuji sesudah Tahap 2 ada. |
+
+### 16.8 Versi `.xlsx` dari pemilik (8 Desember 2026)
+
+Pemilik menyimpan ulang ketiga contoh sebagai Excel sungguhan (`1.xlsx`, `2.xlsx`, `3.xlsx`, salinan di
+`docs/referensi/rab/`). Dibaca exceljs tanpa masalah dan hasilnya **identik** dengan versi HTML: 112/62/8 baris
+berkode, 28/15/3 rincian, volume × harga = jumlah di semuanya, tiap induk = jumlah anaknya, total 77.145.537.000 /
+59.126.735.000 / 3.000.000.000. Satu lembar, 22 sel gabungan (kop dan judul kolom dua baris), tanpa rumus; kode
+rekening tetap teks, volume/harga/jumlah angka.
+
+Akibatnya untuk rancangan: pembaca `.xlsx` cukup untuk berkas ini, dan pembaca HTML turun dari "wajib" menjadi
+"kemudahan" (melewati langkah Simpan Sebagai, dan menghindari Excel yang di setelan tertentu membaca kode seperti
+`5.1.2` sebagai tanggal). Saran: tetap dibuat, karena penyusunnya satu dan pembaca HTML-nya kecil. Keputusan K9, K11,
+K12 **tidak berubah** — ketiganya soal isi, bukan bentuk berkas. K10 (contoh PDF) tetap dibutuhkan selama PDF wajib
+terbaca.
+
+### 16.9 Contoh PDF dan jawaban pemilik (8 Desember 2026, sore)
+
+**PDF.** Pemilik menyertakan `1.pdf`, `2.pdf`, `3.pdf` (7, 4, 2 halaman, A4 mendatar; salinan di `docs/referensi/rab/`).
+Ketiganya PDF digital — teksnya terbaca, bukan hasil pindai.
+
+- Pembaca PDF umum yang sudah ada (`readGrid`) **tidak cukup**: kode rekening dicetak sebaris sendiri, 6–7 poin di
+  atas uraiannya, jadi satu baris tabel pecah jadi dua; uraian panjang turun sampai empat baris; dan batas kolom
+  hasil histogram berubah antarberkas (7 kolom di `3.pdf`, 13 di `1.pdf`).
+- Yang dibutuhkan perakit khusus berjangkar **kode rekening**: tiap kode di tepi kiri (selalu x yang sama) membuka
+  satu rekaman; semua teks sampai kode berikutnya miliknya; kolom ditentukan dari letak judul kolom (angka rata kanan
+  memakai tepi kanannya). Rekaman yang menyeberang halaman terbaca apa adanya — kepala tabel tidak diulang.
+- Angka di PDF memakai **koma** sebagai pemisah ribuan (`3,000,000,000`), di HTML/Excel titik atau polos. Pembaca
+  angka wajib menerima keduanya.
+- Purwarupa (di luar repo) atas ketiga PDF: 112/62/8 rekaman, kedalaman kode sama persis dengan Excel, total akar
+  77.145.537.000 / 59.126.735.000 / 3.000.000.000. Rincian yang `volume × harga = jumlah`: 27/28, 14/15, 2/3 — satu
+  yang meleset di tiap berkas adalah rincian **terakhir**, yang ikut menelan baris total di bawahnya. Sebabnya
+  diketahui (ekor belum dipotong di purwarupa) dan itu jadi butir uji pertama pembaca aslinya.
+
+**K9 — Kelompok.** Pemilik bertanya kenapa ruas 4 dan mengingatkan Belanja Modal. Contoh berkas BLUD (28 rincian):
+
+| Kelompok menurut | Jumlah kelompok | Hasilnya |
+|---|---|---|
+| Ruas 3 | 4 | Belanja Pegawai menumpuk 25 rincian; tiga lainnya satu-satu |
+| Ruas 4 | 6 | Gaji dan Tunjangan ASN 21 · Tambahan Penghasilan ASN 3 · Pegawai BLUD 1 · Barang dan Jasa BLUD 1 · Modal Peralatan dan Mesin BLUD 1 · Modal Aset Lainnya BLUD 1 |
+| Ruas 5 | 18 | 8 kelompok hanya berisi satu rincian, sisanya dua |
+| Ruas 6 | 28 | semua kelompok berisi tepat satu rincian |
+| **Komponen** (teks ruas 7 sesudah " - ") | 7 | Gaji dan Tunjangan ASN (PNS) · (PPPK) · Tambahan Penghasilan ASN (PNS) · Belanja Pegawai BLUD · Barang dan Jasa BLUD · Modal Peralatan dan Mesin BLUD · Modal Aset Lainnya BLUD |
+
+Ruas 4 dipilih sebagai jalan tengah: ruas 3 terlalu kasar, ruas 5–6 memecah sampai tiap kelompok berisi satu baris.
+Sesudah membaca teks ruas 7, **komponen** ternyata pilihan yang lebih baik lagi: itu pengelompokan yang ditulis
+perencana sendiri di e-budgeting, memisahkan PNS dari PPPK, dan sejenis dengan kelompok di RAB kantor ("Media
+Promosi Kesehatan"). **Usul yang diperbarui: bawaan = komponen; ruas 3/4/5 bisa dipilih di pratinjau; komponen
+kosong → jatuh ke ruas 4.** Belanja Modal (5.2.2, 5.2.6) menjadi kelompok sendiri di semua pilihan, dan kode
+rekeningnya ikut tersimpan di tiap rincian. Rincian satu komponen dikumpulkan (di berkas urutannya menurut kode, PNS
+dan PPPK berselang-seling).
+
+**K11 — teks indikator.** Pemilik bertanya kenapa dibuang. Alasan awal: di contoh BLUD bagian indikatornya sama persis
+di ke-28 baris dan sama dengan indikator di kop, jadi menulisnya 28 kali tidak menambah keterangan. Tetapi contoh
+Obat punya **dua** indikator di kop — di berkas seperti itu teksnya memberi tahu rincian ini untuk indikator mana.
+**Usul yang diperbarui: tidak ada yang dibuang.** Komponen menjadi nama kelompok dan indikatornya ditulis sekali di
+kolom keterangan baris kelompok itu. Bila pengelompokan dipilih menurut ruas, komponen masuk keterangan rincian dan
+indikator ikut hanya bila berkasnya memuat lebih dari satu indikator.
+
+**K12 — urutan** ("sesuai saran"): (1) penggabungan bentrok + balapan + Finalisasi + pagar batal babak Perubahan
+(mengokohkan yang sudah terpasang; satu migrasi), (2) impor Excel/HTML/PDF, (3) unduhan Excel/PDF dan Drive, lalu uji
+bolak-balik unduhan.
+
+**K13** disetujui (pembatalan babak Perubahan ditolak bila ada RAB Perubahan). **K14** disetujui (Finalisasi ikut).
+
+## 17. Bentrok simpan digabung + balapan (rancangan, belum dieksekusi)
+
+Permintaan pemilik 8 Desember: penggabungan saat dua orang menyimpan dokumen yang sama **perlu**, dan balapan dari
+segala skenario harus dijaga dan diuji.
+
+### 17.1 Kenapa Tahap 1 belum bisa menggabung
+
+Menggabung butuh tahu "baris ini di layar saya = baris itu di server". Baris RAB sekarang **tidak punya identitas**:
+Simpan menghapus lalu menulis ulang semuanya, dan `id` barisnya berganti tiap simpan. Tanpa identitas, dua orang
+yang menyisipkan baris di tempat berbeda tidak bisa dibedakan dari satu orang yang mengubah banyak baris.
+
+### 17.2 Rancangan penggabungan
+
+- **Identitas baris**: kolom baru `renaksi_rab_baris.uid` (`CHAR(12)`, acak, dibuat saat baris lahir — di layar untuk
+  baris baru, di server untuk yang datang tanpa `uid`). Dipertahankan lewat semua simpanan. Migrasi baru
+  `migration-renaksi-rab-uid.sql` (**wajib sebelum kodenya dipasang**; baris lama diisi saat migrasi). Unik per dokumen.
+- **Tiga sisi** (pola `gabungBentrok` Realisasi E-Anggaran, aturan MURNI `lib/renaksi/rab-gabung.ts`): *asal* = isi saat
+  dokumen dimuat, *saya* = isi layar, *mereka* = isi terbaru dari server.
+
+| Keadaan satu baris (per `uid`) | Hasil |
+|---|---|
+| Hanya saya yang mengubah | punya saya |
+| Hanya mereka yang mengubah | punya mereka |
+| Dua-duanya mengubah, kolom berbeda | digabung per kolom |
+| Dua-duanya mengubah kolom yang sama, isinya sama | dipakai |
+| Dua-duanya mengubah kolom yang sama, isinya beda | **ditanyakan**: "Pakai punya saya / Pakai yang tersimpan" |
+| Saya mengubah, mereka menghapus (atau sebaliknya) | **ditanyakan**: pertahankan atau buang |
+| Baris baru dari saya / dari mereka | dua-duanya dipertahankan |
+
+- Urutan: urutan *mereka* yang jadi rangka; baris baru saya disisipkan sesudah baris yang dulu mendahuluinya (atau di
+  ujung bila baris itu sudah tidak ada). Pemindahan baris yang bertabrakan = urutan mereka menang, disebut di ringkasan.
+- Koefisien satu baris diperlakukan satu kolom utuh (per faktor melahirkan "240 orang × 5 kali" yang tidak diketik siapa pun).
+- Kop (judul, sumber, pagu, catatan) digabung per isian dengan aturan yang sama.
+- **Tidak menyimpan otomatis** (L78): hasil gabungan masuk ke layar, angka kunci diambil dari muatan terbaru itu
+  (L77), ringkasannya disebut ("3 baris dari Anda, 5 baris dari {nama}, 1 ditanyakan"), lalu pemakai menekan Simpan.
+  Tanda "belum tersimpan" menyala karena memang belum.
+- Nama dan jam penyimpan terakhir disebut di dialog. Angka kunci `0` atau penyimpan = diri sendiri tidak menuduh
+  "orang lain" (tab kedua milik sendiri).
+- Dokumen yang ternyata sudah **dihapus** orang lain: ketikan tidak dibuang; ditawarkan "Buat lagi sebagai dokumen
+  baru" (lewat jalur Buat yang ada) atau kembali ke daftar.
+- Dokumen yang sudah **FINAL** oleh orang lain: tidak ada penggabungan; layar menjadi hanya baca dan menyebut siapa.
+
+### 17.3 Peta balapan
+
+Semua jalur tulis RAB dan semua jalur tulis Renaksi yang menyentuh nama/keberadaan sub kegiatan memegang
+`kunciTahunRenaksi` sebagai perintah pertama, jadi mereka **antre satu-satu per tahun**; dokumennya dikunci
+`FOR UPDATE` dan angka kuncinya dibandingkan di bawah kunci. Urutan kunci selalu tahun → dokumen, tanpa jalur
+sebaliknya, jadi tidak ada kebuntuan.
+
+| No | Dua kejadian berbarengan | Hasil yang dijamin | Keadaan sekarang |
+|---|---|---|---|
+| R1 | Simpan × Simpan, dokumen sama | satu menang, satunya 409 → digabung (§17.2) | dijaga; diuji berurutan saja |
+| R2 | Simpan × Hapus dokumen | hapus dulu → simpan 404; simpan dulu → hapus 409 | dijaga; diuji berurutan |
+| R3 | Buat × Buat, sub kegiatan + jenis + judul sama | yang kedua "judul kembar" | dijaga oleh kunci tahun saja (tanpa indeks unik); belum diuji berbarengan |
+| R4 | Simpan RAB × ganti nama sub kegiatan/kegiatan/program | nama baru bertahan, simpanan tetap masuk | dijaga; diuji berurutan |
+| R5 | Buat RAB × hapus indikator terakhir sub kegiatannya | salah satu ditolak (`SUB_TIDAK_ADA` atau `MASIH_PUNYA_RAB`), tidak pernah lahir yatim | dijaga; **belum diuji** |
+| R6 | Buat RAB × Impor Renaksi yang membuang sub kegiatannya | impor ditolak, atau Buat ditolak | dijaga; **belum diuji** |
+| R7 | Buat RAB Perubahan × batalkan babak Perubahan | **celah**: pembatalan tidak melihat dokumen RAB Perubahan, jadi dokumennya tertinggal tanpa babak | perlu keputusan (K13) |
+| R8 | Finalisasi × Simpan (begitu Finalisasi ada) | simpanan basi ditolak `RAB_FINAL`, tidak pernah mengubah dokumen final | dirancang bersama Finalisasi |
+| R9 | Klik Simpan dua kali cepat (satu orang) | hanya satu permintaan terkirim | dijaga: tombol dimatikan sebelum permintaan pertama berangkat (React membilas state klik seketika); **belum diuji di peramban** |
+| R10 | Klik "Buat dan isi" atau Enter dua kali cepat | hanya satu dokumen lahir | dijaga dengan cara yang sama; **belum diuji di peramban** |
+| R11 | Jawaban muat dokumen datang terlambat (buka A lalu cepat buka B) | jawaban A dibuang | dijaga (`AbortController` + `key`) |
+| R12 | Pagu Renaksi berubah selagi editor terbuka | hanya tampilan pembanding yang basi; data tidak rusak | dimuat ulang saat kembali ke daftar; di editor belum |
+| R13 | Izin dicabut / modul dibekukan / sesi berakhir selagi mengetik | Simpan ditolak dengan sebabnya, ketikan tetap di layar | dijaga server; pesan di layar belum dibedakan |
+| R14 | Duplikasi Tahun × Buat RAB di tahun tujuan | antre di kunci tahun tujuan | dijaga; RAB belum ikut disalin (Tahap 3) |
+
+### 17.4 Uji
+
+`scripts/test-renaksi-rab-balapan.mts` (kotak pasir 2068): tiap baris R1–R8 diputar **berbarengan sungguhan** dan
+deterministik — koneksi uji memegang kunci tahun, jalur yang diuji dibuktikan menunggu lewat
+`performance_schema.data_lock_waits` (dihitung per transaksi penunggu), lalu dilepas dalam dua urutan. Mutan "tanpa
+kunci tahun" wajib jebol. `scripts/test-renaksi-rab-gabung.mts`: tabel §17.2 baris demi baris + dokumen acak (hasil
+gabungan dua sisi yang tidak bertabrakan = sama dari arah mana pun). Layar: dua tab di peramban.
+
+### 17.5 Yang perlu diputuskan
+
+| No | Pertanyaan | Saran |
+|---|---|---|
+| K13 | Membatalkan babak Perubahan saat sudah ada dokumen RAB Perubahan | **Ditolak** dengan menyebut jumlah dokumennya ("hapus dulu RAB Perubahan-nya") — sama dengan aturan pembatalan sekarang yang menolak bila pagu Perubahan sudah diisi. |
+| K14 | Finalisasi ikut dikerjakan di tahap ini? | Ya: balapan R8 dan "dokumen sudah final oleh orang lain" paling masuk akal dirancang dan diuji bersama penggabungan. |
+
+## 18. Catatan pelaksanaan: dokumen bertingkat, penggabungan, Finalisasi, balapan (8 Desember 2026)
+
+Migrasi baru `migration-renaksi-rab-uid-tingkat.sql` — **wajib dijalankan sebelum kodenya dipasang, sesudah**
+`migration-renaksi-rab.sql` (terdaftar di `MIGRASI_WAJIB`): kolom `renaksi_rab_baris.uid` + `tingkat` dan indeks unik
+`(rab_id, uid)`.
+
+**Dokumen bertingkat (keputusan pemilik: "dua-duanya").** Satu model untuk RAB kantor dua tingkat dan Rincian
+Anggaran Belanja e-budgeting yang berlapis: baris KELOMPOK punya `tingkat` (1–8), rincian milik kelompok terdekat di
+atasnya, kelompok bertingkat t anak kelompok terdekat di atasnya yang tingkatnya lebih kecil. `kelompokkanRab`
+memulangkan nomor (`A`, `A.1`, `A.1.2`), induk, rincian langsung, dan jumlah yang memuat seluruh kelompok di bawahnya.
+Tingkat yang melompat **dirapikan, bukan ditolak** (`rapikanTingkat`, dipanggil server sebelum menulis): menghapus atau
+menggeser satu kelompok menggeser batas kelompok di bawahnya, dan menolak Simpan karena itu hanya menyusahkan. Dokumen
+lama tidak berubah — semua kelompoknya tingkat 1. Batas baris naik ke 2.000. Di editor: tombol keluarkan / jadikan
+anak pada baris kelompok, isi menjorok mengikuti tingkat. **Sakelar tampilan Ringkas / Lengkap belum ada**: ia baru
+berguna begitu dokumen berlapis masuk lewat impor, dan ikut dikerjakan bersama impor dan unduhan.
+
+**Identitas baris.** `uid` 12 huruf (a–z, 0–9), dibuat layar untuk baris baru (`getRandomValues` — `randomUUID` tidak
+ada di peramban tanpa HTTPS), diberi server untuk baris yang datang tanpa identitas atau kembar (`pastikanUid`),
+bertahan lintas simpanan, dan **tidak ikut** `sidikRab` (identitas bukan isi).
+
+**Penggabungan** (`lib/renaksi/rab-gabung.ts`, murni) berjalan seperti §17.2, dengan tiga hal yang baru jelas saat
+ditulis:
+- Urutan: rangkanya dari pihak yang **mengubah** urutan; kalau dua-duanya, versi tersimpan yang menang dan itu disebut
+  di ringkasan. Baris baru di ekor daftar tetap di ekor; selebihnya menempel sesudah baris yang mendahuluinya.
+- Tingkat dibandingkan **apa adanya**, baru hasil akhirnya dirapikan. Versi pertama merapikan ketiga sisi dulu, dan uji
+  dokumen acak menangkapnya: menghapus satu kelompok membuat kelompok di bawahnya — yang tidak disentuh siapa pun —
+  terbaca "diubah", lalu ditanyakan atau malah dihidupkan lagi.
+- Dialog bentrok tanpa pilihan bawaan: tombolnya mati sampai tiap tempat dipilih (ada "Semua punya saya" / "Semua yang
+  tersimpan").
+
+Yang menulis isi dokumen tetap satu pintu (`kirim` di editor): Simpan, dan "Buat lagi" untuk dokumen yang sudah dihapus
+orang lain — yang terakhir memang menulis, dan dialognya mengatakan begitu.
+
+**Finalisasi.** Menu izin `rab-final` (bawaan Ubah, bisa dipersempit) + tugas "Penyusun & Pengesah RAB"; Renaksi kini
+8 menu. `finalkanRab` menolak: angka kunci basi, dokumen tanpa rincian, rincian yang jumlahnya belum bisa dihitung,
+total melebihi pagu dokumen, dan dokumen yatim. Total di bawah pagu boleh; dialognya menyebut sisanya. Tombolnya mati
+selama ada perubahan belum tersimpan — yang difinalkan harus isi yang sudah tersimpan. `updated_at` tidak digeser
+(finalisasi bukan suntingan), versi naik satu sehingga tab lama tidak bisa menulis. Buka kembali: `DELETE …/rab/final`,
+lantai `PERAN_PEMBATAL_FINAL` + izin Ubah Finalisasi + alasan ≥ 10 huruf, terdaftar di `WEWENANG_KHUSUS`. Dokumen final
+tidak bisa dihapus; dibuka kembali dulu. Ganti nama sub kegiatan tetap menjalar ke dokumen final — nama adalah
+identitasnya, bukan isinya. Audit `RA_RAB_FINAL` / `RA_RAB_BUKA`.
+
+**K13.** Membatalkan babak Perubahan ditolak selama ada dokumen RAB Perubahan (`RAB_PERUBAHAN_ADA`).
+
+**Peta balapan §17.3 sesudah tahap ini.** R1–R8 diuji berbarengan sungguhan dalam dua urutan
+(`test-renaksi-rab-balapan.mts`): tiap pasangan dibuktikan antre di kunci tahun, lalu hasilnya diperiksa. R9–R10 (klik
+ganda) tetap hanya dijaga React, belum diuji di peramban. R12 (pagu Renaksi berubah selagi editor terbuka) dan R13
+(pesan saat izin dicabut / sesi berakhir) belum disentuh.
+
+**Uji.** `test-renaksi-rab.mts` (114; bagian B kotak pasir 2069) · `test-renaksi-rab-gabung.mts` (40; 300 dokumen acak:
+dua pihak mengubah baris berbeda → nol pertanyaan, isi sama dari arah mana pun, tidak ada yang hilang) ·
+`test-renaksi-rab-balapan.mts` (23; kotak pasir 2068). 48 uji mutasi tertangkap. Di peramban (kotak pasir 2044, akun
+dummy): pohon A / A.1 / A.2 / B dengan jumlah naik ke induk, tombol tingkat, gabung tanpa tabrakan, gabung dengan
+dialog, Finalkan, Buka kembali, tema terang, 375 px.
