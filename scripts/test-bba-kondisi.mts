@@ -23,6 +23,7 @@ import {
 import { PENGATURAN_BAWAAN, type PengaturanBba } from '../lib/bba/pengaturan'
 import { CatatKondisiSchema, PindahAsetSchema, TautkanBarangAsetSchema, AsetExcelSchema, AsetDaftarSchema } from '../lib/data/bba-aset-schemas'
 import { LokasiUpdateSchema } from '../lib/data/buku-besar-aset-schemas'
+import { KELOMPOK_KIB_SUSUNAN_BAWAAN } from '../lib/bba/kategori'
 
 let lulus = 0
 const gagal: string[] = []
@@ -158,7 +159,7 @@ ok('B19 Rekap BMD: TTD C59/C60, kota H59, Pengurus H61, nama C64/H64', nilai(rek
 
 const wbJ = new ExcelJS.Workbook()
 const kj = tulisLembarKerja(wbJ, [{ ...aset({ id: 1, golongan: 'B', kondisi: 'B', kondisi_sumber: 'CEK', kondisi_tgl: '2024-01-01', nama: 'Meja Perawat' }), lokasi_nama: 'Ruang Uji', gedung_nama: 'Gedung I', barang_nama: 'Meja', kondisi_oleh_nama: 'budi' },
-  aset({ id: 2, golongan: 'A' })], batas)
+  aset({ id: 2, golongan: 'A' })], batas, KELOMPOK_KIB_SUSUNAN_BAWAAN)
 // Gaya resmi bersama: kop 1–6, kepala baris 7 (tanpa baris nomor kolom), data mulai 8.
 const kepalaKerja = (kj.getRow(7).values as unknown[]).slice(1)
 const barisKerja = [8, 9].map(r => (kj.getRow(r).values as unknown[]).slice(1))

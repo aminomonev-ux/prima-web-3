@@ -55,6 +55,8 @@ export function belumDicek(a: Pick<AsetRingan, 'kondisi' | 'kondisi_sumber'>): b
 export interface KelompokAset {
   kunci: string
   golongan: Golongan
+  /** Sub kelompok register (konsep §9.3); null = tidak ada sub / masuk "Lainnya". */
+  sub_nama: string | null
   nama: string
   nama_resmi: string
   tahun: number | null
@@ -71,16 +73,18 @@ export interface KelompokAset {
 
 /**
  * Sejenis-setahun-seruangan: nama tampil + kode objek + tahun + ruangan. Data tetap per register.
- * `batas` = `batasCek(hari ini, jarak opname)`; tanpa itu `lewat` selalu 0.
+ * `batas` = `batasCek(hari ini, jarak opname)`; tanpa itu `lewat` selalu 0. `subDari` (opsional, Buku Aset) menambah
+ * sub kelompok ke kunci kelompok — tanpa itu hasilnya persis seperti sebelumnya.
  */
-export function kelompokkan(rows: readonly AsetRingan[], batas = ''): KelompokAset[] {
+export function kelompokkan(rows: readonly AsetRingan[], batas = '', subDari?: (a: AsetRingan) => string | null): KelompokAset[] {
   const peta = new Map<string, KelompokAset>()
   for (const a of rows) {
     const nama = namaTampil(a)
-    const kunci = [a.golongan, nama.toLowerCase(), a.kode_objek ?? '', a.tahun_perolehan ?? '', a.lokasi_id ?? ''].join('|')
+    const sub = subDari ? subDari(a) : null
+    const kunci = [a.golongan, nama.toLowerCase(), a.kode_objek ?? '', a.tahun_perolehan ?? '', a.lokasi_id ?? '', ...(subDari ? [sub ?? ''] : [])].join('|')
     let k = peta.get(kunci)
     if (!k) {
-      k = { kunci, golongan: a.golongan, nama, nama_resmi: a.nama_resmi, tahun: a.tahun_perolehan, lokasi_id: a.lokasi_id,
+      k = { kunci, golongan: a.golongan, sub_nama: sub, nama, nama_resmi: a.nama_resmi, tahun: a.tahun_perolehan, lokasi_id: a.lokasi_id,
         ids: [], register: [], harga: 0, kondisi: { B: 0, RR: 0, RB: 0, kosong: 0 }, belumDicek: 0, lewat: 0, belumTeregister: 0 }
       peta.set(kunci, k)
     }

@@ -2,7 +2,7 @@
 // Kelompok KIB dua tingkat: golongan resmi (TANAH … KDP) dan sub kelompok bebas di bawahnya (ALKES & ALDOK,
 // KENDARAAN, …). Yang tersimpan di rekening, barang, rencana, dan surat penawaran tetap SATU teks `kelompok_kib`
 // = nama yang paling rinci; golongan dan sub-nya diturunkan dari Master lewat berkas ini.
-import type { Golongan } from './kib'
+import { GOLONGAN, type Golongan } from './kib'
 import type { KelompokKibItem } from './kategori'
 
 const normKode = (kode: string | null | undefined) => (kode ?? '').trim().replace(/\s+/g, '')
@@ -102,6 +102,32 @@ export function labelKelompok(daftar: readonly KelompokKibItem[], nama?: string 
 /** Sub kelompok milik satu golongan, urut seperti Master. */
 export function subMilik(daftar: readonly KelompokKibItem[], indukId: number): KelompokKibItem[] {
   return daftar.filter(k => k.induk_id === indukId)
+}
+
+/** Dari mana sub sebuah register dibaca: kode barang provinsi, atau kelompok barang Master. */
+export type SumberSub = 'KODE' | 'BARANG'
+export interface SubAset { sub: KelompokKibItem | null; sumber: SumberSub | null }
+
+/**
+ * Sub kelompok sebuah register (konsep §9.3). Golongan dari register, BUKAN dari ruas — 1.3.6 = KDP, 5.2.06 = tak berwujud.
+ * Kode barang provinsi menentukan lebih dulu: kalau kodenya bertingkat sampai rincian, hasilnya dipakai apa adanya — rincian
+ * yang tidak punya sub masuk "Lainnya", barang Master tidak menimpanya. Barang hanya untuk register yang kodenya tidak sampai rincian.
+ */
+export function subAset(
+  daftar: readonly KelompokKibItem[],
+  a: { golongan: Golongan; kode_objek: string | null; barang_kelompok?: string | null },
+): SubAset {
+  const induk = daftar.find(k => !k.induk_id && k.golongan === a.golongan)
+  if (!induk) return { sub: null, sumber: null }
+  const anak = subMilik(daftar, induk.id)
+  if (anak.length === 0) return { sub: null, sumber: null }
+  const r = ruasKodeAset(a.kode_objek)
+  if (r && r.rr && r.g === GOLONGAN.indexOf(a.golongan) + 1) {
+    return { sub: anak.find(x => polaRuas(x.ruas).includes(`${r.g}.${r.rr}`)) ?? null, sumber: 'KODE' }
+  }
+  const nama = a.barang_kelompok?.trim()
+  const dariBarang = nama ? anak.find(x => sama(x.nama, nama)) : undefined
+  return dariBarang ? { sub: dariBarang, sumber: 'BARANG' } : { sub: null, sumber: null }
 }
 
 export const golonganAtas = (daftar: readonly KelompokKibItem[]) => daftar.filter(k => !k.induk_id)

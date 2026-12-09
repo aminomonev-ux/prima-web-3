@@ -18,8 +18,9 @@ import { GOLONGAN, kodeTanah, TEKS_KONDISI_KIB, type Golongan, type Kondisi } fr
 import { KUNCI_PENGATURAN, type PengaturanBba } from '@/lib/bba/pengaturan';
 import type { RuangKir, AsetKerja } from '@/lib/bba/lembar-excel';
 import {
-  tentukanBarang, pastikanBerkasBba, batasCekSekarang, bacaPengaturanBba, BbaLokasiTidakDikenalError,
+  tentukanBarang, pastikanBerkasBba, batasCekSekarang, bacaPengaturanBba, BbaLokasiTidakDikenalError, daftarKelompokKib,
 } from '@/lib/data/buku-besar-aset';
+import { subAset, subMilik, type SubAset, type SumberSub } from '@/lib/bba/kelompok';
 
 export { batasCekSekarang, bacaPengaturanBba };
 import type { CatatKondisiInput, PindahAsetInput, TautkanBarangAsetInput, GabungKembarInput } from '@/lib/data/bba-aset-schemas';
@@ -50,6 +51,11 @@ export class ImporBasiError extends Error {
     super('Isi Buku Aset berubah sejak pratinjau — pasangan nomor tidak lagi sesuai. Pratinjau dimuat ulang; periksa lalu simpan lagi.');
     this.name = 'ImporBasiError';
   }
+}
+
+/** Saringan sub yang bukan anak golongan terpilih — ditampilkan sebagai 400, bukan daftar utuh (konsep §9.5). */
+export class AsetSubTidakDikenalError extends Error {
+  constructor() { super('Sub kelompok tidak dikenal'); this.name = 'AsetSubTidakDikenalError'; }
 }
 
 const KOLOM_RINGAN = sql`
@@ -97,6 +103,8 @@ export interface SaringanAset {
   /** Gedung (aset golongan C): gedung itu sendiri + isi ruangan-ruangan di dalamnya. */
   gedung?: number;
   barang?: number;
+  /** Sub kelompok (id Master); 0 = tanpa sub ("Lainnya"). Hanya berlaku bersama `golongan`. */
+  sub?: number;
 }
 
 export interface RingkasAset {
@@ -109,6 +117,8 @@ export interface RingkasAset {
 
 export interface DaftarAset {
   perGolongan: Record<Golongan, { jumlah: number; nilai: number }>;
+  /** Chip sub golongan terpilih (urut Master, "Lainnya" id 0 paling akhir); null = tanpa golongan / golongannya tanpa sub. */
+  perSub: { id: number; nama: string; jumlah: number }[] | null;
   ringkas: RingkasAset;
   kelompok: (KelompokAset & { lokasi_nama: string | null })[];
   terpotong: boolean;
@@ -144,8 +154,12 @@ function whereAset(f: SaringanAset, batas: string) {
 
 export async function daftarAset(f: SaringanAset): Promise<DaftarAset> {
   const batas = await batasCekSekarang();
-  const [rows, agg, lokasi, tanda] = await Promise.all([
-    queryMany<Record<string, unknown>>(sql`SELECT ${KOLOM_RINGAN} FROM bba_aset a ${whereAset(f, batas)} ORDER BY a.golongan, a.kode_barang, a.register, a.id`),
+  const [rows, agg, lokasi, tanda, kelompokKib] = await Promise.all([
+    queryMany<Record<string, unknown>>(sql`
+      SELECT ${KOLOM_RINGAN}, bg.kelompok_kib AS barang_kelompok
+      FROM bba_aset a LEFT JOIN bba_barang bg ON bg.id = a.barang_id
+      ${whereAset(f, batas)} ORDER BY a.golongan, a.kode_barang, a.register, a.id
+    `),
     queryMany<{ golongan: Golongan; n: number; nilai: number }>(sql`
       SELECT golongan, COUNT(*) AS n, COALESCE(SUM(harga), 0) AS nilai FROM bba_aset WHERE status = ${f.status ?? 'AKTIF'} GROUP BY golongan
     `),
@@ -155,12 +169,33 @@ export async function daftarAset(f: SaringanAset): Promise<DaftarAset> {
              COALESCE(SUM(status = 'DIHAPUS'), 0) AS dihapus
       FROM bba_aset
     `),
+    daftarKelompokKib(),
   ]);
-  const aset = rows.map(petakanRingan);
+  const semua = rows.map(petakanRingan);
+  const barangKelompok = new Map(rows.map(r => [Number(r.id), (r.barang_kelompok as string | null) ?? null]));
   const namaLokasi = new Map(lokasi.map(l => [Number(l.id), String(l.nama)]));
   const perGolongan = Object.fromEntries(GOLONGAN.map(g => [g, { jumlah: 0, nilai: 0 }])) as DaftarAset['perGolongan'];
   for (const a of agg) perGolongan[a.golongan] = { jumlah: Number(a.n), nilai: Number(a.nilai) };
-  const kelompok = kelompokkan(aset, batas);
+  // Sub dibaca sekali per register, dari golongan register itu sendiri (kode barang dulu, barang Master cadangan).
+  const peta = new Map<number, SubAset>();
+  let perSub: DaftarAset['perSub'] = null;
+  let aset = semua;
+  if (f.golongan) {
+    for (const a of semua) peta.set(a.id, subAset(kelompokKib, { golongan: a.golongan, kode_objek: a.kode_objek, barang_kelompok: barangKelompok.get(a.id) ?? null }));
+    // Jumlah per sub dihitung dari SEMUA baris saringan — sesudah disaring, angkanya tidak bisa dipakai memilih lagi.
+    const induk = kelompokKib.find(k => !k.induk_id && k.golongan === f.golongan);
+    const anak = induk ? subMilik(kelompokKib, induk.id) : [];
+    if (anak.length > 0) {
+      const hitung = (id: number) => semua.filter(a => peta.get(a.id)?.sub?.id === id).length;
+      const lainnya = semua.filter(a => !peta.get(a.id)?.sub).length;
+      perSub = [...anak.map(k => ({ id: k.id, nama: k.nama, jumlah: hitung(k.id) })), ...(lainnya > 0 ? [{ id: 0, nama: 'Lainnya', jumlah: lainnya }] : [])];
+    }
+    if (f.sub !== undefined) {
+      if (f.sub !== 0 && !anak.some(k => k.id === f.sub)) throw new AsetSubTidakDikenalError();
+      aset = semua.filter(a => (f.sub === 0 ? !peta.get(a.id)?.sub : peta.get(a.id)?.sub?.id === f.sub));
+    }
+  }
+  const kelompok = kelompokkan(aset, batas, a => peta.get(a.id)?.sub?.nama ?? null);
   const ringkas: RingkasAset = { jumlah: aset.length, nilai: 0, kondisi: { B: 0, RR: 0, RB: 0, kosong: 0 }, belumDicek: 0, lewat: 0 };
   for (const k of kelompok) {
     ringkas.nilai += k.harga;
@@ -169,7 +204,7 @@ export async function daftarAset(f: SaringanAset): Promise<DaftarAset> {
     for (const x of ['B', 'RR', 'RB', 'kosong'] as const) ringkas.kondisi[x] += k.kondisi[x];
   }
   return {
-    perGolongan, ringkas, batas,
+    perGolongan, perSub, ringkas, batas,
     tanda: { belumTeregister: Number(tanda[0]?.belum ?? 0), siapDihapus: Number(tanda[0]?.siap ?? 0), dihapus: Number(tanda[0]?.dihapus ?? 0) },
     kelompok: kelompok.slice(0, MAKS_KELOMPOK).map(k => ({ ...k, lokasi_nama: k.lokasi_id ? namaLokasi.get(k.lokasi_id) ?? null : null })),
     terpotong: kelompok.length > MAKS_KELOMPOK,
@@ -372,6 +407,8 @@ export interface DetailAset {
     version: number; barang_id: number | null; barang_nama: string | null; lokasi_nama: string | null; kondisi_tgl: string | null; kondisi_oleh: string | null;
     /** Tahap E (§7.5–7.6) */
     siap_dihapus: boolean; hapus_sk_nomor: string | null; hapus_sk_tgl: string | null; dari_rencana: string | null;
+    /** Sub kelompok register + dari mana dibaca (konsep §9.3); tanpa sub keduanya null. */
+    sub_nama: string | null; sub_sumber: SumberSub | null;
   };
   riwayat: RiwayatAset[];
   /** Gedung/jalan/KDP → tanah tempatnya berdiri (Nomor Kode Tanah, §4 temuan 4). */
@@ -388,7 +425,7 @@ const terkait = (r: Record<string, unknown>): AsetTerkait => ({
 
 export async function detailAset(id: number): Promise<DetailAset | null> {
   const r = await queryOne<Record<string, unknown>>(sql`
-    SELECT ${KOLOM_RINGAN}, a.kib, g.nama AS barang_nama, l.nama AS lokasi_nama, u.username AS kondisi_oleh,
+    SELECT ${KOLOM_RINGAN}, a.kib, g.nama AS barang_nama, g.kelompok_kib AS barang_kelompok, l.nama AS lokasi_nama, u.username AS kondisi_oleh,
            a.siap_dihapus, a.hapus_sk_nomor, DATE_FORMAT(a.hapus_sk_tgl, '%Y-%m-%d') AS hapus_sk_tgl,
            (SELECT b.canonical_id FROM bba_penerimaan p JOIN buku_besar_aset b ON b.id = p.rencana_id WHERE p.id = a.penerimaan_id) AS dari_rencana
     FROM bba_aset a
@@ -408,7 +445,7 @@ export async function detailAset(id: number): Promise<DetailAset | null> {
   };
   const kodeTanahIni = aset.golongan === 'A' && aset.kode_barang && aset.register ? kodeTanah(aset.kode_barang, aset.register) : null;
   const rujukanTanah = typeof aset.kib.nomor_kode_tanah === 'string' ? aset.kib.nomor_kode_tanah.trim() : '';
-  const [riw, tanah, diAtasnya, rencana] = await Promise.all([
+  const [riw, tanah, diAtasnya, rencana, kelompokKib] = await Promise.all([
     queryMany<Record<string, unknown>>(sql`
       SELECT r.id, r.jenis, r.sebelum, r.sesudah, r.catatan, r.file_id, u.username AS oleh, DATE_FORMAT(r.dicatat_pada, '%Y-%m-%d %H:%i') AS dicatat
       FROM bba_aset_riwayat r LEFT JOIN users u ON u.id = r.oleh WHERE r.aset_id = ${id} ORDER BY r.dicatat_pada DESC, r.id DESC LIMIT 100
@@ -427,9 +464,11 @@ export async function detailAset(id: number): Promise<DetailAset | null> {
       FROM bba_rencana_aset ra JOIN buku_besar_aset b ON b.id = ra.rencana_id
       WHERE ra.aset_id = ${id} ORDER BY b.tahun_anggaran DESC, b.canonical_id LIMIT 50
     `),
+    daftarKelompokKib(),
   ]);
+  const sub = subAset(kelompokKib, { golongan: aset.golongan, kode_objek: aset.kode_objek, barang_kelompok: (r.barang_kelompok as string | null) ?? null });
   return {
-    aset,
+    aset: { ...aset, sub_nama: sub.sub?.nama ?? null, sub_sumber: sub.sumber },
     riwayat: riw.map(x => ({
       id: Number(x.id), jenis: String(x.jenis), sebelum: bacaKib(x.sebelum) as Record<string, unknown>, sesudah: bacaKib(x.sesudah) as Record<string, unknown>,
       catatan: (x.catatan as string | null) ?? null, file_id: (x.file_id as string | null) ?? null,
@@ -800,7 +839,8 @@ export async function asetUntukKib(golongan: Golongan): Promise<AsetRingan[]> {
 /** Seluruh buku aktif + nama-nama tambahan PRIMA (sensus, BI, Rekap, format kerja). `denganDihapus` = berkas cadangan (§24.2). */
 export async function asetAktifLengkap(opsi: { denganDihapus?: boolean } = {}): Promise<AsetKerja[]> {
   const rows = await queryMany<Record<string, unknown>>(sql`
-    SELECT ${KOLOM_RINGAN}, a.kib, l.nama AS lokasi_nama, COALESCE(gd.nama, gd.nama_resmi) AS gedung_nama, g.nama AS barang_nama, u.username AS kondisi_oleh_nama,
+    SELECT ${KOLOM_RINGAN}, a.kib, l.nama AS lokasi_nama, COALESCE(gd.nama, gd.nama_resmi) AS gedung_nama, g.nama AS barang_nama,
+           g.kelompok_kib AS barang_kelompok, u.username AS kondisi_oleh_nama,
            a.hapus_sk_nomor, DATE_FORMAT(a.hapus_sk_tgl, '%Y-%m-%d') AS hapus_sk_tgl,
            (SELECT GROUP_CONCAT(CONCAT(b.tahun_anggaran, '|', COALESCE(b.jenis_rencana, ''), '|', b.canonical_id) ORDER BY b.tahun_anggaran DESC SEPARATOR ';')
               FROM bba_rencana_aset ra JOIN buku_besar_aset b ON b.id = ra.rencana_id WHERE ra.aset_id = a.id) AS rencana_terkait
@@ -814,7 +854,8 @@ export async function asetAktifLengkap(opsi: { denganDihapus?: boolean } = {}): 
   return rows.map(r => ({
     ...petakanRingan(r), lokasi_nama: (r.lokasi_nama as string | null) ?? null, gedung_nama: (r.gedung_nama as string | null) ?? null,
     ...(opsi.denganDihapus ? { hapus_sk_nomor: (r.hapus_sk_nomor as string | null) ?? null, hapus_sk_tgl: (r.hapus_sk_tgl as string | null) ?? null } : {}),
-    barang_nama: (r.barang_nama as string | null) ?? null, kondisi_oleh_nama: (r.kondisi_oleh_nama as string | null) ?? null,
+    barang_nama: (r.barang_nama as string | null) ?? null, barang_kelompok: (r.barang_kelompok as string | null) ?? null,
+    kondisi_oleh_nama: (r.kondisi_oleh_nama as string | null) ?? null,
     rencana_terkait: r.rencana_terkait ? String(r.rencana_terkait).split(';').map(s => {
       const [tahun, jenis, kode] = s.split('|');
       return `${tahun} ${jenis ? LABEL_JENIS[jenis as JenisRencana] : 'rencana'} ${kode}`;

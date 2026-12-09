@@ -4,6 +4,7 @@ import { bbaRateLimit } from '@/lib/data/buku-besar-aset-schemas';
 import { AsetDaftarSchema, AsetIdSchema, AsetIdsSchema, AsetOpnameSchema, AsetSasaranCariSchema, AsetSasaranTersediaSchema, UbahAsetSchema } from '@/lib/data/bba-aset-schemas';
 import {
   daftarAset, detailAset, asetMenurutId, asetOpname, asetUntukSasaran, batasCekSekarang, ubahAset, AsetVersiError, AsetTidakAdaError,
+  AsetSubTidakDikenalError,
 } from '@/lib/data/bba-aset';
 import { BbaBarangTidakDikenalError, BbaKategoriTidakDikenalError, sasaranTersedia } from '@/lib/data/buku-besar-aset';
 import { guard, tolakKecualiEdit, tolakKecualiLihat } from '../_guard';
@@ -47,7 +48,13 @@ export async function GET(req: NextRequest) {
   }
   const p = AsetDaftarSchema.safeParse(Object.fromEntries([...sp].filter(([, v]) => v !== '')));
   if (!p.success) return NextResponse.json({ ok: false, message: 'Saringan tidak valid: ' + p.error.issues[0].message }, { status: 400 });
-  return NextResponse.json({ ok: true, ...(await daftarAset(p.data)) });
+  try {
+    return NextResponse.json({ ok: true, ...(await daftarAset(p.data)) });
+  } catch (err) {
+    // Sub di luar golongan terpilih tidak boleh diam-diam menampilkan seluruh buku.
+    if (err instanceof AsetSubTidakDikenalError) return NextResponse.json({ ok: false, message: err.message }, { status: 400 });
+    throw err;
+  }
 }
 
 export async function PATCH(req: NextRequest) {

@@ -65,7 +65,7 @@ Tombol di Master, khusus Admin dan Super Admin (`bolehBatalkanFinal`, route dan 
 
 ## 7. Belum dikerjakan
 
-- **Sub kelompok di Buku Aset** — konsepnya di §9, belum dieksekusi.
+- ~~**Sub kelompok di Buku Aset**~~ — dikerjakan 9 Des 2026 (§9). Sisa: saringan sub di Rencana/Pengadaan (§9.7, commit terpisah).
 - Berkas data Master untuk diimpor disiapkan terpisah atas permintaan pemilik.
 
 ## 8. Uji
@@ -73,7 +73,7 @@ Tombol di Master, khusus Admin dan Super Admin (`bolehBatalkanFinal`, route dan 
 `npx tsx --env-file=.env.local scripts/test-bba-master-pohon.mts` (41; bagian D MySQL kotak pasir 2058, data `UJIM`), 44 uji mutasi: 40 tertangkap, 4 ditutup sesudahnya. Kosongkan Master diuji di transaksi yang dibatalkan (`kosongkanMasterDi`) supaya Master di basis data uji tidak ikut terhapus. `test-bba-kategori` disesuaikan dengan aturan tebakan baru.
 
 
-## 9. Konsep nomor 3 — sub kelompok sampai Buku Aset (BELUM dieksekusi)
+## 9. Konsep nomor 3 — sub kelompok sampai Buku Aset (dieksekusi 9 Des 2026)
 
 Tujuan pemilik sejak awal: sub (Alkes & Aldok, Kendaraan, Komputer, …) dipakai untuk **menyaring** — mana yang alkes, mana yang mobil — dan terlihat sampai menu Buku Aset. Nomor 2 baru sampai Master, Rencana, dan Penawaran.
 
@@ -192,6 +192,8 @@ Ruas berbentuk `g` saja (tanpa rincian) pada sebuah sub TIDAK dipakai untuk menc
 - Uji mutasi minimal: buang syarat `r.g === golongan`; buang "berhenti" di langkah 1.3; saring sebelum menghitung `perSub`; kembalikan `JENIS_KERJA` berindeks lama.
 
 **Langkah 9 — dokumen**: §9 ini diberi tanda "dieksekusi" + angka uji; butir CLAUDE.md "Master BBA: pohon Barang…" ditambah satu kalimat: sub register = `subAset` (kode barang dulu, barang cadangan, golongan dari register); regresi `test-bba-sub-aset`.
+
+**Hasil 9 Des 2026** — dikerjakan persis urutan di atas, tanpa menyimpang. `scripts/test-bba-sub-aset.mts` 30 uji (A–D; D = MySQL kotak pasir, kode `UJIS.`, bersih di awal & akhir) **0 gagal**. Uji mutasi: 4 diperiksa, **4 tertangkap** (syarat `r.g === golongan` dibuang; "berhenti" sesudah kode tidak menemukan sub dibuang; saring sub sebelum menghitung `perSub`; jenis kolom kembali berindeks angka lama). Regresi: `test-bba-master-pohon` 41 · `test-bba-kategori` 65 · `test-bba-kondisi` 60 · `test-bba-aset` 47 — semua lulus; `tsc` bersih, ESLint 0 peringatan, `npm run build` keluar 0. Diperiksa di peramban (akun uji sementara, dihapus sesudahnya): chip sub muncul di bawah chip golongan (`Semua sub 5 · KENDARAAN 0 · ALKES & ALDOK 1 · KOMPUTER 0 · Lainnya 4`), sel golongan berbunyi `B · ALKES & ALDOK`, dan kartu aset menulis `Sub kelompok: ALKES & ALDOK — dari kode barang 1.3.2.07.01.01.001`.
 
 ### 9.6 JANGAN
 

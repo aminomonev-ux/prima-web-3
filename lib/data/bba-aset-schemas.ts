@@ -11,6 +11,8 @@ const IdPositif = z.coerce.number().int().positive();
 
 export const AsetDaftarSchema = z.object({
   golongan: Golongan.optional(),
+  /** Sub kelompok (id Master); 0 = tanpa sub (Lainnya). */
+  sub: z.coerce.number().int().min(0).optional(),
   q: z.string().trim().max(100).optional(),
   tahun: z.coerce.number().int().min(1800).max(2200).optional(),
   kondisi: z.enum(['B', 'RR', 'RB', 'BELUM_DICEK', 'PERLU_DICEK']).optional(),
@@ -21,7 +23,7 @@ export const AsetDaftarSchema = z.object({
   gedung: IdPositif.optional(),
   /** Dari kartu barang: register yang ditautkan ke barang itu. */
   barang: IdPositif.optional(),
-});
+}).refine(d => d.sub === undefined || d.golongan !== undefined, { message: 'Pilih golongan dulu', path: ['sub'] });
 
 export const AsetIdSchema = z.object({ id: IdPositif });
 
