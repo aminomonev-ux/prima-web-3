@@ -86,7 +86,7 @@ export default function RabUnduhModal({ dokumen, baris, kodeSub, tampilanAwal, t
           <div>
             <h3 className="text-base font-bold text-slate-800">Unduh dokumen RAB</h3>
             <p className="mt-1 text-[12.5px] text-slate-500">
-              Berisi yang sudah tersimpan. Berkas Excel-nya membawa rumus dan bisa dimasukkan lagi lewat Impor berkas.
+              Berisi yang sudah tersimpan. Berkas Excel-nya membawa rumus; Excel maupun PDF-nya bisa dimasukkan lagi lewat Impor berkas.
             </p>
           </div>
 

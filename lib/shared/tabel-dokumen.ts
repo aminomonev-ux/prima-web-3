@@ -352,6 +352,40 @@ export function lebarPdf(kolom: readonly KolomDok[], total: number): number[] {
   return bobot.map(b => (b / jml) * total)
 }
 
+const LEBAR_URAIAN_TERKECIL = 30
+
+/**
+ * Lebar kolom PDF (mm) yang menjamin nomor, angka, dan kata judul kolom TIDAK patah di tengah: pembagian sebanding
+ * `lebar` dulu, lalu kolom yang kurang dilebarkan dan selisihnya diambil dari kolom uraian. jsPDF memecah kata yang
+ * lebih lebar dari selnya per huruf — "20.792.910.013" tercetak "20.792.910.01" lalu "3" di baris bawahnya, dan
+ * judul "VOLUME" jadi "VOLUM" / "E". Dioper ke `gambarTabelPdf` lewat `lebarKolom`.
+ */
+export function lebarPdfPas<D extends object>(doc: D, dok: DokTabel, huruf = 7.5): number[] {
+  const d = doc as unknown as DokPdf
+  const lebar = lebarPdf(dok.kolom, d.internal.pageSize.getWidth() - 2 * 10)
+  const ruang = 2 * 1.4 + 0.8
+  d.setFontSize(huruf)
+  const butuh = dok.kolom.map((k, c) => {
+    d.setFont('helvetica', 'bold')
+    let w = Math.max(0, ...k.judul.split(/\s+/).map(kata => d.getTextWidth(kata)))
+    if (kolomAngka(k) || jenisDari(k) === 'nomor') {
+      // Diukur tebal: baris kelompok dan baris total dicetak tebal.
+      d.setFont(kolomAngka(k) ? 'courier' : 'helvetica', 'bold')
+      for (const b of dok.baris) w = Math.max(w, d.getTextWidth(teksSelPdf(k, b.sel[c])))
+    }
+    return w + ruang
+  })
+  d.setFont('helvetica', 'normal')
+  const kurang = butuh.map((b, c) => Math.max(0, b - lebar[c]))
+  const total = kurang.reduce((s, v) => s + v, 0)
+  const donor = dok.kolom.findIndex(k => jenisDari(k) === 'uraian')
+  if (!total || donor < 0) return lebar
+  const sisa = lebar[donor] - kurang[donor] - Math.max(butuh[donor], LEBAR_URAIAN_TERKECIL)
+  if (sisa <= 0) return lebar
+  const skala = Math.min(1, sisa / (total - kurang[donor] || 1))
+  return lebar.map((l, c) => (c === donor ? l - (total - kurang[donor]) * skala : l + kurang[c] * skala))
+}
+
 /** Berkas PDF baru A4 (mendatar bawaan bila kolomnya banyak). */
 export function opsiHalamanPdf(dok: Pick<DokTabel, 'kolom' | 'mendatar'>): { orientation: 'landscape' | 'portrait'; unit: 'mm'; format: 'a4' } {
   return { orientation: (dok.mendatar ?? dok.kolom.length > 6) ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' }

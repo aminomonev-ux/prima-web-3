@@ -8,7 +8,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, Calculator, ChevronLeft, ChevronRigh
 import PrimaButton from '@/components/ui/PrimaButton';
 import DeleteButton from '@/components/ui/DeleteButton';
 import SoftSelect from '@/components/ui/SoftSelect';
-import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
+import { confirmDialog, pilihDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import { KunciMenu } from '@/components/ui/KunciTulis';
 import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import { useIngatkanBelumTersimpan, bolehTinggalkanHalaman } from '@/lib/shared/belum-tersimpan';
@@ -23,7 +23,7 @@ import { gabungRab, kalimatGabung, type BentrokRab, type HasilGabungRab, type Is
 import { barisDariTempel } from '@/lib/renaksi/rab-impor';
 import { cariSaranUraian, hargaBerbeda, kunciKodeRekening, petaAcuan, type AcuanHarga } from '@/lib/renaksi/rab-saran';
 import type { DokumenRab } from '@/lib/data/renaksi-rab';
-import { RabApiError, apiList, apiRabAcuan, apiRabBaca, apiRabBuat, apiRabBuka, apiRabFinal, apiRabKodeAsing, apiRabSaranRekening, apiRabSimpan } from '../_lib/api';
+import { RabApiError, apiList, apiRabAcuan, apiRabBaca, apiRabBuat, apiRabBuka, apiRabFinal, apiRabHapus, apiRabKodeAsing, apiRabSaranRekening, apiRabSimpan } from '../_lib/api';
 import RabImporModal from './RabImporModal';
 import RabSalinModal from './RabSalinModal';
 import RabUnduhModal from './RabUnduhModal';
@@ -393,8 +393,15 @@ function ModalBentrok({ bentrok, oleh, olehSaya, onBatal, onTerapkan }: {
 
 const kopDari = (d: DokumenRab): KopRab => ({ judul: d.judul, sumber: d.sumber, pagu: d.pagu, catatan: d.catatan });
 
-export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFinal, namaSaya, paguRenaksi, notify, onKembali, onGanti }: {
+/** Isi yang dibawa dari daftar saat dokumen dibuat (berkas atau dokumen lain) — masuk ke layar, belum tersimpan. */
+export interface IsiAwalRab { baris: BarisRab[]; nama: string }
+
+export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFinal, namaSaya, paguRenaksi, isiAwal, baruDibuat, notify, onKembali, onGanti }: {
   tahun: number; id: number; bolehUbah: boolean;
+  /** Dipasang SEKALI ke dokumen yang masih kosong; yang menulisnya tetap tombol Simpan (L78). */
+  isiAwal?: IsiAwalRab | null;
+  /** Dokumen ini dibuat di sesi ini: bila ditinggalkan sebelum pernah disimpan, ditanya apakah dokumen kosongnya dibuang. */
+  baruDibuat?: boolean;
   /** Nama akun yang sedang masuk — supaya simpanan dari tab sendiri tidak disebut "orang lain". */
   namaSaya: string;
   /** Menu Finalisasi RAB: 'tutup' = tombolnya tidak digambar, 'lihat' = mati dengan sebab, 'ubah' = hidup. */
@@ -431,6 +438,7 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
   const [acuan, setAcuan] = useState<AcuanHarga[]>([]);
   const [kodeAsing, setKodeAsing] = useState<ReadonlySet<string>>(new Set());
   const kodeDicek = useRef(new Set<string>());
+  const isiAwalDipakai = useRef(false);
   const kabar = useRef(notify);
   useEffect(() => { kabar.current = notify; }, [notify]);
 
@@ -449,12 +457,18 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
         const k = kopDari(isi.dokumen);
         setDokumen(isi.dokumen); setKop(k); setBaris(isi.baris.map(b => ({ ...b, kid: kidBaru() }))); setVersion(isi.dokumen.version);
         setDasar(sidikRab(k, isi.baris)); setAsal({ kop: k, baris: isi.baris }); setGagal(''); setTanya(null);
+        // Pembanding "belum tersimpan" tetap isi server yang kosong, jadi layar langsung bertanda belum tersimpan.
+        if (isiAwal && !isiAwalDipakai.current && isi.dokumen.version === 0 && isi.baris.length === 0 && isi.dokumen.status === 'DRAFT') {
+          isiAwalDipakai.current = true;
+          setBaris(isiAwal.baris.map(b => ({ ...b, uid: uidBaris(), kid: kidBaru() })));
+          kabar.current(`Isi "${isiAwal.nama}" sudah di layar. Periksa, lalu Simpan.`, 'info');
+        }
       } catch (e) {
         if ((e as Error).name !== 'AbortError') setGagal((e as Error).message || 'Dokumen RAB gagal dimuat.');
       }
     })();
     return () => ctrl.abort();
-  }, [tahun, id, muatKe]);
+  }, [tahun, id, muatKe, isiAwal]);
 
   // Pagu Renaksi bisa berubah selagi dokumen terbuka (Data Entry di tab lain): dimuat ulang saat dokumen dibuka,
   // sesudah tiap simpan, dan saat tab ini kembali dilihat — paling sering sekali per 30 detik.
@@ -701,7 +715,30 @@ export default function RabEditor({ tahun, id, bolehUbah, izinFinal, bolehBukaFi
     }
   }
 
-  const kembali = async () => { if (await bolehTinggalkanHalaman('Tinggalkan dokumen ini?')) onKembali(); };
+  const kembali = async () => {
+    // Dokumen yang dibuat di sesi ini dan belum pernah disimpan masih kosong di daftar (isi awal baru ada di layar).
+    if (baruDibuat && dokumen && version === 0 && bolehUbah && !final && !sedangKirim.current) {
+      const pilihan = await pilihDialog({
+        title: 'Dokumen ini belum pernah disimpan',
+        message: kotor
+          ? 'Isi di layar belum disimpan, jadi dokumennya di daftar masih kosong. Kalau keluar sekarang, isi di layar ini hilang.'
+          : 'Dokumen yang baru dibuat ini masih kosong.',
+        confirmLabel: 'Keluar dan buang dokumennya', variant: 'danger',
+        altLabel: 'Keluar, biarkan kosong', altVariant: 'warning', cancelLabel: 'Tetap di sini',
+      });
+      if (pilihan === null) return;
+      if (pilihan === 'utama') {
+        try {
+          await apiRabHapus(tahun, id, version);
+        } catch (e) {
+          if (!(e instanceof RabApiError && e.kode === 'TIDAK_ADA')) notify('Dokumennya tidak jadi dibuang: sudah diubah dari tempat lain.', 'warning');
+        }
+      }
+      onKembali();
+      return;
+    }
+    if (await bolehTinggalkanHalaman('Tinggalkan dokumen ini?')) onKembali();
+  };
 
   if (gagal) {
     return (

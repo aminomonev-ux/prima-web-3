@@ -4,6 +4,7 @@
 import ExcelJS from 'exceljs';
 import { MAX_SHEETS, sanitize, sheetToGrid } from '@/lib/renaksi/grid';
 import { BATAS_BARIS_KISI, BerkasRabError, kisiDariHtml, susunRabDariKisi, type HasilBacaRab } from '@/lib/renaksi/rab-impor';
+import { kisiPdfUmum, type ButirPdf } from '@/lib/renaksi/rab-pdf-umum';
 
 export const BATAS_UKURAN_BERKAS_RAB = 5 * 1024 * 1024;
 const BATAS_HALAMAN_PDF = 60;
@@ -36,16 +37,11 @@ async function kisiDariExcel(buf: Buffer): Promise<string[][]> {
   return terbaik!.kisi;
 }
 
-interface Butir { hal: number; x: number; x2: number; y: number; s: string }
+type Butir = ButirPdf;
 const ANGKA = /^[\d.,]+$/;
 const KODE = /^\d+(\.\d+){2,}$/;
 
-/**
- * PDF e-budgeting → kisi tujuh kolom. Pembaca kisi umum tidak cukup: kode rekening dicetak sebaris sendiri di atas
- * uraiannya dan uraian panjang turun beberapa baris. Di sini tiap KODE di tepi kiri membuka satu rekaman; semua teks
- * sampai kode berikutnya miliknya, dan kolomnya ditentukan dari letak judul kolom (angka rata kanan → tepi kanannya).
- */
-async function kisiDariPdf(buf: Buffer): Promise<string[][]> {
+async function butirDariPdf(buf: Buffer): Promise<Butir[]> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), useSystemFonts: false, verbosity: 0 }).promise;
   if (doc.numPages > BATAS_HALAMAN_PDF) throw new BerkasRabError(`PDF ini ${doc.numPages} halaman; paling banyak ${BATAS_HALAMAN_PDF}.`);
@@ -53,27 +49,38 @@ async function kisiDariPdf(buf: Buffer): Promise<string[][]> {
   for (let p = 1; p <= doc.numPages; p++) {
     const page = await doc.getPage(p);
     const tinggi = page.getViewport({ scale: 1 }).height;
-    for (const it of (await page.getTextContent()).items as { str?: string; transform?: number[]; width?: number }[]) {
+    for (const it of (await page.getTextContent()).items as { str?: string; transform?: number[]; width?: number; height?: number }[]) {
       const s = sanitize(it.str ?? '', 600);
       if (!s || !it.transform) continue;
+      const atas = tinggi - it.transform[5];
       // Halaman disusun bertumpuk di satu sumbu y supaya rekaman yang menyeberang halaman tetap satu rentang.
-      butir.push({ hal: p, x: it.transform[4], x2: it.transform[4] + (it.width ?? 0), y: (p - 1) * 100000 + (tinggi - it.transform[5]), s });
+      butir.push({
+        hal: p, x: it.transform[4], x2: it.transform[4] + (it.width ?? 0), y: (p - 1) * 100000 + atas, s,
+        h: it.height || Math.abs(it.transform[3]) || 9, atas, bawah: it.transform[5],
+      });
     }
   }
   if (butir.length < 12) throw new BerkasRabError('PDF ini tidak memuat teks yang bisa dibaca. Kemungkinan hasil pindai (scan); unggah PDF asli dari sistemnya atau berkas Excel-nya.');
   butir.sort((a, b) => a.y - b.y || a.x - b.x);
+  return butir;
+}
 
+/**
+ * PDF e-budgeting → kisi tujuh kolom; null = PDF ini bukan bentuk itu (dibaca pembaca PDF umum). Pembaca umum tidak
+ * cukup untuk bentuk ini: kode rekening dicetak sebaris sendiri di atas uraiannya dan uraian panjang turun beberapa
+ * baris. Di sini tiap KODE di tepi kiri membuka satu rekaman; semua teks sampai kode berikutnya miliknya, dan kolomnya
+ * ditentukan dari letak judul kolom (angka rata kanan → tepi kanannya).
+ */
+function kisiEbudgeting(butir: readonly Butir[]): string[][] | null {
   // Judul kolom dicari DI SEKITAR baris "Volume": kata "Jumlah" juga membuka kalimat indikator di kop ("Jumlah Obat …"),
   // dan memakai yang itu menggeser seluruh kolom.
   const hVol = butir.find(b => /^Volume$/i.test(b.s));
   const judul = (re: RegExp) => (hVol ? butir.find(b => re.test(b.s) && Math.abs(b.y - hVol.y) < 40) : undefined);
   const hUraian = judul(/^Uraian$/i), hAlamat = judul(/^Alamat\b/i), hSat = judul(/^Satuan$/i), hHarga = judul(/^Harga Satuan/i), hJml = judul(/^Jumlah\b/i);
-  if (!hUraian || !hVol || !hSat || !hHarga || !hJml) {
-    throw new BerkasRabError('Judul kolom tabel (Uraian, Volume, Satuan, Harga Satuan, Jumlah) tidak ditemukan di PDF ini.');
-  }
+  if (!hUraian || !hVol || !hSat || !hHarga || !hJml) return null;
   const yTabel = Math.max(hVol.y, hJml.y, hUraian.y);
   const kodeBadan = butir.filter(b => b.y > yTabel && KODE.test(b.s));
-  if (!kodeBadan.length) throw new BerkasRabError('Tidak ada baris berkode rekening di PDF ini.');
+  if (!kodeBadan.length) return null;
   const xKode = Math.min(...kodeBadan.map(b => b.x));
   const jangkar = kodeBadan.filter(b => Math.abs(b.x - xKode) < 4);
   const batasUraian = (hAlamat?.x ?? hVol.x) - 4;
@@ -136,6 +143,17 @@ export async function bacaBerkasRab(buf: Buffer): Promise<HasilBerkasRab> {
   if (!jenis) throw new BerkasRabError('Jenis berkas tidak dikenali. Yang bisa dibaca: Excel (.xlsx), ekspor e-budgeting (.xls berisi tabel), dan PDF.');
   if (jenis === 'xlsx') return { jenis, ...susunRabDariKisi(await kisiDariExcel(buf), 'mesin') };
   if (jenis === 'html') return { jenis, ...susunRabDariKisi(kisiDariHtml(buf.toString('utf8').replace(/^﻿/, '')), 'id') };
-  return { jenis, ...susunRabDariKisi(await kisiDariPdf(buf), 'en') };
+
+  const butir = await butirDariPdf(buf);
+  const ebudgeting = kisiEbudgeting(butir);
+  if (ebudgeting) return { jenis, ...susunRabDariKisi(ebudgeting, 'en') };
+  const umum = kisiPdfUmum(butir);
+  if (!umum) throw new BerkasRabError('Tabel rincian tidak ditemukan di PDF ini. PDF harus punya judul kolom Uraian, Volume atau Harga Satuan, dan Jumlah.');
+  if (umum.kisi.length > BATAS_BARIS_KISI) throw new BerkasRabError('PDF ini terlalu panjang untuk dibaca.');
+  const hasil = susunRabDariKisi(umum.kisi, umum.gaya);
+  if (umum.ragu) {
+    hasil.peringatan.push(`${umum.ragu} baris tanpa nomor dan tanpa angka disambung ke uraian di atasnya. Periksa kalau ada yang sebenarnya judul kelompok.`);
+  }
+  return { jenis, ...hasil };
 }
 

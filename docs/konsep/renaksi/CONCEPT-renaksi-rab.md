@@ -778,7 +778,7 @@ data RAB sama sekali; izinnya Ubah menu `rab`; audit `RA_RAB_IMPOR`.
 **Yang berbeda dari rancangan §16.**
 - Impor selalu membawa **seluruh tingkat**. "Ringkas" bukan pilihan saat impor, melainkan pilihan tampilan — membuang
   tingkat saat masuk berarti unduhan tidak bisa lagi menyamai berkas asalnya.
-- Impor hanya dari **dalam editor** (dokumen dibuat dulu). "Impor jadi dokumen baru" dari daftar belum ada.
+- Impor hanya dari **dalam editor** (dokumen dibuat dulu). "Impor jadi dokumen baru" dari daftar: lihat §23.1.
 - PDF yang dibaca hanya bentuk e-budgeting (berjangkar kode rekening). PDF RAB kantor bentuk umum belum.
 
 **Tampilan Ringkas / Lengkap.** `lipatRab(baris, tampilan)` di `lib/renaksi/rab.ts` — melipat **tanpa mengubah isi**:
@@ -946,7 +946,7 @@ tersalin:
 - butuh izin Ubah menu RAB di samping izin Pengaturan (yang ditulis memang dokumen RAB).
 
 **Sengaja tidak dikerjakan, dengan sebabnya.**
-- "Salin jadi draf baru" dan "Impor jadi dokumen baru" langsung dari daftar: keduanya butuh jalur tulis kedua (buat
+- "Salin jadi draf baru" dan "Impor jadi dokumen baru" langsung dari daftar (dikerjakan kemudian, §23.1, TANPA jalur tulis kedua): semula dinilai butuh jalur tulis kedua (buat
   lalu isi dalam satu langkah). Hasil yang sama didapat dengan Buat RAB lalu Salin dari RAB lain / Impor berkas, dan
   yang menulis tetap satu tombol Simpan.
 - "Urutkan nomor": nomor kelompok dan rincian memang dihitung saat digambar, tidak disimpan — tidak ada yang diurutkan.
@@ -1027,3 +1027,109 @@ dokumen RAB (aturannya diuji di bagian B dan D suite).
 
 **Belum.** Niat tanya RIMA khusus RAB; "Salin ke LKJIP" langsung dari editor RAB (sekarang lewat "Hubungkan ke Modul" di
 LKJIP).
+
+---
+
+## 23. Catatan pelaksanaan: RAB langsung berisi dari daftar, impor PDF bentuk umum (8 Desember 2026)
+
+Dua hal yang di §19 dan §21 masih tercatat "belum". Nol migrasi, nol route baru, nol fungsi tulis baru.
+
+### 23.1 Membuat RAB yang langsung berisi
+
+Dulu: Buat RAB → dokumen kosong → masuk editor → baru Impor atau Salin dari RAB lain. Sekarang form **Buat RAB** jadi
+satu pintu untuk tiga cara, dan tiga tempat membukanya:
+
+| Dibuka dari | Yang sudah terisi |
+|---|---|
+| Tombol **Buat RAB** di baris sub kegiatan | sub kegiatannya (tidak ditawarkan diganti) |
+| Tombol **Impor berkas** di atas daftar | langsung membuka pemilih berkas; sub kegiatan dicari dari kop berkas |
+| Tombol **Salin** di baris dokumen | sub kegiatan, SSK, sumber dana, dan isi dokumen sumbernya |
+
+Di form itu ada bagian **Isi awal**: kosong, dari berkas, atau dari RAB lain (`RabImporModal` dan `RabSalinModal` yang
+sama dengan editor, dibuka di atas form).
+
+**Yang di §21 disebut "butuh jalur tulis kedua" ternyata tidak perlu.** Urutannya: isi dibaca dulu → dokumen dibuat
+kosong lewat `POST /api/rencana-aksi/rab` yang sudah ada → editor terbuka dengan isi itu **di layar**, bertanda belum
+tersimpan → yang menulis baris tetap tombol Simpan (L78). Editor menerimanya lewat `isiAwal`, dipasang sekali, hanya
+ke dokumen draf yang masih kosong dan belum pernah disimpan; pembanding "belum tersimpan" tetap isi server. "Buat
+sekaligus simpan" sengaja tidak dipilih: hasil impor hampir selalu perlu dibetulkan, dan peringatannya harus terbaca
+sebelum masuk basis data.
+
+Aturan kecilnya fungsi murni, supaya layar dan uji memakai yang sama:
+- `sskSudahDipakai` (`rab.ts`) — cermin `assertJudulBelumAda` di server; tombol Buat mati selama SSK-nya kembar.
+- `jenisTujuanSalin` (`rab.ts`) — menyalin RAB Murni saat anggaran perubahan sudah berjalan bawaannya menuju RAB
+  **Perubahan** (pemakaian utamanya), kecuali SSK itu sudah punya RAB Perubahan; sebelum anggaran perubahan dimulai
+  selalu Murni.
+- `subDariKop` (`rab-impor.ts`) — sub kegiatan dari kop berkas hanya dipakai bila namanya menunjuk **tepat satu** sub
+  kegiatan, dan ditandai "periksa lagi". Nama yang sama di dua kegiatan tidak ditebak.
+
+Keputusan pemilik (bawaan yang disarankan, tidak dibantah): **pagu dokumen tidak ikut disalin** — dikosongkan, dengan
+tautan "Pakai pagu Renaksi"; dan **dokumen kosong yang ditinggalkan ditanya**. Dokumen yang dibuat di sesi ini dan
+belum pernah disimpan masih kosong di daftar, jadi tombol "Daftar RAB" menanyakan tiga jalan: tetap di sini, keluar dan
+biarkan kosong, atau keluar dan buang dokumennya (jalur Hapus yang ada, dengan angka kuncinya). Dokumen lama tetap
+lewat pertanyaan "belum tersimpan" yang biasa. Pintu keluar lain (Menu, Keluar, ganti tahun) tidak menawarkan
+pembuangan — dokumennya tinggal kosong di daftar dan bisa dihapus dari sana.
+
+Ketahuan saat dicoba di layar: modal impor yang dibuka dari form tergambar **di bawah** form. Keduanya portal ke wadah
+yang sama, dan portal anak terpasang lebih dulu dari induknya, jadi urutan DOM tidak bisa diandalkan — modal impor dan
+salin dinaikkan ke `z-[60]`.
+
+### 23.2 Impor PDF bentuk umum
+
+Pembaca PDF lama hanya mengenal bentuk e-budgeting (tiap kode rekening di tepi kiri membuka satu rekaman). PDF lain
+ditolak — termasuk PDF unduhan RAB PRIMA sendiri. Tiga PDF contoh dari pemilik semuanya bentuk e-budgeting dan tetap
+dibaca pembaca lama (112, 62, 8 baris — tidak berubah).
+
+`lib/renaksi/rab-pdf-umum.ts` (MURNI, tanpa pdfjs) membaca PDF yang tidak berjangkar kode. PDF tidak menyimpan tabel,
+hanya teks berkoordinat; yang dipakai tiga hal yang bisa dibaca dari situ:
+- **Judul kolom** menentukan ada kolom apa. Judul yang bertumpuk di satu kolom ("HARGA" di atas "SATUAN (Rp)") adalah
+  satu judul; judul gabungan ("RINCIAN") dan baris nomor kolom bukan kolom.
+- **Celah kosong di badan tabel** menentukan batas kolom: celah **pertama** sesudah judul kolom kiri, bukan yang
+  terlebar — kolom teks yang isinya pendek meninggalkan ruang kosong lebar di dalam kolomnya sendiri.
+- **Garis yang bernomor atau berangka** membuka baris baru; garis tanpa keduanya adalah lanjutan sel di atasnya.
+
+Judul kolom yang diulang di tiap halaman dan kepala/kaki halaman dibuang (kaki halaman hanya dicari di tepi halaman,
+supaya dua baris kembar di tengah halaman tidak ikut terbuang); tabel berakhir di baris penutup JUMLAH; gaya angka
+(1.500.000 atau 1,500,000) dikenali dari berkasnya. Hasilnya kisi biasa yang disusun `susunRabDariKisi` — tidak ada
+penyusun kedua.
+
+**Batas yang disengaja.** Judul kelompok tanpa nomor tidak bisa dibedakan pasti dari baris lanjutan uraian. Yang
+berjarak jelas dari garis di atasnya dianggap kelompok; sisanya lanjutan. Di tabel **tanpa kolom nomor**, lanjutan
+yang jaraknya tidak jelas dihitung dan disebut di pratinjau ("n baris tanpa nomor dan tanpa angka disambung …"). Di
+tabel bernomor tidak — di sana garis tanpa nomor memang lanjutan, dan menyebutnya tiap kali hanya melatih orang
+mengabaikan peringatan. PDF hasil pindai tetap ditolak.
+
+### 23.3 Tiga cacat lama yang ketahuan
+
+1. **Semua impor PDF gagal di aplikasi yang berjalan.** pdfjs memuat `pdf.worker.mjs` lewat jalur relatif terhadap
+   berkasnya sendiri; sesudah dibundel berkas itu pindah ke `.next/server/chunks` dan worker-nya tidak ikut, jadi
+   `getDocument` gagal "Setting up fake worker failed". Kena impor PDF RAB (sejak §19) **dan** impor matriks Renaksi
+   dari PDF. Dibuktikan di hasil build produksi: tanpa perbaikan, PDF e-budgeting contoh pun dijawab "Berkas ini
+   tidak bisa dibaca"; dengan `serverExternalPackages: ['pdfjs-dist']` di `next.config.ts` keduanya terbaca. Lolos
+   dari semua uji karena tsx memuat pdfjs langsung dari `node_modules` — sama seperti kasus `unzipper` (L56).
+2. **PDF unduhan RAB mematahkan angka dan judul di tengah.** jsPDF memecah kata yang lebih lebar dari selnya per
+   huruf: total 14 digit tercetak "20.792.910.01" lalu "3" di bawahnya, nomor kelompok tingkat 4 jadi "A.1.1" / ".1",
+   dan judul "VOLUME" jadi "VOLUM" / "E" di PDF tegak delapan kolom. `lebarPdfPas` (`lib/shared/tabel-dokumen.ts`)
+   menghitung lebar kolom nomor, kolom angka, dan kata judul dari isinya, dan mengambil selisihnya dari kolom uraian
+   (tidak di bawah 30 mm). Dipakai PDF RAB saja; modul lain tidak disentuh, lembar Excel tidak berubah.
+3. Uji `test-renaksi-rab-cetak` C4 menegaskan PDF unduhan sendiri **ditolak** saat diimpor — perilaku yang sekarang
+   dibuang; ujinya dibalik.
+
+### 23.4 Uji
+
+- `npx tsx scripts/test-renaksi-rab-pdf-umum.mts` (32): aturan dengan butir buatan; PDF unduhan PRIMA → impor →
+  identik pada dokumen tetap, 16 ragam kolom × kertas, 40 dokumen acak, dan dokumen 140 baris 8 halaman; PDF tiruan
+  tabel Word tanpa kolom nomor dan berangka gaya Inggris.
+- `npx tsx scripts/test-renaksi-rab-buat-berisi.mts` (25): aturan form, lebar kolom PDF, dan sambungan layar — yang
+  dijaga terutama bahwa daftar RAB tidak pernah memanggil Simpan.
+- 42 uji mutasi: 41 tertangkap langsung; satu lolos (cabang sel rata tengah di tabel rapat belum punya uji) lalu
+  ditutup. Satu batas jarak kepala tabel ternyata tidak mengubah perilaku apa pun dan dibuang dari kode.
+
+Di peramban (kotak pasir 2044, akun dummy): Salin → form → editor berisi dan bertanda belum tersimpan → Simpan; dialog
+tiga jalan saat keluar dari dokumen baru, termasuk membuang dokumen kosong; Impor berkas dari daftar dengan PDF unduhan
+PRIMA → sub kegiatan terpilih dari kop → dokumen tersimpan 3 rincian; salin RAB Murni sesudah anggaran perubahan
+dimulai langsung menuju RAB Perubahan; tema terang dan lebar 375 px. Impor PDF juga dicoba terhadap server hasil
+build produksi.
+
+**Belum.** PDF buatan pihak lain yang sungguhan belum pernah dicoba — pemilik tidak punya contohnya; patokannya PDF
+unduhan PRIMA dan PDF tiruan. Menyimpan pilihan tanda tangan per dokumen. Niat tanya RIMA khusus RAB.

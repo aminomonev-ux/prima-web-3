@@ -27,6 +27,10 @@ const nextConfig: NextConfig = {
   // fungsi yang tidak pernah dipanggil. Pustaka itu sengaja tidak dipasang, jadi namanya dialihkan ke modul kosong —
   // tanpa ini `next build` dan `next dev` gagal "Module not found". JANGAN dihapus selama override unzipper ada.
   turbopack: { resolveAlias: { '@aws-sdk/client-s3': './lib/shared/modul-kosong.ts' } },
+  // pdfjs memuat `pdf.worker.mjs` lewat jalur RELATIF terhadap berkasnya sendiri. Sesudah dibundel berkas itu pindah ke
+  // .next/server/chunks dan worker-nya tidak ikut, jadi SEMUA impor PDF (matriks Renaksi, RAB) gagal "Setting up fake
+  // worker failed" — hanya di aplikasi yang berjalan; uji lewat tsx memuatnya langsung dari node_modules dan lulus.
+  serverExternalPackages: ['pdfjs-dist'],
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }];
   },

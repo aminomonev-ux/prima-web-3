@@ -65,7 +65,7 @@ export default function RabSalinModal({ tahun, kecualiId, barisDiLayar, onTutup,
   const wadah = typeof document === 'undefined' ? null : document.querySelector('.ra-scope') ?? document.body;
   if (!wadah) return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-[#0f172a]/70" onClick={sibuk ? undefined : onTutup} />
       <div className="relative flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-2xl" role="dialog" aria-label="Salin dari RAB lain">
         <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-[#7C5CFC] to-[#378ADD]" />

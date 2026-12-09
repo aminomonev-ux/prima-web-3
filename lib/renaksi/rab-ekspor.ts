@@ -5,7 +5,7 @@
 import type ExcelJS from 'exceljs';
 import { loadExcelJs } from '@/lib/shared/excel-export';
 import { kakiDokPdf, type DokPdf } from '@/lib/shared/gaya-dokumen';
-import { tulisTabelExcel, gambarTabelPdf, type LetakTabelExcel } from '@/lib/shared/tabel-dokumen';
+import { tulisTabelExcel, gambarTabelPdf, lebarPdfPas, type LetakTabelExcel } from '@/lib/shared/tabel-dokumen';
 import type { BarisRab } from '@/lib/renaksi/rab';
 import {
   KERTAS_RAB, MODUL_RAB, OPSI_CETAK_BAWAAN, kolomBerisi, namaLembar, susunRab, susunRekapRekening, susunRekapTahun,
@@ -66,7 +66,8 @@ export async function buatPdfRab(d: DokCetakRab, baris: readonly BarisRab[], ops
   const { jsPDF, autoTable } = await loadPdf();
   const h = susunRab(d, baris, opsi, kodeSub);
   const doc = new jsPDF({ orientation: h.dok.mendatar ? 'landscape' : 'portrait', unit: 'mm', format: opsi.kertas === 'A4' ? 'a4' : KERTAS_RAB[opsi.kertas].mm });
-  gambarTabelPdf(doc, autoTable, h.dok, { huruf: h.dok.kolom.length > 8 ? 7 : 7.5 });
+  const huruf = h.dok.kolom.length > 8 ? 7 : 7.5;
+  gambarTabelPdf(doc, autoTable, h.dok, { huruf, lebarKolom: lebarPdfPas(doc, h.dok, huruf) });
   if (kolomBerisi(baris).rekening) gambarTabelPdf(doc, autoTable, susunRekapRekening(d, baris), { halamanBaru: true });
   kakiDokPdf(doc as unknown as DokPdf, MODUL_RAB);
   return doc;

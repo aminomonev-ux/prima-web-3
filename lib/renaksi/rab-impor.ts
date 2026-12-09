@@ -97,8 +97,21 @@ export function cocokSubKegiatan(kop: KopBerkas | null, sub_kegiatan: string): C
   return kunciNamaSub(kop.sub_kegiatan) === kunciNamaSub(sub_kegiatan) ? 'sama' : 'beda';
 }
 
-type Peran = 'no' | 'kode' | 'uraian' | 'alamat' | 'koefisien' | 'volume' | 'satuan' | 'harga' | 'jumlah' | 'total' | 'rekening' | 'keterangan';
-function peranJudul(s: string): Peran | null {
+export type PeranKolom = 'no' | 'kode' | 'uraian' | 'alamat' | 'koefisien' | 'volume' | 'satuan' | 'harga' | 'jumlah' | 'total' | 'rekening' | 'keterangan';
+type Peran = PeranKolom;
+
+/**
+ * Sub kegiatan tujuan dari kop berkas (Impor berkas di daftar RAB, konsep §23): hanya bila nama di berkas menunjuk
+ * TEPAT satu sub kegiatan. Nama yang sama di dua kegiatan tidak ditebak — pemakainya yang memilih.
+ */
+export function subDariKop<T extends { sub_kegiatan: string }>(kop: KopBerkas | null, daftar: readonly T[]): T | null {
+  const k = kunciNamaSub(kop?.sub_kegiatan);
+  if (!k) return null;
+  const calon = daftar.filter(s => kunciNamaSub(s.sub_kegiatan) === k);
+  return calon.length === 1 ? calon[0] : null;
+}
+/** Peran sebuah judul kolom; null = bukan judul yang dikenal. Dipakai juga pembaca PDF umum untuk menemukan kepala tabel. */
+export function peranJudul(s: string): Peran | null {
   const k = kunci(s);
   if (!k) return null;
   if (k === 'no' || k === 'nomor') return 'no';

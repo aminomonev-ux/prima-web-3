@@ -14,7 +14,7 @@ import {
   subRekapRab, susunRab, susunRekapRekening, susunRekapTahun, ttdRab, type DokCetakRab, type OpsiCetakRab,
 } from '../lib/renaksi/rab-cetak'
 import { buatPdfRab, buatWorkbookRab, buatWorkbookRekapRab, hurufKolom } from '../lib/renaksi/rab-ekspor'
-import { BerkasRabError, susunRabDariKisi } from '../lib/renaksi/rab-impor'
+import { susunRabDariKisi } from '../lib/renaksi/rab-impor'
 import { bacaBerkasRab } from '../lib/renaksi/rab-baca-berkas'
 import { bacaSemuaRab, buatRab, direkturPk, finalkanRab, simpanRab } from '../lib/data/renaksi-rab'
 import { upsertRencanaAksi, getRencanaAksiById } from '../lib/data/rencana-aksi'
@@ -27,7 +27,6 @@ const gagal: string[] = []
 const ok = (n: string, s: unknown, k = '') => {
   if (s) { lulus++; console.log(`  ok  ${n}`) } else { gagal.push(n); console.log(`FAIL  ${n}${k ? ' — ' + k : ''}`) }
 }
-const tangkap = async (fn: () => unknown) => { try { return await fn() } catch (e) { return e } }
 const baca = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 const urut = (teks: string, ...potongan: string[]) => {
@@ -305,8 +304,10 @@ console.log('\nC. Berkas PDF')
   const ukuran = (d: { internal: { pageSize: { getWidth(): number; getHeight(): number } } }) => [Math.round(d.internal.pageSize.getWidth()), Math.round(d.internal.pageSize.getHeight())].join('x')
   ok('C3 kertas & arah: tujuh kolom = tegak (F4 215 × 330 mm); lebih dari delapan kolom = mendatar; tanpa tanda tangan bila tidak dipilih',
     ukuran(tegak) === '215x330' && ukuran(pdf) === '297x210' && !(await teksPdf(Buffer.from(tegak.output('arraybuffer')))).join(' ').includes('NIP.'), `${ukuran(tegak)} ${ukuran(pdf)}`)
-  const e = await tangkap(() => bacaBerkasRab(buf))
-  ok('C4 PDF unduhan PRIMA yang dicoba diimpor DITOLAK dengan kalimat, bukan dibaca separuh', e instanceof BerkasRabError, String(e))
+  // Sejak pembaca PDF umum (konsep §23) PDF unduhan sendiri terbaca balik; ujinya di test-renaksi-rab-pdf-umum.mts.
+  const balikPdf = await bacaBerkasRab(buf)
+  ok('C4 PDF unduhan PRIMA terbaca balik oleh pembaca impor: isi identik dengan dokumennya',
+    balikPdf.jenis === 'pdf' && balikPdf.bentuk === 'umum' && sidikRab(KOP0, balikPdf.baris) === sidikRab(KOP0, ISI) && balikPdf.peringatan.length === 0, JSON.stringify(balikPdf.peringatan))
 }
 
 // ── D. Pembaca impor yang ikut diperluas ──────────────────────────────────────

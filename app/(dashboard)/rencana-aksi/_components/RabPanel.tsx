@@ -4,7 +4,7 @@
 // yang sama untuk kartu ringkas, pita "melebihi pagu", dan saringan.
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ChevronDown, ChevronRight, FileSpreadsheet, FileText, Plus, Search } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Copy, FileSpreadsheet, FileText, FileUp, Plus, Search } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DeleteButton from '@/components/ui/DeleteButton';
 import SoftSelect from '@/components/ui/SoftSelect';
@@ -12,21 +12,28 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import { kunciSumber, labelSumber, paguSubKegiatan, tulisPerSumber, type Pagu } from '@/lib/renaksi/pagu';
 import {
-  PANJANG_JUDUL_RAB, bacaRupiah, kunciSubRab, ringkasSub, subMelebihiPagu, tulisRupiah,
+  PANJANG_JUDUL_RAB, bacaRupiah, jenisTujuanSalin, kunciSubRab, ringkasSub, sskSudahDipakai, subMelebihiPagu, totalRab, tulisRupiah,
   type JenisRab, type RingkasSub,
 } from '@/lib/renaksi/rab';
+import { subDariKop } from '@/lib/renaksi/rab-impor';
 import type { DokumenRab } from '@/lib/data/renaksi-rab';
 import type { RaRow } from '../_lib/types';
 import { subRekapRab } from '@/lib/renaksi/rab-cetak';
 import { buatWorkbookRekapRab } from '@/lib/renaksi/rab-ekspor';
-import { apiList, apiPaguPerubahan, apiRabBuat, apiRabDaftar, apiRabHapus, apiRabSemua } from '../_lib/api';
-import RabEditor from './RabEditor';
+import { apiList, apiPaguPerubahan, apiRabBaca, apiRabBuat, apiRabDaftar, apiRabHapus, apiRabSemua } from '../_lib/api';
+import RabEditor, { type IsiAwalRab } from './RabEditor';
+import RabImporModal from './RabImporModal';
+import RabSalinModal from './RabSalinModal';
 import { simpanBerkas } from './RabUnduhModal';
 
 type Notify = (pesan: string, jenis?: 'success' | 'info' | 'warning' | 'error') => void;
 type Saring = 'semua' | 'belum' | 'draf' | 'final' | 'lebih' | 'yatim';
 /** Dokumen yang sedang dibuka + identitas sub kegiatannya (dokumen yang baru dibuat belum ada di daftar). */
-interface Terbuka { tahun: number; id: number; program: string; kegiatan: string; sub_kegiatan: string; jenis: JenisRab }
+interface Terbuka {
+  tahun: number; id: number; program: string; kegiatan: string; sub_kegiatan: string; jenis: JenisRab;
+  /** Baru dibuat di sesi ini, dan isi awal yang dibawanya ke layar editor. */
+  baru?: boolean; isiAwal?: IsiAwalRab | null;
+}
 
 const MONO = { fontFamily: '"JetBrains Mono", ui-monospace, monospace' } as const;
 const ISIAN = 'w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-[13px] text-slate-800 outline-none focus:border-[#EF9F27]';
@@ -78,7 +85,9 @@ function Lencana({ status }: { status: DokumenRab['status'] }) {
   );
 }
 
-function BarisDokumen({ d, bolehUbah, onBuka, onHapus }: { d: DokumenRab; bolehUbah: boolean; onBuka: () => void; onHapus: () => void }) {
+function BarisDokumen({ d, bolehUbah, menyalin, onBuka, onHapus, onSalin }: {
+  d: DokumenRab; bolehUbah: boolean; menyalin: boolean; onBuka: () => void; onHapus: () => void; onSalin: () => void;
+}) {
   const lebih = d.pagu != null && d.total > d.pagu;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 py-2 pl-3 pr-1 md:pl-9">
@@ -103,6 +112,12 @@ function BarisDokumen({ d, bolehUbah, onBuka, onHapus }: { d: DokumenRab; bolehU
       </div>
       <div className="flex items-center gap-1.5">
         <BukaDiDrive kunci={`renaksi:${d.tahun}:rab:${d.id}`} ringkas posTooltip="left" />
+        {bolehUbah && (
+          <PrimaButton variant="ghost" size="sm" menulis iconLeft={<Copy size={13} />} disabled={menyalin || d.rincian === 0} onClick={onSalin}
+            data-tooltip={d.rincian === 0 ? 'Dokumen ini belum punya rincian untuk disalin' : 'Buat dokumen baru berisi salinan dokumen ini, misalnya RAB Perubahan-nya'} data-tooltip-pos="left">
+            {menyalin ? 'Memuat…' : 'Salin'}
+          </PrimaButton>
+        )}
         <PrimaButton variant="ghost" size="sm" onClick={onBuka}>{d.status === 'FINAL' || !bolehUbah ? 'Buka' : 'Lanjutkan'}</PrimaButton>
         {bolehUbah && d.status === 'DRAFT' && <DeleteButton aria-label={`Hapus dokumen ${namaDokumen(d)}`} onClick={onHapus} />}
       </div>
@@ -110,27 +125,57 @@ function BarisDokumen({ d, bolehUbah, onBuka, onHapus }: { d: DokumenRab; bolehU
   );
 }
 
-function ModalBuat({ tahun, sub, jenis, onTutup, onJadi, notify }: {
-  tahun: number; sub: SubDaftar; jenis: JenisRab; onTutup: () => void; onJadi: (id: number) => void; notify: Notify;
+/**
+ * Yang dibawa saat form Buat RAB dibuka. Tiga pintu memakai form yang sama (konsep §23): tombol Buat RAB di baris sub
+ * kegiatan, Impor berkas di atas daftar, dan Salin di baris dokumen. Ketiganya membuat dokumen lewat jalur Buat yang
+ * ada; isi awalnya baru masuk ke LAYAR editor dan ditulis tombol Simpan di sana (L78).
+ */
+interface RencanaBuat {
+  /** Sub kegiatan tujuan; null = belum dipilih. */
+  subKunci: string | null;
+  /** Dibuka dari baris sub kegiatannya: tujuannya tidak ditawarkan untuk diganti. */
+  subTetap: boolean;
+  jenis: JenisRab;
+  judul: string;
+  sumber: string;
+  isi: IsiAwalRab | null;
+  /** Langsung membuka pemilih berkas. */
+  bukaImpor?: boolean;
+}
+
+function ModalBuat({ tahun, awal, subRows, dokumen, perubahanAktif, onTutup, onJadi, notify }: {
+  tahun: number; awal: RencanaBuat; subRows: readonly RaRow[]; dokumen: readonly DokumenRab[]; perubahanAktif: boolean;
+  onTutup: () => void; onJadi: (id: number, sub: SubDaftar, jenis: JenisRab, isi: IsiAwalRab | null) => void; notify: Notify;
 }) {
-  const [judul, setJudul] = useState('');
-  const [sumber, setSumber] = useState('');
+  const [jenis, setJenis] = useState<JenisRab>(awal.jenis);
+  const [subKunci, setSubKunci] = useState(awal.subKunci);
+  const [dariKop, setDariKop] = useState(false);
+  const [judul, setJudul] = useState(awal.judul);
+  const [sumberPilih, setSumberPilih] = useState(awal.sumber);
   const [pagu, setPagu] = useState('');
+  const [isi, setIsi] = useState<IsiAwalRab | null>(awal.isi);
+  const [anak, setAnak] = useState<'impor' | 'salin' | null>(awal.bukaImpor ? 'impor' : null);
   const [sibuk, setSibuk] = useState(false);
 
-  const sumberPilihan = (sub.pagu?.perSumber ?? []).filter(s => s.sumber);
-  const paguSaran = sumber ? sub.pagu?.perSumber.find(s => kunciSumber(s.sumber) === kunciSumber(sumber))?.nilai ?? null : sub.pagu?.total ?? null;
-  const judulWajib = sub.dokumen.some(d => !d.judul.trim()) && !judul.trim();
+  // Pagu dan dokumen pembanding ikut versi yang dipilih: murni → pagu murni, perubahan → pagu yang berlaku.
+  const daftarSub = useMemo(() => susunDaftar(subRows, dokumen, jenis).sub, [subRows, dokumen, jenis]);
+  const sub = daftarSub.find(s => s.kunci === subKunci) ?? null;
+  const sumberPilihan = (sub?.pagu?.perSumber ?? []).filter(s => s.sumber);
+  const sumber = sumberPilihan.some(s => kunciSumber(s.sumber) === kunciSumber(sumberPilih)) ? sumberPilih : '';
+  const paguSaran = sumber ? sub?.pagu?.perSumber.find(s => kunciSumber(s.sumber) === kunciSumber(sumber))?.nilai ?? null : sub?.pagu?.total ?? null;
+  const kembar = !!sub && sskSudahDipakai(sub.dokumen, judul);
+  const tertutup = jenis === 'PERUBAHAN' && !perubahanAktif;
+  const rincianIsi = isi ? isi.baris.filter(b => b.tipe === 'RINCIAN').length : 0;
 
   const buat = async () => {
-    if (sibuk || judulWajib) return;
+    if (sibuk || !sub || kembar || tertutup) return;
     setSibuk(true);
     try {
       const id = await apiRabBuat({
         tahun, program: sub.program, kegiatan: sub.kegiatan, sub_kegiatan: sub.sub_kegiatan, jenis,
         judul: judul.trim(), sumber, pagu: bacaRupiah(pagu),
       });
-      onJadi(id);
+      onJadi(id, sub, jenis, isi);
     } catch (e) {
       notify((e as Error).message || 'Dokumen RAB gagal dibuat.', 'error');
       setSibuk(false);
@@ -141,26 +186,58 @@ function ModalBuat({ tahun, sub, jenis, onTutup, onJadi, notify }: {
   if (!wadah) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-[#0f172a]/70" onClick={onTutup} />
-      <div className="relative max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-slate-100 bg-white shadow-2xl">
+      <div className="absolute inset-0 bg-[#0f172a]/70" onClick={sibuk ? undefined : onTutup} />
+      <div className="relative max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-slate-100 bg-white shadow-2xl" role="dialog" aria-label="Buat RAB">
         <div className="h-1.5 w-full bg-gradient-to-r from-[#7C5CFC] to-[#378ADD]" />
         <div className="space-y-3.5 p-5">
           <div>
             <h3 className="text-base font-bold text-slate-800">Buat RAB {jenis === 'PERUBAHAN' ? 'Perubahan' : 'Murni'} {tahun}</h3>
-            <p className="mt-1 text-[12.5px] font-semibold text-slate-700">{sub.sub_kegiatan}</p>
-            <p className="text-[11.5px] text-slate-500">{sub.program}{sub.kegiatan ? ` › ${sub.kegiatan}` : ''}</p>
+            {awal.subTetap && sub && (
+              <>
+                <p className="mt-1 text-[12.5px] font-semibold text-slate-700">{sub.sub_kegiatan}</p>
+                <p className="text-[11.5px] text-slate-500">{sub.program}{sub.kegiatan ? ` › ${sub.kegiatan}` : ''}</p>
+              </>
+            )}
           </div>
+          {!awal.subTetap && perubahanAktif && (
+            <div>
+              <span className="block text-[11.5px] font-semibold text-slate-500">Versi</span>
+              <div className="mt-1 inline-flex overflow-hidden rounded-lg border border-slate-200">
+                {(['MURNI', 'PERUBAHAN'] as const).map(j => (
+                  <button key={j} type="button" onClick={() => setJenis(j)} aria-pressed={jenis === j}
+                    className={`cursor-pointer px-3 py-1.5 text-[12px] font-bold ${jenis === j ? 'bg-[#EF9F27]/15 text-[#EF9F27]' : 'text-slate-500 hover:text-[#EF9F27]'}`}>
+                    {j === 'MURNI' ? 'Murni' : 'Perubahan'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {!awal.subTetap && (
+            <div className="ra-cascade-cell">
+              <span className="text-[11.5px] font-semibold text-slate-500">Sub kegiatan</span>
+              <SoftSelect value={subKunci ?? ''} onChange={v => { setSubKunci(v || null); setDariKop(false); }}
+                options={[{ value: '', label: 'Pilih sub kegiatan' }, ...daftarSub.map(s => ({ value: s.kunci, label: s.sub_kegiatan }))]} />
+              {sub && <span className="mt-1 block text-[11.5px] text-slate-500">{sub.program}{sub.kegiatan ? ` › ${sub.kegiatan}` : ''}</span>}
+              {dariKop && sub && <span className="mt-0.5 block text-[11.5px] text-[#BA7517]">Dipilih dari nama sub kegiatan di berkas. Periksa lagi sebelum membuat.</span>}
+            </div>
+          )}
           <label className="block">
             <span className="text-[11.5px] font-semibold text-slate-500">Sub sub kegiatan (SSK)</span>
             <input type="text" autoFocus maxLength={PANJANG_JUDUL_RAB} className={ISIAN} value={judul} onChange={e => setJudul(e.target.value)}
-              placeholder={sub.dokumen.length ? 'Misalnya Promosi Kesehatan Jiwa' : 'Kosongkan untuk RAB utama sub kegiatan ini'}
+              placeholder={sub?.dokumen.length ? 'Misalnya Promosi Kesehatan Jiwa' : 'Kosongkan untuk RAB utama sub kegiatan ini'}
               onKeyDown={e => { if (e.key === 'Enter') void buat(); }} />
-            {judulWajib && <span className="mt-1 block text-[11.5px] text-[#BA7517]">Sub kegiatan ini sudah punya RAB tanpa sub sub kegiatan. Isi sub sub kegiatannya supaya keduanya bisa dibedakan.</span>}
+            {kembar && (
+              <span className="mt-1 block text-[11.5px] text-[#BA7517]">
+                {judul.trim()
+                  ? `Sub kegiatan ini sudah punya RAB ${jenis === 'PERUBAHAN' ? 'Perubahan' : 'Murni'} untuk sub sub kegiatan itu. Pakai nama lain.`
+                  : 'Sub kegiatan ini sudah punya RAB tanpa sub sub kegiatan. Isi sub sub kegiatannya supaya keduanya bisa dibedakan.'}
+              </span>
+            )}
           </label>
           {sumberPilihan.length > 0 && (
             <div className="ra-cascade-cell">
               <span className="text-[11.5px] font-semibold text-slate-500">Sumber dana</span>
-              <SoftSelect value={sumber} onChange={setSumber}
+              <SoftSelect value={sumber} onChange={setSumberPilih}
                 options={[{ value: '', label: 'Tidak dibedakan' }, ...sumberPilihan.map(s => ({ value: s.sumber, label: `${labelSumber(s.sumber)} · Rp ${tulisRupiah(s.nilai)}` }))]} />
             </div>
           )}
@@ -174,12 +251,48 @@ function ModalBuat({ tahun, sub, jenis, onTutup, onJadi, notify }: {
               </button>
             )}
           </label>
+          <div>
+            <span className="block text-[11.5px] font-semibold text-slate-500">Isi awal</span>
+            {isi ? (
+              <div className="mt-1 rounded-lg border border-[#1D9E75]/40 bg-[#1D9E75]/10 px-2.5 py-2 text-[12px] text-slate-800">
+                <div className="font-semibold">{isi.nama}</div>
+                <div className="mt-0.5">
+                  {rincianIsi} rincian, total <span style={MONO}>Rp&nbsp;{tulisRupiah(totalRab(isi.baris)) || '0'}</span>. Isinya masuk ke layar dokumen baru dan baru tersimpan sesudah Anda menekan Simpan di sana.
+                </div>
+                <button type="button" className="mt-1 cursor-pointer text-[11.5px] font-semibold text-[#EF9F27] hover:underline" onClick={() => setIsi(null)}>Kosongkan isi awal</button>
+              </div>
+            ) : (
+              <p className="mt-1 text-[12px] text-slate-500">Kosong. Rinciannya diketik sendiri, atau diambil dari:</p>
+            )}
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              <PrimaButton variant="ghost" size="sm" iconLeft={<FileUp size={13} />} disabled={sibuk} onClick={() => setAnak('impor')}>{isi ? 'Ganti dengan berkas' : 'Berkas'}</PrimaButton>
+              <PrimaButton variant="ghost" size="sm" iconLeft={<Copy size={13} />} disabled={sibuk} onClick={() => setAnak('salin')}>{isi ? 'Ganti dengan RAB lain' : 'RAB lain'}</PrimaButton>
+            </div>
+          </div>
           <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-3">
-            <PrimaButton variant="ghost" size="sm" onClick={onTutup}>Batal</PrimaButton>
-            <PrimaButton variant="purple" size="sm" menulis disabled={sibuk || judulWajib} onClick={() => void buat()}>{sibuk ? 'Membuat…' : 'Buat dan isi'}</PrimaButton>
+            <PrimaButton variant="ghost" size="sm" disabled={sibuk} onClick={onTutup}>Batal</PrimaButton>
+            <PrimaButton variant="purple" size="sm" menulis disabled={sibuk || !sub || kembar || tertutup} onClick={() => void buat()}
+              data-tooltip={!sub ? 'Pilih sub kegiatannya dulu' : tertutup ? 'Anggaran perubahan tahun ini belum dimulai' : kembar ? 'Sub sub kegiatannya sudah dipakai' : undefined} data-tooltip-pos="left">
+              {sibuk ? 'Membuat…' : isi ? 'Buat dan periksa isinya' : 'Buat dan isi'}
+            </PrimaButton>
           </div>
         </div>
       </div>
+      {anak === 'impor' && (
+        <RabImporModal subKegiatan={sub?.sub_kegiatan ?? null} barisDiLayar={0} paguKosong={!pagu.trim()} labelMasuk="Pakai isi berkas ini"
+          onTutup={() => setAnak(null)}
+          onMasuk={(baris, paguBerkas, nama, kop) => {
+            setIsi({ baris, nama });
+            if (paguBerkas != null) setPagu(tulisRupiah(paguBerkas));
+            const dariBerkas = sub ? null : subDariKop(kop, daftarSub);
+            if (dariBerkas) { setSubKunci(dariBerkas.kunci); setDariKop(true); }
+            setAnak(null);
+          }} />
+      )}
+      {anak === 'salin' && (
+        <RabSalinModal tahun={tahun} kecualiId={0} barisDiLayar={0} onTutup={() => setAnak(null)}
+          onMasuk={(baris, nama) => { setIsi({ baris, nama }); setAnak(null); }} />
+      )}
     </div>,
     wadah,
   );
@@ -201,7 +314,8 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
   const [saring, setSaring] = useState<Saring>('semua');
   const [cari, setCari] = useState('');
   const [dilipat, setDilipat] = useState<ReadonlySet<string>>(new Set());
-  const [buatUntuk, setBuatUntuk] = useState<string | null>(null);
+  const [rencana, setRencana] = useState<RencanaBuat | null>(null);
+  const [menyalin, setMenyalin] = useState<number | null>(null);
   const [buka, setBuka] = useState<Terbuka | null>(null);
   const [menyusunRekap, setMenyusunRekap] = useState(false);
 
@@ -287,7 +401,7 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
       .find(s => kunciSubRab(s.program, s.kegiatan, s.sub_kegiatan) === kunci)?.pagu ?? null;
     return (
       <RabEditor key={buka.id} tahun={tahun} id={buka.id} bolehUbah={bolehUbah} izinFinal={izinFinal} bolehBukaFinal={bolehBukaFinal}
-        namaSaya={namaSaya} paguRenaksi={paguDokumen} notify={notify}
+        namaSaya={namaSaya} paguRenaksi={paguDokumen} notify={notify} isiAwal={buka.isiAwal ?? null} baruDibuat={buka.baru}
         onKembali={() => { setBuka(null); setMuatKe(n => n + 1); }}
         onGanti={idBaru => setBuka({ ...buka, id: idBaru })} />
     );
@@ -313,6 +427,26 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
     setMuatKe(n => n + 1);
   };
 
+  /** Dokumen baru berisi salinan dokumen ini. Dari RAB Murni, tujuan bawaannya RAB Perubahan sub kegiatan yang sama. */
+  const salin = async (d: DokumenRab) => {
+    if (menyalin != null) return;
+    setMenyalin(d.id);
+    try {
+      const isi = await apiRabBaca(tahun, d.id);
+      const kunci = kunciSubRab(d.program, d.kegiatan, d.sub_kegiatan);
+      const perubahanSub = dokumen.filter(x => x.jenis === 'PERUBAHAN' && kunciSubRab(x.program, x.kegiatan, x.sub_kegiatan) === kunci);
+      setRencana({
+        subKunci: daftar.sub.some(s => s.kunci === kunci) ? kunci : null, subTetap: false,
+        jenis: jenisTujuanSalin(d, perubahanAktif, perubahanSub),
+        judul: d.judul, sumber: d.sumber, isi: { baris: isi.baris, nama: `${d.sub_kegiatan} — ${namaDokumen(d)}` },
+      });
+    } catch (e) {
+      notify((e as Error).message || 'Dokumen itu gagal dimuat.', 'error');
+    } finally {
+      setMenyalin(null);
+    }
+  };
+
   const chip = (nilai: Saring, label: string, jumlah?: number) => (
     <button key={nilai} type="button" onClick={() => setSaring(nilai)}
       className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
@@ -320,7 +454,7 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
       {label}{jumlah ? ` (${jumlah})` : ''}
     </button>
   );
-  const subBuat = buatUntuk ? daftar.sub.find(s => s.kunci === buatUntuk) ?? null : null;
+
   const yatimTampil = saring === 'semua' || saring === 'yatim' ? daftar.yatim : [];
   const sedangMuat = dimuat !== tahun && !gagal;
 
@@ -340,6 +474,13 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
         )}
         {!bolehUbah && <span className="text-[12px] text-slate-500">Izin Anda di menu RAB hanya melihat.</span>}
         <div className="ml-auto flex flex-wrap items-center gap-2.5">
+          {bolehUbah && (
+            <PrimaButton variant="purple" size="sm" menulis iconLeft={<FileUp size={13} />} disabled={perubahanTertutup || daftar.sub.length === 0}
+              onClick={() => setRencana({ subKunci: null, subTetap: false, jenis, judul: '', sumber: '', isi: null, bukaImpor: true })}
+              data-tooltip={perubahanTertutup ? 'Anggaran perubahan tahun ini belum dimulai' : daftar.sub.length === 0 ? 'Rencana Aksi tahun ini belum punya sub kegiatan' : 'Buat dokumen RAB baru dari berkas Excel, ekspor e-budgeting, atau PDF'} data-tooltip-pos="left">
+              Impor berkas
+            </PrimaButton>
+          )}
           <BukaDiDrive kunci={`renaksi:${tahun}:rab-rekap`} />
           <PrimaButton variant="success" size="sm" iconLeft={<FileSpreadsheet size={13} />} disabled={menyusunRekap || dokumen.length === 0} onClick={() => void unduhRekap()}
             data-tooltip={dokumen.length === 0 ? 'Belum ada dokumen RAB di tahun ini' : 'Rekap semua sub kegiatan + satu lembar per dokumen'} data-tooltip-pos="left">
@@ -426,7 +567,8 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
                         </div>
                       )}
                     </div>
-                    <PrimaButton variant="purple" size="sm" menulis iconLeft={<Plus size={13} />} disabled={perubahanTertutup} onClick={() => setBuatUntuk(s.kunci)}
+                    <PrimaButton variant="purple" size="sm" menulis iconLeft={<Plus size={13} />} disabled={perubahanTertutup}
+                      onClick={() => setRencana({ subKunci: s.kunci, subTetap: true, jenis, judul: '', sumber: '', isi: null })}
                       data-tooltip={perubahanTertutup ? 'Anggaran perubahan tahun ini belum dimulai' : undefined} data-tooltip-pos="left">Buat RAB</PrimaButton>
                   </div>
                   {lebih && (
@@ -442,7 +584,7 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
                   {s.dokumen.length > 0 && (
                     <div className="mt-2">
                       {s.dokumen.map(d => (
-                        <BarisDokumen key={d.id} d={d} bolehUbah={bolehUbah} onBuka={() => bukaDokumen(d)} onHapus={() => void hapus(d)} />
+                        <BarisDokumen key={d.id} d={d} bolehUbah={bolehUbah} menyalin={menyalin === d.id} onBuka={() => bukaDokumen(d)} onHapus={() => void hapus(d)} onSalin={() => void salin(d)} />
                       ))}
                     </div>
                   )}
@@ -463,7 +605,7 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
             {yatimTampil.map(d => (
               <div key={d.id}>
                 <div className="pt-2 text-[11.5px] text-slate-500">{d.program}{d.kegiatan ? ` › ${d.kegiatan}` : ''} › {d.sub_kegiatan}</div>
-                <BarisDokumen d={d} bolehUbah={bolehUbah} onBuka={() => bukaDokumen(d)} onHapus={() => void hapus(d)} />
+                <BarisDokumen d={d} bolehUbah={bolehUbah} menyalin={menyalin === d.id} onBuka={() => bukaDokumen(d)} onHapus={() => void hapus(d)} onSalin={() => void salin(d)} />
               </div>
             ))}
           </div>
@@ -478,12 +620,15 @@ export default function RabPanel({ tahun, bolehUbah, izinFinal, bolehBukaFinal, 
         </div>
       )}
 
-      {subBuat && (
-        <ModalBuat tahun={tahun} sub={subBuat} jenis={jenis} notify={notify} onTutup={() => setBuatUntuk(null)}
-          onJadi={id => {
-            setBuatUntuk(null);
-            setBuka({ tahun, id, program: subBuat.program, kegiatan: subBuat.kegiatan, sub_kegiatan: subBuat.sub_kegiatan, jenis });
-            notify('Dokumen RAB dibuat. Isi rinciannya, lalu Simpan.', 'success');
+      {rencana && (
+        <ModalBuat tahun={tahun} awal={rencana} subRows={subRows} dokumen={dokumen} perubahanAktif={perubahanAktif} notify={notify}
+          onTutup={() => setRencana(null)}
+          onJadi={(id, sub, jenisBaru, isi) => {
+            setRencana(null);
+            if (jenisBaru !== jenis) setPilihJenis(jenisBaru);
+            setBuka({ tahun, id, program: sub.program, kegiatan: sub.kegiatan, sub_kegiatan: sub.sub_kegiatan, jenis: jenisBaru, baru: true, isiAwal: isi });
+            // Dengan isi awal, kabarnya datang dari editor sesudah isinya benar-benar terpasang di layar.
+            if (!isi) notify('Dokumen RAB dibuat. Isi rinciannya, lalu Simpan.', 'success');
           }} />
       )}
     </div>

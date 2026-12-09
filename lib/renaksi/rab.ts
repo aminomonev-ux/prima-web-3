@@ -414,3 +414,19 @@ export const tulisRupiah = (n: number | null | undefined): string =>
 export const barisBaru = (tipe: TipeBarisRab, tingkat = 1): BarisRab => ({
   uid: '', tipe, tingkat, uraian: '', rekening_kode: null, rekening_nama: null, koefisien: null, volume: null, satuan: null, harga_satuan: null, keterangan: null,
 });
+
+/** Cermin `assertJudulBelumAda` di server: satu sub kegiatan + versi tidak boleh punya dua dokumen ber-SSK sama. */
+export function sskSudahDipakai(dokumenSub: readonly { judul: string }[], judul: string): boolean {
+  const k = judul.trim().toLowerCase();
+  return dokumenSub.some(d => d.judul.trim().toLowerCase() === k);
+}
+
+/**
+ * Versi tujuan bawaan saat sebuah dokumen disalin jadi dokumen baru (konsep §23). Pemakaian utamanya membuat RAB
+ * Perubahan dari RAB Murni-nya: itu bawaannya selama anggaran perubahan sudah berjalan dan SSK itu belum punya RAB
+ * Perubahan. Selain itu versinya sama dengan sumbernya; sebelum anggaran perubahan dimulai selalu Murni.
+ */
+export function jenisTujuanSalin(sumber: { jenis: JenisRab; judul: string }, perubahanAktif: boolean, perubahanSub: readonly { judul: string }[]): JenisRab {
+  if (!perubahanAktif) return 'MURNI';
+  return sumber.jenis === 'MURNI' && !sskSudahDipakai(perubahanSub, sumber.judul) ? 'PERUBAHAN' : sumber.jenis;
+}
