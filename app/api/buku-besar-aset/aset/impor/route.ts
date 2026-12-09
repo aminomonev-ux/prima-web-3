@@ -3,13 +3,16 @@ import { writeAuditLog } from '@/lib/security/auditlog';
 import { bbaRateLimit } from '@/lib/data/buku-besar-aset-schemas';
 import { bacaWorkbookKib, type HasilBacaKib } from '@/lib/bba/kib-baca';
 import { pratinjauImpor, simpanImpor, ImporBasiError } from '@/lib/data/bba-aset';
-import { PasanganImporSchema } from '@/lib/data/bba-aset-schemas';
+import { PasanganImporSchema, PilihanImporSchema } from '@/lib/data/bba-aset-schemas';
+import { BuktiCadanganError } from '@/lib/data/bba-bukti';
 import type { PasanganImpor } from '@/lib/bba/aset';
 import { guard, tolakKecualiEdit } from '../../_guard';
 
 // Impor KIB dari ekspor sistem aset provinsi (docs/konsep/bba/CONCEPT-bba-buku-aset.md §7.1, §16, §23.1).
 //   ?step=pratinjau — membaca & membandingkan dengan buku aset, TIDAK menulis apa pun.
-//   ?step=simpan    — berkas yang SAMA diunggah ulang; server membaca ulang lalu menulis dalam satu
+//   ?step=simpan    — kolom form `tambah`/`perbarui` (§24.1; bawaan menambah saja). Menimpa catatan yang ada butuh
+//                     bukti cadangan (§24.2) — tanpa itu 409 CADANGAN_WAJIB / CADANGAN_BASI.
+//                     Berkas yang SAMA diunggah ulang; server membaca ulang lalu menulis dalam satu
 //                     transaksi. Baris tidak pernah dikirim balik dari layar, jadi yang tersimpan
 //                     selalu isi berkasnya, bukan salinan yang bisa disunting di tengah jalan.
 //                     Yang dikirim layar hanya pilihan pasangan nomor ({aset_id, kunci}).
@@ -68,16 +71,22 @@ export async function POST(req: NextRequest) {
     if (!p.success) return tolak('Pilihan pasangan nomor tidak valid: ' + p.error.issues[0].message);
     pasangan = p.data;
   }
+  const pilihan = PilihanImporSchema.safeParse({
+    ...(typeof form?.get('tambah') === 'string' ? { tambah: form.get('tambah') } : {}),
+    ...(typeof form?.get('perbarui') === 'string' ? { perbarui: form.get('perbarui') } : {}),
+  });
+  if (!pilihan.success) return tolak('Pilihan impor tidak valid: ' + pilihan.error.issues[0].message);
   let tersimpan;
   try {
-    tersimpan = await simpanImpor(hasil, g.session.userId, nama, pasangan);
+    tersimpan = await simpanImpor(hasil, g.session.userId, nama, pasangan, pilihan.data);
   } catch (err) {
+    if (err instanceof BuktiCadanganError) return NextResponse.json({ ok: false, code: err.kode, message: err.message }, { status: 409 });
     if (err instanceof ImporBasiError) return NextResponse.json({ ok: false, code: 'PRATINJAU_BASI', message: err.message, masalah: err.alasan.slice(0, 50) }, { status: 409 });
     throw err;
   }
   await writeAuditLog({
     req, eventType: 'BBA_ASET_IMPOR', userId: g.session.userId, username: g.session.username,
-    detail: `BBA impor KIB "${nama}" ${hasil.lembar.map(l => `${l.nama}:${l.jumlah}`).join(' ')} → baru=${tersimpan.baru} cocok=${tersimpan.cocok} dipasangkan=${tersimpan.dipasangkan} berubah=${tersimpan.berubah} sama=${tersimpan.sama} tidak_di_berkas=${tersimpan.tidakDiBerkas}`,
+    detail: `BBA impor KIB "${nama}" ${hasil.lembar.map(l => `${l.nama}:${l.jumlah}`).join(' ')} → baru=${tersimpan.baru} cocok=${tersimpan.cocok} dipasangkan=${tersimpan.dipasangkan} berubah=${tersimpan.berubah} sama=${tersimpan.sama} tidak_di_berkas=${tersimpan.tidakDiBerkas} · pilihan ${[pilihan.data.tambah && 'tambah', pilihan.data.perbarui && 'perbarui'].filter(Boolean).join('+')} ditahan=${tersimpan.ditahan} dilewati=${tersimpan.dilewati}`,
   });
   return NextResponse.json({ ok: true, ...ringkasBaca, tersimpan });
 }

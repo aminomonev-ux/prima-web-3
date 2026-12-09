@@ -731,3 +731,55 @@ Syarat — diperiksa server (`alasanTakBisaGabung`) dan dipakai tombol juga (L82
 | 2 | Calon untuk aset asal berkas wajib nama resmi sama? | Ya — **diputuskan pemilik 29 Okt** |
 | 3 | Tombol Gabungkan tampil di semua kartu aset aktif, bukan hanya bila ada saran? | Ya — kasus yang paling butuh (nama/harga ikut dibetulkan provinsi) justru tidak punya saran |
 | 4 | Ada tombol "Pasangkan semua yang pasti"? | Ya — ganti nomor provinsi biasanya borongan satu lokasi |
+
+---
+
+## 24. Pilihan impor, cadangan wajib, dan hapus permanen (dikerjakan 9 Des)
+
+Dua permintaan pemilik (8 Des): impor KIB punya pilihan menambah atau memperbarui dengan cadangan wajib, dan ada tempat bagi Admin untuk membuang data yang cacat atau salah masuk. Tanpa migrasi.
+
+### 24.1 Pilihan di Impor KIB
+
+Sebelum ini impor selalu menambah DAN memperbarui sekaligus. Sekarang, sesudah berkas dibaca, ada dua centang:
+
+| Centang | Yang ditulis | Bawaan |
+|---|---|---|
+| Tambahkan register baru | Register yang belum ada di PRIMA | menyala |
+| Perbarui register yang sudah ada | Kolom KIB yang berbeda, barang diterima yang mendapat nomor (§7.5), pasangan "nomornya berubah" (§23.1) | mati |
+
+- **Bawaan menambah saja** (keputusan pemilik): menimpa catatan yang ada selalu disengaja. Ini **perubahan perilaku**: impor rutin yang ingin memperbarui butuh satu centang dan satu unduhan cadangan.
+- **Tambahkan saja menahan** register baru yang mungkin milik catatan lama — calon "nomornya berubah" dan yang akan mengisi barang diterima. Dimasukkan begitu saja, barang yang sama tercatat dua kali. Jumlahnya disebut ("ditahan"); memutuskannya butuh Perbarui.
+- Yang **tetap tidak ditimpa** dalam mode apa pun: nama sehari-hari, ruangan, barang, kondisi hasil cek PRIMA (keputusan pemilik). Aset yang dihapus dengan SK tidak dihidupkan; register yang tak ada di berkas tidak dihapus.
+- Aturannya `rencanaTulis(rencana, pilihan)` di `lib/bba/aset.ts`, dipakai server; layar mencerminkannya untuk angka "ditambahkan / diperbarui / ditahan". Angka yang tidak ditulis **dicoret** di tabel pratinjau, bukan disembunyikan.
+- Kolom form `tambah` / `perbarui` (`PilihanImporSchema`). Tidak dikirim = menambah saja — tab lama tidak bisa menimpa tanpa cadangan.
+
+### 24.2 Cadangan dan buktinya
+
+Menimpa lewat impor dan menghapus permanen hanya diterima bila orangnya sudah mengunduh cadangan **dari isi buku yang sekarang**.
+
+- **Berkasnya** (`GET /aset/cadangan`, izin Ubah Buku Aset; `lib/bba/cadangan-excel.ts`): lembar `KIBA`…`KIBF` bentuk ekspor provinsi (penulis yang sama dengan unduhan KIB) + lembar **Isian PRIMA** berisi SEMUA register, termasuk yang belum teregister dan yang sudah dihapus dengan SK.
+- **Yang kembali lewat Impor KIB** hanya lembar KIB: kolom KIB buku resmi. **Yang tidak kembali** — nama sehari-hari, ruangan, barang, hasil cek, SK penghapusan — ada di lembar Isian PRIMA untuk diisi ulang dengan tangan. KIB B bentuk provinsi tidak punya kolom kondisi, jadi kondisi peralatan hanya ada di lembar itu.
+- **Buktinya** bukan tanda dari layar. Saat berkas disusun, server mencatat sidik isi buku (jumlah register, jumlah angka kunci, jumlah id, waktu ubah terakhir) per orang di `app_config` (`bba_cadangan_bukti:{userId}`). Jalur tulis memeriksanya di bawah kunci `bba_aset_impor`: tidak ada → 409 `CADANGAN_WAJIB`, sidik berbeda → 409 `CADANGAN_BASI`. Sesudah satu penulisan berhasil, bukti itu gugur sendiri karena isi buku berubah.
+- Sidik dibaca sebelum dan sesudah isi buku dibaca; kalau berbeda (ada yang menulis di selanya) berkasnya tidak jadi bukti (409 `CADANGAN_BERGESER`).
+- Impor hanya menuntut bukti bila **ada catatan yang ditimpa**. Menambah saja, atau Perbarui dengan isi berkas yang sama, tidak menuntut.
+
+### 24.3 Hapus permanen (halaman Pengaturan)
+
+`/buku-besar-aset/pengaturan`, tab paling kanan, **khusus Admin dan Super Admin** (`bolehBatalkanFinal`). Lantai peran, bukan izin menu — tidak bisa dibuka lewat matriks Admin Panel; tercatat di `WEWENANG_KHUSUS`.
+
+- **Memilih**: saringan golongan, tahun perolehan, status (aktif / sudah dihapus SK), asal (berkas KIB / barang diterima), berkas impor yang melahirkannya, dan cari. Lalu centang per baris (≤ 5.000) atau "semua yang cocok saringan"; tanpa saringan = seluruh buku. Yang dikirim ke server saringannya, bukan daftar id.
+- **Penjaga**: cadangan (§24.2) · alasan ≥ 10 huruf · mengetik **jumlah register** yang akan dihapus. Jumlah yang diketik dibandingkan dengan hitungan server di bawah kunci, jadi isi buku yang berubah sejak pratinjau = ditolak dan angkanya dimuat ulang (L76: yang diketik sasarannya, bukan kode acak).
+- **Yang masih dirujuk** (aset sasaran rencana, gedung sebuah ruangan) ditahan dan disebut. "Lepas tautan lalu hapus" (bawaan tidak, keputusan pemilik) menghapus tautan sasaran, mengosongkan gedung ruangan, dan menaikkan angka kunci rencananya supaya tab rencana yang terbuka ditolak, bukan menulis balik.
+- **Akibat**, disebut di pratinjau: riwayat ikut hilang (pengecualian **ketiga** §10 butir 4) · register dari barang diterima → unitnya kembali ke antrean · SK penghapusan ikut hilang · register yang masih ada di berkas provinsi **masuk lagi** pada Impor KIB berikutnya (berbeda dengan Hapus dengan SK, yang diingat).
+- **Urutan kunci**: `bba_aset_impor` (antre dengan Impor KIB) → rencana yang menjadikannya sasaran → register, urut id. Rencana lebih dulu karena Simpan rencana mengunci rencananya lalu membaca asetnya.
+- Jejak: audit `BBA_ASET_HAPUS_PERMANEN` (jumlah per golongan, nilai, rentang id, saringan, tautan yang dilepas, alasan). Isi yang dihapus tidak disalin ke audit — berkas cadangan itulah catatannya.
+
+### 24.4 Sengaja tidak dikerjakan
+
+- Memulihkan isian PRIMA dari berkas cadangan secara otomatis.
+- Menghapus rencana, penerimaan, atau master dari halaman ini — hanya register Buku Aset.
+- "Hapus yang tidak ada di berkas" di Impor KIB — ekspor provinsi bisa sebagian.
+
+### 24.5 Uji
+
+`npx tsx --env-file=.env.local scripts/test-bba-hapus-permanen.mts` (49; bagian B menulis berkas cadangan lalu membacanya balik dengan pembaca Impor KIB; bagian D MySQL kotak pasir 2085, data `UJIH` — tanpa MySQL bagian D gagal, bukan dilewati). Uji lama yang menimpa lewat impor (`test-bba-aset`, `-ganti-nomor`, `-penerimaan`) memakai `scripts/bba-uji-cadangan.mjs`. 47 uji mutasi: 45 tertangkap langsung; 2 lolos karena celah uji sendiri (pemeriksaan rute GET meminjam baris milik POST; bagian sidik tak diperiksa) dan ditutup.

@@ -2,10 +2,13 @@
 // Impor KIB (docs/konsep/bba/CONCEPT-bba-buku-aset.md §7.1): pilih berkas → pratinjau (server membaca &
 // membandingkan, tanpa menulis) → Simpan mengunggah berkas yang SAMA sekali lagi; server membaca
 // ulang lalu menulis dalam satu transaksi. Baris tidak pernah dikirim dari layar — hanya pilihan
-// pasangan "nomornya berubah" (§23.1), yang dinilai ulang server dari daftar calonnya sendiri.
-import { useMemo, useRef, useState } from 'react';
+// pasangan "nomornya berubah" (§23.1), yang dinilai ulang server dari daftar calonnya sendiri — dan
+// pilihan Tambahkan / Perbarui (§24.1). Menimpa catatan yang ada butuh cadangan (§24.2); server yang menolak tanpanya.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { X, Upload } from 'lucide-react';
+import { X, Upload, Download } from 'lucide-react';
+import { PILIHAN_IMPOR_BAWAAN, type PilihanImpor } from '@/lib/bba/aset';
+import { unduhCadangan, cekCadangan } from './unduh-cadangan';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { NAMA_GOLONGAN, type Golongan } from '@/lib/bba/kib';
 import type { RingkasImpor, HasilSimpanImpor } from '@/lib/data/bba-aset';
@@ -18,10 +21,11 @@ type Pratinjau = { lembar: LembarBaca[]; peringatan: string[]; kop: KopBaca | nu
 type Tolak = { message: string; code?: string; masalah?: string[]; peringatan?: string[] };
 type Pasangan = { aset_id: number; kunci: string };
 
-async function kirim(berkas: File, step: 'pratinjau' | 'simpan', pasangan: Pasangan[] = []): Promise<{ ok: true; isi: Record<string, unknown> } | { ok: false; isi: Tolak }> {
+async function kirim(berkas: File, step: 'pratinjau' | 'simpan', pasangan: Pasangan[] = [], pilihan?: PilihanImpor): Promise<{ ok: true; isi: Record<string, unknown> } | { ok: false; isi: Tolak }> {
   const fd = new FormData();
   fd.append('file', berkas);
   if (pasangan.length) fd.append('pasangan', JSON.stringify(pasangan));
+  if (pilihan) { fd.append('tambah', pilihan.tambah ? '1' : '0'); fd.append('perbarui', pilihan.perbarui ? '1' : '0'); }
   try {
     const res = await fetch(`/api/buku-besar-aset/aset/impor?step=${step}`, { method: 'POST', body: fd });
     let isi: Record<string, unknown> = {};
@@ -40,6 +44,21 @@ export default function ModalImporKib({ c, onTutup, onTersimpan }: { c: WarnaBba
   /** aset_id → kunci register berkas yang dipasangkan (§23.1); tidak ada = "bukan, biarkan". */
   const [pilihan, setPilihan] = useState<Record<number, string>>({});
   const pilih = useRef<HTMLInputElement>(null);
+  const [mode, setMode] = useState<PilihanImpor>(PILIHAN_IMPOR_BAWAAN);
+  /** Cadangan terakhir orang ini masih cocok dengan isi buku — server yang menentukan, ini cerminnya. */
+  const [cadangan, setCadangan] = useState(false);
+  const [mengunduh, setMengunduh] = useState(false);
+  useEffect(() => { void cekCadangan().then(setCadangan); }, []);
+
+  async function ambilCadangan() {
+    setMengunduh(true);
+    try {
+      const r = await unduhCadangan();
+      if (!r.ok) { toast.error(r.message); return; }
+      setCadangan(true);
+      toast.success(`Cadangan terunduh: ${r.nama}`);
+    } finally { setMengunduh(false); }
+  }
 
   async function baca(f: File) {
     setBerkas(f); setPratinjau(null); setTolak(null); setPilihan({}); setSibuk('baca');
@@ -54,15 +73,16 @@ export default function ModalImporKib({ c, onTutup, onTersimpan }: { c: WarnaBba
     setSibuk('simpan');
     let basi = false;
     try {
-      const pasangan = Object.entries(pilihan).filter(([, k]) => k).map(([id, kunci]) => ({ aset_id: Number(id), kunci }));
-      const r = await kirim(berkas, 'simpan', pasangan);
+      const pasangan = mode.perbarui ? Object.entries(pilihan).filter(([, k]) => k).map(([id, kunci]) => ({ aset_id: Number(id), kunci })) : [];
+      const r = await kirim(berkas, 'simpan', pasangan, mode);
       if (!r.ok) {
         toast.error(r.isi.message || 'Gagal menyimpan');
+        if (r.isi.code === 'CADANGAN_WAJIB' || r.isi.code === 'CADANGAN_BASI') { setCadangan(false); return; }
         if (r.isi.code === 'PRATINJAU_BASI') { basi = true; return; }
         setTolak(r.isi); setPratinjau(null); return;
       }
       const t = (r.isi as { tersimpan: HasilSimpanImpor }).tersimpan;
-      toast.success(`Impor selesai — ${t.baru} baru${t.cocok ? `, ${t.cocok} mengisi barang yang belum teregister` : ''}${t.dipasangkan ? `, ${t.dipasangkan} dipasangkan dengan nomor barunya` : ''}, ${t.berubah} diperbarui, ${t.sama} sama`);
+      toast.success(`Impor selesai — ${t.baru} baru${t.cocok ? `, ${t.cocok} mengisi barang yang belum teregister` : ''}${t.dipasangkan ? `, ${t.dipasangkan} dipasangkan dengan nomor barunya` : ''}, ${t.berubah} diperbarui, ${t.sama} sama${t.ditahan ? `, ${t.ditahan} ditahan` : ''}${t.dilewati ? `, ${t.dilewati} dilewati` : ''}`);
       onTersimpan();
     } finally {
       setSibuk('');
@@ -73,8 +93,30 @@ export default function ModalImporKib({ c, onTutup, onTersimpan }: { c: WarnaBba
   const th: React.CSSProperties = { padding: '6px 8px', fontSize: 11, color: c.sub, textAlign: 'right', borderBottom: `1px solid ${c.border}`, whiteSpace: 'nowrap' };
   const td: React.CSSProperties = { padding: '6px 8px', fontSize: 12, borderBottom: `1px solid ${c.border}`, fontFamily: MONO, textAlign: 'right' };
   const p = pratinjau?.rencana;
-  const adaPerubahan = !!p && p.perGolongan.some(g => g.baru + g.cocok + g.berubah > 0);
+  /** Angka yang tidak ditulis karena pilihannya dicoret, bukan disembunyikan — orang tetap tahu isinya ada di berkas. */
+  const angka = (n: number, ditulis: boolean, warna: string) => (
+    <td style={{ ...td, color: !n ? undefined : ditulis ? warna : c.sub, textDecoration: n && !ditulis ? 'line-through' : undefined }}>{n}</td>
+  );
   const dipakai = useMemo(() => new Set(Object.values(pilihan).filter(Boolean)), [pilihan]);
+  const jumlah = (k: 'baru' | 'baruCalon' | 'cocok' | 'berubah') => p?.perGolongan.reduce((s, g) => s + g[k], 0) ?? 0;
+  // Cermin `rencanaTulis` (lib/bba/aset.ts): tanpa Perbarui, register baru yang mungkin milik catatan lama ditahan.
+  // Register yang dipasangkan berhenti jadi "baru" (atau berhenti mengisi barang diterima) — kalau tidak, ia terhitung dua kali.
+  const asalPasangan = useMemo(() => {
+    const mengisi = new Map(p?.calon.flatMap(x => x.pilihan.map(b => [b.kunci, b.mengisi] as const)) ?? []);
+    let baru = 0, cocok = 0;
+    for (const k of dipakai) { if (mengisi.get(k)) cocok++; else baru++; }
+    return { baru, cocok };
+  }, [p, dipakai]);
+  const nTambah = mode.tambah ? jumlah('baru') - (mode.perbarui ? asalPasangan.baru : jumlah('baruCalon')) : 0;
+  const nPerbarui = mode.perbarui ? jumlah('cocok') - asalPasangan.cocok + jumlah('berubah') + dipakai.size : 0;
+  const nDitahan = mode.tambah && !mode.perbarui ? jumlah('baruCalon') + jumlah('cocok') : 0;
+  const adaPerubahan = nTambah + nPerbarui > 0;
+  const butuhCadangan = nPerbarui > 0;
+  const alasanMati = !pratinjau ? undefined
+    : !mode.tambah && !mode.perbarui ? 'Centang Tambahkan, Perbarui, atau keduanya'
+    : !adaPerubahan ? 'Tidak ada yang ditulis dengan pilihan ini'
+    : butuhCadangan && !cadangan ? 'Unduh cadangan Excel dulu — Perbarui menimpa catatan yang sudah ada'
+    : undefined;
   const nPasti = p?.calon.filter(x => x.pasti && !pilihan[x.aset_id]).length ?? 0;
   const pasangkanPasti = () => setPilihan(s => {
     const baru = { ...s };
@@ -119,6 +161,27 @@ export default function ModalImporKib({ c, onTutup, onTersimpan }: { c: WarnaBba
               Terbaca <b style={{ color: c.text, fontFamily: MONO }}>{pratinjau.jumlah.toLocaleString('id-ID')}</b> register dari lembar {pratinjau.lembar.map(l => `${l.nama} (${l.jumlah})`).join(', ')}
               {pratinjau.kop?.satuan_kerja ? <> · satuan kerja <b style={{ color: c.text }}>{pratinjau.kop.satuan_kerja}</b></> : null}.
             </div>
+            <div style={{ border: `1px solid ${c.border}`, borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <b>Yang dikerjakan impor ini</b>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
+                <input type="checkbox" checked={mode.tambah} disabled={!!sibuk} onChange={e => setMode(m => ({ ...m, tambah: e.target.checked }))} style={{ marginTop: 2 }} />
+                <span><b>Tambahkan register baru</b> <span style={{ color: c.sub }}>— register yang belum ada di PRIMA masuk sebagai aset baru.</span></span>
+              </label>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer' }}>
+                <input type="checkbox" checked={mode.perbarui} disabled={!!sibuk} onChange={e => setMode(m => ({ ...m, perbarui: e.target.checked }))} style={{ marginTop: 2 }} />
+                <span><b>Perbarui register yang sudah ada</b> <span style={{ color: c.sub }}>— kolom KIB catatan yang sama ditimpa isi berkas, barang diterima mendapat nomornya, dan nomor yang berubah bisa dipasangkan. Wajib mengunduh cadangan dulu.</span></span>
+              </label>
+              <div style={{ color: c.sub }}>
+                Dengan pilihan ini: <b style={{ color: c.text, fontFamily: MONO }}>{nTambah.toLocaleString('id-ID')}</b> ditambahkan, <b style={{ color: c.text, fontFamily: MONO }}>{nPerbarui.toLocaleString('id-ID')}</b> diperbarui
+                {nDitahan > 0 && <>, <b style={{ color: '#BA7517', fontFamily: MONO }}>{nDitahan.toLocaleString('id-ID')}</b> ditahan</>}.
+              </div>
+              {nDitahan > 0 && (
+                <div style={{ color: '#BA7517' }}>
+                  {nDitahan.toLocaleString('id-ID')} register baru ditahan: mungkin milik catatan yang sudah ada (barang diterima yang belum bernomor, atau nomor yang berubah).
+                  Dimasukkan begitu saja, barang yang sama tercatat dua kali. Centang Perbarui untuk memutuskannya.
+                </div>
+              )}
+            </div>
             <table style={{ width: '100%', borderCollapse: 'collapse', border: `1px solid ${c.border}`, borderRadius: 10 }}>
               <thead><tr>
                 <th style={{ ...th, textAlign: 'left' }}>Golongan</th><th style={th}>Baru</th><th style={th}>Mengisi belum teregister</th><th style={th}>Diperbarui</th><th style={th}>Sama</th>
@@ -127,16 +190,16 @@ export default function ModalImporKib({ c, onTutup, onTersimpan }: { c: WarnaBba
               <tbody>{p.perGolongan.map(g => (
                 <tr key={g.golongan}>
                   <td style={{ ...td, textAlign: 'left', fontFamily: 'inherit' }}>KIB {g.golongan} · {NAMA_GOLONGAN[g.golongan as Golongan]}</td>
-                  <td style={{ ...td, color: g.baru ? '#1D9E75' : undefined }}>{g.baru}</td>
-                  <td style={{ ...td, color: g.cocok ? '#1D9E75' : undefined }}>{g.cocok}</td>
-                  <td style={{ ...td, color: g.berubah ? '#EF9F27' : undefined }}>{g.berubah}</td>
+                  {angka(mode.tambah ? g.baru - (mode.perbarui ? 0 : g.baruCalon) : g.baru, mode.tambah, '#1D9E75')}
+                  {angka(g.cocok, mode.perbarui, '#1D9E75')}
+                  {angka(g.berubah, mode.perbarui, '#EF9F27')}
                   <td style={td}>{g.sama}</td>
                   <td style={{ ...td, color: g.tidakDiBerkas ? '#BA7517' : undefined }}>{g.tidakDiBerkas}</td>
                   <td style={td}>{g.dihapusDiPrima}</td>
                 </tr>
               ))}</tbody>
             </table>
-            {p.calon.length > 0 && (
+            {mode.perbarui && p.calon.length > 0 && (
               <div style={{ border: '1px solid rgba(186,117,23,.45)', background: 'rgba(186,117,23,.08)', borderRadius: 10, padding: '8px 12px', lineHeight: 1.5 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <b style={{ color: '#BA7517', flex: '1 1 220px' }}>Mungkin aset yang sama, nomornya berubah ({p.calon.length}{p.calonTerpotong ? '+' : ''})</b>
@@ -201,8 +264,13 @@ export default function ModalImporKib({ c, onTutup, onTersimpan }: { c: WarnaBba
         </div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: '10px 16px', borderTop: `1px solid ${c.border}`, flexWrap: 'wrap' }}>
           <PrimaButton variant="ghost" onClick={onTutup} disabled={sibuk === 'simpan'}>Batal</PrimaButton>
-          <PrimaButton menulis variant="primary" onClick={() => void simpan()} disabled={!pratinjau || !adaPerubahan || !!sibuk}
-            data-tooltip={pratinjau && !adaPerubahan ? 'Isi berkas sama dengan buku aset — tidak ada yang perlu disimpan' : undefined}>
+          {pratinjau && butuhCadangan && (
+            <PrimaButton variant={cadangan ? 'ghost' : 'success'} onClick={() => void ambilCadangan()} disabled={mengunduh || !!sibuk}
+              data-tooltip="Excel seluruh Buku Aset: lembar KIB bisa diimpor balik, lembar Isian PRIMA untuk diisi ulang tangan">
+              <Download size={14} style={{ marginRight: 5, verticalAlign: -2 }} />{mengunduh ? 'Menyusun cadangan…' : cadangan ? 'Unduh cadangan lagi' : 'Unduh cadangan Excel'}
+            </PrimaButton>
+          )}
+          <PrimaButton menulis variant="primary" onClick={() => void simpan()} disabled={!pratinjau || !!alasanMati || !!sibuk} data-tooltip={alasanMati}>
             {sibuk === 'simpan' ? 'Menyimpan…' : 'Simpan impor'}
           </PrimaButton>
         </div>

@@ -357,7 +357,7 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
       </header>
 
       <div style={{ padding: '24px clamp(16px, 3vw, 28px) 140px' }}>
-      <BbaNav aktif="rencana" peta={izin} c={c} tahun={tahun} segarkan={segarkanBarang}
+      <BbaNav aktif="rencana" peta={izin} c={c} admin={bolehBatalkanFinal(role)} tahun={tahun} segarkan={segarkanBarang}
         pindah={(halaman, t) => { if (halaman !== 'rencana' || !(TAB_RENCANA as readonly string[]).includes(t)) return false; void gantiTab(t as TabRencana); return true; }} />
       <SpandukBeku {...beku}/>
       {!bolehBukti && <SpandukLihat label="Rencana" />}
@@ -607,7 +607,7 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
       </div>
 
       <FloatingDock isLight={isLight} limelight
-        nav={navDockBba(izin, 'rencana', href => router.push(href))}
+        nav={navDockBba(izin, 'rencana', href => router.push(href), bolehBatalkanFinal(role))}
         actions={[
           ...(bolehRencana ? [{ icon: <Plus size={17} />, label: 'Tambah', onClick: bukaBaru }] : []),
           { icon: <Search size={17} />, label: 'Saringan', onClick: () => { setSaringanBuka(true); setTimeout(() => searchRef.current?.focus(), 0); } },

@@ -7,9 +7,10 @@ import { sql, queryMany, queryOne, withTransaction, bulkInsert, escapeLike, type
 import { acquireBludLock } from '@/lib/data/locks';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import {
-  kelompokkan, rencanakanImpor, namaDariKeterangan, namaTampil, calonPasti, selisihRiwayat, sejenisCalon, ubahGantiNomor,
-  type AsetRingan, type KelompokAset, type RencanaImpor, type PasanganImpor,
+  kelompokkan, rencanakanImpor, rencanaTulis, PILIHAN_IMPOR_BAWAAN, namaDariKeterangan, namaTampil, calonPasti, selisihRiwayat, sejenisCalon, ubahGantiNomor,
+  type AsetRingan, type KelompokAset, type RencanaImpor, type PasanganImpor, type PilihanImpor,
 } from '@/lib/bba/aset';
+import { pastikanBukti } from '@/lib/data/bba-bukti';
 import { alasanTakBisaGabung } from '@/lib/bba/koreksi';
 import { alasanTolakCek, bolehBerRuang, fmtTanggal } from '@/lib/bba/kondisi';
 import type { AsetBaca, HasilBacaKib, NilaiKib } from '@/lib/bba/kib-baca';
@@ -496,7 +497,8 @@ async function asetLamaUntuk(q: TxSql | null, golongan: Golongan[], kunci: boole
 }
 
 export interface RingkasImpor {
-  perGolongan: { golongan: Golongan; baru: number; cocok: number; berubah: number; sama: number; tidakDiBerkas: number; dihapusDiPrima: number }[];
+  /** `baruCalon` = bagian dari `baru` yang calon "nomornya berubah" — ditahan selama Perbarui tidak dicentang (§24.1). */
+  perGolongan: { golongan: Golongan; baru: number; baruCalon: number; cocok: number; berubah: number; sama: number; tidakDiBerkas: number; dihapusDiPrima: number }[];
   /** Register baru yang mengisi aset "belum teregister" (dari penerimaan) — bukan baris baru. Ruangan
    *  ikut ditampilkan: pencocok hanya golongan + tahun + harga, dua unit sejenis di ruangan lain bisa tertukar. */
   contohCocok: { nama: string; register: string | null; tahun: number | null; harga: number; ruangan: string | null }[];
@@ -527,9 +529,11 @@ function ringkasRencana(r: RencanaImpor, golongan: Golongan[], namaLokasi: Map<n
   const baru = hitung(r.baru, x => x.golongan), berubah = hitung(r.berubah, x => x.baru.golongan);
   const tidak = hitung(r.tidakDiBerkas, x => x.golongan), dihapus = hitung(r.dihapusDiPrima, x => x.golongan), cocok = hitung(r.cocok, x => x.baru.golongan);
   const pasti = calonPasti(r.calon);
+  const kunciCalon = new Set(r.calon.flatMap(x => x.baru.map(b => b.kunci)));
+  const baruCalon = hitung(r.baru.filter(b => kunciCalon.has(b.kunci)), x => x.golongan);
   const mengisi = new Map(r.cocok.map(x => [x.baru.kunci, namaTampil(x.lama)]));
   return {
-    perGolongan: golongan.map(g => ({ golongan: g, baru: baru(g), cocok: cocok(g), berubah: berubah(g), sama: 0, tidakDiBerkas: tidak(g), dihapusDiPrima: dihapus(g) })),
+    perGolongan: golongan.map(g => ({ golongan: g, baru: baru(g), baruCalon: baruCalon(g), cocok: cocok(g), berubah: berubah(g), sama: 0, tidakDiBerkas: tidak(g), dihapusDiPrima: dihapus(g) })),
     contohCocok: r.cocok.slice(0, 20).map(x => ({ nama: namaTampil(x.lama), register: x.baru.register, tahun: x.baru.tahun_perolehan, harga: x.baru.harga, ruangan: ruangan(x.lama) })),
     contohBerubah: r.berubah.slice(0, 50).map(x => ({ nama: namaTampil(x.lama), register: x.lama.register, kolom: x.kolom })),
     contohBaru: r.baru.slice(0, 20).map(x => ({ nama: namaDariKeterangan(x.keterangan) ?? x.nama_resmi, register: x.register, tahun: x.tahun_perolehan, harga: x.harga })),
@@ -567,18 +571,29 @@ export async function pratinjauImpor(hasil: HasilBacaKib): Promise<RingkasImpor>
 const POTONG = 500;
 const potong = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / POTONG) }, (_, i) => xs.slice(i * POTONG, (i + 1) * POTONG));
 
-export interface HasilSimpanImpor { baru: number; cocok: number; dipasangkan: number; berubah: number; sama: number; tidakDiBerkas: number; dihapusDiPrima: number }
+export interface HasilSimpanImpor {
+  baru: number; cocok: number; dipasangkan: number; berubah: number; sama: number; tidakDiBerkas: number; dihapusDiPrima: number;
+  /** Register baru yang tidak dimasukkan karena mungkin milik catatan lama (Perbarui tidak dicentang). */
+  ditahan: number;
+  /** Ada di berkas tapi tidak ditulis karena pilihannya: catatan berbeda (Perbarui mati) / register baru (Tambah mati). */
+  dilewati: number;
+}
 
 const sumberKondisi = (lama: AsetRingan, kondisi: Kondisi | null) => (lama.kondisi_sumber === 'CEK' ? 'CEK' : kondisi ? 'IMPOR' : null);
 
-export async function simpanImpor(hasil: HasilBacaKib, userId: number, namaBerkas: string, pasangan: readonly PasanganImpor[] = []): Promise<HasilSimpanImpor> {
+export async function simpanImpor(
+  hasil: HasilBacaKib, userId: number, namaBerkas: string, pasangan: readonly PasanganImpor[] = [], pilihan: PilihanImpor = PILIHAN_IMPOR_BAWAAN,
+): Promise<HasilSimpanImpor> {
   const golongan = [...new Set(hasil.aset.map(a => a.golongan))];
   return withTransaction(async ({ tx, conn }) => {
     // Dua impor berbarengan: yang kedua menunggu, lalu menghitung rencananya dari isi sesudah yang pertama.
     await acquireBludLock(tx, 'bba_aset_impor', 'semua');
-    const rencana = rencanakanImpor(await asetLamaUntuk(tx, golongan, true), hasil.aset, pasangan);
+    const penuh = rencanakanImpor(await asetLamaUntuk(tx, golongan, true), hasil.aset, pilihan.perbarui ? pasangan : []);
     // Pasangan dinilai ulang dari isi buku di bawah kunci — satu saja bukan calon lagi, tidak ada yang ditulis.
-    if (rencana.pasanganDitolak.length) throw new ImporBasiError(rencana.pasanganDitolak);
+    if (penuh.pasanganDitolak.length) throw new ImporBasiError(penuh.pasanganDitolak);
+    const rencana = rencanaTulis(penuh, pilihan);
+    // Menimpa catatan yang ada hanya dengan cadangan dari isi buku yang sekarang (§24.2); menambah saja tidak butuh.
+    if (rencana.berubah.length + rencana.cocok.length + rencana.dipasangkan.length > 0) await pastikanBukti(tx, userId);
     const catatan = `Impor KIB — ${namaBerkas}`.slice(0, 500);
 
     for (const bagian of potong(rencana.dipasangkan)) {
@@ -654,10 +669,13 @@ export async function simpanImpor(hasil: HasilBacaKib, userId: number, namaBerka
         `Cocok otomatis — ${catatan}`.slice(0, 500), userId,
       ]), conn);
     }
-    const sama = hasil.aset.length - rencana.baru.length - rencana.cocok.length - rencana.dipasangkan.length - rencana.berubah.length - rencana.dihapusDiPrima.length;
+    const beda = penuh.baru.length + penuh.cocok.length + penuh.dipasangkan.length + penuh.berubah.length;
+    const ditulis = rencana.baru.length + rencana.cocok.length + rencana.dipasangkan.length + rencana.berubah.length;
     return {
-      baru: rencana.baru.length, cocok: rencana.cocok.length, dipasangkan: rencana.dipasangkan.length, berubah: rencana.berubah.length, sama,
-      tidakDiBerkas: rencana.tidakDiBerkas.length, dihapusDiPrima: rencana.dihapusDiPrima.length,
+      baru: rencana.baru.length, cocok: rencana.cocok.length, dipasangkan: rencana.dipasangkan.length, berubah: rencana.berubah.length,
+      sama: hasil.aset.length - beda - penuh.dihapusDiPrima.length,
+      tidakDiBerkas: penuh.tidakDiBerkas.length, dihapusDiPrima: penuh.dihapusDiPrima.length,
+      ditahan: rencana.ditahan.length, dilewati: beda - ditulis - rencana.ditahan.length,
     };
   });
 }
@@ -779,10 +797,11 @@ export async function asetUntukKib(golongan: Golongan): Promise<AsetRingan[]> {
   return rows.map(petakanRingan);
 }
 
-/** Seluruh buku aktif + nama-nama tambahan PRIMA (sensus, BI, Rekap, format kerja). */
-export async function asetAktifLengkap(): Promise<AsetKerja[]> {
+/** Seluruh buku aktif + nama-nama tambahan PRIMA (sensus, BI, Rekap, format kerja). `denganDihapus` = berkas cadangan (§24.2). */
+export async function asetAktifLengkap(opsi: { denganDihapus?: boolean } = {}): Promise<AsetKerja[]> {
   const rows = await queryMany<Record<string, unknown>>(sql`
     SELECT ${KOLOM_RINGAN}, a.kib, l.nama AS lokasi_nama, COALESCE(gd.nama, gd.nama_resmi) AS gedung_nama, g.nama AS barang_nama, u.username AS kondisi_oleh_nama,
+           a.hapus_sk_nomor, DATE_FORMAT(a.hapus_sk_tgl, '%Y-%m-%d') AS hapus_sk_tgl,
            (SELECT GROUP_CONCAT(CONCAT(b.tahun_anggaran, '|', COALESCE(b.jenis_rencana, ''), '|', b.canonical_id) ORDER BY b.tahun_anggaran DESC SEPARATOR ';')
               FROM bba_rencana_aset ra JOIN buku_besar_aset b ON b.id = ra.rencana_id WHERE ra.aset_id = a.id) AS rencana_terkait
     FROM bba_aset a
@@ -790,10 +809,11 @@ export async function asetAktifLengkap(): Promise<AsetKerja[]> {
     LEFT JOIN bba_aset gd ON gd.id = l.gedung_aset_id
     LEFT JOIN bba_barang g ON g.id = a.barang_id
     LEFT JOIN users u ON u.id = a.kondisi_oleh
-    WHERE a.status = 'AKTIF'
+    ${opsi.denganDihapus ? sql`` : sql`WHERE a.status = 'AKTIF'`}
   `);
   return rows.map(r => ({
     ...petakanRingan(r), lokasi_nama: (r.lokasi_nama as string | null) ?? null, gedung_nama: (r.gedung_nama as string | null) ?? null,
+    ...(opsi.denganDihapus ? { hapus_sk_nomor: (r.hapus_sk_nomor as string | null) ?? null, hapus_sk_tgl: (r.hapus_sk_tgl as string | null) ?? null } : {}),
     barang_nama: (r.barang_nama as string | null) ?? null, kondisi_oleh_nama: (r.kondisi_oleh_nama as string | null) ?? null,
     rencana_terkait: r.rencana_terkait ? String(r.rencana_terkait).split(';').map(s => {
       const [tahun, jenis, kode] = s.split('|');

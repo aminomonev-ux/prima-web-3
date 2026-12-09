@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { GOLONGAN, KONDISI } from '@/lib/bba/kib';
 import { PANJANG_NAMA_BARANG } from '@/lib/bba/barang';
 import { JENIS_RENCANA } from '@/lib/bba/rencana';
+import { ALASAN_HAPUS_MIN, MAKS_ID_HAPUS } from '@/lib/bba/hapus-permanen';
 import { TanggalSchema, FileIdSchema } from './buku-besar-aset-schemas';
 
 const Golongan = z.enum(GOLONGAN);
@@ -95,6 +96,38 @@ export const GabungKembarSchema = z.object({
   expected_version_kembar: z.number().int().min(0),
   alasan: z.string().trim().min(5, 'Tulis alasannya (paling sedikit 5 huruf)').max(500),
 }).refine(d => d.id !== d.kembar_id, { message: 'Pilih catatan lain — ini catatan yang sama' });
+
+// ─── Pilihan impor & hapus permanen (§24) ────────────────────────────────────
+
+/** Kolom form multipart ("1"/"0"). Tidak dikirim = bawaan: menambah saja — tab lama tidak bisa menimpa tanpa cadangan. */
+export const PilihanImporSchema = z.object({
+  tambah: z.enum(['0', '1']).default('1').transform(v => v === '1'),
+  perbarui: z.enum(['0', '1']).default('0').transform(v => v === '1'),
+}).refine(d => d.tambah || d.perbarui, { message: 'Centang Tambahkan, Perbarui, atau keduanya' });
+
+export const SaringanHapusSchema = z.object({
+  golongan: Golongan.optional(),
+  tahun: z.coerce.number().int().min(1800).max(2200).optional(),
+  status: z.enum(['AKTIF', 'DIHAPUS']).optional(),
+  asal: z.enum(['BERKAS', 'PENERIMAAN']).optional(),
+  berkas: z.string().trim().min(1).max(500).optional(),
+  q: z.string().trim().min(1).max(100).optional(),
+}).strict();
+
+const SasaranHapus = z.union([
+  z.object({ ids: z.array(z.number().int().positive()).min(1, 'Belum ada register yang dicentang').max(MAKS_ID_HAPUS) }).strict(),
+  z.object({ saringan: SaringanHapusSchema }).strict(),
+]);
+
+export const HapusPermanenSchema = z.discriminatedUnion('step', [
+  z.object({ step: z.literal('pratinjau'), sasaran: SasaranHapus }),
+  z.object({
+    step: z.literal('hapus'), sasaran: SasaranHapus,
+    alasan: z.string().trim().min(ALASAN_HAPUS_MIN, `Tulis alasannya (paling sedikit ${ALASAN_HAPUS_MIN} huruf)`).max(500),
+    jumlah_diketik: z.number().int().min(1),
+    lepas_tautan: z.boolean().default(false),
+  }),
+]);
 
 export const JENIS_EXCEL = ['KIB', 'KIR', 'SENSUS', 'REKAP', 'BI', 'KERJA', 'RENCANA'] as const;
 export const AsetExcelSchema = z.discriminatedUnion('jenis', [

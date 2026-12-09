@@ -189,6 +189,35 @@ export function rencanakanImpor(lama: readonly AsetRingan[], baca: readonly Aset
   return hasil
 }
 
+/** Pilihan di modal Impor KIB (§24.1). Bawaan menambah saja: menimpa catatan yang ada selalu disengaja. */
+export interface PilihanImpor { tambah: boolean; perbarui: boolean }
+export const PILIHAN_IMPOR_BAWAAN: PilihanImpor = { tambah: true, perbarui: false }
+
+export interface RencanaTulis {
+  baru: AsetBaca[]
+  cocok: RencanaImpor['cocok']
+  berubah: RencanaImpor['berubah']
+  dipasangkan: RencanaImpor['dipasangkan']
+  /** Register baru yang TIDAK dimasukkan karena mungkin milik catatan yang sudah ada — butuh Perbarui untuk diputuskan. */
+  ditahan: AsetBaca[]
+}
+
+/**
+ * Yang benar-benar ditulis menurut pilihan. "Perbarui" = semua yang mengubah catatan lama: kolom KIB berbeda,
+ * barang diterima yang mendapat nomor, dan pasangan "nomornya berubah". Tanpa Perbarui, register baru yang
+ * calon dua hal terakhir itu ditahan — dimasukkan sebagai aset baru, barang yang sama tercatat dua kali.
+ */
+export function rencanaTulis(r: RencanaImpor, p: PilihanImpor): RencanaTulis {
+  if (p.perbarui) return { baru: p.tambah ? r.baru : [], cocok: r.cocok, berubah: r.berubah, dipasangkan: r.dipasangkan, ditahan: [] }
+  if (!p.tambah) return { baru: [], cocok: [], berubah: [], dipasangkan: [], ditahan: [] }
+  const calon = new Set(r.calon.flatMap(c => c.baru.map(b => b.kunci)))
+  const tahan = (b: AsetBaca) => calon.has(b.kunci)
+  return {
+    baru: r.baru.filter(b => !tahan(b)), cocok: [], berubah: [], dipasangkan: [],
+    ditahan: [...r.cocok.map(x => x.baru), ...r.dipasangkan.map(x => x.baru), ...r.baru.filter(tahan)],
+  }
+}
+
 const kunciPasang = (golongan: string, tahun: number | null, harga: number) => `${golongan}|${tahun ?? ''}|${Math.round(harga * 100)}`
 
 /**

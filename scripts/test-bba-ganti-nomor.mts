@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import mysql from 'mysql2/promise'
 import { lengkapiUntukDanai, buangBarangDanai } from './bba-uji-danai.mjs'
+import { cadangkan, buangBukti, PERBARUI } from './bba-uji-cadangan.mjs'
 import { rencanakanImpor, calonGantiNomor, calonPasti, sejenisCalon, ubahGantiNomor, selisihRiwayat, type AsetRingan } from '../lib/bba/aset'
 import { alasanTakBisaGabung } from '../lib/bba/koreksi'
 import type { AsetBaca, HasilBacaKib } from '../lib/bba/kib-baca'
@@ -115,10 +116,10 @@ console.log('\nC. Pagar di kode')
 const aSql = tanpaKomentar(sumber('lib/data/bba-aset.ts'))
 const bSimpan = badan(aSql, 'simpanImpor')
 ok('C1 simpan impor: pasangan dinilai ulang di bawah kunci; satu saja bukan calon → batal SEBELUM ada yang ditulis',
-  bSimpan.includes('rencanakanImpor(await asetLamaUntuk(tx, golongan, true), hasil.aset, pasangan)')
-  && bSimpan.indexOf('if (rencana.pasanganDitolak.length) throw new ImporBasiError(rencana.pasanganDitolak);') > 0
-  && bSimpan.indexOf('if (rencana.pasanganDitolak.length) throw new ImporBasiError(rencana.pasanganDitolak);') < bSimpan.indexOf('INSERT INTO bba_aset')
-  && bSimpan.indexOf('if (rencana.pasanganDitolak.length) throw new ImporBasiError(rencana.pasanganDitolak);') < bSimpan.indexOf('bulkInsert('))
+  bSimpan.includes('rencanakanImpor(await asetLamaUntuk(tx, golongan, true), hasil.aset, pilihan.perbarui ? pasangan : [])')
+  && bSimpan.indexOf('if (penuh.pasanganDitolak.length) throw new ImporBasiError(penuh.pasanganDitolak);') > 0
+  && bSimpan.indexOf('if (penuh.pasanganDitolak.length) throw new ImporBasiError(penuh.pasanganDitolak);') < bSimpan.indexOf('INSERT INTO bba_aset')
+  && bSimpan.indexOf('if (penuh.pasanganDitolak.length) throw new ImporBasiError(penuh.pasanganDitolak);') < bSimpan.indexOf('bulkInsert('))
 const bGabung = badan(aSql, 'gabungKembar')
 const iKunci = bGabung.indexOf('ORDER BY a.id FOR UPDATE')
 ok('C2 gabungkan: dua baris dikunci urut id + angka kunci keduanya; riwayat & rujukan kembaran dibaca SESUDAH kunci; pagar sebelum DELETE; kembaran dihapus DULU (kunci impor unik)',
@@ -129,7 +130,7 @@ ok('C2 gabungkan: dua baris dikunci urut id + angka kunci keduanya; riwayat & ru
 const rImpor = tanpaKomentar(sumber('app/api/buku-besar-aset/aset/impor/route.ts'))
 const rGabung = tanpaKomentar(sumber('app/api/buku-besar-aset/aset/gabung/route.ts'))
 ok('C3 route: impor meneruskan pasangan tervalidasi Zod & menjawab 409 PRATINJAU_BASI; gabung GET = izin LIHAT, POST = izin EDIT Aset sebelum membaca isian',
-  rImpor.includes('PasanganImporSchema.safeParse(isi)') && rImpor.includes('simpanImpor(hasil, g.session.userId, nama, pasangan)') && rImpor.includes("code: 'PRATINJAU_BASI'")
+  rImpor.includes('PasanganImporSchema.safeParse(isi)') && rImpor.includes('simpanImpor(hasil, g.session.userId, nama, pasangan, pilihan.data)') && rImpor.includes("code: 'PRATINJAU_BASI'")
   && /export async function GET[\s\S]*?tolakKecualiLihat\(g\.session, 'aset'\)[\s\S]*?safeParse/.test(rGabung)
   && /export async function POST[\s\S]*?tolakKecualiEdit\(g\.session, 'aset'\)[\s\S]*?safeParse/.test(rGabung))
 ok('C4 jenis audit BBA_ASET_GABUNG terdaftar & digolongkan retensinya (perubahan data)',
@@ -201,7 +202,8 @@ if (c) {
       !!cL1 && cL1.pasti && cL1.dariBerkas && cL1.ruangan === 'UJIG Ruang Uji' && cL1.pilihan.map(b => b.register).join() === '000132'
       && pra.perGolongan.find(x => x.golongan === 'B')!.baru === 1, JSON.stringify({ cL1, gB: pra.perGolongan.find(x => x.golongan === 'B') }))
 
-    const s1 = await A.simpanImpor(berkas(brs('000132')), userId, 'uji-g1.xlsx', [{ aset_id: L1, kunci: `${KD}|000132` }])
+    await cadangkan(userId)
+    const s1 = await A.simpanImpor(berkas(brs('000132')), userId, 'uji-g1.xlsx', [{ aset_id: L1, kunci: `${KD}|000132` }], PERBARUI)
     const b1 = await baris(L1)
     ok('D2 simpan dengan pasangan: nomor pindah ke catatan lama (ruangan, kondisi hasil cek, nama sehari-hari tetap), tidak ada aset baru, riwayat REGISTER + riwayat lama utuh',
       s1.dipasangkan === 1 && s1.baru === 0 && b1.register === '000132' && b1.kunci_impor === `${KD}|000132` && Number(b1.lokasi_id) === lok.insertId
@@ -211,7 +213,8 @@ if (c) {
       && await n("SELECT COUNT(*) AS n FROM bba_aset_riwayat WHERE aset_id = ? AND jenis IN ('PINDAH', 'KONDISI')", [L1]) === 2, JSON.stringify({ s1, b1 }))
 
     const vBasi = await versiAset(L1)
-    const basi = await coba(() => A.simpanImpor(berkas(brs('000132'), brs('000140')), userId, 'uji-g-basi.xlsx', [{ aset_id: L1, kunci: `${KD}|000140` }]))
+    await cadangkan(userId)
+    const basi = await coba(() => A.simpanImpor(berkas(brs('000132'), brs('000140')), userId, 'uji-g-basi.xlsx', [{ aset_id: L1, kunci: `${KD}|000140` }], PERBARUI))
     ok('D3 pasangan basi (catatan itu kini cocok lewat kuncinya) → seluruh impor batal, tidak ada yang tertulis',
       basi instanceof A.ImporBasiError && basi.alasan.length === 1 && await n('SELECT COUNT(*) AS n FROM bba_aset WHERE kunci_impor = ?', [`${KD}|000140`]) === 0
       && await versiAset(L1) === vBasi)
@@ -219,7 +222,8 @@ if (c) {
     // Kembar yang terlanjur: impor disimpan tanpa memasangkan.
     const L2 = await asetBerkas('000200', { nama: 'Kursi roda Bangsal' })
     await pindah(L2, lok.insertId)
-    const s2 = await A.simpanImpor(berkas(brs('000132'), brs('000201')), userId, 'uji-g2.xlsx')
+    await cadangkan(userId)
+    const s2 = await A.simpanImpor(berkas(brs('000132'), brs('000201')), userId, 'uji-g2.xlsx', [], PERBARUI)
     const T = Number((await satu<{ id: number }>('SELECT id FROM bba_aset WHERE kunci_impor = ?', [`${KD}|000201`]))?.id)
     ok('D4 impor tanpa memasangkan → kembar: nomor baru jadi catatan baru, catatan lama tetap aktif',
       s2.baru === 1 && T > 0 && await n("SELECT COUNT(*) AS n FROM bba_aset WHERE id IN (?) AND status = 'AKTIF'", [[L2, T]]) === 2)
@@ -275,7 +279,7 @@ if (c) {
     await PEN.tempatkan({ penerimaan_id: pen, jumlah: 1, golongan: 'B', nama_resmi: `${UJI} KURSI RODA BARU`, kondisi: 'B' }, userId)
     const U = Number((await satu<{ id: number }>('SELECT id FROM bba_aset WHERE penerimaan_id = ?', [pen]))?.id)
     const KD26 = 'UJIG.01.2026-1.3.2.05.02'
-    const s4 = await A.simpanImpor(berkas(brs('000300', { kunci: `${KD26}|000300`, kode_barang: KD26, tahun_perolehan: 2026, harga: 1_100_000, nama_resmi: NAMA })), userId, 'uji-g3.xlsx')
+    const s4 = await A.simpanImpor(berkas(brs('000300', { kunci: `${KD26}|000300`, kode_barang: KD26, tahun_perolehan: 2026, harga: 1_100_000, nama_resmi: NAMA })), userId, 'uji-g3.xlsx', [], PERBARUI)
     const T2 = Number((await satu<{ id: number }>('SELECT id FROM bba_aset WHERE kunci_impor = ?', [`${KD26}|000300`]))?.id)
     const balik = await coba(async () => A.gabungKembar({ id: T2, expected_version: await versiAset(T2), kembar_id: U, expected_version_kembar: await versiAset(U), alasan: 'arah keliru' }, userId))
     await A.gabungKembar({ id: U, expected_version: await versiAset(U), kembar_id: T2, expected_version_kembar: await versiAset(T2), alasan: 'harga provinsi beda dari harga riil' }, userId)
@@ -293,7 +297,8 @@ if (c) {
     const fBrs = brs('', { golongan: 'F', lembar: 'KIBF', kunci: 'f|ujig gedung|jl. uji no. 1|2025-01-01', kode_barang: null, register: null, kode_objek: null,
       tahun_perolehan: 2025, nama_resmi: 'UJIG GEDUNG', harga: 5_000_000, kondisi: null, kib: { letak: 'Jl. Uji No. 1', tgl_mulai: '2025-01-01' } })
     const praF = await A.pratinjauImpor(berkas(fBrs))
-    const sF = await A.simpanImpor(berkas(fBrs), userId, 'uji-g-f.xlsx', [{ aset_id: F, kunci: fBrs.kunci }])
+    await cadangkan(userId)
+    const sF = await A.simpanImpor(berkas(fBrs), userId, 'uji-g-f.xlsx', [{ aset_id: F, kunci: fBrs.kunci }], PERBARUI)
     const bF = await baris(F)
     const kibF = typeof bF.kib === 'string' ? JSON.parse(bF.kib) : bF.kib as Record<string, unknown>
     ok('D10 KIB F: letak dibetulkan provinsi → ditawarkan & dipasangkan; kunci & letak ikut, tetap satu catatan',
@@ -301,6 +306,7 @@ if (c) {
       && await n("SELECT COUNT(*) AS n FROM bba_aset WHERE nama_resmi = 'UJIG GEDUNG'") === 1, JSON.stringify({ sF, bF }))
   } finally {
     await bersih()
+    await buangBukti(k, userId)
     const sisa = await satu<{ a: number; p: number; s: number }>(`SELECT (SELECT COUNT(*) FROM buku_besar_aset WHERE tahun_anggaran = ?) AS a,
       (SELECT COUNT(*) FROM bba_penerimaan p JOIN buku_besar_aset b ON b.id = p.rencana_id WHERE b.tahun_anggaran = ?) AS p,
       (SELECT COUNT(*) FROM bba_aset WHERE nama_resmi LIKE 'UJIG%' OR kunci_impor LIKE 'UJIG%' OR kunci_impor LIKE 'f|ujig%') AS s`, [TAHUN, TAHUN])

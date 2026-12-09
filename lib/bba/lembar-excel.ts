@@ -190,6 +190,9 @@ export type AsetKerja = AsetRingan & {
   kondisi_oleh_nama?: string | null
   /** "2027 Penggantian BBA-000123; …" — rencana yang menjadikan aset ini sasaran (Tahap D). */
   rencana_terkait?: string | null
+  /** Hanya terisi di berkas cadangan (§24.2) — satu-satunya unduhan yang memuat aset yang sudah dihapus. */
+  hapus_sk_nomor?: string | null
+  hapus_sk_tgl?: string | null
 }
 
 const LABEL_CEK = { BELUM: 'Belum dicek', LEWAT: 'Perlu dicek ulang', TERKINI: 'Terkini' } as const

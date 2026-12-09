@@ -10,6 +10,7 @@ import SpandukBeku from '@/components/ui/SpandukBeku';
 import SpandukLihat from '@/components/ui/SpandukLihat';
 import type { InfoBeku } from '@/lib/security/beku';
 import { LABEL_MENU_BBA } from '@/lib/bba/peran';
+import { bolehBatalkanFinal } from '@/lib/constants';
 import BbaNav, { navDockBba, type PetaIzinLayar, type HalamanBba } from './BbaNav';
 import type { PindahPita } from './PitaAlur';
 
@@ -41,6 +42,7 @@ export default function BbaShell({ username, role, themePreference, beku, izin, 
   const [theme, setTheme] = useState<'dark' | 'light'>(themePreference);
   const isLight = theme === 'light';
   const c = warnaBba(isLight);
+  const admin = bolehBatalkanFinal(role);
   return (
     <div style={{ minHeight: '100vh', background: c.canvas, color: c.text }}>
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 20px', minHeight: 52, background: isLight ? 'rgba(255,255,255,.92)' : 'rgba(4,44,83,.92)', backdropFilter: 'blur(16px)', borderBottom: `1px solid ${c.border}`, position: 'sticky', top: 0, zIndex: 200 }}>
@@ -55,12 +57,12 @@ export default function BbaShell({ username, role, themePreference, beku, izin, 
         </div>
       </header>
       <div style={{ padding: '24px 28px 100px' }}>
-        <BbaNav aktif={aktif} peta={izin} c={c} tahun={tahunPita} segarkan={segarkanPita} pindah={pindahPita} />
+        <BbaNav aktif={aktif} peta={izin} c={c} admin={admin} tahun={tahunPita} segarkan={segarkanPita} pindah={pindahPita} />
         <SpandukBeku {...beku}/>
-        {izin[aktif] === 'LIHAT' && aktif !== 'cetak' && <SpandukLihat label={LABEL_MENU_BBA[aktif]} />}
+        {aktif !== 'pengaturan' && izin[aktif] === 'LIHAT' && aktif !== 'cetak' && <SpandukLihat label={LABEL_MENU_BBA[aktif]} />}
         {children(c)}
       </div>
-      <FloatingDock isLight={isLight} limelight nav={navDockBba(izin, aktif, href => router.push(href))} actions={aksiDock} />
+      <FloatingDock isLight={isLight} limelight nav={navDockBba(izin, aktif, href => router.push(href), admin)} actions={aksiDock} />
     </div>
   );
 }

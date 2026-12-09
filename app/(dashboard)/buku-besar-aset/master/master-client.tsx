@@ -15,6 +15,7 @@ import KategoriPanel from './KategoriPanel';
 import LokasiPanel from './LokasiPanel';
 import PengaturanPanel from './PengaturanPanel';
 import BbaNav, { navDockBba, type PetaIzinLayar } from '../_components/BbaNav';
+import { bolehBatalkanFinal } from '@/lib/constants';
 
 type TabMaster = 'KATEGORI' | 'BARANG' | 'LOKASI' | 'PENGATURAN';
 type Props = { username: string; role: string; themePreference: 'dark' | 'light'; initialKategori: MasterKategoriData; initialBarang: BbaBarang[];
@@ -53,7 +54,7 @@ export default function MasterClient({ username, role, themePreference, initialK
       </header>
 
       <div style={{ padding: '24px 16px 100px', maxWidth: tab === 'BARANG' || tab === 'KATEGORI' ? 900 : 720, margin: '0 auto' }}>
-        <BbaNav aktif="master" peta={izin} c={c} />
+        <BbaNav aktif="master" peta={izin} c={c} admin={bolehBatalkanFinal(role)} />
         <SpandukBeku {...beku}/>
         {!bolehUbah && <SpandukLihat label="Master" />}
         <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
@@ -80,7 +81,7 @@ export default function MasterClient({ username, role, themePreference, initialK
         </>}
       </div>
 
-      <FloatingDock isLight={isLight} nav={navDockBba(izin, 'master', href => router.push(href))} />
+      <FloatingDock isLight={isLight} nav={navDockBba(izin, 'master', href => router.push(href), bolehBatalkanFinal(role))} />
     </div>
   );
 }
