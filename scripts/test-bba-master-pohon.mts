@@ -32,10 +32,14 @@ const K = KELOMPOK_KIB_SUSUNAN_BAWAAN
 
 console.log('A. Aturan murni: ruas kode, kelompok, pohon, berkas Master')
 const r = (k: string) => { const x = ruasKodeModal(k); return x ? `${x.g}.${x.rr ?? '-'}` : 'null' }
-ok('A1 ruas kode rekening modal terbaca dari tiga bentuk Master Akun; "9.9"/"99.99" pengisi dilompati, rincian 99 sungguhan tidak',
+ok('A1 ruas kode rekening modal terbaca dari empat bentuk Master Akun; "9.9"/"99.99" pengisi dilompati, rincian 99 sungguhan tidak',
   r('5.2.02.07.01.0001') === '2.07' && r('5.2.0.2.9.9.07.01.0002') === '2.07' && r('5.2.02.99.99.05.01') === '2.05' && r('5.02.02.10') === '2.10'
-  && r('5.2.3') === '3.-' && r('5.2.02.99') === '2.99' && r('5.2.02.99.99') === '2.99' && r('5.1.02.01') === 'null' && r('5.2.0') === 'null' && r(' 5.2.0.1.9.9.01.03 ') === '1.01',
-  [r('5.2.02.07.01.0001'), r('5.2.0.2.9.9.07.01.0002'), r('5.2.02.99.99.05.01'), r('5.2.02.99'), r('5.2.02.99.99')].join())
+  && r('5.2.3') === '3.-' && r('5.2.02.99') === '2.99' && r('5.2.02.99.99') === '2.99' && r('5.1.02.01') === 'null' && r('5.2.0') === 'null' && r(' 5.2.0.1.9.9.01.03 ') === '1.01'
+  && r('5.2.02.99.99.9999.07.01.0001') === '2.07' && r('5.2.6.99.99.9999.1.01.0005') === '6.01' && r('5.2.02.99.99.9999') === '2.-',
+  [r('5.2.02.07.01.0001'), r('5.2.0.2.9.9.07.01.0002'), r('5.2.02.99.99.05.01'), r('5.2.02.99'), r('5.2.02.99.99'), r('5.2.02.99.99.9999.07.01.0001')].join())
+ok('A1b bentuk keempat (sub rincian 9999) ikut ditebak sub-nya, seperti skrip isi massal kategori Modal',
+  tebakKelompok(K, '5.2.02.99.99.9999.10.01.0001', 'Belanja modal Personal computer') === 'KOMPUTER'
+  && tebakKelompok(K, '5.2.02.99.99.9999.05.02.0001', 'Belanja Modal Mebel') === 'ALAT KANTOR & RUMAH TANGGA')
 ok('A2 ruas kode barang provinsi bersusun sama (1.3.g.rr)', JSON.stringify(ruasKodeAset('1.3.2.07.01.02.001')) === '{"g":2,"rr":"07"}' && JSON.stringify(ruasKodeAset('1.3.3')) === '{"g":3,"rr":null}' && ruasKodeAset('1.2.2.07') === null)
 ok('A3 aturan "kelompok.rincian" menang atas aturan "kelompok"; rincian tanpa aturan jatuh ke golongannya',
   kelompokDariRuas(K, { g: 2, rr: '07' })?.nama === 'ALKES & ALDOK' && kelompokDariRuas(K, { g: 2, rr: '04' })?.nama === 'PERALATAN DAN MESIN'

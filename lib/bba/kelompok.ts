@@ -10,8 +10,8 @@ const normKode = (kode: string | null | undefined) => (kode ?? '').trim().replac
 /**
  * Ruas kode rekening belanja modal: `g` = kelompok (1 Tanah · 2 Peralatan & Mesin · 3 Gedung · 4 Jalan/Irigasi/Jaringan ·
  * 5 Aset Tetap Lainnya · 6 Aset Lainnya), `rr` = rincian di bawahnya ("07" = alat kedokteran & kesehatan).
- * Master Akun BLUD memakai tiga bentuk: `5.2.02.07.…`, `5.2.02.99.99.07.…`, dan `5.2.0.2.9.9.07.…` — dua ruas
- * berisi angka 9 sebelum rincian adalah pengisi, bukan rincian.
+ * Master Akun BLUD memakai empat bentuk: `5.2.02.07.…`, `5.2.02.99.99.07.…`, `5.2.02.99.99.9999.07.…`, dan `5.2.0.2.9.9.07.…`
+ * — ruas berisi angka 9 sebelum rincian adalah pengisi, bukan rincian.
  */
 export function ruasKodeModal(kodeRekening?: string | null): { g: number; rr: string | null } | null {
   const s = normKode(kodeRekening).split('.')
@@ -20,7 +20,11 @@ export function ruasKodeModal(kodeRekening?: string | null): { g: number; rr: st
   let g = s[2] ?? ''
   if (s[2] === '0' && /^[1-9]$/.test(s[3] ?? '')) { g = s[3]; i = 4 }
   if (!/^0?[1-6]$/.test(g)) return null
-  if (/^9+$/.test(s[i] ?? '') && /^9+$/.test(s[i + 1] ?? '') && s[i + 2] !== undefined) i += 2
+  if (/^9+$/.test(s[i] ?? '') && /^9+$/.test(s[i + 1] ?? '') && s[i + 2] !== undefined) {
+    i += 2
+    // Bentuk keempat Master Akun kantor: `5.2.02.99.99.9999.07…` — sub rincian pengisi juga dilompati.
+    if (/^9{3,}$/.test(s[i] ?? '') && s[i + 1] !== undefined) i += 1
+  }
   const rr = /^\d{1,2}$/.test(s[i] ?? '') ? s[i].padStart(2, '0') : null
   return { g: Number(g), rr }
 }
