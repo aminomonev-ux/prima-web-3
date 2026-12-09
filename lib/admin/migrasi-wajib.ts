@@ -43,6 +43,7 @@ export const MIGRASI_WAJIB: readonly MigrasiWajib[] = [
   { berkas: 'migration-bba-penawaran-master.sql', penanda: [{ tabel: 'bba_penawaran', kolom: 'pic_nama' }, { tabel: 'bba_penawaran_lampiran' }] },
   { berkas: 'migration-bba-drive-potret.sql', penanda: [{ tabel: 'bba_drive_potret' }] },
   { berkas: 'migration-bba-master-kategori.sql', penanda: [{ tabel: 'bba_kategori_induk' }, { tabel: 'bba_kelompok_kib' }, { tabel: 'bba_barang', kolom: 'kategori_id' }] },
+  { berkas: 'migration-bba-sub-kelompok.sql', penanda: [{ tabel: 'bba_kelompok_kib', kolom: 'induk_id' }] },
   { berkas: 'migration-renaksi-realisasi-null.sql', penanda: [{ tabel: 'rencana_aksi', kolom: 'q4_realisasi', bolehNull: true }] },
   { berkas: 'migration-lkjip-versi-pdf.sql', penanda: [{ tabel: 'lkjip_versi', kolom: 'pdf_file_id' }] },
   { berkas: 'migration-renaksi-pagu-sumber.sql', penanda: [{ tabel: 'rencana_aksi_pagu' }, { tabel: 'renaksi_pagu_perubahan' }] },

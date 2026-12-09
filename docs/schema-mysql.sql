@@ -1424,24 +1424,42 @@ INSERT IGNORE INTO bba_kategori_induk (nama, bawaan, urutan) VALUES
   ('Modal',           1, 2),
   ('Pegawai',         1, 3);
 
+-- Dua tingkat sejak migration-bba-sub-kelompok.sql: golongan resmi (induk_id NULL) dan sub kelompok di bawahnya.
+-- `ruas` = ruas kode rekening belanja modal yang jatuh ke kelompok itu; cermin SUSUNAN_KELOMPOK_KIB (lib/bba/kategori.ts).
 CREATE TABLE IF NOT EXISTS bba_kelompok_kib (
   id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
   nama       VARCHAR(128) NOT NULL,
+  induk_id   INT UNSIGNED NULL COMMENT 'Terisi = sub kelompok di bawah golongan ini',
+  golongan   CHAR(1)      NULL COMMENT 'Golongan KIB A–F (hanya tingkat atas)',
+  ruas       VARCHAR(64)  NULL COMMENT 'Ruas kode rekening belanja modal: 2.07, 5, atau beberapa dipisah koma',
   bawaan     TINYINT(1)   NOT NULL DEFAULT 0,
   urutan     INT          NOT NULL DEFAULT 0,
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_bba_kelompok_kib_nama (nama)
+  UNIQUE KEY uq_bba_kelompok_kib_nama (nama),
+  KEY idx_bkk_induk (induk_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  COMMENT='Master kelompok KIB BBA untuk kategori Modal (6 bawaan + kustom)';
+  COMMENT='Master Golongan KIB & sub kelompok BBA untuk belanja Modal';
 
-INSERT IGNORE INTO bba_kelompok_kib (nama, bawaan, urutan) VALUES
-  ('TANAH',                              1, 1),
-  ('PERALATAN DAN MESIN',                1, 2),
-  ('GEDUNG DAN BANGUNAN',                1, 3),
-  ('JALAN, IRIGASI, DAN JARINGAN',       1, 4),
-  ('KONSTRUKSI DALAM PENGERJAAN (KDP)', 1, 5),
-  ('ALKES & ALDOK',                      1, 6);
+INSERT IGNORE INTO bba_kelompok_kib (nama, golongan, ruas, bawaan, urutan) VALUES
+  ('TANAH',                             'A',  '1',      1, 1),
+  ('PERALATAN DAN MESIN',               'B',  '2',      1, 2),
+  ('GEDUNG DAN BANGUNAN',               'C',  '3',      1, 3),
+  ('JALAN, IRIGASI, DAN JARINGAN',      'D',  '4',      1, 4),
+  ('ASET TETAP LAINNYA',                'E',  '5',      1, 5),
+  ('KONSTRUKSI DALAM PENGERJAAN (KDP)', 'F',  NULL,     1, 6),
+  ('ASET TAK BERWUJUD',                 NULL, '6,5.08', 0, 7),
+  ('ALAT BESAR',                        NULL, '2.01',   0, 21),
+  ('KENDARAAN',                         NULL, '2.02',   0, 22),
+  ('ALAT BENGKEL & UKUR',               NULL, '2.03',   0, 23),
+  ('ALAT KANTOR & RUMAH TANGGA',        NULL, '2.05',   0, 25),
+  ('STUDIO & KOMUNIKASI',               NULL, '2.06',   0, 26),
+  ('ALKES & ALDOK',                     NULL, '2.07',   1, 27),
+  ('KOMPUTER',                          NULL, '2.10',   0, 30);
+
+UPDATE bba_kelompok_kib s JOIN bba_kelompok_kib p ON p.nama = 'PERALATAN DAN MESIN'
+   SET s.induk_id = p.id
+ WHERE s.ruas LIKE '2.%' AND s.induk_id IS NULL;
 
 CREATE TABLE IF NOT EXISTS bba_kategori_aset (
   id            INT UNSIGNED NOT NULL AUTO_INCREMENT,

@@ -1,5 +1,7 @@
 // ═══ PRIMA — Buku Besar Aset (BBA) — Zod + role + rate-limit ═══════
 // Konsep: docs/session/buku-besar-aset/CONCEPT.md (v2).
+import { POLA_RUAS } from '@/lib/bba/kelompok';
+import { ALASAN_KOSONGKAN_MIN } from '@/lib/bba/master-data';
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
 import { checkRateLimit } from '@/lib/security/ratelimit';
@@ -212,6 +214,18 @@ export const JenisKategoriUpdateSchema = z.object({
   kelompok_kib:   z.string().trim().max(128).nullish(),
 });
 
+/** Ruas kode rekening sebuah kelompok ("2.07", "5", beberapa dipisah koma) — bentuknya `POLA_RUAS` (lib/bba/kelompok.ts). */
+const RuasKelompok = z.string().trim().max(64).regex(POLA_RUAS, 'Ruas kode ditulis seperti 2.07 atau 2; beberapa dipisah koma').or(z.literal('')).nullish();
+
+/** Ganti nama, pindah induk, atau ubah ruas kelompok KIB. `induk_id`/`ruas` tidak dikirim = jangan sentuh (L87). */
+export const KelompokKibUpdateSchema = z.object({
+  aksi: z.literal('kelompok_kib'),
+  id: z.coerce.number().int().positive(),
+  nama: z.string().trim().min(1, 'Nama kelompok KIB wajib').max(128),
+  induk_id: z.coerce.number().int().positive().nullable().optional(),
+  ruas: RuasKelompok,
+});
+
 export const KategoriPostSchema = z.discriminatedUnion('aksi', [
   z.object({
     aksi: z.literal('induk'),
@@ -220,6 +234,9 @@ export const KategoriPostSchema = z.discriminatedUnion('aksi', [
   z.object({
     aksi: z.literal('kelompok_kib'),
     nama: z.string().trim().min(1, 'Nama kelompok KIB wajib').max(128),
+    /** Terisi = sub kelompok di bawah golongan itu. */
+    induk_id: z.coerce.number().int().positive().nullish(),
+    ruas: RuasKelompok,
   }),
   z.object({
     aksi:           z.literal('jenis'),
@@ -230,6 +247,16 @@ export const KategoriPostSchema = z.discriminatedUnion('aksi', [
     kelompok_kib:   z.string().trim().max(128).nullish(),
   }).refine(d => !!(d.kategori_id || d.kategori), 'Kategori induk wajib dipilih'),
 ]);
+
+/** Kosongkan Master (CONCEPT-bba-master-pohon §6): pratinjau tidak menulis; hapus butuh alasan + jumlah yang diketik. */
+export const KosongkanMasterSchema = z.discriminatedUnion('step', [
+  z.object({ step: z.literal('pratinjau'), barang: z.boolean(), rekening: z.boolean() }),
+  z.object({
+    step: z.literal('hapus'), barang: z.boolean(), rekening: z.boolean(),
+    alasan: z.string().trim().min(ALASAN_KOSONGKAN_MIN, `Tulis alasannya (paling sedikit ${ALASAN_KOSONGKAN_MIN} huruf)`).max(500),
+    jumlah_diketik: z.number().int().min(1),
+  }),
+]).refine(d => d.barang || d.rekening, { message: 'Pilih barang, rekening, atau keduanya' });
 
 export const KategoriDeleteSchema = z.object({
   id:   z.coerce.number().int().positive(),

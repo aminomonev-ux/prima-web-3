@@ -40,7 +40,7 @@ export default async function BukuBesarAsetMasterPage({ searchParams }: { search
         initialKategori={initialKategori}
         initialBarang={initialBarang}
         initialLokasi={initialLokasi}
-        tabAwal={tab === 'barang' ? 'BARANG' : tab === 'lokasi' ? 'LOKASI' : tab === 'pengaturan' ? 'PENGATURAN' : 'KATEGORI'}
+        tabAwal={tab === 'kategori' || tab === 'rekening' ? 'KATEGORI' : tab === 'lokasi' ? 'LOKASI' : tab === 'pengaturan' ? 'PENGATURAN' : 'BARANG'}
         beku={beku}
         izin={peta}
       />

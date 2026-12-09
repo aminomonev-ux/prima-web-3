@@ -14,6 +14,8 @@ import BarangPanel from './BarangPanel';
 import KategoriPanel from './KategoriPanel';
 import LokasiPanel from './LokasiPanel';
 import PengaturanPanel from './PengaturanPanel';
+import MasterBerkas from './MasterBerkas';
+import { fetchJson } from '@/lib/shared/api';
 import BbaNav, { navDockBba, type PetaIzinLayar } from '../_components/BbaNav';
 import { bolehBatalkanFinal } from '@/lib/constants';
 
@@ -37,7 +39,19 @@ export default function MasterClient({ username, role, themePreference, initialK
   };
 
   const [kategori, setKategori] = useState<MasterKategoriData>(initialKategori);
+  const [barang, setBarang] = useState<BbaBarang[]>(initialBarang);
   const [tab, setTab] = useState<TabMaster>(tabAwal);
+  /** Naik sesudah Impor atau Kosongkan Master — panel dipasang ulang dengan daftar yang baru dimuat. */
+  const [segarkan, setSegarkan] = useState(0);
+  async function muatKategori() {
+    const d = await fetchJson<unknown>('/api/buku-besar-aset/kategori');
+    if (d.ok) setKategori(d as unknown as MasterKategoriData);
+  }
+  async function muatSemua() {
+    const [, b] = await Promise.all([muatKategori(), fetchJson<unknown>('/api/buku-besar-aset/barang')]);
+    if (b.ok) setBarang((b as unknown as { data: BbaBarang[] }).data);
+    setSegarkan(n => n + 1);
+  }
 
   return (
     <div style={{ minHeight: '100vh', background: c.canvas, color: c.text }}>
@@ -45,7 +59,7 @@ export default function MasterClient({ username, role, themePreference, initialK
         <div style={{ fontSize: 13, color: c.sub }}>
           <span style={{ fontWeight: 800, background: 'linear-gradient(135deg,#EF9F27,#FAC775)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Buku Besar Aset</span>
           <span style={{ margin: '0 6px', color: isLight ? '#D1D5DB' : '#185FA5' }}>/</span>
-          <span style={{ color: isLight ? '#374151' : '#B5D4F4', fontWeight: 600 }}>Master {tab === 'BARANG' ? 'Barang' : tab === 'LOKASI' ? 'Ruangan' : tab === 'PENGATURAN' ? 'Pengaturan' : 'Kategori'}</span>
+          <span style={{ color: isLight ? '#374151' : '#B5D4F4', fontWeight: 600 }}>Master {tab === 'BARANG' ? 'Barang' : tab === 'LOKASI' ? 'Ruangan' : tab === 'PENGATURAN' ? 'Pengaturan' : 'Rekening'}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <ThemeToggle initialTheme={themePreference} onThemeChange={setTheme} />
@@ -57,8 +71,8 @@ export default function MasterClient({ username, role, themePreference, initialK
         <BbaNav aktif="master" peta={izin} c={c} admin={bolehBatalkanFinal(role)} />
         <SpandukBeku {...beku}/>
         {!bolehUbah && <SpandukLihat label="Master" />}
-        <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
-          {([['KATEGORI', 'Kategori'], ['BARANG', 'Barang'], ['LOKASI', 'Ruangan'], ['PENGATURAN', 'Pengaturan']] as const).map(([val, label]) => (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+          {([['BARANG', 'Barang'], ['KATEGORI', 'Rekening'], ['LOKASI', 'Ruangan'], ['PENGATURAN', 'Pengaturan']] as const).map(([val, label]) => (
             <button key={val} type="button" onClick={() => setTab(val)}
               style={{ padding: '5px 14px', fontSize: 12.5, fontWeight: 600, borderRadius: 20, cursor: 'pointer',
                 border: `1px solid ${tab === val ? '#EF9F27' : c.border}`, background: tab === val ? 'rgba(239,159,39,.15)' : 'transparent', color: tab === val ? '#EF9F27' : c.sub }}>
@@ -66,9 +80,12 @@ export default function MasterClient({ username, role, themePreference, initialK
             </button>
           ))}
         </div>
+        {(tab === 'BARANG' || tab === 'KATEGORI') && (
+          <MasterBerkas c={c} bolehUbah={bolehUbah} admin={bolehBatalkanFinal(role)} onBerubah={() => void muatSemua()} />
+        )}
         {tab === 'BARANG' ? <>
-          <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>🧾 Master Barang</h1>
-          <BarangPanel c={c} awal={initialBarang} kategori={kategori} bolehUbah={bolehUbah} />
+          <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 6px' }}>Master Barang</h1>
+          <BarangPanel key={segarkan} c={c} awal={barang} kategori={kategori} onKategori={muatKategori} bolehUbah={bolehUbah} />
         </> : tab === 'PENGATURAN' ? <>
           <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 6px' }}>⚙️ Pengaturan</h1>
           <PengaturanPanel c={c} bolehUbah={bolehUbah} />
@@ -76,8 +93,8 @@ export default function MasterClient({ username, role, themePreference, initialK
           <h1 style={{ fontSize: 20, fontWeight: 700, margin: 0 }}>📍 Master Ruangan</h1>
           <LokasiPanel c={c} awal={initialLokasi} bolehUbah={bolehUbah} />
         </> : <>
-        <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 6px' }}>🗂️ Master Kategori</h1>
-        <KategoriPanel c={c} data={kategori} onData={setKategori} bolehUbah={bolehUbah} />
+        <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 6px' }}>Rekening Belanja</h1>
+        <KategoriPanel key={segarkan} c={c} data={kategori} onData={setKategori} bolehUbah={bolehUbah} />
         </>}
       </div>
 

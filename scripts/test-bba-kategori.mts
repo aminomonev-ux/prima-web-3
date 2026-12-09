@@ -24,13 +24,17 @@ const badan = (teks: string, awal: string) => { const i = teks.indexOf(awal); if
 const coba = async <T,>(f: () => Promise<T>): Promise<T | Error> => { try { return await f() } catch (e) { return e as Error } }
 
 console.log('A. Aturan murni')
-ok('A1 deteksi KIB: kata kunci alkes menang atas awalan kode', deteksiKelompokKib('5.2.03.01', 'Belanja Modal Alat Kedokteran') === 'ALKES & ALDOK')
+ok('A1 deteksi KIB: KODE menentukan golongan (gedung bernama "rumah sakit" bukan alkes); kata kunci alkes hanya memilih sub di Peralatan & Mesin atau bila tanpa kode',
+  deteksiKelompokKib('5.2.03.01', 'Belanja Modal Bangunan Gedung Rumah Sakit') === 'GEDUNG DAN BANGUNAN' && deteksiKelompokKib('5.2.03.01', 'Belanja Modal Alat Kedokteran') === 'GEDUNG DAN BANGUNAN'
+  && deteksiKelompokKib('5.2.02.99', 'Belanja Modal Alat Kedokteran') === 'ALKES & ALDOK' && deteksiKelompokKib('5.2.02.07.01', 'x') === 'ALKES & ALDOK'
+  && deteksiKelompokKib('5.2.02.05', 'Mebel alat kesehatan') === 'ALAT KANTOR & RUMAH TANGGA' && deteksiKelompokKib(null, 'Alat kesehatan') === 'ALKES & ALDOK')
 ok('A2 deteksi KIB per awalan 5.2.01..06 (berangka nol maupun tidak)',
-  deteksiKelompokKib('5.2.01.01', '') === 'TANAH' && deteksiKelompokKib('5.02.02.05', '') === 'PERALATAN DAN MESIN'
+  deteksiKelompokKib('5.2.01.01', '') === 'TANAH' && deteksiKelompokKib('5.02.02.05', '') === 'ALAT KANTOR & RUMAH TANGGA' && deteksiKelompokKib('5.2.02.04', '') === 'PERALATAN DAN MESIN'
   && deteksiKelompokKib('5.2.3', '') === 'GEDUNG DAN BANGUNAN' && deteksiKelompokKib('5.2.04.1', '') === 'JALAN, IRIGASI, DAN JARINGAN'
-  && deteksiKelompokKib('5.2.06', '') === 'KONSTRUKSI DALAM PENGERJAAN (KDP)' && deteksiKelompokKib('5.1.02.01', 'ATK') === null)
+  && deteksiKelompokKib('5.2.05', '') === 'ASET TETAP LAINNYA' && deteksiKelompokKib('5.2.06', '') === 'ASET TAK BERWUJUD' && deteksiKelompokKib('5.2.05.08.01', '') === 'ASET TAK BERWUJUD'
+  && deteksiKelompokKib(null, 'pekerjaan konstruksi') === 'KONSTRUKSI DALAM PENGERJAAN (KDP)' && deteksiKelompokKib('5.1.02.01', 'ATK') === null)
 ok('A2b deteksi KIB bentuk kode Master Akun "5.2.0.X.9.9…" (kelompok ditulis 0.X)',
-  deteksiKelompokKib('5.2.0.1.9.9.01.01.0001', '') === 'TANAH' && deteksiKelompokKib('5.2.0.2.9.9.05.01.0004.0001', 'Belanja Modal Alat Penyimpan') === 'PERALATAN DAN MESIN'
+  deteksiKelompokKib('5.2.0.1.9.9.01.01.0001', '') === 'TANAH' && deteksiKelompokKib('5.2.0.2.9.9.05.01.0004.0001', 'Belanja Modal Alat Penyimpan') === 'ALAT KANTOR & RUMAH TANGGA' && deteksiKelompokKib('5.2.02.99.99.07.01', '') === 'ALKES & ALDOK'
   && deteksiKelompokKib('5.2.0.3.9.9.01.01', '') === 'GEDUNG DAN BANGUNAN' && deteksiKelompokKib('5.2.0.4.9.9.03.05.0009', '') === 'JALAN, IRIGASI, DAN JARINGAN'
   && deteksiKelompokKib('5.2.0', '') === null && deteksiKelompokKib('5.1.0.2.9.9', '') === null)
 ok('A3 adalahModal: kategori tertulis menentukan sendiri', adalahModal({ kategori: 'Modal', kode_rekening: '5.1.02' }) && !adalahModal({ kategori: 'Barang dan Jasa', kategori_aset: 'TANAH' }))
@@ -74,8 +78,8 @@ ok('A15 golongan awal Tempatkan dari kelompok KIB', golonganDariKelompokKib('TAN
 ok('A16 cari rekening: tiap kata terpisah, spasi berlebih dibuang, ≤ 6 kata',
   JSON.stringify(kataCariRekening('  modal   alat ')) === '["modal","alat"]' && kataCariRekening('a b c d e f g h').length === 6 && kataCariRekening('  ').length === 0)
 {
-  const kp = tanpaKomentar(sumber('app/(dashboard)/buku-besar-aset/master/KategoriPanel.tsx'))
-  ok('A17 layar cari rekening tidak memotong hasil diam-diam & menyebut bila terpotong', !/\.slice\(0,\s*\d+\)/.test(kp.slice(kp.indexOf('function CariRekening'))) && kp.includes('{terpotong && ('))
+  const kp = tanpaKomentar(sumber('app/(dashboard)/buku-besar-aset/_components/CariRekeningBlud.tsx'))
+  ok('A17 layar cari rekening tidak memotong hasil diam-diam & menyebut bila terpotong', !/\.slice\(0,\s*\d+\)/.test(kp.slice(kp.indexOf('function CariRekeningBlud'))) && kp.includes('{terpotong && ('))
 }
 
 {
@@ -88,8 +92,11 @@ ok('A16 cari rekening: tiap kata terpisah, spasi berlebih dibuang, ≤ 6 kata',
   const u = potongDaftar(cocok('pendingin'), 100, 5, xs), u2 = potongDaftar(xs, 100, 50, xs)
   ok('A20 baris yang sedang diubah tetap tergambar walau tersaring/terpotong (tombol Simpan-nya tidak hilang), tidak dobel', u.map(x => x.id).join() === '151,5' && u2.length === 100)
   const panel = ['KategoriPanel', 'BarangPanel', 'LokasiPanel'].map(n => tanpaKomentar(sumber(`app/(dashboard)/buku-besar-aset/master/${n}.tsx`)))
-  ok('A21 ketiga daftar Master (Kategori, Barang, Ruangan) memakai aturan bersama: bergulir, bertahap, tombol Tampilkan lagi',
-    panel.every(t => t.includes('potongDaftar(') && t.includes('GAYA_DAFTAR_BERGULIR') && t.includes('<TombolTampilLagi') && t.includes('cocokSemuaKata(')))
+  // Tab Barang berbentuk pohon (CONCEPT-bba-master-pohon §4): bergulir dan disaring dengan aturan yang sama, tapi dibatasi + menyebut bila terpotong, bukan bertahap.
+  ok('A21 daftar Master memakai aturan bersama: bergulir & saring tiap kata; Rekening dan Ruangan bertahap (Tampilkan lagi), pohon Barang dibatasi dan menyebut bila terpotong',
+    panel.every(t => t.includes('GAYA_DAFTAR_BERGULIR') && t.includes('cocokSemuaKata('))
+    && [panel[0], panel[2]].every(t => t.includes('potongDaftar(') && t.includes('<TombolTampilLagi'))
+    && panel[1].includes('cocok.slice(0, MAKS_TAMPIL)') && panel[1].includes('{cocok.length > MAKS_TAMPIL && '))
 }
 
 {
@@ -132,7 +139,7 @@ console.log('\nB. Bentuk kode (urutan kunci, satu aturan Modal)')
     && tanpaKomentar(sumber('lib/data/bba-laporan.ts')).includes('cocokSaringKategori(r, filter)'))
   {
     const at = tanpaKomentar(sumber('app/(dashboard)/buku-besar-aset/_components/AksiTerima.tsx'))
-    ok('B10 Tempatkan: golongan awal = saran dari kelompok KIB, B hanya bila tak ada saran', /const golonganSaran = golonganDariKelompokKib\(p\.kelompok_kib\)/.test(at) && /useState\(\{ golongan: \(golonganSaran \?\? 'B'\) as Golongan/.test(at))
+    ok('B10 Tempatkan: golongan awal = saran dari kelompok KIB, B hanya bila tak ada saran', at.includes('const golonganSaran = p.golongan_saran ?? golonganDariKelompokKib(p.kelompok_kib);') && /useState\(\{ golongan: \(golonganSaran \?\? 'B'\) as Golongan/.test(at))
   }
 }
 
@@ -236,7 +243,7 @@ if (c) {
     await B.updateJenisKategori({ id: jAtk2.id, jenis_kategori: 'UJIKAT Belanja Kertas HVS' })
     const sesudahNama = (await B.getAsetById(atk.id))!
     ok('C16 ganti nama jenis menjalar ke pemakai, angka kunci item tidak naik (tab terbuka tidak kena 409)', sesudahNama.jenis_kategori === 'UJIKAT Belanja Kertas HVS' && sesudahNama.version === vSebelum)
-    const kib = await B.createKelompokKib('UJIKAT KIB LAIN')
+    const kib = await B.createKelompokKib({ nama: 'UJIKAT KIB LAIN' })
     await B.updateJenisKategori({ id: jAlkes.id, kelompok_kib: kib.nama })
     const [rk] = await k.query('SELECT id FROM bba_kelompok_kib WHERE nama = ?', [kib.nama]) as [Array<{ id: number }>, unknown]
     const tolakKib = await coba(() => B.deleteKelompokKib(rk[0].id))

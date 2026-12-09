@@ -1,6 +1,7 @@
 // lib/bba/kategori.ts — aturan murni Master Kategori 2 Tingkat (CONCEPT-bba-master-kategori.md).
 // MURNI (tanpa impor server/React): dipakai data layer, route API, dan layar.
 import type { Golongan } from './kib';
+import { ruasKodeModal, tebakKelompok, jalurKelompok } from './kelompok';
 
 export const KATEGORI_INDUK_BAWAAN = ['Barang dan Jasa', 'Modal', 'Pegawai'] as const;
 
@@ -15,6 +16,34 @@ export const KELOMPOK_KIB_BAWAAN = [
 
 export const KATEGORI_LAMA_KIB = new Set<string>(KELOMPOK_KIB_BAWAAN);
 
+/**
+ * Susunan bawaan Golongan KIB & sub kelompok (CONCEPT-bba-master-pohon §3) — CERMIN isi awal
+ * `migration-bba-sub-kelompok.sql` (dijaga uji). `ruas` = ruas kode rekening belanja modal yang jatuh ke kelompok itu.
+ * Sub di bawah Peralatan & Mesin mengikuti rincian kode: 02 alat angkutan, 07 alat kedokteran & kesehatan, dst.
+ */
+export const SUSUNAN_KELOMPOK_KIB: readonly { nama: string; golongan: Golongan | null; ruas: string | null; induk: string | null; bawaan: boolean }[] = [
+  { nama: 'TANAH', golongan: 'A', ruas: '1', induk: null, bawaan: true },
+  { nama: 'PERALATAN DAN MESIN', golongan: 'B', ruas: '2', induk: null, bawaan: true },
+  { nama: 'GEDUNG DAN BANGUNAN', golongan: 'C', ruas: '3', induk: null, bawaan: true },
+  { nama: 'JALAN, IRIGASI, DAN JARINGAN', golongan: 'D', ruas: '4', induk: null, bawaan: true },
+  { nama: 'ASET TETAP LAINNYA', golongan: 'E', ruas: '5', induk: null, bawaan: true },
+  { nama: 'KONSTRUKSI DALAM PENGERJAAN (KDP)', golongan: 'F', ruas: null, induk: null, bawaan: true },
+  { nama: 'ASET TAK BERWUJUD', golongan: null, ruas: '6,5.08', induk: null, bawaan: false },
+  { nama: 'ALAT BESAR', golongan: null, ruas: '2.01', induk: 'PERALATAN DAN MESIN', bawaan: false },
+  { nama: 'KENDARAAN', golongan: null, ruas: '2.02', induk: 'PERALATAN DAN MESIN', bawaan: false },
+  { nama: 'ALAT BENGKEL & UKUR', golongan: null, ruas: '2.03', induk: 'PERALATAN DAN MESIN', bawaan: false },
+  { nama: 'ALAT KANTOR & RUMAH TANGGA', golongan: null, ruas: '2.05', induk: 'PERALATAN DAN MESIN', bawaan: false },
+  { nama: 'STUDIO & KOMUNIKASI', golongan: null, ruas: '2.06', induk: 'PERALATAN DAN MESIN', bawaan: false },
+  { nama: 'ALKES & ALDOK', golongan: null, ruas: '2.07', induk: 'PERALATAN DAN MESIN', bawaan: true },
+  { nama: 'KOMPUTER', golongan: null, ruas: '2.10', induk: 'PERALATAN DAN MESIN', bawaan: false },
+];
+
+/** Susunan bawaan dalam bentuk baris Master — dipakai bila Master tidak dioper (uji, data lama). */
+export const KELOMPOK_KIB_SUSUNAN_BAWAAN: readonly KelompokKibItem[] = SUSUNAN_KELOMPOK_KIB.map((k, i, semua) => ({
+  id: i + 1, nama: k.nama, bawaan: k.bawaan, urutan: i + 1, golongan: k.golongan, ruas: k.ruas,
+  induk_id: k.induk ? semua.findIndex(x => x.nama === k.induk) + 1 : null,
+}));
+
 export interface KategoriIndukItem {
   id: number;
   nama: string;
@@ -27,6 +56,12 @@ export interface KelompokKibItem {
   nama: string;
   bawaan: boolean;
   urutan: number;
+  /** Terisi = sub kelompok di bawah golongan itu (satu tingkat). */
+  induk_id?: number | null;
+  /** Golongan KIB resmi A–F; hanya di tingkat atas, kosong untuk yang bukan KIB (aset tak berwujud). */
+  golongan?: Golongan | null;
+  /** Ruas kode rekening yang jatuh ke kelompok ini: "2.07", "5", atau beberapa dipisah koma. */
+  ruas?: string | null;
 }
 
 export interface JenisKategoriItem {
@@ -99,40 +134,25 @@ const normKode = (kode: string | null | undefined) => (kode ?? '').trim().replac
 export const POLA_KODE_OPERASI = '^5\\.0?1(\\.|$)';
 
 /**
- * Deteksi otomatis Kelompok KIB khusus kategori Modal (CONCEPT §2.3):
- * Prioritas 1: kata kunci nama/uraian untuk ALKES & ALDOK (alkes, kedokteran, medis, laboratorium kesehatan, rumah sakit).
- * Prioritas 2: awalan kode rekening 5.2.01 .. 5.2.06 (atau kata kunci konstruksi/KDP).
+ * Tebak Kelompok KIB sebuah rekening Modal (CONCEPT-bba-master-pohon §3): KODE menentukan golongannya, sub-nya dari
+ * ruas rincian; kata kunci hanya memilih sub di dalam Peralatan & Mesin atau bila kodenya bukan kode belanja modal.
+ * `daftar` = Kelompok KIB di Master (aturan ruasnya bisa disunting); tanpa itu dipakai susunan bawaan.
  */
-export function deteksiKelompokKib(kodeRekening?: string | null, uraian?: string | null): string | null {
-  const teks = (uraian ?? '').toLowerCase();
-  if (/\balkes\b|alat\s+kesehatan|kedokteran|\bmedis\b|laboratorium\s+kesehatan|rumah\s+sakit/.test(teks)) {
-    return 'ALKES & ALDOK';
-  }
-  const g = kelompokKodeModal(kodeRekening);
-  if (g === 1) return 'TANAH';
-  if (g === 2) return 'PERALATAN DAN MESIN';
-  if (g === 3) return 'GEDUNG DAN BANGUNAN';
-  if (g === 4) return 'JALAN, IRIGASI, DAN JARINGAN';
-  if (g === 5 || g === 6 || /konstruksi|\bkdp\b/.test(teks)) {
-    return 'KONSTRUKSI DALAM PENGERJAAN (KDP)';
-  }
-  return null;
+export function deteksiKelompokKib(kodeRekening?: string | null, uraian?: string | null, daftar?: readonly KelompokKibItem[]): string | null {
+  // Master yang belum punya aturan ruas (sebelum migrasi sub kelompok) memakai susunan bawaan.
+  return tebakKelompok(daftar?.some(k => k.ruas) ? daftar : KELOMPOK_KIB_SUSUNAN_BAWAAN, kodeRekening, uraian);
 }
 
-/**
- * Nomor kelompok belanja modal (1 Tanah · 2 Peralatan & Mesin · 3 Gedung · 4 Jalan/Irigasi/Jaringan · 5 Aset Tetap Lainnya ·
- * 6 Aset Lainnya) dari kode rekening. Master Akun BLUD memakai DUA bentuk: `5.2.02.99.99.9999…` (kelompok dua digit) dan
- * `5.2.0.2.9.9…` (kelompok ditulis "0.2") — regex awalan lama hanya mengenali yang pertama. null = bukan kode modal.
- */
+/** Nomor kelompok belanja modal (1 Tanah … 6 Aset Lainnya) dari kode rekening; null = bukan kode modal. */
 export function kelompokKodeModal(kodeRekening?: string | null): number | null {
-  const s = normKode(kodeRekening).split('.');
-  if (s[0] !== '5' || !/^0?2$/.test(s[1] ?? '')) return null;
-  const g = s[2] === '0' && /^[1-9]$/.test(s[3] ?? '') ? s[3] : (s[2] ?? '');
-  return /^0?[1-6]$/.test(g) ? Number(g) : null;
+  return ruasKodeModal(kodeRekening)?.g ?? null;
 }
 
 /** Pemetaan awal Golongan KIB A–F saat barang diterima masuk ke Buku Aset (§6). */
-export function golonganDariKelompokKib(kelompokKib?: string | null, kategoriLama?: string | null): Golongan | null {
+export function golonganDariKelompokKib(kelompokKib?: string | null, kategoriLama?: string | null, daftar?: readonly KelompokKibItem[]): Golongan | null {
+  // Sub kelompok buatan sendiri ("KENDARAAN") tidak dikenali kata kunci di bawah — golongannya dari induknya di Master.
+  const dariMaster = jalurKelompok(daftar?.length ? daftar : KELOMPOK_KIB_SUSUNAN_BAWAAN, kelompokKib)?.golongan;
+  if (dariMaster) return dariMaster;
   const u = (kelompokKib || kategoriLama || '').trim().toUpperCase();
   if (!u) return null;
   if (u === 'TANAH' || /\bTANAH\b/.test(u)) return 'A';
@@ -236,7 +256,7 @@ export function kelompokKibPilihan(master: MasterKategoriData, p: PilihanKategor
   const induk = master.induk.find(i => i.id === p.kategori_id);
   if (!induk || induk.nama.toLowerCase() !== 'modal') return null;
   const jenis = master.jenis.find(j => j.id === p.jenis_kategori_id);
-  return jenis?.kelompok_kib ?? deteksiKelompokKib(kode, jenis?.nama);
+  return jenis?.kelompok_kib ?? deteksiKelompokKib(kode, jenis?.nama, master.kelompok_kib);
 }
 
 /** Gabungkan hasil pencarian Master Akun dan Kode Besar BLUD tanpa duplikasi kode rekening. */

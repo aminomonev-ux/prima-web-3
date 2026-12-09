@@ -36,11 +36,23 @@ import PilihKategori, { type NilaiKategori } from '../_components/PilihKategori'
 import CariPilih from '../_components/CariPilih';
 import { useDriveMenunggu, selUntuk, gabungKembar, LencanaDrive, KotakDrive, type DataMenunggu, type SelBerkas } from '../_components/DriveMenunggu';
 import { kunciNamaBarang } from '@/lib/bba/barang';
-import { pilihanDariBaris, type MasterKategoriData } from '@/lib/bba/kategori';
+import { pilihanDariBaris, kelompokKibPilihan, type MasterKategoriData } from '@/lib/bba/kategori';
+import { labelKelompok } from '@/lib/bba/kelompok';
 
 const MONO = "'JetBrains Mono', ui-monospace, monospace";
 const fmtRp = (n: number) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 const fmtAngka = (n: number) => Math.round(n).toLocaleString('id-ID');
+
+/** Rekening sebuah barang Master sebagai pilihan form (id-nya dicari lewat nama — daftar barang hanya membawa teksnya). */
+const rekeningBarang = (master: MasterKategoriData, b: BarangPilih) =>
+  (b.jenis_kategori || b.kode_rekening ? pilihanDariBaris(master, { kategori: b.kategori, jenis_kategori: b.jenis_kategori, kode_rekening: b.kode_rekening }) : null);
+const rekeningKosong = (kat: NilaiKategori) => !kat.kategori_id && !kat.jenis_kategori_id && !kat.kode_rekening.trim() && !kat.jenis_teks?.trim();
+/** "Belanja Modal Alat Kedokteran Umum · 5.2.02.07.01 · KIB B · PERALATAN DAN MESIN › ALKES & ALDOK". */
+function keteranganBarang(master: MasterKategoriData, b: BarangPilih): string {
+  const pil = rekeningBarang(master, b);
+  const kib = pil ? kelompokKibPilihan(master, pil, b.kode_rekening) : null;
+  return [b.jenis_kategori, b.kode_rekening, kib ? `KIB ${labelKelompok(master.kelompok_kib, kib)}` : null].filter(Boolean).join(' · ');
+}
 
 export type BarangPilih = { id: number; nama: string; satuan: string | null; kategori: string | null; jenis_kategori: string | null; kode_rekening: string | null };
 type Props = {
@@ -624,7 +636,15 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
                                 onUbah={p => {
                                   const b = p && 'id' in p ? barangPer.get(p.id) : undefined;
                                   ubahItem(it.kunci, { barang: p, ...(p && !it.nama_barang.trim() ? { nama_barang: 'id' in p ? p.nama : p.baru } : {}), ...(b?.satuan && !it.satuan.trim() ? { satuan: b.satuan } : {}) });
+                                  // Rekening surat yang masih kosong mengikuti barang pertama yang dipilih; isian tangan tidak pernah ditimpa.
+                                  const pil = b ? rekeningBarang(kategori, b) : null;
+                                  if (pil?.kategori_id) setK(x => (rekeningKosong(x.kat) ? { ...x, kat: { ...pil, kode_rekening: b?.kode_rekening ?? '', jenis_teks: '' } } : x));
                                 }} />
+                              {(() => {
+                                const b = it.barang && 'id' in it.barang ? barangPer.get(it.barang.id) : undefined;
+                                const ket = b ? keteranganBarang(kategori, b) : '';
+                                return ket ? <div style={{ fontSize: 10.8, color: c.sub, marginTop: 3, lineHeight: 1.4 }}>{ket}</div> : null;
+                              })()}
                             </div>
                             {!it.barang && (it.nama_barang.trim() || tandaiBarang) && <div role={tandaiBarang ? 'alert' : undefined} style={{ fontSize: 10.8, marginTop: 4, lineHeight: 1.4, color: tandaiBarang ? '#E24B4A' : '#BA7517' }}>
                               <b>Barang wajib.</b> {PETUNJUK_BARANG_MASTER}</div>}
@@ -676,6 +696,7 @@ function PanelSurat({ c, awal, semua, rekanan, barang, merkAda, kategori, hariIn
           <div style={bagian}>
             {judulBagian('III', 'Kategori, syarat & tindak lanjut')}
             <PilihKategori c={c} master={kategori} inp={inp} nilai={k.kat} teksLama={k.teksKategori} manual onChange={kat => setK({ ...k, kat })} />
+            <div style={{ fontSize: 11, color: c.sub, marginTop: 4 }}>Kosong? Terisi sendiri dari rekening barang pertama yang dipilih di atas. Boleh diubah.</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10, marginTop: 10 }}>
               <label style={label}>Syarat &amp; pengecualian<textarea rows={2} value={k.syarat} maxLength={1000} placeholder="mis. belum termasuk kabel jaringan / lisensi DICOM" onChange={e => setK({ ...k, syarat: e.target.value })} style={{ ...inp, resize: 'vertical' }} /></label>
               <div style={label}>Status tindak lanjut
