@@ -3,7 +3,7 @@
 // Golongan KIB beserta sub kelompoknya. Daftar ini RUJUKAN — yang diisi sehari-hari tab Barang, yang memilih
 // rekeningnya dari sini. Tiap aksi menulis langsung (per baris), lalu daftar dimuat ulang dari server.
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ChevronDown, ChevronRight, Search } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
@@ -35,9 +35,25 @@ export default function KategoriPanel({ c, data, onData, bolehUbah }: Props) {
   const [ubah, setUbah] = useState<(IsianJenis & { id: number }) | null>(null);
   const [kelompok, setKelompok] = useState<IsianKelompok | null>(null);
   const [sibuk, setSibuk] = useState(false);
+  /** Form kelompok ada di bawah daftar — begitu dibuka, layar ikut turun ke formnya. */
+  const formKelompok = useRef<HTMLDivElement>(null);
+  const namaKelompok = useRef<HTMLInputElement>(null);
+  const [bukaLagi, setBukaLagi] = useState(0);
   const [saring, setSaring] = useState<Record<number, string>>({});
   const [batas, setBatas] = useState<Record<number, number>>({});
   const daftarKib = data.kelompok_kib;
+
+  function bukaKelompok(v: IsianKelompok) {
+    setKelompok(v);
+    setBukaLagi(n => n + 1);
+  }
+
+  // Sesudah render, bukan sesudah klik: formnya baru ada sesudah state berganti.
+  useEffect(() => {
+    if (!bukaLagi) return;
+    formKelompok.current?.scrollIntoView({ block: 'center' });
+    namaKelompok.current?.focus({ preventScroll: true });
+  }, [bukaLagi]);
 
   async function muat() {
     const d = await fetchJson<unknown>('/api/buku-besar-aset/kategori');
@@ -114,13 +130,13 @@ export default function KategoriPanel({ c, data, onData, bolehUbah }: Props) {
         {k.ruas ? <span style={{ fontFamily: MONO, fontSize: 11, color: c.sub, marginLeft: 8 }}>kode {k.ruas}</span> : null}
       </span>
       {bolehUbah && !k.golongan && (
-        <Tip label="Ubah nama, ruas kode, atau induknya"><EditButton onClick={() => setKelompok({ id: k.id, nama: k.nama, ruas: k.ruas ?? '', induk_id: k.induk_id ?? null })} /></Tip>
+        <Tip label="Ubah nama, ruas kode, atau induknya"><EditButton onClick={() => bukaKelompok({ id: k.id, nama: k.nama, ruas: k.ruas ?? '', induk_id: k.induk_id ?? null })} /></Tip>
       )}
       {bolehUbah && !k.bawaan && (
         <Tip label="Hapus"><DeleteButton iconSize={11} onClick={() => void hapus('kelompok_kib', k.id, k.nama, 'Kelompok yang masih dipakai atau masih punya sub tidak bisa dihapus.')} /></Tip>
       )}
       {bolehUbah && !sub && (
-        <PrimaButton variant="ghost" size="sm" disabled={sibuk} onClick={() => setKelompok({ id: null, nama: '', ruas: '', induk_id: k.id })}>+ Sub</PrimaButton>
+        <PrimaButton variant="ghost" size="sm" disabled={sibuk} onClick={() => bukaKelompok({ id: null, nama: '', ruas: '', induk_id: k.id })}>+ Sub</PrimaButton>
       )}
     </div>
   );
@@ -237,7 +253,7 @@ export default function KategoriPanel({ c, data, onData, bolehUbah }: Props) {
       <div style={{ background: c.card, border: `1px solid ${c.border}`, borderRadius: 10, padding: '10px 12px', marginTop: 4 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 }}>
           <b style={{ fontSize: 13 }}>Golongan KIB dan sub kelompok</b>
-          {bolehUbah && <PrimaButton variant="ghost" size="sm" disabled={sibuk} onClick={() => setKelompok({ id: null, nama: '', ruas: '', induk_id: null })}>+ Kelompok lain</PrimaButton>}
+          {bolehUbah && <PrimaButton variant="ghost" size="sm" disabled={sibuk} onClick={() => bukaKelompok({ id: null, nama: '', ruas: '', induk_id: null })}>+ Kelompok lain</PrimaButton>}
         </div>
         <div style={{ fontSize: 11.5, color: c.sub, lineHeight: 1.5, marginBottom: 6 }}>
           Golongan A–F resmi dari provinsi. Sub kelompok hanya untuk mengelompokkan dan menyaring di PRIMA. Angka &quot;kode&quot; = ruas kode rekening belanja modal
@@ -245,10 +261,10 @@ export default function KategoriPanel({ c, data, onData, bolehUbah }: Props) {
         </div>
         {atas.map(g => [barisKelompok(g, false), ...subMilik(daftarKib, g.id).map(s => barisKelompok(s, true))])}
         {kelompok && (
-          <div style={{ marginTop: 10, borderTop: `1px solid ${c.border}`, paddingTop: 10 }}>
+          <div ref={formKelompok} style={{ marginTop: 10, borderTop: `1px solid ${c.border}`, paddingTop: 10, scrollMarginBlock: 90 }}>
             <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 6 }}>{kelompok.id ? 'Ubah kelompok' : kelompok.induk_id ? 'Sub kelompok baru' : 'Kelompok baru'}</div>
             <div className="bba-kat-form" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.5fr)' }}>
-              <input value={kelompok.nama} onChange={e => setKelompok({ ...kelompok, nama: e.target.value })} placeholder="Nama, mis. KENDARAAN" maxLength={128} style={inp} aria-label="Nama kelompok" />
+              <input ref={namaKelompok} value={kelompok.nama} onChange={e => setKelompok({ ...kelompok, nama: e.target.value })} placeholder="Nama, mis. KENDARAAN" maxLength={128} style={inp} aria-label="Nama kelompok" />
               <input value={kelompok.ruas} onChange={e => setKelompok({ ...kelompok, ruas: e.target.value })} placeholder="Ruas kode, mis. 2.02" maxLength={64} style={{ ...inp, fontFamily: MONO }} aria-label="Ruas kode rekening" />
               <select value={kelompok.induk_id ?? ''} onChange={e => setKelompok({ ...kelompok, induk_id: e.target.value ? Number(e.target.value) : null })} style={inp} aria-label="Di bawah golongan">
                 <option value="">— berdiri sendiri —</option>
