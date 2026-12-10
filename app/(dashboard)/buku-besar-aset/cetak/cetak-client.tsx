@@ -11,6 +11,7 @@ import BbaShell, { type WarnaBba } from '../_components/BbaShell';
 import { bolehUbahPenawaran, type PetaIzinLayar } from '../_components/BbaNav';
 import { TombolUnggahLaporan } from '../_components/UnggahLaporan';
 import { TombolUnduhBuku, TombolUnduhPenawaran, StatusDriveBba } from '../_components/UnduhBuku';
+import PilihKelompok from '../_components/PilihKelompok';
 import { bolehBatalkanFinal } from '@/lib/constants';
 import type { MasterKategoriData } from '@/lib/bba/kategori';
 import { tahunRencanaBawaan } from '@/lib/bba/drive-kirim';
@@ -51,8 +52,9 @@ export default function CetakClient({ username, role, themePreference, beku, izi
   // Saringan kategori berlaku untuk KEDUA unduhan rencana — satu pilihan, bukan dua yang bisa berbeda.
   const [fKat, setFKat] = useState('');
   const [fJenisKat, setFJenisKat] = useState('');
+  const [fKelompok, setFKelompok] = useState('');
   const indukDipilih = kategori.induk.find(i => i.nama === fKat);
-  const saring = { ...(fKat ? { kategori: fKat } : {}), ...(fJenisKat ? { jenis_kategori: fJenisKat } : {}) };
+  const saring = { ...(fKat ? { kategori: fKat } : {}), ...(fJenisKat ? { jenis_kategori: fJenisKat } : {}), ...(fKelompok ? { kelompok: fKelompok } : {}) };
   return (
     <BbaShell username={username} role={role} themePreference={themePreference} beku={beku} izin={izin} aktif="cetak" remah="Cetak & Excel">
       {c => {
@@ -68,6 +70,7 @@ export default function CetakClient({ username, role, themePreference, beku, izi
         const pilihKategori = (<>
           <select value={fKat} onChange={e => { setFKat(e.target.value); setFJenisKat(''); }} style={inp} aria-label="Kategori rencana"><option value="">Semua kategori</option>{kategori.induk.map(i => <option key={i.id} value={i.nama}>{i.nama}</option>)}</select>
           {indukDipilih && <select value={fJenisKat} onChange={e => setFJenisKat(e.target.value)} style={inp} aria-label="Jenis kategori rencana"><option value="">Semua jenis</option>{kategori.jenis.filter(j => j.kategori_id === indukDipilih.id).map(j => <option key={j.id} value={j.nama}>{j.nama}</option>)}</select>}
+          <PilihKelompok daftar={kategori.kelompok_kib} nilai={fKelompok} onUbah={setFKelompok} style={inp} label="Kelompok KIB rencana" />
         </>);
         return (<>
           <h1 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 4px' }}>🖨️ Cetak & Excel</h1>

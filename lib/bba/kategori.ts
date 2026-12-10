@@ -1,7 +1,7 @@
 // lib/bba/kategori.ts — aturan murni Master Kategori 2 Tingkat (CONCEPT-bba-master-kategori.md).
 // MURNI (tanpa impor server/React): dipakai data layer, route API, dan layar.
 import type { Golongan } from './kib';
-import { ruasKodeModal, tebakKelompok, jalurKelompok } from './kelompok';
+import { ruasKodeModal, tebakKelompok, jalurKelompok, subMilik } from './kelompok';
 
 export const KATEGORI_INDUK_BAWAAN = ['Barang dan Jasa', 'Modal', 'Pegawai'] as const;
 
@@ -217,17 +217,49 @@ export function adalahModal(row: Pick<InfoKategoriItem, 'kategori' | 'kategori_a
   return !new RegExp(POLA_KODE_OPERASI).test(normKode(row.kode_rekening));
 }
 
-export type SaringKategori = { kategori?: string; jenis_kategori?: string };
+export type SaringKategori = { kategori?: string; jenis_kategori?: string; kelompok?: string };
 
 /**
- * Saringan Kategori/Jenis untuk baris RENCANA yang sudah dinormalkan (`mapRow`). "Modal" = `adalahModal` — sama dengan
- * saringan daftar Rencana di server (`SYARAT_MODAL`), kalau tidak item lama tanpa kategori tampil di layar tapi hilang dari Excel.
+ * Nama kelompok yang lolos untuk satu pilihan saringan (konsep §9.7): sub yang dipilih hanya dirinya, golongan memuat
+ * seluruh sub-nya. `null` = saringan kelompok tidak dipakai. Pilihan di luar Master dicocokkan apa adanya — data lama
+ * bisa menyimpan nama yang sudah diganti.
  */
-export function cocokSaringKategori(row: Pick<InfoKategoriItem, 'kategori' | 'jenis_kategori' | 'kode_rekening' | 'kategori_aset'>, s: SaringKategori): boolean {
+export function namaKelompokSaring(daftar: readonly KelompokKibItem[] | undefined, kelompok?: string | null): string[] | null {
+  const nama = kelompok?.trim();
+  if (!nama) return null;
+  const j = daftar ? jalurKelompok(daftar, nama) : null;
+  if (!j) return [nama];
+  return j.sub ? [j.sub.nama] : [j.kelompok.nama, ...subMilik(daftar ?? [], j.kelompok.id).map(k => k.nama)];
+}
+
+/** Pilihan saringan kelompok di layar: golongan dulu, sub menjorok di bawahnya (urut Master). */
+export function pilihanKelompokSaring(daftar: readonly KelompokKibItem[]): { nilai: string; label: string }[] {
+  return daftar.filter(k => !k.induk_id).flatMap(g => [
+    { nilai: g.nama, label: `${g.golongan ? `${g.golongan} · ` : ''}${g.nama}` },
+    ...daftar.filter(k => k.induk_id === g.id).map(s => ({ nilai: s.nama, label: `\u00A0\u00A0\u00A0${s.nama}` })),
+  ]);
+}
+
+/**
+ * Saringan Kategori/Jenis/Kelompok untuk baris RENCANA yang sudah dinormalkan (`mapRow`). "Modal" = `adalahModal` — sama dengan
+ * saringan daftar Rencana di server (`SYARAT_MODAL`), kalau tidak item lama tanpa kategori tampil di layar tapi hilang dari Excel.
+ * `daftar` = Kelompok KIB di Master; tanpa itu saringan kelompok hanya mencocokkan teks yang sama persis.
+ */
+export function cocokSaringKategori(
+  row: Pick<InfoKategoriItem, 'kategori' | 'jenis_kategori' | 'kode_rekening' | 'kategori_aset' | 'kelompok_kib'>,
+  s: SaringKategori,
+  daftar?: readonly KelompokKibItem[],
+): boolean {
   const kat = s.kategori?.trim().toLowerCase();
   if (kat && (kat === 'modal' ? !adalahModal(row) : (row.kategori ?? '').trim().toLowerCase() !== kat)) return false;
   const jns = s.jenis_kategori?.trim().toLowerCase();
   if (jns && (row.jenis_kategori ?? row.kategori_aset ?? '').trim().toLowerCase() !== jns) return false;
+  const lolos = namaKelompokSaring(daftar, s.kelompok);
+  if (lolos) {
+    // Rencana tanpa kelompok (bukan Modal) tidak pernah lolos saringan kelompok.
+    const tersimpan = (row.kelompok_kib ?? '').trim().toLowerCase();
+    if (!tersimpan || !lolos.some(n => n.trim().toLowerCase() === tersimpan)) return false;
+  }
   return true;
 }
 

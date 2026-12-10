@@ -53,6 +53,8 @@ export const BbaQuerySchema = z.object({
   sumber:         SumberSchema.optional(),
   kategori:       z.string().trim().max(100).optional(),
   jenis_kategori: z.string().trim().max(255).optional(),
+  /** Saringan kelompok KIB (konsep §9.7): golongan memuat semua sub-nya, sub hanya dirinya. */
+  kelompok:       z.string().trim().max(128).optional(),
   pj:             z.string().max(128).optional(),
   origin:         OriginSchema.optional(),
   keputusan:      KeputusanSchema.optional(),

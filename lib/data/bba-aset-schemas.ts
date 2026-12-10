@@ -145,6 +145,8 @@ export const AsetExcelSchema = z.discriminatedUnion('jenis', [
     tahun: z.coerce.number().int().min(2020).max(2100),
     kategori: z.string().trim().max(100).optional(),
     jenis_kategori: z.string().trim().max(255).optional(),
+    /** Saringan kelompok KIB (konsep §9.7) — dipakai daftar rencana per tahun. */
+    kelompok: z.string().trim().max(128).optional(),
   }),
 ]);
 

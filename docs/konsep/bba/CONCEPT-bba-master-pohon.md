@@ -65,7 +65,7 @@ Tombol di Master, khusus Admin dan Super Admin (`bolehBatalkanFinal`, route dan 
 
 ## 7. Belum dikerjakan
 
-- ~~**Sub kelompok di Buku Aset**~~ — dikerjakan 9 Des 2026 (§9). Sisa: saringan sub di Rencana/Pengadaan (§9.7, commit terpisah).
+- ~~**Sub kelompok di Buku Aset**~~ — dikerjakan 9 Des 2026 (§9), saringan golongan/sub di Rencana/Pengadaan menyusul di §9.7 (juga selesai).
 - Berkas data Master untuk diimpor disiapkan terpisah atas permintaan pemilik.
 
 ## 8. Uji
@@ -82,7 +82,7 @@ Tujuan pemilik sejak awal: sub (Alkes & Aldok, Kendaraan, Komputer, …) dipakai
 | Tempat | Sekarang | Yang kurang |
 |---|---|---|
 | Master, Rekening, Barang | Golongan + sub, teks `kelompok_kib` satu nama paling rinci | — |
-| Rencana, Penawaran | Kelompok terisi dari rekening/barang | Saringan golongan/sub — commit terpisah sesudah nomor 3 (§9.7) |
+| Rencana, Penawaran | Kelompok terisi dari rekening/barang | Saringan golongan/sub sudah ada di Rencana (§9.7); Penawaran belum |
 | **Buku Aset — daftar** | Saringan golongan A–F saja | Chip sub + jumlah per sub; tabel tidak menyebut sub |
 | **Buku Aset — kartu aset** | Golongan saja | Sub + dari mana sub itu dibaca |
 | **Cetak → Format kerja PRIMA** | Kolom Golongan | Kolom "Sub Kelompok" |
@@ -202,15 +202,17 @@ Ruas berbentuk `g` saja (tanpa rincian) pada sebuah sub TIDAK dipakai untuk menc
 - Jangan mendahulukan barang Master atas kode provinsi.
 - Jangan menulis saringan sub di SQL (`LIKE '1.3.2.07%'`) — itu cermin kedua aturan `subAset` yang pasti suatu saat berbeda pendapat (ruas bisa `2.07, 2.08`, sub bisa berganti).
 - Jangan mengubah lembar KIB/KIR/Sensus/Rekap BMD/BI, berkas cadangan, salinan Drive, atau `VERSI_PENYUSUN`.
-- Jangan menambah saringan sub di Rencana/Pengadaan/Penawaran pada commit ini (lihat §9.7).
+- Jangan menambah saringan sub di Rencana/Pengadaan/Penawaran pada commit ini (Rencana & Pengadaan dikerjakan di §9.7).
 - Jangan menyalakan basis data kantor dari laptop ini; uji hanya di kotak pasir lokal.
 
-### 9.7 Sesudah nomor 3 (disetujui pemilik 9 Des 2026, commit TERPISAH)
+### 9.7 Sesudah nomor 3 — ~~dikerjakan 9 Des 2026~~ (commit terpisah)
 
 **Saringan golongan/sub di Rencana dan Pengadaan.** Alasannya: Alkes tersebar di belasan rekening (Umum, ICU, Jiwa, Gigi, Bedah, Radiologi, …), sedangkan saringan sekarang hanya memilih satu rekening — "rencana alkes tahun ini" belum bisa dijawab sekali klik. Rencana sudah MENYIMPAN teks `kelompok_kib`, jadi tidak ada yang ditebak:
 - `SaringKategori` (`lib/bba/kategori.ts`) tambah `kelompok?: string`; `cocokSaringKategori` mencocokkan nama kelompok tersimpan ATAU, bila yang dipilih golongan, semua sub-nya (lewat `jalurKelompok` dengan daftar Master — satu fungsi, dipakai layar dan Excel).
 - Pemilihnya di saringan Rencana & Pengadaan yang sudah ada (`UnduhBuku.tsx`, `pengadaan-client.tsx`), pilihan dari Master (golongan, sub menjorok). Excel Daftar Rencana menerima `kelompok` dan nama berkasnya ikut ditandai seperti saringan kategori.
 - Rencana tanpa kelompok (bukan Modal) tidak pernah lolos saringan kelompok.
 - Uji: tambahan di `test-bba-kategori` (saring sub, saring golongan memuat sub-nya, ganti nama sub ikut) + uji mutasi.
+
+**Hasil.** Aturannya satu: `namaKelompokSaring(daftar, kelompok)` mengembalikan daftar nama yang lolos (sub = dirinya, golongan = dirinya + semua sub, kosong = `null`, nama di luar Master = apa adanya). `cocokSaringKategori` memakainya untuk layar & Excel; daftar Rencana menyaring SQL lewat `b.kelompok_kib IN (…)` dengan nama dari fungsi yang sama — bukan aturan kedua. Pemilih bersama `_components/PilihKelompok.tsx` (`pilihanKelompokSaring`: golongan dulu, sub menjorok) dipasang di Rencana, Pengadaan, dan Cetak; `kelompok` ikut ke `BbaQuerySchema`, unduhan Buku Rencana, dan Excel Daftar Rencana (nama berkas ditandai). Uji: A25–A31, B9b–B9d; 4 mutan tertangkap.
 
 **Di luar rencana ini**: Alat Kantor & RT berisi 5.500 register — memecahnya lagi (mebel, elektronik) butuh ruas tingkat ketiga (`2.05.02`); belum diminta.

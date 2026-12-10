@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
     sumber:   searchParams.get('sumber')   ?? undefined,
     kategori:  searchParams.get('kategori')  ?? undefined,
     jenis_kategori: searchParams.get('jenis_kategori') ?? undefined,
+    kelompok:  searchParams.get('kelompok')  ?? undefined,
     pj:        searchParams.get('pj')        ?? undefined,
     origin:    searchParams.get('origin')    ?? undefined,
     keputusan: searchParams.get('keputusan') ?? undefined,

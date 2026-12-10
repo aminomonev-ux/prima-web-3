@@ -11,8 +11,9 @@ import { KUNCI_PENGATURAN, bacaPengaturan, type PengaturanBba } from '@/lib/bba/
 import type { Golongan, Kondisi } from '@/lib/bba/kib';
 import {
   KATEGORI_LAMA_KIB, POLA_KODE_OPERASI, adalahModal, cocokSaringKategori, deteksiKelompokKib, gabungRekeningBlud, kataCariRekening, BATAS_CARI_REKENING, normalisasiKategoriItem,
+  namaKelompokSaring,
   type InfoKategoriItem, type JenisKategoriItem,
-  type KelompokKibItem, type MasterKategoriData, type RekeningBludItem,
+  type KelompokKibItem, type MasterKategoriData, type RekeningBludItem, type SaringKategori,
 } from '@/lib/bba/kategori';
 import { alasanTakBisaUbahAnggaran, bolehDitandai, ANGGARAN, type JenisRencana, type Anggaran } from '@/lib/bba/rencana';
 import { semuaKurang, KALIMAT_KURANG } from '@/lib/bba/tahap';
@@ -350,7 +351,7 @@ async function isiRingkasan(rows: BbaRow[]): Promise<BbaRow[]> {
 
 export interface BbaListResult { rows: BbaRow[]; total: number; page: number; limit: number }
 
-function buildWhere(f: BbaQuery) {
+function buildWhere(f: BbaQuery, kelompokNama?: string[] | null) {
   let where = sql`WHERE 1=1`;
   if (f.tahun)     where = sql`${where} AND b.tahun_anggaran = ${f.tahun}`;
   if (f.status)    where = sql`${where} AND b.status = ${f.status}`;
@@ -365,6 +366,7 @@ function buildWhere(f: BbaQuery) {
   if (f.jenis_kategori) {
     where = sql`${where} AND (b.jenis_kategori = ${f.jenis_kategori} OR (b.jenis_kategori IS NULL AND b.kategori_aset = ${f.jenis_kategori}))`;
   }
+  if (kelompokNama?.length) where = sql`${where} AND b.kelompok_kib IN (${kelompokNama})`;
   if (f.pj)        where = sql`${where} AND b.penanggung_jawab = ${f.pj}`;
   if (f.origin)    where = sql`${where} AND b.origin = ${f.origin}`;
   if (f.keputusan) where = sql`${where} AND b.usulan_keputusan = ${f.keputusan}`;
@@ -383,8 +385,13 @@ export interface BbaKpi { rencana: number; realisasi: number; pct: number; backl
 // A1: KPI dihitung SQL atas SELURUH data ter-filter — bukan dari page yang
 // ter-cap 200 baris. Baris usulan DITOLAK = catatan sejarah, dikecualikan
 // (mirror aturan KPI client). NULL keputusan (MANUAL) tetap ikut.
+/** Nama kelompok yang lolos saringan — satu aturan dengan layar & Excel (`namaKelompokSaring`), bukan cermin SQL-nya. */
+async function kelompokNamaSaring(kelompok?: string): Promise<string[] | null> {
+  return namaKelompokSaring(kelompok ? await daftarKelompokKib() : [], kelompok);
+}
+
 export async function getAsetKpi(f: BbaQuery): Promise<BbaKpi> {
-  const where = buildWhere(f);
+  const where = buildWhere(f, await kelompokNamaSaring(f.kelompok));
   const r = await queryOne<Record<string, unknown>>(sql`
     SELECT
       COALESCE(SUM(CASE WHEN b.usulan_keputusan = 'DITOLAK' THEN 0 ELSE b.nilai_rencana END), 0)   AS rencana,
@@ -407,7 +414,7 @@ export async function getAsetKpi(f: BbaQuery): Promise<BbaKpi> {
 }
 
 export async function listAset(f: BbaQuery): Promise<BbaListResult> {
-  const where = buildWhere(f);
+  const where = buildWhere(f, await kelompokNamaSaring(f.kelompok));
   const offset = (f.page - 1) * f.limit;
   const rows = await queryMany<Record<string, unknown>>(sql`
     SELECT ${SELECT_COLS} ${FROM_JOIN} ${where}
@@ -1189,7 +1196,7 @@ export async function pembelianSebelumnya(barangId: number, kecualiId?: number):
 
 export interface RencanaExcel { rows: BbaRow[]; dimiliki: Map<number, Dimiliki>; sasaran: Map<number, string[]> }
 
-export async function rencanaUntukExcel(tahun: number, filter?: { kategori?: string; jenis_kategori?: string }): Promise<RencanaExcel> {
+export async function rencanaUntukExcel(tahun: number, filter?: SaringKategori): Promise<RencanaExcel> {
   const [rowsRaw, milik, batas, sas] = await Promise.all([
     queryMany<Record<string, unknown>>(sql`SELECT ${SELECT_COLS} ${FROM_JOIN} WHERE b.tahun_anggaran = ${tahun} ORDER BY b.canonical_id`),
     ambilDimiliki(),
@@ -1206,7 +1213,10 @@ export async function rencanaUntukExcel(tahun: number, filter?: { kategori?: str
     sasaran.set(k, [...(sasaran.get(k) ?? []), `${String(s.nama ?? '')}${s.register ? ` reg. ${s.register}` : ''}`]);
   }
   let rows = rowsRaw.map(mapRow);
-  if (filter?.kategori || filter?.jenis_kategori) rows = rows.filter(r => cocokSaringKategori(r, filter));
+  if (filter?.kategori || filter?.jenis_kategori || filter?.kelompok) {
+    const daftar = filter.kelompok ? await daftarKelompokKib() : [];
+    rows = rows.filter(r => cocokSaringKategori(r, filter, daftar));
+  }
   return { rows, dimiliki: ringkasDimilikiPerBarang(milik, batas), sasaran };
 }
 

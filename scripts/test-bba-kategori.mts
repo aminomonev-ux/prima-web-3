@@ -8,7 +8,8 @@ import mysql from 'mysql2/promise'
 import {
   deteksiKelompokKib, adalahModal, normalisasiKategoriItem, pilihanDariBaris, kelompokKibPilihan, gabungRekeningBlud, POLA_KODE_OPERASI,
   cocokSaringKategori, golonganDariKelompokKib, kataCariRekening, BATAS_CARI_REKENING,
-  type MasterKategoriData,
+  namaKelompokSaring, pilihanKelompokSaring, KELOMPOK_KIB_SUSUNAN_BAWAAN,
+  type MasterKategoriData, type SaringKategori,
 } from '../lib/bba/kategori'
 import { tahapRencana } from '../lib/bba/tahap'
 
@@ -118,6 +119,31 @@ ok('A16 cari rekening: tiap kata terpisah, spasi berlebih dibuang, ≤ 6 kata',
     !samaDenganKatBarang(kodeDiubah, ct) && kategoriSaatGantiBarang(kodeDiubah, ct, kursi) === null && kategoriSaatGantiBarang(kodeSaja, undefined, ct) === null)
 }
 
+// Saringan kelompok KIB (CONCEPT-bba-master-pohon §9.7) — satu aturan untuk layar, Excel, dan SQL.
+{
+  const daftar = KELOMPOK_KIB_SUSUNAN_BAWAAN
+  const baris = (kelompok_kib: string | null) => ({ kategori: 'Modal', jenis_kategori: 'Belanja Modal Alat Kedokteran', kode_rekening: '5.2.02.07', kategori_aset: null, kelompok_kib })
+  const lolos = (kelompok_kib: string | null, s: SaringKategori, d: Parameters<typeof cocokSaringKategori>[2] = daftar) => cocokSaringKategori(baris(kelompok_kib), s, d)
+  ok('A25 saringan sub: hanya sub yang dipilih yang lolos', lolos('ALKES & ALDOK', { kelompok: 'ALKES & ALDOK' }) && !lolos('KOMPUTER', { kelompok: 'ALKES & ALDOK' }))
+  ok('A26 saringan golongan memuat SEMUA sub-nya',
+    ['ALKES & ALDOK', 'KOMPUTER', 'KENDARAAN', 'PERALATAN DAN MESIN'].every(k => lolos(k, { kelompok: 'PERALATAN DAN MESIN' }))
+    && !lolos('GEDUNG DAN BANGUNAN', { kelompok: 'PERALATAN DAN MESIN' }) && !lolos('ALKES & ALDOK', { kelompok: 'GEDUNG DAN BANGUNAN' }))
+  ok('A27 rencana tanpa kelompok (bukan Modal) tidak pernah lolos saringan kelompok', !lolos(null, { kelompok: 'ALKES & ALDOK' }) && !lolos('', { kelompok: 'PERALATAN DAN MESIN' }))
+  const ubah = daftar.map(k => (k.nama === 'ALKES & ALDOK' ? { ...k, nama: 'ALKES BARU' } : k))
+  ok('A28 sub berganti nama di Master: teks baru ikut, teks lama tidak lagi lolos',
+    cocokSaringKategori(baris('ALKES BARU'), { kelompok: 'ALKES BARU' }, ubah) && cocokSaringKategori(baris('ALKES BARU'), { kelompok: 'PERALATAN DAN MESIN' }, ubah)
+    && !cocokSaringKategori(baris('ALKES & ALDOK'), { kelompok: 'ALKES BARU' }, ubah))
+  const pilihan = pilihanKelompokSaring(daftar)
+  ok('A29 pilihan layar: golongan dulu, sub menjorok di bawah induknya, nilainya nama',
+    pilihan[0]?.nilai === 'TANAH' && pilihan[0]?.label === 'A · TANAH' && pilihan.some(x => x.nilai === 'ALKES & ALDOK' && x.label.startsWith('\u00A0'))
+    && pilihan.findIndex(x => x.nilai === 'ALKES & ALDOK') > pilihan.findIndex(x => x.nilai === 'PERALATAN DAN MESIN'))
+  ok('A30 tanpa daftar Master saringan hanya mencocokkan teks yang sama persis',
+    cocokSaringKategori(baris('PERALATAN DAN MESIN'), { kelompok: 'PERALATAN DAN MESIN' }) && !cocokSaringKategori(baris('ALKES & ALDOK'), { kelompok: 'PERALATAN DAN MESIN' }))
+  ok('A31 namaKelompokSaring: sub = dirinya, golongan = dirinya + semua sub, kosong = null, di luar Master = apa adanya',
+    JSON.stringify(namaKelompokSaring(daftar, 'ALKES & ALDOK')) === '["ALKES & ALDOK"]' && namaKelompokSaring(daftar, 'PERALATAN DAN MESIN')?.length === 8
+    && namaKelompokSaring(daftar, '') === null && JSON.stringify(namaKelompokSaring(daftar, 'SUB LUAR MASTER')) === '["SUB LUAR MASTER"]')
+}
+
 console.log('\nB. Bentuk kode (urutan kunci, satu aturan Modal)')
 {
   const d = tanpaKomentar(sumber('lib/data/buku-besar-aset.ts'))
@@ -135,8 +161,17 @@ console.log('\nB. Bentuk kode (urutan kunci, satu aturan Modal)')
   const sp = badan(tanpaKomentar(sumber('lib/data/bba-penawaran.ts')), 'export async function simpanPenawaranDi(')
   ok('B7 simpan surat: kategori hanya ditulis kalau dikirim (L87)', /if \(kat\.terisi\)\s*\{\s*setKat = sql`kategori_id/.test(sp))
   ok('B8 tinjauan Drive tidak mengirim teks kategori surat', !/kategori: sr\?\.kategori/.test(sumber('lib/data/bba-drive-balik.ts')))
-  ok('B9 kedua unduhan rencana menyaring lewat cocokSaringKategori (satu aturan)', badan(d, 'export async function rencanaUntukExcel(').includes('cocokSaringKategori(r, filter)')
-    && tanpaKomentar(sumber('lib/data/bba-laporan.ts')).includes('cocokSaringKategori(r, filter)'))
+  ok('B9 kedua unduhan rencana menyaring lewat cocokSaringKategori + daftar Master (satu aturan)', badan(d, 'export async function rencanaUntukExcel(').includes('cocokSaringKategori(r, filter, daftar)')
+    && tanpaKomentar(sumber('lib/data/bba-laporan.ts')).includes('cocokSaringKategori(r, filter, daftarKelompok)'))
+  ok('B9b daftar Rencana menyaring kelompok lewat nama hasil satu aturan, BUKAN LIKE di SQL',
+    /b\.kelompok_kib IN \(\$\{kelompokNama\}\)/.test(d) && badan(d, 'async function kelompokNamaSaring(').includes('namaKelompokSaring(') && !/kelompok_kib LIKE/.test(d))
+  ok('B9c tiga layar memakai pemilih yang sama & unduhan/Excel menerima `kelompok`',
+    ['buku-besar-aset-client.tsx', 'pengadaan/pengadaan-client.tsx', 'cetak/cetak-client.tsx'].every(f => sumber(`app/(dashboard)/buku-besar-aset/${f}`).includes('PilihKelompok'))
+    && tanpaKomentar(sumber('app/api/buku-besar-aset/unduh/route.ts')).includes('kelompok: p.data.kelompok')
+    && tanpaKomentar(sumber('lib/data/bba-aset-schemas.ts')).includes('kelompok: z.string().trim().max(128)'))
+  const lap = tanpaKomentar(sumber('lib/data/bba-laporan.ts'))
+  ok('B9d nama berkas Buku Rencana ikut ditandai bila saringan kelompok dipakai',
+    lap.includes('const tersaring = !!(filter.kategori || filter.jenis_kategori || filter.kelompok)') && lap.includes('[filter.kategori, filter.jenis_kategori, filter.kelompok].filter(Boolean)'))
   {
     const at = tanpaKomentar(sumber('app/(dashboard)/buku-besar-aset/_components/AksiTerima.tsx'))
     ok('B10 Tempatkan: golongan awal = saran dari kelompok KIB, B hanya bila tak ada saran', at.includes('const golonganSaran = p.golongan_saran ?? golonganDariKelompokKib(p.kelompok_kib);') && /useState\(\{ golongan: \(golonganSaran \?\? 'B'\) as Golongan/.test(at))

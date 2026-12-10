@@ -8,15 +8,15 @@ import PrimaButton from '@/components/ui/PrimaButton';
 import { fetchJson } from '@/lib/shared/api';
 import type { LembarBuku } from '@/lib/bba/laporan-excel';
 import { PALING_LAMBAT_DRIVE_MENIT } from '@/lib/bba/drive-kirim';
+import type { SaringKategori } from '@/lib/bba/kategori';
 import type { WarnaBba } from './BbaShell';
 
-export type SaringKategori = { kategori?: string; jenis_kategori?: string };
 export const urlBukuRencana = (tahun: number, lembar: LembarBuku, saring: SaringKategori = {}) =>
-  `/api/buku-besar-aset/unduh?${new URLSearchParams({ tahun: String(tahun), lembar, ...(saring.kategori ? { kategori: saring.kategori } : {}), ...(saring.jenis_kategori ? { jenis_kategori: saring.jenis_kategori } : {}) })}`;
+  `/api/buku-besar-aset/unduh?${new URLSearchParams({ tahun: String(tahun), lembar, ...(saring.kategori ? { kategori: saring.kategori } : {}), ...(saring.jenis_kategori ? { jenis_kategori: saring.jenis_kategori } : {}), ...(saring.kelompok ? { kelompok: saring.kelompok } : {}) })}`;
 
 // Berkas dikirim server dengan Content-Disposition attachment — halaman tidak berpindah.
 export function TombolUnduhBuku({ tahun, lembar, saring }: { tahun: number; lembar: LembarBuku; saring?: SaringKategori }) {
-  const tersaring = [saring?.kategori, saring?.jenis_kategori].filter(Boolean).join(' › ');
+  const tersaring = [saring?.kategori, saring?.jenis_kategori, saring?.kelompok].filter(Boolean).join(' › ');
   return (
     <PrimaButton variant="success" size="sm" iconLeft={<FileSpreadsheet size={14} />} disabled={tahun < 2020 || tahun > 2100}
       data-tooltip={`BBA ${tahun} — Rencana s.d. Pengadaan (5 lembar, terbuka di lembar ${lembar})${tersaring ? ` — hanya ${tersaring}` : ''}`}

@@ -5,7 +5,7 @@ import { sql, queryMany, queryOne, withTransaction, sqlInt, type TxSql } from '@
 import type { ItemPenawaran } from '@/lib/bba/penawaran';
 import { acquireBludLock } from '@/lib/data/locks';
 import { tanggalHariIniWIB, waktuSekarangWIB } from '@/lib/shared/waktu-wib';
-import { rencanaSetahun, type BbaRow } from '@/lib/data/buku-besar-aset';
+import { rencanaSetahun, daftarKelompokKib, type BbaRow } from '@/lib/data/buku-besar-aset';
 import { penerimaanUntuk } from '@/lib/data/bba-penerimaan';
 import { itemPenawaran, suratTanpaBarang, daftarLampiranPenawaran } from '@/lib/data/bba-penawaran';
 import { asetUntukKib, bacaPengaturanBba } from '@/lib/data/bba-aset';
@@ -79,16 +79,17 @@ export async function bukuRencanaBuffer(
   filter: SaringKategori = {},
 ): Promise<{ buffer: Buffer; nama: string; sidik: string }> {
   const dasar = await bahanBukuRencana(tahun);
-  const tersaring = !!(filter.kategori || filter.jenis_kategori);
+  const tersaring = !!(filter.kategori || filter.jenis_kategori || filter.kelompok);
+  const daftarKelompok = filter.kelompok ? await daftarKelompokKib() : [];
   const b: BahanBukuRencana = tersaring
     ? (() => {
-        const rencana = dasar.rencana.filter(r => cocokSaringKategori(r, filter));
+        const rencana = dasar.rencana.filter(r => cocokSaringKategori(r, filter, daftarKelompok));
         const ids = new Set(rencana.map(r => r.id));
         return { ...dasar, rencana, penerimaan: dasar.penerimaan.filter(p => ids.has(p.rencana_id)) };
       })()
     : dasar;
   // Nama berkas tersaring dibedakan — kalau sama, salinan sebagian mudah tertukar dengan buku utuhnya.
-  const nama = tersaring ? namaBerkasBukuRencana(tahun).replace(/\.xlsx$/, ` (${[filter.kategori, filter.jenis_kategori].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g, '-')}).xlsx`) : namaBerkasBukuRencana(tahun);
+  const nama = tersaring ? namaBerkasBukuRencana(tahun).replace(/\.xlsx$/, ` (${[filter.kategori, filter.jenis_kategori, filter.kelompok].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]/g, '-')}).xlsx`) : namaBerkasBukuRencana(tahun);
   const kunci = `rencana:${tahun}`;
   const penanda = await simpanPotretUnduh(kunci, potretDariBahan(b, LEMBAR_BERKAS.rencana.tulis));
   return { buffer: await tulisBuku(b, aktif, { penanda }), nama, sidik: sidikBahan(b) };
