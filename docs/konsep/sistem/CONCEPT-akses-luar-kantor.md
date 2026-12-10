@@ -59,7 +59,10 @@ Pertahanan yang tetap jalan apa pun pilihannya:
 2. Perangkat pribadi (HP/laptop rumah) boleh, atau hanya perangkat dinas?
 3. Apakah IT / manajemen RS punya kebijakan akses jarak jauh (atau VPN RS sendiri yang bisa dipakai)?
 4. Laptop server mati tiap malam. Apakah akses luar dibutuhkan di luar jam kantor? Kalau ya, laptop harus tetap menyala (daya, panas, *keep awake*), atau server dipindah.
-5. Biaya: paket gratis Tailscale / Cloudflare Zero Trust punya batas jumlah pengguna. Angka pastinya **belum dicek** dan harus dilihat di situs resminya sebelum memutuskan.
+5. Biaya: paket gratis Tailscale / Cloudflare Zero Trust punya batas jumlah pengguna.
+   - **Cloudflare (dicek 2026-12-10, halaman Pricing → SASE / Zero Trust):** paket Free mencakup Zero Trust Network Access (Tunnel + Access), batas **50 users**, log Cloudflare 24 jam, dukungan hanya forum komunitas/Discord. Yang dihitung hanya orang yang masuk lewat gerbang Access (pemakai dari luar), bukan seluruh akun PRIMA. Log 24 jam tidak menjadi masalah karena jejaknya sudah ada di audit PRIMA. Paket Network & CDN untuk domain cukup Free juga (Pro tidak dibutuhkan). Yang tetap berbayar hanya domain, kecuali memakai subdomain `.go.id` lewat Diskominfo.
+   - **Tailscale: belum dicek.** Lihat batas paket gratisnya di situs resmi sebelum memutuskan.
+   - Harga dan batas bisa berubah. Periksa ulang saat akan memasang.
 
 ## 5. Yang sengaja di luar konsep ini
 
