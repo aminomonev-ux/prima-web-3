@@ -425,6 +425,16 @@ export async function listAset(f: BbaQuery): Promise<BbaListResult> {
   return { rows: await isiRingkasan(rows.map(mapRow)), total: Number(totalRow?.total ?? 0), page: f.page, limit: f.limit };
 }
 
+/**
+ * Baris yang lolos saringan LAIN tapi tidak ikut saringan kelompok karena `kelompok_kib`-nya kosong —
+ * angka yang wajib disebut di layar; tanpa itu saringan §9.7 tampak seperti data yang hilang.
+ */
+export async function hitungTanpaKelompok(f: BbaQuery): Promise<number> {
+  const where = buildWhere({ ...f, kelompok: undefined });
+  const r = await queryOne<{ n: number }>(sql`SELECT COUNT(*) AS n FROM buku_besar_aset b ${where} AND b.kelompok_kib IS NULL`);
+  return Number(r?.n ?? 0);
+}
+
 /** Semua rencana setahun dengan ringkasan referensi — bahan `tahapRencana` untuk pita alur (§3.1). */
 export async function rencanaSetahun(tahun: number): Promise<BbaRow[]> {
   const rows = await queryMany<Record<string, unknown>>(sql`SELECT ${SELECT_COLS} ${FROM_JOIN} WHERE b.tahun_anggaran = ${tahun} ORDER BY b.canonical_id`);

@@ -99,6 +99,8 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
   const [q, setQ] = useState('');
   /** Kata cari yang benar-benar dipakai muatan terakhir (q baru berlaku saat dimuat). */
   const [qDimuat, setQDimuat] = useState('');
+  /** Baris yang tidak ikut saringan kelompok karena kelompoknya kosong (§9.7) — disebut, bukan disembunyikan. */
+  const [tanpaKelompok, setTanpaKelompok] = useState(0);
   const [fBukti, setFBukti] = useState(false);
   const [saringanBuka, setSaringanBuka] = useState(false);
   /** Keputusan anggaran yang dipilih di lembar keputusan tapi belum disimpan — id → pilihan. */
@@ -142,8 +144,9 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
       const d = await fetchJson<unknown>(`/api/buku-besar-aset?${params}`);
       if (nomor !== nomorMuat.current) return;
       if (d.ok) {
-        const r = d as unknown as BbaListResult & { kpi?: BbaKpi };
+        const r = d as unknown as BbaListResult & { kpi?: BbaKpi; tanpaKelompok?: number };
         setRows(r.rows); setTotal(r.total); setQDimuat(q.trim());
+        setTanpaKelompok(r.tanpaKelompok ?? 0);
         // Pilihan yang belum tersimpan bertahan di atas data terbaru (L77) — kecuali yang barisnya hilang
         // atau yang kini sudah sama dengan yang tersimpan.
         setPilihan(p => {
@@ -448,6 +451,12 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
       {tampilan === 'BARANG' ? (
         <PerBarang tahun={tahun} c={c} segarkan={segarkanBarang} onTautkan={bolehRencana ? () => setTautkanBuka(true) : undefined} />
       ) : (<>
+      {fKelompok && tanpaKelompok > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10, padding: '8px 12px', borderRadius: 10, border: '1px solid rgba(186,117,23,.45)', background: 'rgba(186,117,23,.08)', fontSize: 12.5 }}>
+          <span style={{ color: '#BA7517', fontWeight: 600 }}>{tanpaKelompok} rencana {tahun} belum punya kelompok KIB</span>
+          <span style={{ color: c.sub }}>— tidak ikut saringan ini. Isi lewat Ubah item dengan memilih rekening Modal-nya; kelompok mengikuti rekening.</span>
+        </div>
+      )}
       {/* §5.1: item tanpa barang → riwayat beli tidak bisa dijawab untuknya */}
       {belumBarang > 0 && bolehRencana && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10, padding: '8px 12px', borderRadius: 10, border: '1px solid rgba(186,117,23,.45)', background: 'rgba(186,117,23,.08)', fontSize: 12.5 }}>

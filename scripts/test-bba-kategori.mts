@@ -251,6 +251,22 @@ if (c) {
     ok('C8 saringan Kategori=Modal memakai aturan yang sama', sm.rows.filter(r => r.uraian.startsWith('UJIKAT bentuk')).length === bentuk.filter(([a, b2, kd]) => adalahModal({ kategori: a, kategori_aset: b2, kode_rekening: kd })).length)
     const ex = await B.rencanaUntukExcel(2063, { kategori: 'Modal' })
     ok('C8b Excel daftar rencana Kategori=Modal = daftar layar (item lama tanpa kategori ikut)', ex.rows.filter(r => r.uraian.startsWith('UJIKAT bentuk')).length === sm.rows.filter(r => r.uraian.startsWith('UJIKAT bentuk')).length)
+    // §9.7 menyembunyikan baris tanpa kelompok saat saringan kelompok aktif — jumlahnya harus bisa disebut.
+    {
+      const sapu: Array<[string, string | null]> = [['UJIKAT sapu 1', 'ALKES & ALDOK'], ['UJIKAT sapu 2', 'KOMPUTER'], ['UJIKAT sapu 3', null]]
+      const idsSapu: number[] = []
+      for (const [uraian, kib] of sapu) {
+        const [r] = await k.query("INSERT INTO buku_besar_aset (canonical_id, tahun_anggaran, uraian, kategori, kelompok_kib, status, anggaran) VALUES (?, 2063, ?, 'Modal', ?, 'DIRENCANAKAN', 'BELUM')",
+          [`UJIKAT-SAPU-${idsSapu.length}`, uraian, kib]) as [{ insertId: number }, unknown]
+        idsSapu.push(r.insertId)
+      }
+      const kueri = { tahun: 2063, kelompok: 'ALKES & ALDOK', q: 'UJIKAT sapu', page: 1, limit: 10 }
+      ok('C8c hitungTanpaKelompok: yang dihitung hanya baris tanpa kelompok (baris berkelompok lain tidak ikut)',
+        await B.hitungTanpaKelompok(kueri) === 1, String(await B.hitungTanpaKelompok(kueri)))
+      ok('C8d hitungTanpaKelompok tetap menghormati saringan lain (kategori Barang dan Jasa → 0)',
+        await B.hitungTanpaKelompok({ ...kueri, kategori: 'Barang dan Jasa' }) === 0)
+      await k.query('DELETE FROM buku_besar_aset WHERE id IN (?)', [idsSapu])
+    }
     await k.query('DELETE FROM buku_besar_aset WHERE id IN (?)', [id])
 
     await B.tandaiAnggaran({ item: [{ id: atk.id, expected_version: await versi(atk.id), anggaran: 'DIDANAI' }, { id: alkes.id, expected_version: await versi(alkes.id), anggaran: 'DIDANAI' }] }, userId)

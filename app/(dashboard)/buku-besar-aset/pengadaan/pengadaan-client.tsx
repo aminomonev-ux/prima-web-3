@@ -76,6 +76,11 @@ export default function PengadaanClient({ username, role, themePreference, beku,
     && (!kata || `${r.canonical_id} ${r.uraian} ${r.barang_nama ?? ''} ${r.kode_rekening ?? ''} ${r.jenis_kategori ?? ''}`.toLowerCase().includes(kata)));
   const totalAnggaran = data.rows.reduce((t, r) => t + (r.anggaran_nilai ?? r.nilai_rencana), 0);
   const totalDiterima = data.rows.reduce((t, r) => t + r.nilai_realisasi, 0);
+  /** Baris yang tidak ikut saringan kelompok karena kelompoknya kosong (§9.7) — disebut, bukan disembunyikan. */
+  const tanpaKelompok = useMemo(
+    () => (fKelompok ? data.rows.filter(r => !r.kelompok_kib?.trim() && cocokSaringKategori(r, { kategori: fKat }, kategori.kelompok_kib)).length : 0),
+    [fKelompok, fKat, data.rows, kategori.kelompok_kib],
+  );
 
   function langkahBerikutnya(r: BbaRow, c: { sub: string }) {
     const t = tahapRencana(r);
@@ -141,6 +146,12 @@ export default function PengadaanClient({ username, role, themePreference, beku,
               </button>
             ))}
           </div>
+          {fKelompok && tanpaKelompok > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10, padding: '8px 12px', borderRadius: 10, border: '1px solid rgba(186,117,23,.45)', background: 'rgba(186,117,23,.08)', fontSize: 12.5 }}>
+              <span style={{ color: '#BA7517', fontWeight: 600 }}>{tanpaKelompok} rencana {data.tahun} belum punya kelompok KIB</span>
+              <span style={{ color: c.sub }}>— tidak ikut saringan ini. Isi lewat Ubah item dengan memilih rekening Modal-nya; kelompok mengikuti rekening.</span>
+            </div>
+          )}
           <div style={{ fontSize: 12.5, color: c.sub, marginBottom: 10 }}>
             {data.rows.length} rencana didanai tahun <b style={{ fontFamily: MONO, color: c.text }}>{data.tahun}</b> · anggaran <b style={{ fontFamily: MONO, color: c.text }}>{fmtRp(totalAnggaran)}</b> · sudah diterima <b style={{ fontFamily: MONO, color: c.text }}>{fmtRp(totalDiterima)}</b>
           </div>
