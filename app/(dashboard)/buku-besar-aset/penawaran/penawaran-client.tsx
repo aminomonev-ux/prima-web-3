@@ -396,10 +396,15 @@ function kepalaDari(s: SuratPenawaran | null, master: MasterKategoriData): Kepal
   const d = durasiDariTeks(s?.masa_berlaku_teks);
   const berlaku: ModeBerlaku = !s ? { mode: 'durasi', d: { n: 30, satuan: 'hari' } }
     : d && s.berlaku_sampai === tambahDurasi(tgl, d) ? { mode: 'durasi', d } : s.berlaku_sampai ? { mode: 'tanggal', tgl: s.berlaku_sampai } : { mode: 'tanpa' };
+  // Surat lama yang kategorinya cuma teks tapi teksnya cocok dengan Master: katAsal memakai id TERSIMPAN (kosong), jadi
+  // Simpan ikut menautkan — bukan cuma menampilkannya tertaut, yang membuat L87 menahan tautan itu selamanya.
+  const katAsal: NilaiKategori | null = !s ? null
+    : !kat.jenis_kategori_id || ((s.kategori_id ?? null) === kat.kategori_id && (s.jenis_kategori_id ?? null) === kat.jenis_kategori_id) ? kat
+      : { kategori_id: s.kategori_id ?? null, jenis_kategori_id: s.jenis_kategori_id ?? null, kode_rekening: kat.kode_rekening, jenis_teks: '' };
   return {
     rekanan: s?.rekanan ?? '', pic: s?.pic_nama ?? '', kontak: s?.kontak ?? '', picOtomatis: false, jenis: s?.jenis_surat ?? '', nomor: s?.nomor_surat ?? '', tgl, berlaku,
     masaTeks: s?.masa_berlaku_teks ?? '', lampiran: lampiranDari(s), lampiranAsal: JSON.stringify(lampiranDari(s)), syarat: s?.catatan ?? '',
-    status: s?.status_tindak_lanjut ?? '', kat, katAsal: s ? kat : null, teksKategori: s?.jenis_kategori ?? s?.kategori ?? null,
+    status: s?.status_tindak_lanjut ?? '', kat, katAsal, teksKategori: s?.jenis_kategori ?? s?.kategori ?? null,
   };
 }
 

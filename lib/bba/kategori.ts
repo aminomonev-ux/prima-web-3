@@ -269,13 +269,32 @@ const samaNama = (a: string | null | undefined, b: string | null | undefined) =>
   !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
+ * Teks lama yang hanya menyimpan nama JENIS (satu tingkat: `kategori` diisi "Belanja Modal Alat Kedokteran …") dicocokkan ke
+ * Master. Nama kembar → yang di bawah Modal, lalu id terkecil — cermin `selesaikanKategori` saat menautkan `kategori_aset`.
+ */
+function jenisDariTeks(master: MasterKategoriData, daftar: readonly string[]): JenisKategoriItem | null {
+  for (const teks of daftar) {
+    if (!teks?.trim()) continue;
+    const cocok = master.jenis.filter(j => samaNama(j.nama, teks));
+    if (!cocok.length) continue;
+    const modal = (j: JenisKategoriItem) => Number((j.kategori ?? '').toLowerCase() === 'modal');
+    return [...cocok].sort((a, b) => modal(b) - modal(a) || a.id - b.id)[0];
+  }
+  return null;
+}
+
+/**
  * Id pilihan untuk form dari baris tersimpan: id yang masih ada di Master dipakai, kalau tidak dicari lewat nama
- * (data lama hanya punya teks). Yang tidak ditemukan = null, teksnya tetap tampil sebagai "di luar Master".
+ * (data lama hanya punya teks). Teks yang ternyata nama jenis — termasuk surat lama yang menaruh jenis di kolom
+ * `kategori` — ikut ditautkan. Yang tidak ditemukan = null, teksnya tetap tampil sebagai "di luar Master".
  */
 export function pilihanDariBaris(master: MasterKategoriData, row: InfoKategoriItem): PilihanKategori {
   const kat = normalisasiKategoriItem(row);
   const induk = master.induk.find(i => i.id === row.kategori_id) ?? master.induk.find(i => samaNama(i.nama, kat.kategori));
-  if (!induk) return { kategori_id: null, jenis_kategori_id: null };
+  if (!induk) {
+    const j = jenisDariTeks(master, [kat.jenis_kategori ?? '', kat.kategori ?? '']);
+    return j ? { kategori_id: j.kategori_id, jenis_kategori_id: j.id } : { kategori_id: null, jenis_kategori_id: null };
+  }
   const milik = master.jenis.filter(j => j.kategori_id === induk.id);
   const jenis = milik.find(j => j.id === row.jenis_kategori_id)
     ?? milik.find(j => samaNama(j.nama, kat.jenis_kategori) && (j.kode_rekening ?? '') === (kat.kode_rekening ?? ''))

@@ -60,6 +60,17 @@ const master: MasterKategoriData = {
 ok('A8 pilihanDariBaris: id yang masih ada dipakai', JSON.stringify(pilihanDariBaris(master, { kategori_id: 1, jenis_kategori_id: 12 })) === '{"kategori_id":1,"jenis_kategori_id":12}')
 ok('A9 pilihanDariBaris: data lama hanya teks → dicari lewat nama', JSON.stringify(pilihanDariBaris(master, { kategori_aset: 'tanah' })) === '{"kategori_id":2,"jenis_kategori_id":10}')
 ok('A10 pilihanDariBaris: induk tak dikenal → kosong (teksnya tetap ditampilkan layar)', pilihanDariBaris(master, { kategori: 'Hibah', jenis_kategori: 'X' }).kategori_id === null)
+ok('A10b pilihanDariBaris: surat lama yang menaruh nama JENIS di kolom kategori ikut tertaut ke Master',
+  JSON.stringify(pilihanDariBaris(master, { kategori: 'belanja modal alat kedokteran', kode_rekening: '5.2.02.07' })) === '{"kategori_id":2,"jenis_kategori_id":11}')
+{
+  const kembar: MasterKategoriData = { ...master, jenis: [
+    ...master.jenis,
+    { id: 9, kategori_id: 1, kategori: 'Barang dan Jasa', nama: 'ATK', jenis_kategori: 'ATK', kode_rekening: null, kelompok_kib: null, urutan: 1 },
+    { id: 13, kategori_id: 2, kategori: 'Modal', nama: 'atk', jenis_kategori: 'ATK', kode_rekening: null, kelompok_kib: null, urutan: 3 },
+  ] }
+  ok('A10c nama jenis kembar di beberapa induk: dipilih yang di bawah Modal (cermin selesaikanKategori), bukan yang pertama',
+    pilihanDariBaris(kembar, { kategori: 'ATK' }).jenis_kategori_id === 13)
+}
 ok('A11 kelompokKibPilihan: bukan Modal → null; jenis ber-KIB; tanpa KIB → dideteksi',
   kelompokKibPilihan(master, { kategori_id: 1, jenis_kategori_id: 12 }, '5.2.02') === null
   && kelompokKibPilihan(master, { kategori_id: 2, jenis_kategori_id: 10 }, null) === 'TANAH'
@@ -161,6 +172,11 @@ console.log('\nB. Bentuk kode (urutan kunci, satu aturan Modal)')
   const sp = badan(tanpaKomentar(sumber('lib/data/bba-penawaran.ts')), 'export async function simpanPenawaranDi(')
   ok('B7 simpan surat: kategori hanya ditulis kalau dikirim (L87)', /if \(kat\.terisi\)\s*\{\s*setKat = sql`kategori_id/.test(sp))
   ok('B8 tinjauan Drive tidak mengirim teks kategori surat', !/kategori: sr\?\.kategori/.test(sumber('lib/data/bba-drive-balik.ts')))
+  {
+    const hd = badan(tanpaKomentar(sumber('app/(dashboard)/buku-besar-aset/penawaran/penawaran-client.tsx')), 'function kepalaDari(')
+    ok('B8b surat lama bertekst kategori: Simpan ikut MENAUTKAN (katAsal memakai id tersimpan, bukan id hasil tautan)',
+      hd.includes('!kat.jenis_kategori_id || ((s.kategori_id ?? null) === kat.kategori_id && (s.jenis_kategori_id ?? null) === kat.jenis_kategori_id)'))
+  }
   ok('B9 kedua unduhan rencana menyaring lewat cocokSaringKategori + daftar Master (satu aturan)', badan(d, 'export async function rencanaUntukExcel(').includes('cocokSaringKategori(r, filter, daftar)')
     && tanpaKomentar(sumber('lib/data/bba-laporan.ts')).includes('cocokSaringKategori(r, filter, daftarKelompok)'))
   ok('B9b daftar Rencana menyaring kelompok lewat nama hasil satu aturan, BUKAN LIKE di SQL',
