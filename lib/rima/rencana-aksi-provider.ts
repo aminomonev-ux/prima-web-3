@@ -3,10 +3,16 @@
 //
 // OWNERSHIP: modul admin (SUPER_ADMIN/ADMIN + app_access 'rencana_aksi').
 // rencana_aksi dibaca per tahun+level, TANPA filter per-user → guard
-// isRencanaAksiRole (G31) cukup. Tanpa status alur → tak ada inbox (count 0).
+// isRencanaAksiRole (G31) cukup. Inbox = sub kegiatan tahun berjalan yang dokumen RAB-nya
+// melebihi pagu Rencana Aksi (CONCEPT-renaksi-rab §22) — hanya bagi yang menu RAB-nya tidak ditutup.
 
 import { sql, sqlInt } from '@/lib/data/db';
 import { isRencanaAksiRole } from '@/lib/data/rencana-aksi-schemas';
+import { listRencanaAksi } from '@/lib/data/rencana-aksi';
+import { daftarRab } from '@/lib/data/renaksi-rab';
+import { petaIzinRenaksi } from '@/lib/renaksi/izin-server';
+import { rabMelebihiPagu } from '@/lib/renaksi/rab';
+import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import { z } from 'zod';
 
 export const isRencanaAksiRimaRole = (role: string, appAccess: string[] | null | undefined) =>
@@ -21,8 +27,17 @@ export type RencanaAksiSlot = z.infer<typeof RencanaAksiSlotSchema>;
 
 const ROW_CAP = 20;
 
-export async function rencanaAksiInboxCount(): Promise<{ label: string | null; aksi: string; count: number; total_nilai: number }> {
-  return { label: null, aksi: '', count: 0, total_nilai: 0 };
+export async function rencanaAksiInboxCount(role: string, userId: number): Promise<{ label: string | null; aksi: string; count: number; total_nilai: number }> {
+  const kosong = { label: null, aksi: '', count: 0, total_nilai: 0 };
+  if ((await petaIzinRenaksi(userId, role)).rab === 'TIDAK') return kosong;
+  const tahun = Number(tanggalHariIniWIB().slice(0, 4));
+  const [sub, dokumen] = await Promise.all([listRencanaAksi(tahun, 'sub-kegiatan'), daftarRab(tahun)]);
+  const lebih = rabMelebihiPagu(sub, dokumen);
+  if (!lebih.length) return kosong;
+  return {
+    label: `sub kegiatan dengan RAB melebihi pagu ${tahun}`, aksi: 'periksa di Rencana Aksi → RAB Sub Kegiatan',
+    count: lebih.length, total_nilai: lebih.reduce((a, x) => a + x.lebih, 0),
+  };
 }
 
 export async function runRencanaAksiQuery(

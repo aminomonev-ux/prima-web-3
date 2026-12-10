@@ -1,19 +1,20 @@
 'use client';
-// app/(dashboard)/admin/_panels/KartuJedaTugas.tsx — "Jeda tugas terjadwal" di tab Pemeliharaan (Pusat Kendali §7.1,
-// keputusan #10, Tahap 9). Untuk migrasi/pindah server: tugas terpilih tetap dipanggil Task Scheduler dan tetap berdenyut,
-// tapi pekerjaannya dilewati sampai tenggat. Penjaga tidak bisa dijeda.
+// app/(dashboard)/admin/_panels/KartuJedaTugas.tsx — "Jeda tugas terjadwal" di tab Tugas terjadwal (Pusat Kendali §7.1,
+// keputusan #10, Tahap 9; pindah dari Pemeliharaan 2026-12-07, §2.4b). Untuk migrasi/pindah server: tugas terpilih tetap
+// dipanggil Task Scheduler dan tetap berdenyut, tapi pekerjaannya dilewati sampai tenggat. Penjaga tidak bisa dijeda.
 import { useCallback, useEffect, useState } from 'react';
 import { Clock, PlayCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
-import { MIN_ALASAN_JEDA, PILIHAN_LAMA_JEDA_JAM, TAK_BISA_DIJEDA, type JedaCron } from '@/lib/admin/jeda-cron';
+import { MIN_ALASAN_JEDA, PILIHAN_LAMA_JEDA_JAM, type JedaCron } from '@/lib/admin/jeda-cron';
 import { labelLamaBeku } from '@/lib/security/pembekuan';
 
 interface Tugas { endpoint: string; label: string }
 
-export function KartuJedaTugas() {
+/** `onBerubah` — tabel tugas di atasnya ikut dimuat ulang sesudah jeda dipasang/dilepas. */
+export function KartuJedaTugas({ onBerubah }: { onBerubah?: () => void } = {}) {
   const [jeda, setJeda] = useState<JedaCron | null>(null);
   const [daftar, setDaftar] = useState<Tugas[]>([]);
   const [pilih, setPilih] = useState<Set<string>>(new Set());
@@ -43,14 +44,15 @@ export function KartuJedaTugas() {
       toast.success(berhasil);
       setPilih(new Set()); setAlasan('');
       await muat();
+      onBerubah?.();
     } finally { setSibuk(false); }
   }
 
   async function jedakan() {
     const ok = await confirmDialog({
       title: 'Jeda tugas terjadwal?',
-      message: `${pilih.size} tugas tidak mengerjakan apa pun selama ${labelLamaBeku(jam)}: ${[...pilih].map(label).join(', ')}.`
-        + '\n\nTask Scheduler tetap memanggilnya dan tab Tugas terjadwal menampilkannya kuning "dijeda". Sesudah tenggat tugasnya jalan lagi sendiri.',
+      message: `${pilih.size} tugas berhenti bekerja selama ${labelLamaBeku(jam)}: ${[...pilih].map(label).join(', ')}.`
+        + '\n\nTugas tetap dipanggil Task Scheduler dan tampil kuning "dijeda" di tabel di atas. Setelah waktunya habis, tugas berjalan lagi dengan sendirinya.',
       confirmLabel: 'Jeda',
       variant: 'danger',
     });
@@ -60,7 +62,7 @@ export function KartuJedaTugas() {
   async function lanjutkan() {
     const isi = await promptDialog({
       title: 'Lanjutkan tugas sekarang?',
-      message: 'Tugas yang dijeda mengerjakan lagi pada panggilan Task Scheduler berikutnya.',
+      message: 'Tugas yang dijeda akan bekerja lagi pada jadwal berikutnya.',
       label: 'Alasan (tercatat di Jejak Audit)', minLength: MIN_ALASAN_JEDA, maxLength: 500,
       confirmLabel: 'Lanjutkan', cancelLabel: 'Kembali',
     });
@@ -92,10 +94,10 @@ export function KartuJedaTugas() {
             ))}
           </div>
           <input className="ap-input" value={alasan} maxLength={500} onChange={(e) => setAlasan(e.target.value)}
-            placeholder="Alasan, mis. pindah server malam ini" aria-label="Alasan jeda" style={{ marginBottom: 8 }} />
+            placeholder="Alasan, misalnya pindah server malam ini" aria-label="Alasan jeda" style={{ marginBottom: 8 }} />
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--ap-fg2)' }}>
-              jalan lagi sendiri sesudah
+              berjalan lagi sendiri setelah
               <select className="ap-select" value={jam} onChange={(e) => setJam(Number(e.target.value))} aria-label="Lama jeda">
                 {PILIHAN_LAMA_JEDA_JAM.map((h) => <option key={h} value={h}>{labelLamaBeku(h)}</option>)}
               </select>
@@ -109,8 +111,7 @@ export function KartuJedaTugas() {
         </>
       )}
       <div style={{ fontSize: 11.5, lineHeight: 1.6, color: 'var(--ap-dim)', marginTop: 12 }}>
-        Tugas yang dijeda tetap dipanggil Task Scheduler dan tetap tercatat hidup, jadi tampil kuning, bukan merah. Penjaga
-        ({TAK_BISA_DIJEDA.length} tugas) tidak bisa dijeda: pemantau paling dibutuhkan saat aplikasi sedang dibongkar.
+        Tugas yang dijeda tetap tercatat hidup, jadi tampil kuning, bukan merah. Tiga tugas tidak bisa dijeda. Penjaga tidak bisa karena pemantauan paling dibutuhkan saat aplikasi sedang diperbaiki. Pencabutan akses berjangka dan pembatalan promosi kedaluwarsa juga tidak bisa, karena menjedanya sama dengan memperpanjang akses yang seharusnya sudah berakhir.
       </div>
     </div>
   );

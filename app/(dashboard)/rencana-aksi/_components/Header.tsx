@@ -12,6 +12,7 @@ import { beritahuKunciBerubah } from '../_lib/kunci-periode';
 import { apiDuplikasiTahun, apiGetLock, apiSetLock } from '../_lib/api';
 import ImportRenaksiModal from './ImportRenaksiModal';
 import { useIzinRenaksi } from '../_lib/izin';
+import { bolehTinggalkanHalaman } from '@/lib/shared/belum-tersimpan';
 
 // Sasaran portal modal: akar .ra-scope, BUKAN <body>. Modal harus keluar dari
 // <header> (backdrop-blur di sana memenjarakan position:fixed jadi sebesar kotak
@@ -23,7 +24,8 @@ const targetPortal = () => document.querySelector('.ra-scope') ?? document.body;
 interface Props {
   onToggleSidebar: () => void;
   selectedYear: number;
-  onYearChange: (y: number) => void;
+  /** Boleh async: shell bertanya dulu bila ada isian belum tersimpan (editor RAB). */
+  onYearChange: (y: number) => void | Promise<void>;
   username: string;
   role: string;
   initials: string;
@@ -39,6 +41,8 @@ export default function Header({
   username, role, initials, themePreference, onLogout, notify, onDataChanged,
 }: Props) {
   const router = useRouter();
+  // Tombol shell bukan <a href>, jadi jaring klik di `useIngatkanBelumTersimpan` tidak melihatnya.
+  const pindah = async (ke: string) => { if (await bolehTinggalkanHalaman()) router.push(ke); };
   const [dropOpen, setDropOpen] = useState(false);
   const dropRef = useRef<HTMLDivElement>(null);
 
@@ -52,6 +56,7 @@ export default function Header({
   const [dupOpen, setDupOpen] = useState(false);
   const [dupDari, setDupDari] = useState(selectedYear);
   const [dupKe, setDupKe] = useState(selectedYear + 1);
+  const [dupRab, setDupRab] = useState(false);
   const [dupBusy, setDupBusy] = useState(false);
   const [lockOpen, setLockOpen] = useState(false);
   const [lockBulan, setLockBulan] = useState(0);
@@ -61,6 +66,7 @@ export default function Header({
   const openDup = () => {
     setDupDari(selectedYear);
     setDupKe(Math.min(selectedYear + 1, YEAR_RANGE[YEAR_RANGE.length - 1]));
+    setDupRab(false);
     setDupOpen(true);
   };
 
@@ -73,10 +79,11 @@ export default function Header({
     if (dupBusy || dupDari === dupKe) return;
     setDupBusy(true);
     try {
-      const inserted = await apiDuplikasiTahun(dupDari, dupKe);
+      const { inserted, rab } = await apiDuplikasiTahun(dupDari, dupKe, dupRab);
       setDupOpen(false);
-      notify?.(`${inserted} indikator tersalin dari ${dupDari} ke ${dupKe} — realisasi mulai dari kosong`, 'success');
-      onYearChange(dupKe);
+      notify?.(`${inserted} indikator tersalin dari ${dupDari} ke ${dupKe} — realisasi mulai dari kosong`
+        + (rab ? `. ${rab.dokumen} dokumen RAB ikut disalin sebagai draf, pagu dokumennya dikosongkan${rab.dilewati ? ` (${rab.dilewati} dilewati)` : ''}.` : ''), 'success');
+      void onYearChange(dupKe);
     } catch (e) {
       notify?.((e as Error).message || 'Gagal duplikasi tahun', 'error');
     } finally { setDupBusy(false); }
@@ -135,7 +142,7 @@ export default function Header({
             <span className="font-semibold text-[#1D9E75]">Periode RKPD</span>
             <select
               value={selectedYear}
-              onChange={(e) => onYearChange(Number(e.target.value))}
+              onChange={(e) => { void onYearChange(Number(e.target.value)); }}
               className="ra-year-select"
             >
               {YEAR_RANGE.map((y) => (
@@ -196,7 +203,7 @@ export default function Header({
 
         {/* Tombol Menu — seragam dengan BLUD/PK shell */}
         <button
-          onClick={() => router.push('/menu')}
+          onClick={() => { void pindah('/menu'); }}
           className="ra-menu-btn hidden sm:inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer"
           style={{
             border: '1.5px solid var(--ra-menu-border, rgba(0,0,0,0.15))',
@@ -250,7 +257,7 @@ export default function Header({
                      style={{ color: 'var(--ra-text-muted, #94A3B8)' }}>{roleLabel}</div>
               </div>
               <button
-                onClick={() => { setDropOpen(false); router.push('/profil'); }}
+                onClick={() => { setDropOpen(false); void pindah('/profil'); }}
                 className="ra-dd-item w-full flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium transition-colors text-left cursor-pointer"
                 style={{ color: 'var(--ra-text, #1E293B)' }}
               >
@@ -319,6 +326,13 @@ export default function Header({
               {dupDari === dupKe && (
                 <p className="text-[11px] text-[#E24B4A] font-medium">Tahun sumber dan tujuan harus berbeda.</p>
               )}
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
+                <input type="checkbox" className="mt-0.5" checked={dupRab} onChange={(e) => setDupRab(e.target.checked)} />
+                <span>
+                  <strong className="font-semibold text-slate-700">Ikut salin dokumen RAB</strong> sebagai draf. Pagu dokumennya dikosongkan,
+                  karena pagu tahun baru belum tentu sama.
+                </span>
+              </label>
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
                 <PrimaButton variant="ghost" size="sm" onClick={() => setDupOpen(false)}>Batal</PrimaButton>
                 <PrimaButton variant="purple" size="sm" disabled={dupBusy || dupDari === dupKe} onClick={() => { void handleDuplikasi(); }}>

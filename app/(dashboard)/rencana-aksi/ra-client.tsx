@@ -9,6 +9,7 @@ import Header from './_components/Header';
 import MainDashboard from './_components/MainDashboard';
 import DataEntryForm from './_components/DataEntryForm';
 import CetakPanel from './_components/CetakPanel';
+import RabPanel from './_components/RabPanel';
 import { QuarterModal, DetailModal, ResetRealisasiModal } from './_components/Modals';
 import MatrixBulananModal from './_components/MatrixBulananModal';
 import PilihTampilanSub from './_components/PilihTampilanSub';
@@ -23,6 +24,10 @@ import type { InfoBeku } from '@/lib/security/beku';
 import { KunciMenu } from '@/components/ui/KunciTulis';
 import { bolehEdit as bolehEditRenaksi, type MenuRenaksi, type PetaIzinRenaksi } from '@/lib/renaksi/peran';
 import { IzinRenaksiProvider, sebabLihat } from './_lib/izin';
+import { bolehTinggalkanHalaman, lepaskanPengingat } from '@/lib/shared/belum-tersimpan';
+
+type Mode = 'dashboard' | 'data-entry' | 'cetak' | 'rab';
+const MENU_MODE: Partial<Record<Mode, MenuRenaksi>> = { 'data-entry': 'data-entry', cetak: 'cetak', rab: 'rab' };
 
 // Remah jalan untuk dua tampilan Sub Kegiatan — menegaskan bahwa keduanya berada
 // DI DALAM satu menu, bukan tempat terpisah, dan menyediakan jalan pulang yang
@@ -48,7 +53,7 @@ interface Props {
   themePreference: 'dark' | 'light';
   initialTahun: number;
   initialLevel: RaLevel;
-  initialMode: 'dashboard' | 'data-entry' | 'cetak';
+  initialMode: Mode;
   initialRows: RaRow[];
   /** P5 — keterangan pembekuan, diselesaikan di page.tsx. */
   beku: InfoBeku;
@@ -74,8 +79,10 @@ export default function RaClient({
   const [tahun, setTahun]   = useState(initialTahun);
   const [level, setLevel]   = useState<RaLevel>(initialLevel);
   // Menu tertutup tidak bisa dibuka lewat ?mode= (alamat lama/bookmark) — jatuh ke Indikator, pintu modul.
-  const [mode, setMode]     = useState<'dashboard' | 'data-entry' | 'cetak'>(
-    (initialMode === 'data-entry' && izin['data-entry'] === 'TIDAK') || (initialMode === 'cetak' && izin.cetak === 'TIDAK') ? 'dashboard' : initialMode);
+  const [mode, setMode]     = useState<Mode>(() => {
+    const menu = MENU_MODE[initialMode];
+    return menu && izin[menu] === 'TIDAK' ? 'dashboard' : initialMode;
+  });
   const [rows, setRows]     = useState<RaRow[]>(initialRows);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -174,7 +181,9 @@ export default function RaClient({
     }
   }, [notify]);
 
+  // Editor RAB menahan isian di form sampai Simpan; tiap perpindahan lewat shell bertanya dulu.
   const handleYearChange = async (newYear: number) => {
+    if (!(await bolehTinggalkanHalaman('Ganti tahun?'))) return;
     setTahun(newYear);
     setSelectedSasaran(''); setSelectedProgram(''); setSelectedKegiatan(''); setSelectedSubKegiatan(''); setSelectedIndicator('');
     await reloadRows(newYear, level);
@@ -182,6 +191,7 @@ export default function RaClient({
   };
 
   const handleSelectMenu = async (m: RaLevel) => {
+    if (!(await bolehTinggalkanHalaman('Pindah menu?'))) return;
     setMode('dashboard');
     setLevel(m);
     setSelectedSasaran(''); setSelectedProgram(''); setSelectedKegiatan(''); setSelectedSubKegiatan(''); setSelectedIndicator('');
@@ -193,7 +203,7 @@ export default function RaClient({
   };
 
   const handleSelectDataEntry = async (m: RaLevel) => {
-    if (!bukaMenu('data-entry')) return;
+    if (!bukaMenu('data-entry') || !(await bolehTinggalkanHalaman('Pindah menu?'))) return;
     setMode('data-entry');
     setLevel(m);
     setSelectedSasaran(''); setSelectedProgram(''); setSelectedKegiatan(''); setSelectedSubKegiatan(''); setSelectedIndicator('');
@@ -214,13 +224,21 @@ export default function RaClient({
     notify(`Membuka "${activeRow.indikator}" di Data Entry — target & jenis diubah di sini`, 'info');
   };
 
-  const handleSelectCetak = () => {
-    if (!bukaMenu('cetak')) return;
+  const handleSelectCetak = async () => {
+    if (!bukaMenu('cetak') || !(await bolehTinggalkanHalaman('Pindah menu?'))) return;
     setMode('cetak');
     setSubView('pilih');
     setFokusEditId(null);
     setIsSidebarOpen(false);
     notify('Mode Cetak Gabungan aktif', 'info');
+  };
+
+  const handleSelectRab = () => {
+    if (!bukaMenu('rab')) return;
+    setMode('rab');
+    setSubView('pilih');
+    setFokusEditId(null);
+    setIsSidebarOpen(false);
   };
 
   // handleChangeJenis dihapus: Jenis kini hanya diubah dari Data Entry, lewat form
@@ -266,11 +284,15 @@ export default function RaClient({
     setIsResetOpen(true);
   };
 
-  const handleLogout = async () => {
+  // Bertanya SEBELUM sesi dimatikan, lalu melepas pengingat: terbalik, "tetap di sini" = tertinggal di
+  // halaman yang Simpan-nya 401.
+  async function handleLogout() {
+    if (!(await bolehTinggalkanHalaman())) return;
     await fetch('/api/auth/logout', { method: 'POST' });
+    lepaskanPengingat();
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Keluar wajib muat ulang penuh: sisa sesi ikut terbuang
     window.location.href = '/login';
-  };
+  }
 
   return (
     <IzinRenaksiProvider peta={izin} role={role}>
@@ -507,9 +529,11 @@ export default function RaClient({
         viewMode={mode}
         onSelectMenu={handleSelectMenu}
         onSelectDataEntry={handleSelectDataEntry}
-        onSelectCetak={handleSelectCetak}
+        onSelectCetak={() => { void handleSelectCetak(); }}
+        onSelectRab={handleSelectRab}
         bukaDataEntry={bukaMenu('data-entry')}
         bukaCetak={bukaMenu('cetak')}
+        bukaRab={bukaMenu('rab')}
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         collapsed={isSidebarCollapsed}
@@ -526,7 +550,7 @@ export default function RaClient({
           role={role}
           initials={initials}
           themePreference={themePreference}
-          onLogout={handleLogout}
+          onLogout={() => { void handleLogout(); }}
           notify={notify}
           onDataChanged={() => { void reloadRows(tahun, level); }}
         />
@@ -610,6 +634,12 @@ export default function RaClient({
         {/* Content */}
         {mode === 'cetak' ? (
           <CetakPanel tahun={tahun} notify={notify} />
+        ) : mode === 'rab' ? (
+          <KunciMenu boleh={ubahMenu('rab')} sebab={sebabLihat('rab')}>
+            <RabPanel key={tahun} tahun={tahun} bolehUbah={ubahMenu('rab')} notify={notify} namaSaya={username}
+              izinFinal={!bukaMenu('rab-final') ? 'tutup' : ubahMenu('rab-final') ? 'ubah' : 'lihat'}
+              bolehBukaFinal={isAdminTools && ubahMenu('rab-final')} />
+          </KunciMenu>
         ) : mode === 'data-entry' ? (
           <KunciMenu boleh={ubahMenu('data-entry')} sebab={sebabLihat('data-entry')}>
           <DataEntryForm

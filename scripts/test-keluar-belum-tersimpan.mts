@@ -83,11 +83,21 @@ const PASANGAN: Record<string, string> = {
   'app/(dashboard)/blud/dpa/dpa-client.tsx':               'app/(dashboard)/blud/blud-shell.tsx',
   'app/(dashboard)/blud/pergeseran/pergeseran-client.tsx': 'app/(dashboard)/blud/blud-shell.tsx',
   // Sejak Pusat Kendali Tahap 1 (U1) kepala Admin memakai lencana profil bersama.
+  // Memegang pengingat untuk DUA tampilannya: berkas orang & tabel orang × menu (`TabelOrangModul`
+  // melapor lewat `onKotor` sejak pindah dari tab Peran, 2026-12-07 — slot pengingatnya satu).
   'app/(dashboard)/admin/_panels/TabPusatAkses.tsx':       'components/ui/UserBadge.tsx',
-  // Pusat Kendali W6 — tabel orang × menu di tab Peran.
-  'app/(dashboard)/admin/_panels/TabelOrangModul.tsx':     'components/ui/UserBadge.tsx',
   // Lembar keputusan anggaran BBA (CONCEPT-bba-revamp-alur §3.2) — Keluar & Menu lewat lencana profil bersama.
   'app/(dashboard)/buku-besar-aset/buku-besar-aset-client.tsx': 'components/ui/UserBadge.tsx',
+  // Editor RAB sub kegiatan (CONCEPT-renaksi-rab §10.3) — Renaksi punya kepala halaman sendiri.
+  'app/(dashboard)/rencana-aksi/_components/RabEditor.tsx': 'app/(dashboard)/rencana-aksi/ra-client.tsx',
+}
+// B2b — Menu & Ganti Password di kepala Renaksi bukan <a href>; tanpa bertanya, isian editor RAB hilang diam-diam.
+{
+  const header = kode('app/(dashboard)/rencana-aksi/_components/Header.tsx')
+  cek('B2b Header Renaksi: Menu & Ganti Password lewat pindah() yang bertanya dulu',
+    urut(badan(header, 'const pindah = async'), 'if (await bolehTinggalkanHalaman()) router.push(ke)')
+    && header.includes("void pindah('/menu')") && header.includes("void pindah('/profil')")
+    && !header.includes("router.push('/menu')") && !header.includes("router.push('/profil')"))
 }
 {
   const pemakai = SUMBER.filter(p => kode(p).includes('useIngatkanBelumTersimpan(')).sort()

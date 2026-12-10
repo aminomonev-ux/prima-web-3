@@ -345,6 +345,141 @@ cara mengaturnya:
 - Simpan borongan `PUT /api/admin/menu-access/orang`: baris `users` dikunci dulu (id menaik) baru kunci `menu_access`,
   urutan yang sama dengan Simpan berkas orang; satu basi = seluruhnya batal.
 
+#### 2.4a Gabungan 7 Des: semua yang menyangkut ORANG ada di Pusat Akses (nol migrasi, nol endpoint)
+
+**Masalahnya.** Sesudah Tahap 2 ada dua pintu bernama "orang" di dua menu: berkas orang di Pusat Akses, dan tabel
+orang × menu di tab Peran → "Per orang". Keduanya menulis ke tempat yang sama (`menu_user_access`) lewat aturan sel yang
+sama; yang berbeda hanya arah melihatnya. Pemilik bertanya "bedanya apa?" — pertanyaan itu sendiri temuannya. Tab
+bernama Peran juga membuka layar "Per orang" sebagai bawaan, padahal route tabelnya khusus SUPER_ADMIN (ADMIN yang
+membuka tab Peran mendapat "Akses ditolak").
+
+**Yang berubah.**
+- **Pusat Akses punya dua tampilan**: "Satu orang" (berkas: satu orang, semua modul) dan "Semua orang" (tabel W6: satu
+  modul, semua orang). **Tab Peran tinggal aturan bawaan peran**, dengan satu baris penunjuk + tautan "Tabel semua
+  orang" (hanya untuk SUPER_ADMIN).
+- **Tautan dua arah.** Nama di tabel membuka berkas orangnya; "Bandingkan di tabel" di kartu modul membuka tabel modul
+  itu.
+- **Kartu modul dilipat.** Ringkasan modul selalu tampil dan menu yang diatur khusus selalu dijabarkan; menu yang ikut
+  peran dilipat jadi "n menu lain ikut peran" (tombol ATUR n MENU / TUTUP RINCIAN). Baris yang baru dikembalikan ke
+  "Ikut peran" tetap tampil sampai disimpan (`menuDijabarkan` membaca draf DAN yang tersimpan). W7 "menu langsung
+  terbuka" diganti aturan ini: yang ditolak W7 adalah menu *tersembunyi tanpa ringkasan*, bukan lipatan.
+- **Saringan "Yang berbeda dari perannya (n)"** di berkas: modul yang pintunya diberikan per orang atau punya menu
+  khusus (`modulBerbeda`). Bawaannya "Semua modul" — memberi akses modul tetap pekerjaan utama layar ini.
+- **Daftar orang menyebut "n khusus"** (jumlah baris `menu_user_access` orang itu), di daftar kiri dan di tabel.
+- **Kalimat ringkasan.** "Tidak ada yang bisa diubah · ikut peran" terbaca seperti "layar ini terkunci"; kini "Lihat
+  saja: 5 menu · semuanya ikut peran".
+
+**Yang dijaga.**
+- **Satu pengingat belum-tersimpan untuk dua tampilan.** Slot pengingat `belum-tersimpan.ts` satu per halaman; dua hook
+  di satu tab saling menghapus pesan. Tabel berhenti memasang hook sendiri dan melapor ke induk (`onKotor`); yang
+  berbicara tampilan yang sedang di layar.
+- **Tiap perpindahan bertanya dulu** lewat `bolehTinggalkanHalaman`: ganti tampilan, pilih orang lain di daftar kiri,
+  klik nama di tabel, SETUJUI permintaan (memuat berkas menyetel ulang draf), dan **pindah bagian lewat rel Admin**.
+  Tiga yang terakhir dulu membuang isian tanpa bertanya — tombol rel bukan `<a href>`, jadi jaring klik tidak
+  melihatnya.
+- **Ganti tampilan = berkas dimuat ulang** (`segar`). Tabel bisa baru saja menulis izin orang yang sedang dibuka;
+  berkas dengan sidik lama akan ditolak 409 saat disimpan.
+- Tampilan dipegang `admin-client` (alasan yang sama dengan `pilihOrang`): pintasan ATUR dari Tinjauan / Pemeriksaan /
+  Insiden selalu membuka "Satu orang".
+
+**Sengaja tidak.** Server tidak berubah selain satu subkueri hitung di daftar orang. Excel "Siapa bisa apa", simpan
+borongan, kunci, dan audit apa adanya. Antrean permintaan akses tetap di tampilan "Satu orang" (menyetujui = membuka
+berkas orangnya); tampilan "Semua orang" hanya menyebut jumlah yang menunggu.
+
+Regresi: `test-pusat-kendali-tahap2.mts` bagian B12–B18 & C13–C24, `test-keluar-belum-tersimpan.mts` B1.
+
+#### 2.4b Rel diringkas 7 Des: 16 menu jadi 10 (nol migrasi, nol endpoint)
+
+**Masalahnya.** Rel Admin 16 baris dalam 5 kelompok — lebih panjang dari layar laptop kantor, dan beberapa baris hanya
+berbeda sudut pandang atas hal yang sama.
+
+**Bentuknya.** Yang digabung **wadahnya saja**: `Tab` di `admin-client.tsx` tetap enam belas tujuan, jadi semua pintasan
+(`setTab('pemeliharaan')`, `keTab` temuan Pemeriksaan, tombol ATUR) mendarat di tempat yang sama dan isi tiap tab tidak
+disentuh. Satu baris rel (`MenuRel`) memegang satu atau beberapa tujuan (`subs`); kalau lebih dari satu, tujuannya
+dipilih lewat deret tombol di atas isi.
+
+| Rel baru | Tujuan di dalamnya | Dulu |
+|---|---|---|
+| **Pusat Akses** | Satu orang · Semua orang · Tinjauan · Promosi | Pusat Akses, Tinjauan, Promosi Peran |
+| **Peran** | — | Peran |
+| **Sakelar & Pemeliharaan** | Sakelar · Pemeliharaan | Sakelar, Pemeliharaan |
+| **Pemeriksaan** | satu halaman: temuan di atas, Status di bawah | Pemeriksaan, Status |
+| **Tugas terjadwal** | + kartu Jeda tugas terjadwal | Tugas terjadwal (Jeda dulu di Pemeliharaan) |
+| **Drive & Backup** | — | Drive & Backup |
+| **Sesi Aktif**, **Insiden**, **Jejak Audit** | — | sama |
+| **Komunikasi** | Pengumuman · Email · RIMA | Broadcast, Email, RIMA |
+
+Kelompok rel jadi empat: Akun & Akses · Aplikasi & Sistem · Keamanan · Lainnya.
+
+**Keputusan pemilik (7 Des).** Keamanan (Sesi Aktif, Insiden, Jejak Audit) **tidak** digabung — tiga pertanyaan
+berbeda, dibuka saat ada masalah. Peran **tidak** masuk Pusat Akses — aturan vs orang (§2.4a). Promosi ikut masuk Pusat
+Akses.
+
+**Yang dijaga.**
+- **Lencana tetap di rel.** Pusat Akses = antrean akses + permohonan promosi yang menunggu (Promosi tidak punya baris
+  rel sendiri lagi; `PromotionRequestsPanel` melapor lewat `onJumlahMenunggu`). Pemeriksaan & Insiden apa adanya.
+- **Deret tombol bertanya dulu** (`pilihSub` → `bolehTinggalkanHalaman`), sama dengan rel. Sakelar Satu/Semua orang
+  pindah dari `TabPusatAkses` ke deret itu; berkas & daftar orang dimuat ulang oleh efek yang ikut `tampilan`.
+- **Jeda di tempat akibatnya terlihat.** Kartu Jeda pindah ke Tugas terjadwal dan memuat ulang tabel di atasnya; teks
+  P1 Pemeliharaan menunjuk ke sana.
+- **"Buka Status"** dari temuan menggulir ke bagian Status di halaman yang sama (`#ap-status`).
+- **`sa` per tujuan.** Tujuan khusus Super Admin tidak ditawarkan ke peran lain dan menu tanpa tujuan tidak digambar.
+  Ini jaring kedua: `/admin` sendiri khusus SUPER_ADMIN (`page.tsx` + `proxy.ts`).
+- **RIMA** (`module-menus.ts`): sepuluh menu, tujuan di dalam kurung — dicocokkan `test-tahap-16.mts`.
+
+Regresi: `test-pusat-kendali-tahap2.mts` C25–C32; `test-pusat-kendali-tahap1/3/7/9`, `test-tahap-4/5/8/11/16`,
+`test-pemeliharaan-keluar`, `test-drive-terpusat` disesuaikan ke bentuk rel baru.
+
+#### 2.4c Perapian kalimat layar (7 Des)
+
+Permintaan pemilik: kalimat informasi di semua menu Pusat Kendali memakai bahasa Indonesia yang baik dan terdengar
+sehari-hari. ±870 kalimat dari 22 layar dan 14 berkas aturan dikumpulkan lalu dibaca; ±150 dibetulkan. Pegangannya:
+
+- **Bahasa Indonesia, bukan campuran.** STATUS KEAMANAN (dulu SECURITY STATUS OVERVIEW), DAFTAR PERIKSA KEAMANAN,
+  STATISTIK SESI, STATUS PENGGUNA, Pengumuman (dulu Broadcast), PERISTIWA / RINCIAN / JUDUL di kepala tabel.
+- **Tanpa singkatan dan lambang**: "Contoh:" / "misalnya" (dulu "Mis."), "dan" (dulu "&"), kalimat utuh (dulu "→", "≤").
+- **Satu kalimat satu gagasan.** Titik koma dan titik dua yang menyambung dua kalimat dipecah.
+- **Istilah dalam diganti kata kerja sehari-hari**: "bahan latihan RIMA" (dulu dataset training), "tugas" (dulu cron),
+  "pembersihan data lama" (dulu retensi), "dilaporkan" (dulu dikabarkan), "notifikasi" (dulu lonceng), "otomatis"
+  (dulu dengan sendirinya), "akses" (dulu wewenang, di kalimat penjelas), "orang ini" (dulu ia).
+- **Tanpa pembenaran panjang.** Kalimat yang menjelaskan alasan rancangan dipendekkan jadi akibatnya bagi pengguna.
+
+Nama yang memang nama (Task Scheduler, HSTS, nama berkas dan variabel `.env.local`) tetap. Kalimat untuk pengguna
+biasa di luar Pusat Kendali (modal pemeliharaan di tiap tab) tidak disentuh selain pesan bawaan keluar otomatis.
+
+#### 2.4d Email akun opsional + tombol Admin Panel (7 Des, mig `migration-users-email-opsional.sql`)
+
+**Email.** Di edisi kantor email tidak dipakai untuk masuk (login lewat username), pengiriman email tidak terpasang,
+dan reset kata sandi lewat Super Admin — tetapi `users.email` `NOT NULL`, jadi admin terpaksa mengarang alamat ("-"
+ditolak format). Keputusan pemilik: **kolom boleh kosong** (cara A), bukan alamat karangan otomatis.
+
+- Migrasi hanya melonggarkan kolom ke `NULL`. Indeks uniknya tetap: MySQL mengizinkan banyak `NULL`, jadi email yang
+  **diisi** tetap tidak boleh kembar. Tidak ada baris yang diubah.
+- `AdminUserCreateBodySchema`: kosong / tidak dikirim = tanpa email; yang diisi tetap harus berformat email (≤ 100
+  huruf). Route menulis `NULL` dan melewati pemeriksaan kembar. Kalau migrasinya belum dijalankan, route menjawab 409
+  `MIGRASI_BELUM` yang menyebut nama berkasnya — bukan 500 tanpa sebab.
+- Layar: "Email (opsional)", tombol Buat akun cukup menunggu username; berkas orang menulis "tanpa email", Kelola User
+  (Usulan) menulis "—". Token login tetap berbentuk string (`user.email ?? ''`).
+- Pembaca email lain sudah menyaring kosong sejak awal (email promosi, pencocokan pemegang folder Drive di Tinjauan).
+- **Kalau suatu saat email dibutuhkan lagi** (aplikasi dibuka untuk umum): wajibkan lagi di skema & modal, minta akun
+  yang kosong melengkapi, baru kunci kolomnya `NOT NULL`. Kolom dan fitur emailnya tidak dibuang.
+
+**Tombol.** Reset `.ap-body * { padding: 0 }` sekuat `.btn-prima` (satu kelas) dan dimuat belakangan, jadi menelan
+padding PrimaButton ukuran biasa di SELURUH Admin Panel (Batal, Buat akun, Simpan). Ukuran sm/lg selamat karena
+aturannya dua tingkat. Satu baris `.ap-body .btn-prima:not([data-size])` mengembalikannya.
+
+Regresi: `npx tsx --env-file=.env.local scripts/test-email-opsional.mts` (31; bagian C MySQL di transaksi ROLLBACK).
+
+#### 2.4e Halaman Pemeriksaan: kartu hanya untuk yang perlu dilihat (7 Des, nol migrasi/endpoint)
+
+Dulu ke-15 pemeriksaan digambar sebagai kartu setinggi isinya dalam satu kisi dua kolom. Satu kartu berincian
+panjang meninggalkan ruang kosong di bawah kartu sebarisnya, dan belasan paragraf "bersih" menenggelamkan yang
+perlu dibaca. Kini per golongan: temuan merah/kuning tetap kartu (sebaris sama tinggi, `align-items: stretch`),
+yang bersih jadi **daftar satu baris per butir** ("Tidak ada masalah · n pemeriksaan") yang rinciannya dibuka per
+baris. Isi kartu dan isi baris SATU komponen (`IsiTemuan`) — pintasan "Buka …" tidak ditulis dua kali.
+Sumber "backup terakhir" di temuan Backup database ikut dibetulkan: lihat `CONCEPT-drive-terpusat.md` §21.
+Regresi: `test-backup-tahan-boot.mts` bagian F.
+
 **W9. Ganti peran tidak lagi menghapus diam-diam. (K)**
 - **Aturan tetap.** Pengaturan khusus melekat pada jabatan, jadi ganti peran tetap membersihkannya (keputusan lama).
 - **Yang berubah.** Sebelum Simpan, spanduk menyebut tiap menu khusus yang akan hilang beserta hasilnya di peran
@@ -532,11 +667,17 @@ Angka ambang **tidak ditulis di repo**.
 | A5 | Sakelar dimatikan-dinyalakan berulang | `CONFIG_UPDATE` (`app_status_*`), `PEMELIHARAAN_KELUAR` | Sedang |
 | A6 | Penyalahgunaan yang sudah dikenali modulnya | `RIMA_QUERY_ABUSE`, `BRUTE_FORCE`, `PROMOTION_BAD_*` | Sedang |
 | A7 | **Baru:** Super Admin baru lahir (bootstrap/promosi ke SA) | `PROMOTION_BOOTSTRAP_SUPER_ADMIN`, `ROLE_CHANGE` ke SA | Tinggi, selalu dikabarkan |
+| A8 | **Baru (audit 6 Des):** pemantau dilonggarkan — aturan dimatikan, ambang dinaikkan, jendela dipendekkan, masa tenang / abaikan A3 / selang lonceng dipanjangkan | `PENJAGA_ATURAN_UBAH` berpenanda `[MELONGGARKAN: …]` | Tinggi, selalu dikabarkan |
 
 Catatan per aturan:
 - A3 bisa sah (cetak akhir bulan), jadi hanya kabar, dengan tombol "abaikan akun ini 7 hari".
 - Tingkat naik satu bila dua aturan berbeda menyala untuk akun yang sama dalam satu jendela.
 - A7 bergantung pada J3; tanpa kolom yang dilebarkan, peristiwanya tidak pernah ada.
+- A8 menutup celah §5.2 ("menaikkan ambang diam-diam adalah cara termudah membutakan pemantau"): dulu perubahan ambang
+  hanya tercatat di Jejak Audit tanpa lonceng. Arah perubahan dihitung route (`longgarAtur`) dan ditulis sebagai penanda di
+  depan kalimat audit (`detailAturUbah`), jadi A8 tidak menebak dari angka; mengetatkan tidak dihitung. A8 sendiri tidak
+  bisa dimatikan — kalau bisa, mematikannya adalah pelonggaran yang tidak terlihat. Penanganan dugaan
+  (`PENJAGA_INSIDEN_UBAH`) tetap tidak dipantau.
 
 ### 6.3 Satu dugaan, satu baris
 
@@ -567,7 +708,7 @@ Catatan per aturan:
   `WEWENANG_KHUSUS` (W1), atau satu orang diubah ≥ ambang kali dalam jendela. Kelahiran Super Admin diambil A7, bukan A4
   juga (satu peristiwa tidak boleh menaikkan tingkat dirinya sendiri).
 - **A5** = `CONFIG_UPDATE` berisi `app_status_* = ` (Sakelar) atau `PEMELIHARAAN_KELUAR`; tulisan cron (tanpa pelaku) tidak.
-- **A7** tidak bisa dimatikan, tanpa ambang, dan tidak pernah ditenangkan.
+- **A7** dan **A8** (`tetap`) tidak bisa dimatikan, tanpa ambang, dan tidak pernah ditenangkan.
 - **Naik tingkat**: aturan LAIN yang masih terbuka untuk akun sama dengan jendela berjarak ≤ 60 menit.
 - **Masa tenang** dihitung dari `ditangani_pada`; A3 yang Diabaikan ditahan `abaikanA3Hari` (bawaan 7).
 - **Status**: BARU → DIPERIKSA/SELESAI/DIABAIKAN, DIPERIKSA → SELESAI/DIABAIKAN; yang ditutup tidak dibuka lagi (sinyal
@@ -721,7 +862,7 @@ Prinsip tiap tahap:
 | **4 — Izin per menu: fondasi + E-Anggaran** ✅ 3 Des | `lib/akses/aturan-menu.ts` + uji pemindai route generik (§13.1), lalu E-Anggaran (9 menu §13.2) + tugasnya | nol | tiap route tulis E-Anggaran berpagar menu; uji pembanding: semua peran tetap EDIT seperti sebelumnya | Tahap 2 (layar pengaturannya) |
 | **5 — Izin per menu: modul lain** | 5a Renaksi ✅ 3 Des · 5b Usulan ✅ 3 Des (panel alur berlantai peran) · 5c IKI ✅ 3 Des · 5d LKJIP ✅ 3 Des — tiap modul satu commit & satu pemasangan, membawa tugas W8-nya | nol | sama seperti Tahap 4, per modul | Tahap 4 |
 | **6 — Wewenang & Dashboard** | 6a Dashboard per kartu ✅ 3 Des · 6b W1 + W5 ✅ 3 Des — W1 `WEWENANG_KHUSUS` (tampil di berkas orang & tab Peran + uji pemindai), W5 (pemegang folder Drive di Tinjauan), Dashboard per kartu (§13.2, keputusan #7) | nol | Pusat Akses menyebut wewenang khusus; kartu Dashboard tunduk aturan "sengaja ditutup" | Tahap 5 (menu Laporan/Cetak semua modul) |
-| **7 — Penjaga fase 1** ✅ 4 Des | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A7 | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
+| **7 — Penjaga fase 1** ✅ 4 Des | `penjaga_insiden`, cron penjaga, golongan pantau, tab Insiden (menyerap Monitor), pengaturan ambang, aturan A1a–A8 (A8 susulan audit 6 Des) | `migration-penjaga-insiden.sql` + indeks audit **WAJIB sebelum kode**; Task Scheduler baru `penjaga` tiap 2 menit | dugaan tercatat satu baris per akun; lonceng SA untuk Tinggi | Tahap 1 (§5.1, J3), 3 (denyut), 6 (W1 untuk A4) |
 | **8 — Bekukan penyimpanan** ✅ 4 Des | §7.1, pintasan dari Insiden (catatan §7.1a) | nol | tulis 503 `MODUL_BACA_SAJA`, baca/cetak tetap jalan, kembali sendiri saat tenggat | Tahap 7 |
 | **9 — Pelengkap** ✅ 4 Des | K6, J2, J1 Excel, R1, R2, jeda tugas terjadwal | nol (build ulang saja) | berkas BBA ditahan terlihat dari Admin; jeda tampil kuning, berhenti sendiri di tenggat | — |
 | nanti | Fase 3/4 Penjaga, TOTP SA, uji pulihkan cadangan, satukan pengubah PDF | butuh Nginx / keputusan baru | | |

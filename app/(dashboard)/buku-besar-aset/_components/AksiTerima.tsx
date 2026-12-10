@@ -97,7 +97,7 @@ export function PanelAntrean({ c, bolehUbah, kunciMuat, onTersimpan }: { c: Warn
 
 function ModalTempatkan({ c, p, lokasi, onTutup, onTersimpan }: { c: WarnaBba; p: AntreanTerima; lokasi: BbaLokasi[]; onTutup: () => void; onTersimpan: () => void }) {
   // Golongan awal dari kelompok KIB jenis kategorinya (Master Kategori); tetap bisa diganti petugas.
-  const golonganSaran = golonganDariKelompokKib(p.kelompok_kib);
+  const golonganSaran = p.golongan_saran ?? golonganDariKelompokKib(p.kelompok_kib);
   const [f, setF] = useState({ golongan: (golonganSaran ?? 'B') as Golongan, nama_resmi: (p.barang_nama ?? p.uraian).toUpperCase().slice(0, 255), nama: '', jumlah: p.sisa, lokasi: '', kondisi: 'B' as Kondisi, catatan: '' });
   const [sibuk, setSibuk] = useState(false);
   const inp = gayaInput(c), label = gayaLabel(c);

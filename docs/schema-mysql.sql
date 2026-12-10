@@ -15,7 +15,7 @@
 CREATE TABLE IF NOT EXISTS users (
   id                  INT             NOT NULL AUTO_INCREMENT PRIMARY KEY,
   username            VARCHAR(50)     NOT NULL UNIQUE,
-  email               VARCHAR(100)    NOT NULL UNIQUE,
+  email               VARCHAR(100)    NULL DEFAULT NULL UNIQUE,  -- opsional sejak migration-users-email-opsional.sql; yang diisi tetap unik
   password_hash       VARCHAR(255)    NOT NULL,
   nama_lengkap        VARCHAR(100)    DEFAULT NULL,
   role                VARCHAR(50)     NOT NULL DEFAULT 'UMUM',
@@ -1173,6 +1173,56 @@ CREATE TABLE IF NOT EXISTS renaksi_pagu_perubahan (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Tahun Rencana Aksi yang sudah memasuki babak Pagu Perubahan (Murni dibekukan)';
 
+-- RAB sub kegiatan (migration-renaksi-rab.sql) — docs/konsep/renaksi/CONCEPT-renaksi-rab.md.
+-- Nama program/kegiatan/sub kegiatan ikut ditulis saat entitas Renaksi berganti nama (jalarkanNamaRab).
+CREATE TABLE IF NOT EXISTS renaksi_rab (
+  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tahun         SMALLINT UNSIGNED NOT NULL,
+  program       VARCHAR(255) NOT NULL,
+  kegiatan      VARCHAR(255) NOT NULL DEFAULT '',
+  sub_kegiatan  VARCHAR(255) NOT NULL,
+  judul         VARCHAR(200) NOT NULL DEFAULT '' COMMENT 'Nama rangkaian kegiatan; kosong = RAB utama sub kegiatan',
+  jenis         ENUM('MURNI','PERUBAHAN') NOT NULL DEFAULT 'MURNI',
+  sumber        VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'Sumber dana; kosong = tidak dibedakan',
+  pagu          BIGINT NULL COMMENT 'Pagu dokumen (Rp); NULL = belum diisi',
+  status        ENUM('DRAFT','FINAL') NOT NULL DEFAULT 'DRAFT',
+  catatan       VARCHAR(500) NULL,
+  version       INT NOT NULL DEFAULT 0,
+  final_pada    DATETIME NULL,
+  final_oleh    INT NULL,
+  created_by    INT NULL,
+  updated_by    INT NULL,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_rab_tahun_sub (tahun, sub_kegiatan(100)),
+  CONSTRAINT fk_rab_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT fk_rab_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT fk_rab_final_oleh FOREIGN KEY (final_oleh) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Dokumen RAB sub kegiatan Rencana Aksi (satu sub kegiatan boleh banyak dokumen)';
+
+CREATE TABLE IF NOT EXISTS renaksi_rab_baris (
+  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  rab_id        INT UNSIGNED NOT NULL,
+  urutan        INT NOT NULL,
+  uid           CHAR(12) NOT NULL DEFAULT '' COMMENT 'Identitas baris lintas simpanan (a-z0-9), unik per dokumen - bahan penggabungan bentrok',
+  tipe          ENUM('KELOMPOK','RINCIAN') NOT NULL,
+  tingkat       TINYINT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Kedalaman baris KELOMPOK, 1 = teratas (rincian selalu 1)',
+  uraian        VARCHAR(500) NOT NULL,
+  rekening_kode VARCHAR(64) NULL COMMENT 'Kode rekening belanja; teks, dari Master Akun atau ketikan',
+  rekening_nama VARCHAR(255) NULL,
+  koefisien     JSON NULL COMMENT '[{"n":240,"s":"orang"},{"n":3,"s":"kali"}], maks 4 faktor; NULL = volume diketik',
+  volume        DECIMAL(14,2) NULL COMMENT 'Hasil kali koefisien bila ada (ditulis server), kalau tidak isian',
+  satuan        VARCHAR(50) NULL,
+  harga_satuan  BIGINT NULL,
+  jumlah        BIGINT NULL COMMENT '= ROUND(volume x harga_satuan), ditulis server',
+  keterangan    VARCHAR(255) NULL,
+  INDEX idx_rab_baris (rab_id, urutan),
+  UNIQUE KEY uq_rab_baris_uid (rab_id, uid),
+  CONSTRAINT fk_rab_baris FOREIGN KEY (rab_id) REFERENCES renaksi_rab(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Baris dokumen RAB: kelompok (judul) dan rincian (volume x harga); rincian milik kelompok terdekat di atasnya';
+
 -- ═══════════════════════════════════════════════════════════════════════════
 -- Role Promotion Ladder (modul baru — Migration 037)
 -- Konsep: docs/session/ROLE_PROMOTION_CONCEPT.md
@@ -1374,24 +1424,42 @@ INSERT IGNORE INTO bba_kategori_induk (nama, bawaan, urutan) VALUES
   ('Modal',           1, 2),
   ('Pegawai',         1, 3);
 
+-- Dua tingkat sejak migration-bba-sub-kelompok.sql: golongan resmi (induk_id NULL) dan sub kelompok di bawahnya.
+-- `ruas` = ruas kode rekening belanja modal yang jatuh ke kelompok itu; cermin SUSUNAN_KELOMPOK_KIB (lib/bba/kategori.ts).
 CREATE TABLE IF NOT EXISTS bba_kelompok_kib (
   id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
   nama       VARCHAR(128) NOT NULL,
+  induk_id   INT UNSIGNED NULL COMMENT 'Terisi = sub kelompok di bawah golongan ini',
+  golongan   CHAR(1)      NULL COMMENT 'Golongan KIB A–F (hanya tingkat atas)',
+  ruas       VARCHAR(64)  NULL COMMENT 'Ruas kode rekening belanja modal: 2.07, 5, atau beberapa dipisah koma',
   bawaan     TINYINT(1)   NOT NULL DEFAULT 0,
   urutan     INT          NOT NULL DEFAULT 0,
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_bba_kelompok_kib_nama (nama)
+  UNIQUE KEY uq_bba_kelompok_kib_nama (nama),
+  KEY idx_bkk_induk (induk_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  COMMENT='Master kelompok KIB BBA untuk kategori Modal (6 bawaan + kustom)';
+  COMMENT='Master Golongan KIB & sub kelompok BBA untuk belanja Modal';
 
-INSERT IGNORE INTO bba_kelompok_kib (nama, bawaan, urutan) VALUES
-  ('TANAH',                              1, 1),
-  ('PERALATAN DAN MESIN',                1, 2),
-  ('GEDUNG DAN BANGUNAN',                1, 3),
-  ('JALAN, IRIGASI, DAN JARINGAN',       1, 4),
-  ('KONSTRUKSI DALAM PENGERJAAN (KDP)', 1, 5),
-  ('ALKES & ALDOK',                      1, 6);
+INSERT IGNORE INTO bba_kelompok_kib (nama, golongan, ruas, bawaan, urutan) VALUES
+  ('TANAH',                             'A',  '1',      1, 1),
+  ('PERALATAN DAN MESIN',               'B',  '2',      1, 2),
+  ('GEDUNG DAN BANGUNAN',               'C',  '3',      1, 3),
+  ('JALAN, IRIGASI, DAN JARINGAN',      'D',  '4',      1, 4),
+  ('ASET TETAP LAINNYA',                'E',  '5',      1, 5),
+  ('KONSTRUKSI DALAM PENGERJAAN (KDP)', 'F',  NULL,     1, 6),
+  ('ASET TAK BERWUJUD',                 NULL, '6,5.08', 0, 7),
+  ('ALAT BESAR',                        NULL, '2.01',   0, 21),
+  ('KENDARAAN',                         NULL, '2.02',   0, 22),
+  ('ALAT BENGKEL & UKUR',               NULL, '2.03',   0, 23),
+  ('ALAT KANTOR & RUMAH TANGGA',        NULL, '2.05',   0, 25),
+  ('STUDIO & KOMUNIKASI',               NULL, '2.06',   0, 26),
+  ('ALKES & ALDOK',                     NULL, '2.07',   1, 27),
+  ('KOMPUTER',                          NULL, '2.10',   0, 30);
+
+UPDATE bba_kelompok_kib s JOIN bba_kelompok_kib p ON p.nama = 'PERALATAN DAN MESIN'
+   SET s.induk_id = p.id
+ WHERE s.ruas LIKE '2.%' AND s.induk_id IS NULL;
 
 CREATE TABLE IF NOT EXISTS bba_kategori_aset (
   id            INT UNSIGNED NOT NULL AUTO_INCREMENT,

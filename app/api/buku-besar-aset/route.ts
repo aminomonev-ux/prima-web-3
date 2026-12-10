@@ -4,7 +4,7 @@ import {
   BbaQuerySchema, BbaCreateSchema, BbaUpdateSchema, BbaDeleteSchema, BbaDetailSchema, bbaRateLimit,
 } from '@/lib/data/buku-besar-aset-schemas';
 import {
-  listAset, getAsetKpi, getAsetDetail, createAset, updateAset, deleteAset,
+  listAset, getAsetKpi, getAsetDetail, createAset, updateAset, deleteAset, hitungTanpaKelompok,
   BbaVersionConflictError, BbaNotFoundError, BbaUsulanLockedError,
   BbaRealisasiRangeError, BbaStatusMismatchError, BbaBerkasTidakDikenalError, BbaBarangTidakDikenalError,
   BbaRiwayatTerkunciError, BbaReferensiBekuError, BbaSasaranBekuError, BbaSasaranTidakDikenalError,
@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
     sumber:   searchParams.get('sumber')   ?? undefined,
     kategori:  searchParams.get('kategori')  ?? undefined,
     jenis_kategori: searchParams.get('jenis_kategori') ?? undefined,
+    kelompok:  searchParams.get('kelompok')  ?? undefined,
     pj:        searchParams.get('pj')        ?? undefined,
     origin:    searchParams.get('origin')    ?? undefined,
     keputusan: searchParams.get('keputusan') ?? undefined,
@@ -45,8 +46,11 @@ export async function GET(req: NextRequest) {
   });
   if (!parsed.success) return NextResponse.json({ ok: false, message: 'Parameter tidak valid: ' + parsed.error.issues[0].message }, { status: 400 });
   // A1: kpi dihitung SQL atas seluruh data ter-filter, bukan dari page
-  const [result, kpi] = await Promise.all([listAset(parsed.data), getAsetKpi(parsed.data)]);
-  return NextResponse.json({ ok: true, ...result, kpi });
+  const [result, kpi, tanpaKelompok] = await Promise.all([
+    listAset(parsed.data), getAsetKpi(parsed.data),
+    parsed.data.kelompok ? hitungTanpaKelompok(parsed.data) : Promise.resolve(0),
+  ]);
+  return NextResponse.json({ ok: true, ...result, kpi, tanpaKelompok });
 }
 
 export async function POST(req: NextRequest) {

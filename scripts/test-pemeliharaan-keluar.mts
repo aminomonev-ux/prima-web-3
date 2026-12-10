@@ -177,9 +177,10 @@ ok('B26 halaman login: keterangan dikeluarkan untuk pemeliharaan + pemberitahuan
   && DATA.includes('{ sampai: kapanDari(jadwal.login_dibuka, sekarang) }')
   && tanpaKomentar(sumber('app/(auth)/login/page.tsx')).includes('<LoginForm pemeliharaan={pemeliharaan} loginDitahan={loginDitahan} />'))
 const AC = tanpaKomentar(sumber('app/(dashboard)/admin/admin-client.tsx'))
-ok('B27 tab Admin Panel hanya untuk SUPER_ADMIN, di grup Aplikasi tepat di bawah Sakelar',
-  AC.includes("...(isSA ? [{ id:'pemeliharaan' as Tab,") && AC.includes("{tab === 'pemeliharaan'    && isSA && <TabPemeliharaan keSakelar={()=>setTab('app-control')}")
-  && /\{ judul: 'Aplikasi', items: \[\s*\{ id:'app-control',[^\n]*\n\s*\.\.\.\(isSA \? \[\{ id:'pemeliharaan' as Tab,/.test(AC))
+// Rel diringkas 2026-12-07: Sakelar & Pemeliharaan satu menu; Pemeliharaan tujuan kedua, tepat sesudah Sakelar, `sa: true`.
+ok('B27 Pemeliharaan hanya untuk SUPER_ADMIN, satu menu dengan Sakelar dan tepat sesudahnya',
+  AC.includes("{tab === 'pemeliharaan'    && isSA && <TabPemeliharaan keSakelar={()=>setTab('app-control')}")
+  && /\{ label: 'Sakelar & Pemeliharaan', icon: <Power size=\{15\}\/>, subs: \[\s*\{ id: 'app-control',[\s\S]{0,200}?\},\s*\{ id: 'pemeliharaan', label: 'Pemeliharaan', icon: <Wrench size=\{13\}\/>, sa: true,/.test(AC))
 ok('B31 panel MENAMPILKAN sakelar seluruh aplikasi (dibaca dari app-status), tidak pernah mengubahnya',
   TP.includes("fetchJson('/api/admin/app-status')")
   && TP.includes('\n    if (s.ok) setSakelarGlobal(bacaKeadaan((s.data as Record<string, string> | undefined)?.[KUNCI_GLOBAL]));')

@@ -3,6 +3,7 @@ import { writeAuditLog } from '@/lib/security/auditlog';
 import { bbaRateLimit } from '@/lib/data/buku-besar-aset-schemas';
 import { AsetExcelSchema, type AsetExcelInput } from '@/lib/data/bba-aset-schemas';
 import { asetUntukKib, asetAktifLengkap, ruangUntukKir, bacaPengaturanBba, batasCekSekarang } from '@/lib/data/bba-aset';
+import { daftarKelompokKib } from '@/lib/data/buku-besar-aset';
 import { tulisLembarKib, NAMA_BERKAS_KIB } from '@/lib/bba/kib-excel';
 import {
   tulisLembarSensus, tulisRekapSensus, tulisLembarKir, tulisBukuInventaris, tulisRekapBmd, tulisLembarKerja, namaLembarAman,
@@ -60,15 +61,15 @@ async function susun(wb: import('exceljs').Workbook, p: AsetExcelInput, tanggal:
       return { nama: `Buku-Inventaris-${tanggal}.xlsx`, register: aset.filter(masukBukuResmi).length };
     }
     case 'KERJA': {
-      const [aset, batas] = await Promise.all([asetAktifLengkap(), batasCekSekarang()]);
-      tulisLembarKerja(wb, aset, batas);
+      const [aset, batas, kelompok] = await Promise.all([asetAktifLengkap(), batasCekSekarang(), daftarKelompokKib()]);
+      tulisLembarKerja(wb, aset, batas, kelompok);
       return { nama: `Buku-Aset-PRIMA-${tanggal}.xlsx`, register: aset.length };
     }
     case 'RENCANA': {
-      const { rows, dimiliki, sasaran } = await rencanaUntukExcel(p.tahun, { kategori: p.kategori, jenis_kategori: p.jenis_kategori });
+      const { rows, dimiliki, sasaran } = await rencanaUntukExcel(p.tahun, { kategori: p.kategori, jenis_kategori: p.jenis_kategori, kelompok: p.kelompok });
       tulisDaftarRencana(wb, p.tahun, rows, dimiliki, sasaran);
       // Berkas tersaring dibedakan namanya — kalau sama, daftar sebagian mudah tertukar dengan daftar utuh.
-      const saring = [p.kategori, p.jenis_kategori].filter(Boolean).join('-').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const saring = [p.kategori, p.jenis_kategori, p.kelompok].filter(Boolean).join('-').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
       return { nama: `Daftar-Rencana-${p.tahun}${saring ? `-${saring}` : ''}-${tanggal}.xlsx`, register: rows.length };
     }
   }

@@ -15,6 +15,7 @@ const Q = z.object({
   lembar:         z.enum(LEMBAR_BUKU).default('Ringkasan'),
   kategori:       z.string().trim().max(100).optional(),
   jenis_kategori: z.string().trim().max(255).optional(),
+  kelompok:       z.string().trim().max(128).optional(),
 });
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -38,12 +39,14 @@ export async function GET(req: NextRequest) {
     lembar: sp.get('lembar') ?? undefined,
     kategori: sp.get('kategori') || undefined,
     jenis_kategori: sp.get('jenis_kategori') || undefined,
+    kelompok: sp.get('kelompok') || undefined,
   });
   if (!p.success) return NextResponse.json({ ok: false, message: 'Parameter tidak valid' }, { status: 400 });
   const limited = await bbaRateLimit(g.session.userId, 'unduh', 30); if (limited) return limited;
   const { buffer, nama } = await bukuRencanaBuffer(p.data.tahun, p.data.lembar, {
     kategori: p.data.kategori,
     jenis_kategori: p.data.jenis_kategori,
+    kelompok: p.data.kelompok,
   });
   await writeAuditLog({ req, eventType: 'BBA_UNDUH', userId: g.session.userId, username: g.session.username, detail: `BBA unduh ${nama}` });
   return new NextResponse(new Uint8Array(buffer), { headers: {

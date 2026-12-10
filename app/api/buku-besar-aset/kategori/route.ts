@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import {
-  KategoriPostSchema, JenisKategoriUpdateSchema, KategoriDeleteSchema, RekeningBludQuerySchema, bbaRateLimit,
+  KategoriPostSchema, JenisKategoriUpdateSchema, KelompokKibUpdateSchema, KategoriDeleteSchema, RekeningBludQuerySchema, bbaRateLimit,
 } from '@/lib/data/buku-besar-aset-schemas';
 import {
-  listKategoriLengkap, createKategoriInduk, deleteKategoriInduk, createKelompokKib, deleteKelompokKib,
+  listKategoriLengkap, createKategoriInduk, deleteKategoriInduk, createKelompokKib, ubahKelompokKib, deleteKelompokKib,
   createJenisKategori, updateJenisKategori, deleteJenisKategori, cariRekeningBlud,
   BbaKategoriTidakDikenalError, BbaKategoriDipakaiError, BbaKategoriKembarError,
 } from '@/lib/data/buku-besar-aset';
@@ -52,8 +52,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, ...r });
     }
     if (d.aksi === 'kelompok_kib') {
-      const r = await createKelompokKib(d.nama);
-      await writeAuditLog({ req, eventType: 'BBA_KATEGORI_ADD', userId: g.session.userId, username: g.session.username, detail: `BBA kelompok KIB add id=${r.id} "${r.nama}"` });
+      const r = await createKelompokKib({ nama: d.nama, induk_id: d.induk_id ?? null, ruas: d.ruas || null });
+      await writeAuditLog({ req, eventType: 'BBA_KATEGORI_ADD', userId: g.session.userId, username: g.session.username, detail: `BBA kelompok KIB add id=${r.id} "${r.nama}" induk=${d.induk_id ?? '-'} ruas=${d.ruas || '-'}` });
       return NextResponse.json({ ok: true, ...r });
     }
     const r = await createJenisKategori(d);
@@ -71,7 +71,22 @@ export async function PATCH(req: NextRequest) {
   if (!g.ok) return g.res;
   const ditolak = await tolakKecualiEdit(g.session, 'master'); if (ditolak) return ditolak;
   const limited = await bbaRateLimit(g.session.userId, 'kategori', 30); if (limited) return limited;
-  const parsed = JenisKategoriUpdateSchema.safeParse(await req.json().catch(() => null));
+  const body = await req.json().catch(() => null) as { aksi?: string } | null;
+  if (body?.aksi === 'kelompok_kib') {
+    const pk = KelompokKibUpdateSchema.safeParse(body);
+    if (!pk.success) return NextResponse.json({ ok: false, message: 'Data tidak valid: ' + pk.error.issues[0].message }, { status: 400 });
+    try {
+      const r = await ubahKelompokKib({ id: pk.data.id, nama: pk.data.nama, induk_id: pk.data.induk_id, ruas: pk.data.ruas === undefined ? undefined : pk.data.ruas || null });
+      if (!r) return NextResponse.json({ ok: false, message: 'Kelompok KIB tidak ditemukan.' }, { status: 404 });
+      await writeAuditLog({ req, eventType: 'BBA_KATEGORI_UPDATE', userId: g.session.userId, username: g.session.username,
+        detail: `BBA kelompok KIB update id=${pk.data.id} "${r.namaLama}" → "${r.nama}" induk=${pk.data.induk_id ?? '-'} ruas=${pk.data.ruas ?? '-'} menjalar=${r.menjalar}` });
+      return NextResponse.json({ ok: true, ...r });
+    } catch (err) {
+      const res = galat(err); if (res) return res;
+      throw err;
+    }
+  }
+  const parsed = JenisKategoriUpdateSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ ok: false, message: 'Data tidak valid: ' + parsed.error.issues[0].message }, { status: 400 });
   try {
     const r = await updateJenisKategori(parsed.data);

@@ -4,6 +4,7 @@ import { writeAuditLog } from '@/lib/security/auditlog';
 import { pemakaiNamaRenaksi } from '@/lib/data/renaksi-pemakai';
 import { jenisPerubahan } from '@/lib/renaksi/pemakai';
 import type { GantiNama } from '@/lib/renaksi/ganti-nama';
+import { RaMasihPunyaRabError } from '@/lib/data/renaksi-rab-kait';
 import {
   ListQuerySchema,
   UpsertRencanaAksiSchema,
@@ -175,6 +176,9 @@ export async function DELETE(req: NextRequest) {
     // diteruskan apa adanya, bukan diringkas jadi "Server error".
     if (e instanceof RaPunyaAnakError) {
       return NextResponse.json({ ok: false, error: e.message, code: 'MASIH_PUNYA_ANAK' }, { status: 400 });
+    }
+    if (e instanceof RaMasihPunyaRabError) {
+      return NextResponse.json({ ok: false, error: e.message, code: 'MASIH_PUNYA_RAB', jumlah: e.jumlah }, { status: 400 });
     }
     // Induk indikator yang masih ditunjuk baris lain: jumlah + daftar penunjuknya ikut, supaya
     // layar bisa menyebutnya dan menawarkan "Lepas tautan & hapus".

@@ -14,6 +14,7 @@ import { alasanTolakProses, sasaranBeku, type BbaStatus } from '../lib/bba/statu
 import type { AsetBaca, HasilBacaKib } from '../lib/bba/kib-baca'
 import { PenerimaanSchema, AntreanAksiSchema, HapusAsetSchema, RegisterSchema } from '../lib/data/bba-penerimaan-schemas'
 import { TanggalSchema } from '../lib/data/buku-besar-aset-schemas'
+import { cadangkan, buangBukti, PERBARUI } from './bba-uji-cadangan.mjs'
 
 let lulus = 0
 const gagal: string[] = []
@@ -345,7 +346,8 @@ if (c) {
     const pra = await A.pratinjauImpor(berkas)
     const gB = pra.perGolongan.find(g => g.golongan === 'B')!
     ok('D13 pratinjau impor: register yang sudah diisi = sama; yang baru mengisi unit belum teregister (bukan baris baru)', gB.cocok === 1 && gB.baru === 0 && pra.contohCocok[0]?.register === '000008', JSON.stringify(gB))
-    const s = await A.simpanImpor(berkas, userId, 'uji-cocok.xlsx')
+    await cadangkan(userId)
+    const s = await A.simpanImpor(berkas, userId, 'uji-cocok.xlsx', [], PERBARUI)
     const u2 = await satu<{ register: string; kunci_impor: string; nama: string; lokasi_id: number; kondisi: string; kondisi_sumber: string; kib: string | Record<string, unknown> }>(
       'SELECT register, kunci_impor, nama, lokasi_id, kondisi, kondisi_sumber, kib FROM bba_aset WHERE id = ?', [unit2])
     const kib2 = typeof u2.kib === 'string' ? JSON.parse(u2.kib) : u2.kib
@@ -430,6 +432,7 @@ if (c) {
       && (daftar.penerimaan[ganti.id]?.length ?? 0) === 2 && !(await PEN.pengadaanTahun(2080)).rows.some(r => r.id === undanai.id))
   } finally {
     await bersih()
+    await buangBukti(k, userId)
     const sisa = await satu<{ a: number; p: number; s: number }>(`SELECT (SELECT COUNT(*) FROM buku_besar_aset WHERE tahun_anggaran IN (?)) AS a,
       (SELECT COUNT(*) FROM bba_penerimaan p JOIN buku_besar_aset b ON b.id = p.rencana_id WHERE b.tahun_anggaran IN (?)) AS p,
       (SELECT COUNT(*) FROM bba_aset WHERE nama_resmi LIKE 'UJIE%' OR kunci_impor LIKE 'UJIE%') AS s`, [TAHUN, TAHUN])

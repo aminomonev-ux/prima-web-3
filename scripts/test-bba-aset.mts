@@ -15,6 +15,7 @@ import { bacaWorkbookKib, petakanKolom, angka } from '../lib/bba/kib-baca'
 import { kelompokkan, rentangRegister, bandingAset, rencanakanImpor, namaTampil, type AsetRingan } from '../lib/bba/aset'
 import { tulisLembarKib, hurufKolom, urutCetak } from '../lib/bba/kib-excel'
 import { PENGATURAN_BAWAAN, bacaPengaturan, type PengaturanBba } from '../lib/bba/pengaturan'
+import { cadangkan, buangBukti, PERBARUI } from './bba-uji-cadangan.mjs'
 
 let lulus = 0
 const gagal: string[] = []
@@ -238,12 +239,13 @@ if (c) {
     const gedung2 = gedung.map(gx => ({ ...gx, harga: gx.harga + 5, kondisi: 'B' as const }))
     const wbU = new ExcelJS.Workbook(); tulisLembarKib(wbU, 'C', gedung2.slice(0, 1).concat(gedung2[1]), P, '2026-10-26')
     const baca2 = (await bolakBalik(wbU)).hasil
-    const s2 = await D.simpanImpor(baca2, userId, 'uji-ulang.xlsx')
+    await cadangkan(userId)
+    const s2 = await D.simpanImpor(baca2, userId, 'uji-ulang.xlsx', [], PERBARUI)
     const sesudah = await D.asetMenurutId(gd.map(x => x.id))
     const g0 = sesudah.find(a => a.id === gd[0].id)!, g1 = sesudah.find(a => a.id === gd[1].id)!
     ok('F6 impor ulang: harga diperbarui, nama PRIMA tetap, kondisi hasil cek RT tidak ditimpa', s2.berubah === 2 && s2.baru === 0
       && Math.abs(g0.harga - gedung2[0].harga) < 0.01 && g0.nama === 'Gedung Bangsal Uji' && g1.kondisi === 'RB' && g1.kondisi_sumber === 'CEK', JSON.stringify({ s2, g1: [g1.kondisi, g1.kondisi_sumber] }))
-    const s3 = await D.simpanImpor(baca2, userId, 'uji-ulang.xlsx')
+    const s3 = await D.simpanImpor(baca2, userId, 'uji-ulang.xlsx', [], PERBARUI)
     ok('F7 impor berkas yang sama lagi → semuanya "sama", tidak ada yang ditulis', s3.berubah === 0 && s3.baru === 0 && s3.sama === 2)
     const tanahSaja = (await bolakBalik(wbI)).hasil
     tanahSaja.aset = tanahSaja.aset.filter(a => a.golongan === 'C').slice(0, 1)
@@ -260,6 +262,7 @@ if (c) {
     ok('F10 gabungkan barang memindah aset & mencatat riwayatnya', pindah?.aset.barang_id === ke.id && pindah.riwayat.some(r => r.catatan === 'Gabungkan barang'))
   } finally {
     await bersih()
+    await buangBukti(k, userId)
     const [sisa] = await k.query("SELECT (SELECT COUNT(*) FROM bba_aset WHERE kode_barang LIKE 'UJI.%') AS a, (SELECT COUNT(*) FROM bba_barang WHERE nama LIKE ?) AS b", [`${BARANG}%`]) as [Array<{ a: number; b: number }>, unknown]
     ok('F11 kotak pasir bersih', Number(sisa[0].a) === 0 && Number(sisa[0].b) === 0, JSON.stringify(sisa[0]))
     await k.end()

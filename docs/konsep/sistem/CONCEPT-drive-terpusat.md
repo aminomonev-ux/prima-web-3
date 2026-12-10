@@ -905,3 +905,93 @@ lamanya, dan `CREATE TABLE IF NOT EXISTS` tidak menambah kolom. Susulannya
 Dibuktikan di dev (folder induk sungguhan): jalan pertama +2 lokal & +2 Drive, jalan kedua
 +0/+0, salinan lokal yang dihapus diunduh ulang (+1), isi 745 byte = asli; panel menampilkan
 "LENGKAP" keduanya. Regresi `test-drive-terpusat.mts` 95, 8 uji mutasi tertangkap.
+
+## 21. Backup & tugas kejaran saat laptop baru menyala (7 Desember 2026)
+
+**Kejadian.** Server kantor laptop yang dimatikan tiap malam. Jumat 4 Des jadwal 12.00 tidak jalan. Senin 7 Des
+pukul 06.21 Task Scheduler mengejarnya pada detik laptop menyala (`-StartWhenAvailable`), padahal MySQL baru hidup
+06.33: `PRIMA Backup DB` dan `PRIMA - cadangan BLUD` sama-sama gagal dan baru dicoba lagi pada jadwal berikutnya.
+Kegagalannya tidak tercatat (yang mencatat juga MySQL). Pukul 07.42 Uji Drive lulus dan menulis
+`drive_health.terakhir_ok_at` untuk tujuan backup, sehingga Pemeriksaan, Tugas terjadwal, dan spanduk Drive
+berbunyi "backup berhasil 07 Des 07.42" — padahal berkas backup terakhir 3 Des.
+
+Empat perbaikan, masing-masing menutup satu mata rantai:
+
+1. **Skrip backup menunggu MySQL** (`scripts/backup-db.js` → `tungguMysql()`, langkah 0 sesudah kunci dipegang,
+   sebelum folder, catatan, dan dump). Bawaan 10 menit, selang 15 detik, `BACKUP_TUNGGU_DB_MENIT` (0 = tidak
+   menunggu). Aturannya MURNI di `scripts/tunggu-siap.js` (jam & tidur disuntikkan): yang ditunggu **hanya galat
+   sambungan** (`ECONNREFUSED` dan sejenisnya, termasuk `AggregateError` localhost dua alamat). Sandi salah atau
+   nama basis data keliru tidak ditunggu — menunggunya sepuluh menit hanya menunda pesan yang sama; perilaku lama
+   dipertahankan (catatan dilewati, mysqldump yang melapor). Batas habis = FATAL berkode keluar 1. Log
+   `DB-TUNGGU` lalu `DB-SIAP`. Pesan galat tidak lagi kosong (`pesanGalat`; log 7 Des berbunyi
+   "drive_health:" tanpa sebab karena `AggregateError` ber-`message` kosong).
+2. **`cron.ps1` menunggu aplikasi** (panduan instalasi §9, HTTP & HTTPS): diulang tiap 30 detik sampai 10 menit
+   **hanya** bila aplikasi belum bisa dihubungi (`WebException` berstatus `ConnectFailure`). 401, 500, dan batas
+   waktu tidak diulang — permintaannya sudah sampai, mengulang bisa menjalankan tugas dua kali. Berhasil keluar 0,
+   gagal keluar 1.
+3. **Coba-lagi Task Scheduler** 3× selang 10 menit pada semua tugas PRIMA kecuali "hidupkan aplikasi" — jaring
+   kedua untuk sebab yang bukan MySQL/aplikasi (internet belum tersambung). Baru berguna karena butir 1–2 kini
+   melapor gagal lewat kode keluar. Tugas lama diubah lewat properti `Settings` (`RestartCount`,
+   `RestartInterval = 'PT10M'`), bukan `New-ScheduledTaskSettingsSet` yang mengembalikan setelan lain ke bawaan.
+4. **"Backup terakhir" = berkas yang benar-benar naik.** `backupTerakhirNaik()` (`lib/services/drive-uji.ts`)
+   membaca `MAX(dibuat_pada)` manifest `drive_arsip` tujuan `backup_db` — termasuk yang sudah dirotasi, sebab
+   ia memang pernah naik. Dipakai `statusBackup()` (Pemeriksaan, Tugas terjadwal) dan spanduk tab Drive & Backup.
+   `drive_health.terakhir_ok_at` tetap ditulis Uji Drive (itu yang menutup temuan "unggahan gagal"), tetapi
+   artinya "sambungan terakhir berhasil": kepala kolom tabel Kesehatan per tujuan diganti begitu dan diberi catatan.
+   **Jangan** membaca `drive_health` untuk menjawab "kapan backup terakhir".
+
+Yang sengaja tidak dikerjakan: memindah jadwal backup dari 12.00 (jam itu laptop pasti menyala; yang gagal hanya
+kejaran), dan mengulang `cron.ps1` untuk galat selain "belum bisa dihubungi".
+
+Regresi: `npx tsx --env-file=.env.local scripts/test-backup-tahan-boot.mts` (40; bagian C sambungan mysql2
+sungguhan ke port tertutup lalu port asli, bagian D MySQL — baris uji `UJI-TAHAN-BOOT-*`, baris `drive_health`
+backup dipulihkan), 25 uji mutasi tertangkap. Dicoba juga skrip aslinya dengan `MYSQL_PORT=1`: menunggu, lalu
+FATAL, kode keluar 1, kunci `backups-pending/.lock` dilepas.
+
+## 22. Folder induk tak terbaca disimpulkan dari subfoldernya (7 Desember 2026)
+
+**Masalah.** Folder induk dibuat pemilik akun Drive sendiri; token aplikasi ber-scope `drive.file` hanya menjangkau
+berkas buatannya, jadi `permissions.list` atas folder induk 404. Kartu "Berbagi folder Drive" karena itu kuning
+selamanya ("1 folder tidak terbaca") — dan kuning yang tidak bisa dihijaukan melatih orang mengabaikannya.
+
+**Yang dibuktikan di Drive sungguhan** (folder uji kosong milik aplikasi, dihapus sesudahnya):
+
+| Percobaan | Hasil |
+|---|---|
+| Induk dibuka "siapa saja yang memiliki link" | subfolder DAN sub-subfolder melaporkan `anyone` dalam ±2 detik |
+| Subfolder dibuat sesudah induk terbuka | langsung melaporkannya (0,3 detik) |
+| Induk ditutup lagi | laporan hilang dalam ±2 detik |
+| Pewarisan subfolder diputus (`inheritedPermissionsDisabled`) | subfolder TETAP melaporkan `anyone` (bertanda putus) |
+| Subfolder aplikasi di dalam folder buatan pemilik (bentuk kantor) | izin & `parents`-nya terbaca, izin warisan ikut terdaftar |
+
+Jadi **satu subfolder langsung yang bersih membuktikan induknya tertutup**. Percobaan terakhir sekaligus menemukan
+hal nyata: folder `GOOGLE_DRIVE_FOLDER_ID` laptop pengembang ternyata terbuka untuk umum — pemeriksaan lama hanya
+bisa berbunyi "tidak terbaca".
+
+**Aturan** (MURNI, `lib/services/drive-status.ts`): `putusanInduk({ anak, publik })` — `anak` = subfolder
+langsung yang izinnya terbaca, `publik` = di antaranya yang melaporkan "siapa saja".
+- `anak` 0 → `tak-tahu` (kartu tetap kuning).
+- ada saksi bersih → `tertutup`. Satu subfolder publik sendirian tidak menuduh induk: ia bisa dibagikan langsung.
+- SEMUA saksi publik → `publik`; bila saksinya ≥ 2, kartu merah menambahkan "kemungkinan folder induknya yang
+  dibuka" — menutup subfolder satu per satu tidak menolong.
+- `sisaTakTerbaca` = folder yang tetap tidak diketahui sesudah induk disimpulkan. Dipakai kartu Pemeriksaan/Status
+  (`barisBerbagiDrive`), tab Drive & Backup, dan Tinjauan Akses → Folder Drive — jangan membaca `takTerbaca` mentah.
+
+**Uji Drive** (`periksaBerbagi` → `saksiInduk`): hanya bila folder induk tak terbaca. Saksi = folder tujuan yang
+izinnya terbaca DAN `parents`-nya (dibaca ulang dari Drive lewat `indukFolderDrive`) memuat folder induk. Subfolder
+yang dipindah orang keluar dari induk tidak lagi mewarisi izinnya, jadi bukan saksi. Hasilnya `indukDisimpulkan` di
+hasil Uji tersimpan; Uji lama tanpa kunci itu tetap kuning sampai tombol Uji ditekan lagi. Hijau karena disimpulkan
+selalu menyebut dasarnya ("disimpulkan tertutup dari n subfoldernya").
+
+**Batas yang diketahui.**
+- Arah "induk publik → subfolder melapor" dibuktikan pada induk buatan aplikasi; pada induk buatan pemilik yang
+  dibuktikan hanya bahwa subfoldernya terbaca dan membawa izin warisan (membuka folder kerja untuk umum demi uji
+  tidak dilakukan).
+- Tanpa folder induk (folder per tujuan dari env, buatan pemilik) penyimpulan tidak berlaku: tiap folder tetap
+  "tidak terbaca". Jalan lanjutannya ada — berkas uji yang ditulis Uji di tiap folder juga mewarisi izin foldernya —
+  belum dikerjakan.
+- Tanda manual "sudah saya periksa" TIDAK dibuat: ia pernyataan orang, bukan pemeriksaan.
+
+Regresi: `test-drive-terpusat.mts` D20–D24 (Uji dengan Drive tiruan: bersih, semua publik, satu publik, subfolder
+dipindah, induk terbaca), `test-pusat-kendali-tahap1.mts` D16–D16j, `test-pusat-kendali-tahap6b.mts` D10–D11a;
+19 uji mutasi: 18 tertangkap, 1 menunjuk kode mati yang lalu dibuang.

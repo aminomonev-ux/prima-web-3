@@ -8,7 +8,8 @@ import mysql from 'mysql2/promise'
 import {
   deteksiKelompokKib, adalahModal, normalisasiKategoriItem, pilihanDariBaris, kelompokKibPilihan, gabungRekeningBlud, POLA_KODE_OPERASI,
   cocokSaringKategori, golonganDariKelompokKib, kataCariRekening, BATAS_CARI_REKENING,
-  type MasterKategoriData,
+  namaKelompokSaring, pilihanKelompokSaring, KELOMPOK_KIB_SUSUNAN_BAWAAN,
+  type MasterKategoriData, type SaringKategori,
 } from '../lib/bba/kategori'
 import { tahapRencana } from '../lib/bba/tahap'
 
@@ -24,13 +25,17 @@ const badan = (teks: string, awal: string) => { const i = teks.indexOf(awal); if
 const coba = async <T,>(f: () => Promise<T>): Promise<T | Error> => { try { return await f() } catch (e) { return e as Error } }
 
 console.log('A. Aturan murni')
-ok('A1 deteksi KIB: kata kunci alkes menang atas awalan kode', deteksiKelompokKib('5.2.03.01', 'Belanja Modal Alat Kedokteran') === 'ALKES & ALDOK')
+ok('A1 deteksi KIB: KODE menentukan golongan (gedung bernama "rumah sakit" bukan alkes); kata kunci alkes hanya memilih sub di Peralatan & Mesin atau bila tanpa kode',
+  deteksiKelompokKib('5.2.03.01', 'Belanja Modal Bangunan Gedung Rumah Sakit') === 'GEDUNG DAN BANGUNAN' && deteksiKelompokKib('5.2.03.01', 'Belanja Modal Alat Kedokteran') === 'GEDUNG DAN BANGUNAN'
+  && deteksiKelompokKib('5.2.02.99', 'Belanja Modal Alat Kedokteran') === 'ALKES & ALDOK' && deteksiKelompokKib('5.2.02.07.01', 'x') === 'ALKES & ALDOK'
+  && deteksiKelompokKib('5.2.02.05', 'Mebel alat kesehatan') === 'ALAT KANTOR & RUMAH TANGGA' && deteksiKelompokKib(null, 'Alat kesehatan') === 'ALKES & ALDOK')
 ok('A2 deteksi KIB per awalan 5.2.01..06 (berangka nol maupun tidak)',
-  deteksiKelompokKib('5.2.01.01', '') === 'TANAH' && deteksiKelompokKib('5.02.02.05', '') === 'PERALATAN DAN MESIN'
+  deteksiKelompokKib('5.2.01.01', '') === 'TANAH' && deteksiKelompokKib('5.02.02.05', '') === 'ALAT KANTOR & RUMAH TANGGA' && deteksiKelompokKib('5.2.02.04', '') === 'PERALATAN DAN MESIN'
   && deteksiKelompokKib('5.2.3', '') === 'GEDUNG DAN BANGUNAN' && deteksiKelompokKib('5.2.04.1', '') === 'JALAN, IRIGASI, DAN JARINGAN'
-  && deteksiKelompokKib('5.2.06', '') === 'KONSTRUKSI DALAM PENGERJAAN (KDP)' && deteksiKelompokKib('5.1.02.01', 'ATK') === null)
+  && deteksiKelompokKib('5.2.05', '') === 'ASET TETAP LAINNYA' && deteksiKelompokKib('5.2.06', '') === 'ASET TAK BERWUJUD' && deteksiKelompokKib('5.2.05.08.01', '') === 'ASET TAK BERWUJUD'
+  && deteksiKelompokKib(null, 'pekerjaan konstruksi') === 'KONSTRUKSI DALAM PENGERJAAN (KDP)' && deteksiKelompokKib('5.1.02.01', 'ATK') === null)
 ok('A2b deteksi KIB bentuk kode Master Akun "5.2.0.X.9.9…" (kelompok ditulis 0.X)',
-  deteksiKelompokKib('5.2.0.1.9.9.01.01.0001', '') === 'TANAH' && deteksiKelompokKib('5.2.0.2.9.9.05.01.0004.0001', 'Belanja Modal Alat Penyimpan') === 'PERALATAN DAN MESIN'
+  deteksiKelompokKib('5.2.0.1.9.9.01.01.0001', '') === 'TANAH' && deteksiKelompokKib('5.2.0.2.9.9.05.01.0004.0001', 'Belanja Modal Alat Penyimpan') === 'ALAT KANTOR & RUMAH TANGGA' && deteksiKelompokKib('5.2.02.99.99.07.01', '') === 'ALKES & ALDOK'
   && deteksiKelompokKib('5.2.0.3.9.9.01.01', '') === 'GEDUNG DAN BANGUNAN' && deteksiKelompokKib('5.2.0.4.9.9.03.05.0009', '') === 'JALAN, IRIGASI, DAN JARINGAN'
   && deteksiKelompokKib('5.2.0', '') === null && deteksiKelompokKib('5.1.0.2.9.9', '') === null)
 ok('A3 adalahModal: kategori tertulis menentukan sendiri', adalahModal({ kategori: 'Modal', kode_rekening: '5.1.02' }) && !adalahModal({ kategori: 'Barang dan Jasa', kategori_aset: 'TANAH' }))
@@ -55,6 +60,17 @@ const master: MasterKategoriData = {
 ok('A8 pilihanDariBaris: id yang masih ada dipakai', JSON.stringify(pilihanDariBaris(master, { kategori_id: 1, jenis_kategori_id: 12 })) === '{"kategori_id":1,"jenis_kategori_id":12}')
 ok('A9 pilihanDariBaris: data lama hanya teks → dicari lewat nama', JSON.stringify(pilihanDariBaris(master, { kategori_aset: 'tanah' })) === '{"kategori_id":2,"jenis_kategori_id":10}')
 ok('A10 pilihanDariBaris: induk tak dikenal → kosong (teksnya tetap ditampilkan layar)', pilihanDariBaris(master, { kategori: 'Hibah', jenis_kategori: 'X' }).kategori_id === null)
+ok('A10b pilihanDariBaris: surat lama yang menaruh nama JENIS di kolom kategori ikut tertaut ke Master',
+  JSON.stringify(pilihanDariBaris(master, { kategori: 'belanja modal alat kedokteran', kode_rekening: '5.2.02.07' })) === '{"kategori_id":2,"jenis_kategori_id":11}')
+{
+  const kembar: MasterKategoriData = { ...master, jenis: [
+    ...master.jenis,
+    { id: 9, kategori_id: 1, kategori: 'Barang dan Jasa', nama: 'ATK', jenis_kategori: 'ATK', kode_rekening: null, kelompok_kib: null, urutan: 1 },
+    { id: 13, kategori_id: 2, kategori: 'Modal', nama: 'atk', jenis_kategori: 'ATK', kode_rekening: null, kelompok_kib: null, urutan: 3 },
+  ] }
+  ok('A10c nama jenis kembar di beberapa induk: dipilih yang di bawah Modal (cermin selesaikanKategori), bukan yang pertama',
+    pilihanDariBaris(kembar, { kategori: 'ATK' }).jenis_kategori_id === 13)
+}
 ok('A11 kelompokKibPilihan: bukan Modal → null; jenis ber-KIB; tanpa KIB → dideteksi',
   kelompokKibPilihan(master, { kategori_id: 1, jenis_kategori_id: 12 }, '5.2.02') === null
   && kelompokKibPilihan(master, { kategori_id: 2, jenis_kategori_id: 10 }, null) === 'TANAH'
@@ -74,8 +90,8 @@ ok('A15 golongan awal Tempatkan dari kelompok KIB', golonganDariKelompokKib('TAN
 ok('A16 cari rekening: tiap kata terpisah, spasi berlebih dibuang, ≤ 6 kata',
   JSON.stringify(kataCariRekening('  modal   alat ')) === '["modal","alat"]' && kataCariRekening('a b c d e f g h').length === 6 && kataCariRekening('  ').length === 0)
 {
-  const kp = tanpaKomentar(sumber('app/(dashboard)/buku-besar-aset/master/KategoriPanel.tsx'))
-  ok('A17 layar cari rekening tidak memotong hasil diam-diam & menyebut bila terpotong', !/\.slice\(0,\s*\d+\)/.test(kp.slice(kp.indexOf('function CariRekening'))) && kp.includes('{terpotong && ('))
+  const kp = tanpaKomentar(sumber('app/(dashboard)/buku-besar-aset/_components/CariRekeningBlud.tsx'))
+  ok('A17 layar cari rekening tidak memotong hasil diam-diam & menyebut bila terpotong', !/\.slice\(0,\s*\d+\)/.test(kp.slice(kp.indexOf('function CariRekeningBlud'))) && kp.includes('{terpotong && ('))
 }
 
 {
@@ -88,8 +104,11 @@ ok('A16 cari rekening: tiap kata terpisah, spasi berlebih dibuang, ≤ 6 kata',
   const u = potongDaftar(cocok('pendingin'), 100, 5, xs), u2 = potongDaftar(xs, 100, 50, xs)
   ok('A20 baris yang sedang diubah tetap tergambar walau tersaring/terpotong (tombol Simpan-nya tidak hilang), tidak dobel', u.map(x => x.id).join() === '151,5' && u2.length === 100)
   const panel = ['KategoriPanel', 'BarangPanel', 'LokasiPanel'].map(n => tanpaKomentar(sumber(`app/(dashboard)/buku-besar-aset/master/${n}.tsx`)))
-  ok('A21 ketiga daftar Master (Kategori, Barang, Ruangan) memakai aturan bersama: bergulir, bertahap, tombol Tampilkan lagi',
-    panel.every(t => t.includes('potongDaftar(') && t.includes('GAYA_DAFTAR_BERGULIR') && t.includes('<TombolTampilLagi') && t.includes('cocokSemuaKata(')))
+  // Tab Barang berbentuk pohon (CONCEPT-bba-master-pohon §4): bergulir dan disaring dengan aturan yang sama, tapi dibatasi + menyebut bila terpotong, bukan bertahap.
+  ok('A21 daftar Master memakai aturan bersama: bergulir & saring tiap kata; Rekening dan Ruangan bertahap (Tampilkan lagi), pohon Barang dibatasi dan menyebut bila terpotong',
+    panel.every(t => t.includes('GAYA_DAFTAR_BERGULIR') && t.includes('cocokSemuaKata('))
+    && [panel[0], panel[2]].every(t => t.includes('potongDaftar(') && t.includes('<TombolTampilLagi'))
+    && panel[1].includes('cocok.slice(0, MAKS_TAMPIL)') && panel[1].includes('{cocok.length > MAKS_TAMPIL && '))
 }
 
 {
@@ -111,6 +130,31 @@ ok('A16 cari rekening: tiap kata terpisah, spasi berlebih dibuang, ≤ 6 kata',
     !samaDenganKatBarang(kodeDiubah, ct) && kategoriSaatGantiBarang(kodeDiubah, ct, kursi) === null && kategoriSaatGantiBarang(kodeSaja, undefined, ct) === null)
 }
 
+// Saringan kelompok KIB (CONCEPT-bba-master-pohon §9.7) — satu aturan untuk layar, Excel, dan SQL.
+{
+  const daftar = KELOMPOK_KIB_SUSUNAN_BAWAAN
+  const baris = (kelompok_kib: string | null) => ({ kategori: 'Modal', jenis_kategori: 'Belanja Modal Alat Kedokteran', kode_rekening: '5.2.02.07', kategori_aset: null, kelompok_kib })
+  const lolos = (kelompok_kib: string | null, s: SaringKategori, d: Parameters<typeof cocokSaringKategori>[2] = daftar) => cocokSaringKategori(baris(kelompok_kib), s, d)
+  ok('A25 saringan sub: hanya sub yang dipilih yang lolos', lolos('ALKES & ALDOK', { kelompok: 'ALKES & ALDOK' }) && !lolos('KOMPUTER', { kelompok: 'ALKES & ALDOK' }))
+  ok('A26 saringan golongan memuat SEMUA sub-nya',
+    ['ALKES & ALDOK', 'KOMPUTER', 'KENDARAAN', 'PERALATAN DAN MESIN'].every(k => lolos(k, { kelompok: 'PERALATAN DAN MESIN' }))
+    && !lolos('GEDUNG DAN BANGUNAN', { kelompok: 'PERALATAN DAN MESIN' }) && !lolos('ALKES & ALDOK', { kelompok: 'GEDUNG DAN BANGUNAN' }))
+  ok('A27 rencana tanpa kelompok (bukan Modal) tidak pernah lolos saringan kelompok', !lolos(null, { kelompok: 'ALKES & ALDOK' }) && !lolos('', { kelompok: 'PERALATAN DAN MESIN' }))
+  const ubah = daftar.map(k => (k.nama === 'ALKES & ALDOK' ? { ...k, nama: 'ALKES BARU' } : k))
+  ok('A28 sub berganti nama di Master: teks baru ikut, teks lama tidak lagi lolos',
+    cocokSaringKategori(baris('ALKES BARU'), { kelompok: 'ALKES BARU' }, ubah) && cocokSaringKategori(baris('ALKES BARU'), { kelompok: 'PERALATAN DAN MESIN' }, ubah)
+    && !cocokSaringKategori(baris('ALKES & ALDOK'), { kelompok: 'ALKES BARU' }, ubah))
+  const pilihan = pilihanKelompokSaring(daftar)
+  ok('A29 pilihan layar: golongan dulu, sub menjorok di bawah induknya, nilainya nama',
+    pilihan[0]?.nilai === 'TANAH' && pilihan[0]?.label === 'A · TANAH' && pilihan.some(x => x.nilai === 'ALKES & ALDOK' && x.label.startsWith('\u00A0'))
+    && pilihan.findIndex(x => x.nilai === 'ALKES & ALDOK') > pilihan.findIndex(x => x.nilai === 'PERALATAN DAN MESIN'))
+  ok('A30 tanpa daftar Master saringan hanya mencocokkan teks yang sama persis',
+    cocokSaringKategori(baris('PERALATAN DAN MESIN'), { kelompok: 'PERALATAN DAN MESIN' }) && !cocokSaringKategori(baris('ALKES & ALDOK'), { kelompok: 'PERALATAN DAN MESIN' }))
+  ok('A31 namaKelompokSaring: sub = dirinya, golongan = dirinya + semua sub, kosong = null, di luar Master = apa adanya',
+    JSON.stringify(namaKelompokSaring(daftar, 'ALKES & ALDOK')) === '["ALKES & ALDOK"]' && namaKelompokSaring(daftar, 'PERALATAN DAN MESIN')?.length === 8
+    && namaKelompokSaring(daftar, '') === null && JSON.stringify(namaKelompokSaring(daftar, 'SUB LUAR MASTER')) === '["SUB LUAR MASTER"]')
+}
+
 console.log('\nB. Bentuk kode (urutan kunci, satu aturan Modal)')
 {
   const d = tanpaKomentar(sumber('lib/data/buku-besar-aset.ts'))
@@ -128,11 +172,25 @@ console.log('\nB. Bentuk kode (urutan kunci, satu aturan Modal)')
   const sp = badan(tanpaKomentar(sumber('lib/data/bba-penawaran.ts')), 'export async function simpanPenawaranDi(')
   ok('B7 simpan surat: kategori hanya ditulis kalau dikirim (L87)', /if \(kat\.terisi\)\s*\{\s*setKat = sql`kategori_id/.test(sp))
   ok('B8 tinjauan Drive tidak mengirim teks kategori surat', !/kategori: sr\?\.kategori/.test(sumber('lib/data/bba-drive-balik.ts')))
-  ok('B9 kedua unduhan rencana menyaring lewat cocokSaringKategori (satu aturan)', badan(d, 'export async function rencanaUntukExcel(').includes('cocokSaringKategori(r, filter)')
-    && tanpaKomentar(sumber('lib/data/bba-laporan.ts')).includes('cocokSaringKategori(r, filter)'))
+  {
+    const hd = badan(tanpaKomentar(sumber('app/(dashboard)/buku-besar-aset/penawaran/penawaran-client.tsx')), 'function kepalaDari(')
+    ok('B8b surat lama bertekst kategori: Simpan ikut MENAUTKAN (katAsal memakai id tersimpan, bukan id hasil tautan)',
+      hd.includes('!kat.jenis_kategori_id || ((s.kategori_id ?? null) === kat.kategori_id && (s.jenis_kategori_id ?? null) === kat.jenis_kategori_id)'))
+  }
+  ok('B9 kedua unduhan rencana menyaring lewat cocokSaringKategori + daftar Master (satu aturan)', badan(d, 'export async function rencanaUntukExcel(').includes('cocokSaringKategori(r, filter, daftar)')
+    && tanpaKomentar(sumber('lib/data/bba-laporan.ts')).includes('cocokSaringKategori(r, filter, daftarKelompok)'))
+  ok('B9b daftar Rencana menyaring kelompok lewat nama hasil satu aturan, BUKAN LIKE di SQL',
+    /b\.kelompok_kib IN \(\$\{kelompokNama\}\)/.test(d) && badan(d, 'async function kelompokNamaSaring(').includes('namaKelompokSaring(') && !/kelompok_kib LIKE/.test(d))
+  ok('B9c tiga layar memakai pemilih yang sama & unduhan/Excel menerima `kelompok`',
+    ['buku-besar-aset-client.tsx', 'pengadaan/pengadaan-client.tsx', 'cetak/cetak-client.tsx'].every(f => sumber(`app/(dashboard)/buku-besar-aset/${f}`).includes('PilihKelompok'))
+    && tanpaKomentar(sumber('app/api/buku-besar-aset/unduh/route.ts')).includes('kelompok: p.data.kelompok')
+    && tanpaKomentar(sumber('lib/data/bba-aset-schemas.ts')).includes('kelompok: z.string().trim().max(128)'))
+  const lap = tanpaKomentar(sumber('lib/data/bba-laporan.ts'))
+  ok('B9d nama berkas Buku Rencana ikut ditandai bila saringan kelompok dipakai',
+    lap.includes('const tersaring = !!(filter.kategori || filter.jenis_kategori || filter.kelompok)') && lap.includes('[filter.kategori, filter.jenis_kategori, filter.kelompok].filter(Boolean)'))
   {
     const at = tanpaKomentar(sumber('app/(dashboard)/buku-besar-aset/_components/AksiTerima.tsx'))
-    ok('B10 Tempatkan: golongan awal = saran dari kelompok KIB, B hanya bila tak ada saran', /const golonganSaran = golonganDariKelompokKib\(p\.kelompok_kib\)/.test(at) && /useState\(\{ golongan: \(golonganSaran \?\? 'B'\) as Golongan/.test(at))
+    ok('B10 Tempatkan: golongan awal = saran dari kelompok KIB, B hanya bila tak ada saran', at.includes('const golonganSaran = p.golongan_saran ?? golonganDariKelompokKib(p.kelompok_kib);') && /useState\(\{ golongan: \(golonganSaran \?\? 'B'\) as Golongan/.test(at))
   }
 }
 
@@ -209,6 +267,22 @@ if (c) {
     ok('C8 saringan Kategori=Modal memakai aturan yang sama', sm.rows.filter(r => r.uraian.startsWith('UJIKAT bentuk')).length === bentuk.filter(([a, b2, kd]) => adalahModal({ kategori: a, kategori_aset: b2, kode_rekening: kd })).length)
     const ex = await B.rencanaUntukExcel(2063, { kategori: 'Modal' })
     ok('C8b Excel daftar rencana Kategori=Modal = daftar layar (item lama tanpa kategori ikut)', ex.rows.filter(r => r.uraian.startsWith('UJIKAT bentuk')).length === sm.rows.filter(r => r.uraian.startsWith('UJIKAT bentuk')).length)
+    // §9.7 menyembunyikan baris tanpa kelompok saat saringan kelompok aktif — jumlahnya harus bisa disebut.
+    {
+      const sapu: Array<[string, string | null]> = [['UJIKAT sapu 1', 'ALKES & ALDOK'], ['UJIKAT sapu 2', 'KOMPUTER'], ['UJIKAT sapu 3', null]]
+      const idsSapu: number[] = []
+      for (const [uraian, kib] of sapu) {
+        const [r] = await k.query("INSERT INTO buku_besar_aset (canonical_id, tahun_anggaran, uraian, kategori, kelompok_kib, status, anggaran) VALUES (?, 2063, ?, 'Modal', ?, 'DIRENCANAKAN', 'BELUM')",
+          [`UJIKAT-SAPU-${idsSapu.length}`, uraian, kib]) as [{ insertId: number }, unknown]
+        idsSapu.push(r.insertId)
+      }
+      const kueri = { tahun: 2063, kelompok: 'ALKES & ALDOK', q: 'UJIKAT sapu', page: 1, limit: 10 }
+      ok('C8c hitungTanpaKelompok: yang dihitung hanya baris tanpa kelompok (baris berkelompok lain tidak ikut)',
+        await B.hitungTanpaKelompok(kueri) === 1, String(await B.hitungTanpaKelompok(kueri)))
+      ok('C8d hitungTanpaKelompok tetap menghormati saringan lain (kategori Barang dan Jasa → 0)',
+        await B.hitungTanpaKelompok({ ...kueri, kategori: 'Barang dan Jasa' }) === 0)
+      await k.query('DELETE FROM buku_besar_aset WHERE id IN (?)', [idsSapu])
+    }
     await k.query('DELETE FROM buku_besar_aset WHERE id IN (?)', [id])
 
     await B.tandaiAnggaran({ item: [{ id: atk.id, expected_version: await versi(atk.id), anggaran: 'DIDANAI' }, { id: alkes.id, expected_version: await versi(alkes.id), anggaran: 'DIDANAI' }] }, userId)
@@ -236,7 +310,7 @@ if (c) {
     await B.updateJenisKategori({ id: jAtk2.id, jenis_kategori: 'UJIKAT Belanja Kertas HVS' })
     const sesudahNama = (await B.getAsetById(atk.id))!
     ok('C16 ganti nama jenis menjalar ke pemakai, angka kunci item tidak naik (tab terbuka tidak kena 409)', sesudahNama.jenis_kategori === 'UJIKAT Belanja Kertas HVS' && sesudahNama.version === vSebelum)
-    const kib = await B.createKelompokKib('UJIKAT KIB LAIN')
+    const kib = await B.createKelompokKib({ nama: 'UJIKAT KIB LAIN' })
     await B.updateJenisKategori({ id: jAlkes.id, kelompok_kib: kib.nama })
     const [rk] = await k.query('SELECT id FROM bba_kelompok_kib WHERE nama = ?', [kib.nama]) as [Array<{ id: number }>, unknown]
     const tolakKib = await coba(() => B.deleteKelompokKib(rk[0].id))

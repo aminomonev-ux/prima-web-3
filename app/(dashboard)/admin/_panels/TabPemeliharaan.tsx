@@ -16,7 +16,6 @@ import {
 } from '@/lib/security/jadwal-keluar';
 import type { RingkasBeku } from '@/lib/security/pembekuan';
 import { KartuPembekuan } from './KartuPembekuan';
-import { KartuJedaTugas } from './KartuJedaTugas';
 
 /** `sekarang` + `dimuatPada` = jam MySQL saat dimuat & jam peramban saat itu (untuk perkiraan di dialog). */
 interface Keadaan { jadwal: RingkasJadwal | null; beku: RingkasBeku | null; sesi_lain_aktif: number; sekarang: string; dimuatPada: number }
@@ -132,7 +131,7 @@ export function TabPemeliharaan({ keSakelar, pesanAwal, alasanBekuAwal }: { keSa
         <span className={`ap-badge ${sakelarGlobal === null || sakelarGlobal === 'online' ? 'badge-green' : sakelarGlobal === 'readonly' ? 'badge-cyan' : 'badge-yellow'}`}>
           {sakelarGlobal ? LABEL_KEADAAN[sakelarGlobal] : '…'}
         </span>
-        <span>Keluar otomatis tidak mengubahnya; Hentikan penyimpanan menjadikannya HANYA BACA selama berlaku.</span>
+        <span>Keluar otomatis tidak mengubahnya. Hentikan penyimpanan menjadikannya HANYA BACA selama berlaku.</span>
         <PrimaButton variant="ghost" size="sm" onClick={keSakelar}>Atur di Sakelar</PrimaButton>
       </div>
 
@@ -140,8 +139,8 @@ export function TabPemeliharaan({ keSakelar, pesanAwal, alasanBekuAwal }: { keSa
       <div className="ap-sk-ingat" style={{ marginBottom: 16 }}>
         <Clock size={14} />
         <span>
-          Tugas terjadwal (cadangan database, salinan laporan ke Drive, retensi) <b>tetap berjalan</b> selama
-          pemeliharaan, karena tidak memakai sesi login. Untuk menghentikannya sementara, pakai Jeda tugas terjadwal di bawah.
+          Tugas terjadwal (cadangan database, salinan laporan ke Drive, pembersihan data lama) <b>tetap berjalan</b> selama
+          pemeliharaan, karena tidak memakai sesi login. Untuk menghentikannya sementara, pakai Jeda tugas terjadwal di menu Tugas terjadwal.
         </span>
       </div>
 
@@ -235,12 +234,8 @@ export function TabPemeliharaan({ keSakelar, pesanAwal, alasanBekuAwal }: { keSa
       <KartuPembekuan beku={k?.beku ?? null} sekarang={k?.sekarang ?? ''} dimuatPada={k?.dimuatPada ?? 0}
         alasanAwal={alasanBekuAwal} muat={muat} />
 
-      <KartuJedaTugas />
-
       <div style={{ fontSize: 11.5, lineHeight: 1.6, color: 'var(--ap-dim)' }}>
-        Pesan keluar otomatis muncul di setiap tab PRIMA yang terbuka paling lambat {detikTanya} detik setelah dikirim. Aplikasi tidak menyimpan
-        isian orang secara otomatis, modal hanya mengingatkan. Komputer yang sedang tidur menerimanya saat bangun; kalau waktunya
-        sudah lewat, langsung ke halaman login.
+        Pesan keluar otomatis muncul di setiap tab PRIMA yang terbuka paling lambat {detikTanya} detik setelah dikirim. Aplikasi tidak menyimpan isian pengguna secara otomatis. Pesan ini hanya mengingatkan. Komputer yang sedang tidur menerima pesannya saat dinyalakan lagi. Kalau waktunya sudah lewat, pengguna langsung dibawa ke halaman login.
       </div>
     </div>
   );

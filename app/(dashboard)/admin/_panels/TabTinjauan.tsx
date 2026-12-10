@@ -133,10 +133,7 @@ export function TabTinjauan({ onKeAkses }: { onKeAkses: (userId: number) => void
           kalimatnya berantakan. Ketahuan dari tangkapan layar, bukan dari kodenya. */}
       <div className="ap-pa-catatan" style={{ marginBottom: 12 }}>
         <span>
-          Baris ini menjawab satu pertanyaan auditor: <b>kapan wewenang orang ini terakhir
-          diperiksa, dan oleh siapa</b>. Tanda <b>✓</b> berarti akses yang <b>diberikan</b> per
-          orang; itulah yang perlu diputuskan setiap tinjauan. Tanda <b>·</b> berarti akses dari
-          perannya, yang ikut berubah sendiri kalau perannya berubah.
+          Daftar ini mencatat <b>kapan akses tiap orang terakhir diperiksa dan oleh siapa</b>. Tanda <b>✓</b> berarti akses yang <b>diberikan</b> khusus untuk orang itu, dan inilah yang perlu diputuskan pada setiap tinjauan. Tanda <b>·</b> berarti akses dari perannya, yang ikut berubah kalau perannya berubah.
         </span>
       </div>
 

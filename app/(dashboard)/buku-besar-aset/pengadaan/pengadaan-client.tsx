@@ -22,6 +22,7 @@ import PanelRiwayat from '../_components/PanelRiwayat';
 import { TombolUnduhBuku } from '../_components/UnduhBuku';
 import GarisTahap from '../_components/GarisTahap';
 import { cocokSaringKategori, type MasterKategoriData } from '@/lib/bba/kategori';
+import PilihKelompok from '../_components/PilihKelompok';
 import MenuBaris, { type ButirMenu } from '../_components/MenuBaris';
 import { useDriveMenunggu, selUntuk, LencanaDrive } from '../_components/DriveMenunggu';
 
@@ -43,6 +44,7 @@ export default function PengadaanClient({ username, role, themePreference, beku,
   const [tahun, setTahun] = useState(String(awal.tahun));
   const [q, setQ] = useState('');
   const [fKat, setFKat] = useState('');
+  const [fKelompok, setFKelompok] = useState('');
   const [tab, setTab] = useState<TabPengadaan>(tabAwal ?? (awal.rows.some(r => tabDari(r) === 'siap') || !awal.rows.length ? 'siap' : 'dipesan'));
   const [memuat, setMemuat] = useState(false);
   const [buka, setBuka] = useState<Buka | null>(null);
@@ -70,10 +72,15 @@ export default function PengadaanClient({ username, role, themePreference, beku,
     return per;
   }, [data.rows]);
   const kata = q.trim().toLowerCase();
-  const tampil = data.rows.filter(r => tabDari(r) === tab && (!fKat || cocokSaringKategori(r, { kategori: fKat }))
+  const tampil = data.rows.filter(r => tabDari(r) === tab && cocokSaringKategori(r, { kategori: fKat, kelompok: fKelompok }, kategori.kelompok_kib)
     && (!kata || `${r.canonical_id} ${r.uraian} ${r.barang_nama ?? ''} ${r.kode_rekening ?? ''} ${r.jenis_kategori ?? ''}`.toLowerCase().includes(kata)));
   const totalAnggaran = data.rows.reduce((t, r) => t + (r.anggaran_nilai ?? r.nilai_rencana), 0);
   const totalDiterima = data.rows.reduce((t, r) => t + r.nilai_realisasi, 0);
+  /** Baris yang tidak ikut saringan kelompok karena kelompoknya kosong (§9.7) — disebut, bukan disembunyikan. */
+  const tanpaKelompok = useMemo(
+    () => (fKelompok ? data.rows.filter(r => !r.kelompok_kib?.trim() && cocokSaringKategori(r, { kategori: fKat }, kategori.kelompok_kib)).length : 0),
+    [fKelompok, fKat, data.rows, kategori.kelompok_kib],
+  );
 
   function langkahBerikutnya(r: BbaRow, c: { sub: string }) {
     const t = tahapRencana(r);
@@ -123,12 +130,14 @@ export default function PengadaanClient({ username, role, themePreference, beku,
             <input type="number" aria-label="Tahun anggaran" value={tahun} min={2020} max={2100} onChange={e => setTahun(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') void muat(); }} style={{ ...inp, width: 90, fontFamily: MONO }} />
             <PrimaButton variant="ghost" iconLeft={<RefreshCw size={14} />} disabled={memuat} onClick={() => void muat()}>{memuat ? 'Memuat…' : 'Tampilkan'}</PrimaButton>
-            <TombolUnduhBuku tahun={data.tahun} lembar="Pengadaan" />
+            <TombolUnduhBuku tahun={data.tahun} lembar="Pengadaan"
+              saring={{ ...(fKat ? { kategori: fKat } : {}), ...(fKelompok ? { kelompok: fKelompok } : {}) }} />
             <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: 360 }}>
               <Search size={14} style={{ position: 'absolute', left: 9, top: 9, color: c.sub }} />
               <input value={q} onChange={e => setQ(e.target.value)} placeholder="Cari kode, uraian, barang, rekening" aria-label="Cari rencana" style={{ ...inp, width: '100%', paddingLeft: 28, boxSizing: 'border-box' }} />
             </div>
             <select value={fKat} onChange={e => setFKat(e.target.value)} style={inp} aria-label="Kategori"><option value="">Semua kategori</option>{kategori.induk.map(i => <option key={i.id} value={i.nama}>{i.nama}</option>)}</select>
+            <PilihKelompok daftar={kategori.kelompok_kib} nilai={fKelompok} onUbah={setFKelompok} style={{ ...inp, maxWidth: 240 }} />
           </div>
           <div role="tablist" aria-label="Tahap pengadaan" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
             {TAB_PENGADAAN.map(t => (
@@ -137,6 +146,12 @@ export default function PengadaanClient({ username, role, themePreference, beku,
               </button>
             ))}
           </div>
+          {fKelompok && tanpaKelompok > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10, padding: '8px 12px', borderRadius: 10, border: '1px solid rgba(186,117,23,.45)', background: 'rgba(186,117,23,.08)', fontSize: 12.5 }}>
+              <span style={{ color: '#BA7517', fontWeight: 600 }}>{tanpaKelompok} rencana {data.tahun} belum punya kelompok KIB</span>
+              <span style={{ color: c.sub }}>— tidak ikut saringan ini. Isi lewat Ubah item dengan memilih rekening Modal-nya; kelompok mengikuti rekening.</span>
+            </div>
+          )}
           <div style={{ fontSize: 12.5, color: c.sub, marginBottom: 10 }}>
             {data.rows.length} rencana didanai tahun <b style={{ fontFamily: MONO, color: c.text }}>{data.tahun}</b> · anggaran <b style={{ fontFamily: MONO, color: c.text }}>{fmtRp(totalAnggaran)}</b> · sudah diterima <b style={{ fontFamily: MONO, color: c.text }}>{fmtRp(totalDiterima)}</b>
           </div>

@@ -117,6 +117,21 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
     ],
   },
   {
+    id: 'rab-sub-kegiatan',
+    label: 'Rencana Anggaran Biaya (RAB)',
+    keterangan: 'Uraian · volume · satuan · harga satuan · jumlah dari satu dokumen RAB (pilih dokumennya sesudah menarik)',
+    sumber: 'renaksi-rab',
+    setelan: { versi: 'berlaku', tampilan: 'lengkap' },
+    kolom: [
+      { judul: 'No', align: 'center', taut: sumber('no') },
+      { judul: 'Uraian', align: 'left', taut: sumber('uraian', { bertingkat: true }) },
+      { judul: 'Volume', align: 'right', taut: sumber('volume') },
+      { judul: 'Satuan', align: 'center', taut: sumber('satuan') },
+      { judul: 'Harga Satuan (Rp)', align: 'right', taut: sumber('harga') },
+      { judul: 'Jumlah (Rp)', align: 'right', taut: sumber('jumlah') },
+    ],
+  },
+  {
     id: 'perjanjian-kinerja',
     label: 'Perjanjian Kinerja',
     keterangan: 'Sasaran · indikator · target dari satu PK FINAL (pilih Pihak Pertama sesudah menarik)',

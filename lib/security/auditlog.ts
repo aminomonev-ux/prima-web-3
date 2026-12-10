@@ -47,10 +47,13 @@ export type AuditEventType =
   | 'BBA_ASET_BATAL_TEMPATKAN'
   | 'BBA_ASET_BATAL_HAPUS'
   | 'BBA_ASET_GABUNG'
+  | 'BBA_ASET_HAPUS_PERMANEN'
   | 'BBA_RENCANA_HAPUS_BERANTAI'
   | 'BBA_PENAWARAN_SIMPAN'
   | 'BBA_PENAWARAN_HAPUS'
   | 'BBA_PENAWARAN_IMPOR'
+  | 'BBA_MASTER_IMPOR'
+  | 'BBA_MASTER_KOSONGKAN'
   | 'BBA_UNDUH'
   | 'BBA_DRIVE_KIRIM'
   | 'BBA_DRIVE_BALIK'
@@ -93,7 +96,7 @@ export type AuditEventType =
   | 'SESSION_EXPIRED'
   | 'BROADCAST'
   | 'PEMELIHARAAN_KELUAR'     // /api/admin/pemeliharaan — kirim / batalkan / buka login
-  | 'CRON_JEDA'               // Tahap 9 — tugas terjadwal dijeda / dilanjutkan dari tab Pemeliharaan
+  | 'CRON_JEDA'               // Tahap 9 — tugas terjadwal dijeda / dilanjutkan dari tab Tugas terjadwal
   | 'AUDIT_LOG_UNDUH'         // Pusat Kendali J1 — Jejak Audit diunduh sebagai Excel (saringan di detail)
   | 'PEMELIHARAAN_BEKU'       // Pusat Kendali Tahap 8 — hentikan penyimpanan: kirim/buka (SA) + mulai/selesai (SISTEM)
   | 'DRIVE_UJI'               // /api/admin/drive aksi=uji — tulis/baca/hapus probe per tujuan + baca berkas lama
@@ -255,6 +258,11 @@ export type AuditEventType =
   | 'RA_DUPLIKASI_TAHUN'      // POST /api/rencana-aksi/duplikasi (salin struktur+target ke tahun kosong)
   | 'RA_KUNCI_PERIODE'        // POST /api/rencana-aksi/lock (kunci/buka realisasi periode)
   | 'RA_PAGU_PERUBAHAN'       // POST /api/rencana-aksi/pagu-perubahan (mulai/batal babak Pagu Perubahan)
+  | 'RA_RAB_SIMPAN'           // POST/PUT /api/rencana-aksi/rab (buat & simpan dokumen RAB sub kegiatan)
+  | 'RA_RAB_HAPUS'            // DELETE /api/rencana-aksi/rab
+  | 'RA_RAB_IMPOR'            // POST /api/rencana-aksi/rab/impor (membaca berkas ke form; tidak menulis data)
+  | 'RA_RAB_FINAL'            // POST /api/rencana-aksi/rab/final (DRAFT → FINAL)
+  | 'RA_RAB_BUKA'             // DELETE /api/rencana-aksi/rab/final (FINAL → DRAFT, khusus Admin, beralasan)
   | 'PAGU_RENAKSI_DITEMBUS'   // simpanan RKO/Rekening/Renaksi yang melampaui pagu Rencana Aksi, diteruskan dengan alasan
   | 'RA_IMPORT_PREVIEW'       // POST /api/rencana-aksi/import?step=preview (parse file, tanpa tulis)
   | 'RA_IMPORT_COMMIT'        // POST /api/rencana-aksi/import?step=commit (tulis hasil preview)

@@ -93,17 +93,25 @@ export async function POST(req: NextRequest) {
     try {
       await withTransaction(async ({ tx }) => {
         const dupUser  = await tx`SELECT id FROM users WHERE LOWER(username) = LOWER(${username}) LIMIT 1`;
-        const dupEmail = await tx`SELECT id FROM users WHERE LOWER(email) = LOWER(${email}) LIMIT 1`;
+        // Email opsional: tanpa email tidak ada yang bisa kembar (kolom unik mengizinkan banyak NULL).
+        const dupEmail = email ? await tx`SELECT id FROM users WHERE LOWER(email) = LOWER(${email}) LIMIT 1` : [];
         if (dupUser.length || dupEmail.length) throw new DuplicateUserError();
         await assertQuotaAvailableTx(role, tx);
         await tx`
           INSERT INTO users (username, email, password_hash, role, status, email_verified, nama_lengkap)
-          VALUES (${username}, ${email.toLowerCase()}, ${hash}, ${role}, 'AKTIF', TRUE, ${nama_lengkap ?? null})
+          VALUES (${username}, ${email ? email.toLowerCase() : null}, ${hash}, ${role}, 'AKTIF', TRUE, ${nama_lengkap ?? null})
         `;
       });
     } catch (e) {
       if (e instanceof DuplicateUserError) {
         return NextResponse.json({ ok: false, message: 'Username atau email sudah terdaftar.' }, { status: 409 });
+      }
+      // Kolom masih NOT NULL = migrasinya belum dijalankan di server ini. Disebut, bukan jadi galat 500 tanpa sebab.
+      if (!email && (e as { code?: string }).code === 'ER_BAD_NULL_ERROR') {
+        return NextResponse.json({
+          ok: false, code: 'MIGRASI_BELUM',
+          message: 'Akun tanpa email belum bisa dibuat di server ini. Jalankan dulu docs/migrations/migration-users-email-opsional.sql, atau isi emailnya.',
+        }, { status: 409 });
       }
       if (e instanceof QuotaFullError) {
         return NextResponse.json({ ok: false, message: `Kuota peran ${role} sudah penuh. Nonaktifkan dulu akun lain di peran itu.` }, { status: 409 });

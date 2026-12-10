@@ -80,11 +80,11 @@ export function TabInsiden({ pintasan }: { pintasan: PintasanInsiden }) {
   async function ubah(i: BarisInsiden, ke: StatusInsiden) {
     let catatan = '';
     if (ke === 'DIABAIKAN') {
-      const lama = i.kode === 'A3' ? ` Akun ini tidak dikabarkan lagi untuk aturan ini selama ${data?.atur?.abaikanA3Hari ?? 7} hari.` : '';
+      const lama = i.kode === 'A3' ? ` Akun ini tidak akan dilaporkan lagi untuk aturan ini selama ${data?.atur?.abaikanA3Hari ?? 7} hari.` : '';
       const r = await promptDialog({
         title: 'Abaikan dugaan', label: 'Alasan', minLength: MIN_ALASAN_ABAIKAN, maxLength: 500,
-        message: `${i.ringkasan}\n\nDugaan yang diabaikan tidak dibuka lagi sebelum masa tenang lewat.${lama}`,
-        confirmLabel: 'Abaikan', placeholder: 'mis. akun uji coba, sudah dikonfirmasi ke orangnya',
+        message: `${i.ringkasan}\n\nDugaan yang diabaikan tidak dimunculkan lagi sampai masa tenang berakhir.${lama}`,
+        confirmLabel: 'Abaikan', placeholder: 'misalnya akun uji coba, sudah dikonfirmasi ke orangnya',
       });
       if (r === null) return;
       catatan = r;
@@ -206,7 +206,7 @@ export function TabInsiden({ pintasan }: { pintasan: PintasanInsiden }) {
                             SESI AKTIF
                           </PrimaButton>
                           <PrimaButton size="sm" variant="ghost" iconLeft={<Wrench size={12} />}
-                            onClick={() => pintasan.kePemeliharaan(`Pemeriksaan keamanan: ${i.label.toLowerCase()}. Simpan pekerjaan Anda; aplikasi ditutup sementara.`)}>
+                            onClick={() => pintasan.kePemeliharaan(`Pemeriksaan keamanan: ${i.label.toLowerCase()}. Simpan pekerjaan Anda. Aplikasi ditutup sementara.`)}>
                             PEMELIHARAAN
                           </PrimaButton>
                           <PrimaButton size="sm" variant="ghost" iconLeft={<PauseCircle size={12} />}
@@ -254,13 +254,11 @@ export function TabInsiden({ pintasan }: { pintasan: PintasanInsiden }) {
         <div className="ap-card">
           <div className="ap-card-title">Ambang Penjaga</div>
           <p className="ap-tt-teks">
-            Dugaan tercatat bila jumlah peristiwa dalam jendela waktu mencapai ambang. Setiap perubahan tercatat di Jejak
-            Audit (lama → baru). A7 (Super Admin baru) selalu dikabarkan dan tidak bisa diatur.
+            Dugaan dicatat bila jumlah kejadian dalam rentang waktu tertentu mencapai ambangnya. Setiap perubahan ambang tercatat di Jejak Audit. Dua aturan selalu dilaporkan dan tidak bisa diatur: A7 (Super Admin baru) dan A8 (pemantauan dilonggarkan, yaitu aturan dimatikan, ambang dinaikkan, rentang waktu dipendekkan, atau masa tenang dipanjangkan).
           </p>
           {data?.bawaan && (
             <div className="ap-sk-ingat">
-              Ambang masih bawaan aplikasi. Kode PRIMA bisa dibaca orang lain, jadi angka bawaan bisa diketahui dan dihindari:
-              ubah sedikit sesuai kebiasaan kantor.
+              Ambang masih memakai angka bawaan aplikasi. Kode PRIMA bisa dibaca orang lain, jadi angka bawaan bisa diketahui lalu dihindari. Ubah sedikit sesuai kebiasaan kantor.
             </div>
           )}
           <div className="ap-table-wrap">
@@ -299,7 +297,7 @@ export function TabInsiden({ pintasan }: { pintasan: PintasanInsiden }) {
               <input className="ap-input" style={{ width: 70 }} type="number" min={1} max={90} value={atur.abaikanA3Hari}
                 onChange={(e) => setAtur({ ...atur, abaikanA3Hari: Number(e.target.value) })} /> hari
             </label>
-            <label className="ap-tt-label">Lonceng paling sering tiap
+            <label className="ap-tt-label">Notifikasi paling sering tiap
               <input className="ap-input" style={{ width: 70 }} type="number" min={1} max={72} value={atur.selangLoncengJam}
                 onChange={(e) => setAtur({ ...atur, selangLoncengJam: Number(e.target.value) })} /> jam
             </label>

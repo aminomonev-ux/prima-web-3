@@ -192,6 +192,8 @@ export const BulanBulkSchema = z.object({
 export const DuplikasiTahunSchema = z.object({
   dari_tahun: TahunSchema,
   ke_tahun: TahunSchema,
+  /** Ikut menyalin dokumen RAB sebagai draf (pagu dokumen dikosongkan). Bawaan tidak. */
+  ikut_rab: z.boolean().optional(),
 }).refine((v) => v.dari_tahun !== v.ke_tahun, {
   message: 'Tahun sumber dan tujuan harus berbeda',
   path: ['ke_tahun'],

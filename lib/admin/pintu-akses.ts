@@ -75,7 +75,7 @@ export function barisPintu(role: string, appAccess: readonly string[] | null): B
       ? { ...dasar, keadaan: 'grant', bisaDicentang: true, dicentang: true,
           sebab: 'Terbuka karena diberi akses. Melepas centang akan menutupnya.' }
       : { ...dasar, keadaan: 'tertutup', bisaDicentang: true, dicentang: false,
-          sebab: 'Tertutup. Peran ini tidak mendapatkannya dengan sendirinya.' }
+          sebab: 'Tertutup. Peran ini tidak otomatis mendapat akses ke modul ini.' }
   })
 }
 
@@ -127,7 +127,7 @@ export type BlokMenu = {
 
 export type BerkasOrang = {
   user: {
-    id: number; username: string; nama_lengkap: string | null; email: string
+    id: number; username: string; nama_lengkap: string | null; email: string | null
     role: string; status: string; last_login: string | null; created_at: string | null
     promotion_locked_until: string | null
     probationary_until: string | null; probationary_from_role: string | null

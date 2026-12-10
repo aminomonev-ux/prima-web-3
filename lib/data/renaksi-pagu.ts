@@ -14,7 +14,7 @@ import { PESAN_MURNI_BEKU, alasanTolakRincian, rapikanSumber, totalBerlaku, type
 import type { BarisRenaksi } from '@/lib/kinerja/asal-renaksi';
 
 export class RaPaguError extends Error {
-  constructor(pesan: string, public readonly kode: 'PAGU_TIDAK_SAH' | 'PAGU_MURNI_BEKU' | 'PAGU_PERUBAHAN_TERISI') {
+  constructor(pesan: string, public readonly kode: 'PAGU_TIDAK_SAH' | 'PAGU_MURNI_BEKU' | 'PAGU_PERUBAHAN_TERISI' | 'RAB_PERUBAHAN_ADA') {
     super(pesan); this.name = 'RaPaguError';
   }
 }

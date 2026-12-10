@@ -50,8 +50,8 @@ export function nilaiVersi(v: FaktaVersi): { nada: 'ok' | 'waspada'; nilai: stri
 }
 
 export function teksLibreOffice(lo: FaktaMesin['libreOffice']): { nada: 'ok' | 'waspada'; nilai: string; catatan?: string } {
-  if (lo.pk && lo.lkjip) return { nada: 'ok', nilai: 'terpasang (PDF PK & LKJIP)' };
-  const hilang = [!lo.pk && 'PDF PK', !lo.lkjip && 'PDF & pratinjau LKJIP'].filter(Boolean).join(' dan ');
+  if (lo.pk && lo.lkjip) return { nada: 'ok', nilai: 'terpasang (PDF PK dan LKJIP)' };
+  const hilang = [!lo.pk && 'PDF PK', !lo.lkjip && 'PDF dan pratinjau LKJIP'].filter(Boolean).join(' dan ');
   return {
     nada: 'waspada', nilai: lo.pk || lo.lkjip ? `sebagian: ${hilang} tidak bisa` : 'tidak terpasang',
     catatan: `${hilang} tidak bisa dibuat. Pasang LibreOffice di server (panduan instalasi); bila terpasang di tempat lain, isi LIBREOFFICE_PATH / LIBREOFFICE_PROGRAM di .env.local.`,
@@ -109,7 +109,7 @@ export function temuanSistem(f: FaktaSistem): Temuan[] {
     judul: 'Tugas terjadwal berhenti atau terlambat',
     jumlah: mati.length + telat.length,
     keparahan: mati.length ? 'merah' : telat.length ? 'kuning' : 'aman',
-    ringkas: 'Tugas yang menyalin ke Drive, mencabut akses berjangka, dan membersihkan data lama. Tugas yang mati tidak menampilkan galat apa pun di layar modul.',
+    ringkas: 'Tugas yang menyalin ke Drive, mencabut akses berjangka, dan membersihkan data lama. Tugas yang mati tidak menampilkan pesan galat di layar modul, jadi hanya terlihat di sini.',
     tindakan: 'Buka tab Tugas terjadwal, lalu periksa tugasnya di Task Scheduler server.',
     contoh: potong([...mati, ...telat].map((t) => `${t.label}: ${t.kalimat}`)),
     kabar: mati.length
@@ -176,7 +176,8 @@ export function temuanSistem(f: FaktaSistem): Temuan[] {
     keparahan: berbagi.nada === 'bahaya' ? 'merah' : berbagi.nada === 'ok' ? 'aman' : 'kuning',
     ringkas: 'Folder Drive yang dibagikan "siapa saja yang memiliki link" membuka seluruh cadangan dan laporan ke luar kantor.',
     tindakan: berbagi.catatan ?? 'Tekan Uji di tab Drive & Backup.',
-    contoh: berbagi.nada === 'ok' ? [] : [berbagi.nilai],
+    // Hijau karena disimpulkan (bukan dibaca langsung) tetap menyebut dasarnya — tindakan tidak digambar untuk yang aman.
+    contoh: berbagi.nada === 'ok' ? (berbagi.catatan ? [berbagi.catatan] : []) : [berbagi.nilai],
     kabar: berbagi.nada === 'bahaya' ? `Folder Drive dibuka publik: ${berbagi.nilai}.` : undefined,
   });
 
@@ -187,7 +188,7 @@ export function temuanSistem(f: FaktaSistem): Temuan[] {
     judul: 'Laporan Buku Besar Aset di Drive ditahan atau gagal',
     jumlah: bba.lama.length + bba.galat.length,
     keparahan: bba.lama.length + bba.galat.length ? 'kuning' : 'aman',
-    ringkas: `Berkas yang disunting di Drive ditahan sampai ditinjau di BBA; lewat ${BATAS_TAHAN_BBA_HARI} hari salinan Drive-nya makin tertinggal dari PRIMA.`,
+    ringkas: `Berkas yang disunting di Drive ditahan sampai ditinjau di BBA. Lewat ${BATAS_TAHAN_BBA_HARI} hari, salinan di Drive makin tertinggal dari PRIMA.`,
     tindakan: 'Minta pemegang akses BBA membuka Buku Besar Aset → spanduk perubahan Drive, lalu tinjau atau timpa.',
     contoh: potong([
       ...bba.lama.map((b) => `${b.judul}: ditahan ${b.hari_ditahan === null ? 'sejak waktu tak terbaca' : `${b.hari_ditahan} hari`}${b.oleh ? ` (disunting ${b.oleh})` : ''}`),

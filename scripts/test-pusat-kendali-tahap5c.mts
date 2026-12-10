@@ -54,7 +54,7 @@ const TULIS: MenuIki[] = ['dokumen', 'finalisasi', 'templat']
   cek('B4 punyaMenu IKI true', (MODUL_APPS_DATA as readonly { kunci: string; punyaMenu: boolean }[]).find((m) => m.kunci === 'iki')?.punyaMenu === true)
   const ma = kode('app/api/admin/menu-access/route.ts')
   cek('B5 baris terkunci menyebut Buka FINAL & hapus FINAL = PERAN_PEMBATAL_FINAL',
-    ma.includes('wewenangModul(appKey)') && kode('lib/akses/wewenang-khusus.ts').includes("app: APP_IKI, aksi: 'Buka FINAL & hapus dokumen FINAL', peran: PERAN_PEMBATAL_FINAL,"))
+    ma.includes('wewenangModul(appKey)') && kode('lib/akses/wewenang-khusus.ts').includes("app: APP_IKI, aksi: 'Buka FINAL dan hapus dokumen FINAL', peran: PERAN_PEMBATAL_FINAL,"))
 }
 
 // ── C. Route ─────────────────────────────────────────────────────────────────

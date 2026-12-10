@@ -26,19 +26,22 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  const { dari_tahun, ke_tahun } = parsed.data;
+  const { dari_tahun, ke_tahun, ikut_rab } = parsed.data;
+  // Menyalin RAB = menulis dokumen RAB: butuh izin Ubah menu RAB juga, bukan hanya Pengaturan.
+  if (ikut_rab) { const tolakRab = await tolakKecualiEdit(g.session, 'rab'); if (tolakRab) return tolakRab; }
 
   try {
-    const { inserted } = await duplicateYear(dari_tahun, ke_tahun, g.session.userId);
+    const { inserted, rab } = await duplicateYear(dari_tahun, ke_tahun, g.session.userId, { ikutRab: ikut_rab === true });
     if (inserted === 0) {
       return NextResponse.json({ ok: false, error: `Tahun ${dari_tahun} tidak punya data untuk disalin` }, { status: 400 });
     }
     await writeAuditLog({
       req, eventType: 'RA_DUPLIKASI_TAHUN',
       userId: g.session.userId, username: g.session.username,
-      detail: `Duplikasi Rencana Aksi ${dari_tahun} → ${ke_tahun}: ${inserted} indikator (realisasi kosong)`,
+      detail: `Duplikasi Rencana Aksi ${dari_tahun} → ${ke_tahun}: ${inserted} indikator (realisasi kosong)`
+        + (rab ? `; ${rab.dokumen} dokumen RAB ikut disalin sebagai draf (${rab.baris} baris, pagu dokumen dikosongkan${rab.dilewati ? `; ${rab.dilewati} dilewati` : ''})` : ''),
     });
-    return NextResponse.json({ ok: true, inserted });
+    return NextResponse.json({ ok: true, inserted, rab });
   } catch (e) {
     if (e instanceof RaTahunTujuanBerisiError) {
       return NextResponse.json({ ok: false, error: e.message }, { status: 400 });

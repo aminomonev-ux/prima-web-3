@@ -55,6 +55,9 @@
 .ap-body *,
 .ap-body *::before,
 .ap-body *::after{box-sizing:border-box;margin:0;padding:0;}
+/* Reset di atas sekuat `.btn-prima` (satu kelas) dan dimuat belakangan, jadi menelan padding PrimaButton ukuran
+   biasa: "Batal"/"Buat akun"/"Simpan" tampil tanpa ruang. Ukuran sm/lg selamat karena aturannya dua tingkat. */
+.ap-body .btn-prima:not([data-size]){padding:8px 16px;}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    TOKEN — mode gelap (bawaan)
@@ -357,7 +360,17 @@
 .ap-pm-kepala{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:9px;border-bottom:1px solid var(--ap-line);}
 .ap-pm-jam{font-size:10.5px;color:var(--ap-dim);font-family:'JetBrains Mono',monospace;}
 .ap-pm-bersih{display:flex;align-items:center;gap:9px;padding:11px 14px;margin-bottom:14px;border-radius:8px;font-size:11.5px;background:var(--ap-ok-bg);border:1px solid var(--ap-ok-line);color:var(--ap-ok-fg);}
-.ap-pm-daftar{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start;}
+/* Kartu = hanya temuan yang perlu dilihat, setinggi kartu tertinggi di barisnya (`stretch`): dengan `start`
+   satu kartu berincian meninggalkan ruang kosong di bawah kartu sebarisnya. Yang bersih jadi daftar ringkas. */
+.ap-pm-daftar{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:stretch;}
+.ap-pm-daftar + .ap-pm-bersih-daftar{margin-top:12px;}
+.ap-pm-bersih-daftar{padding:0;overflow:hidden;}
+.ap-pm-bersih-judul{padding:10px 16px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ap-dim);border-bottom:1px solid var(--ap-line-tipis);}
+.ap-pm-baris + .ap-pm-baris{border-top:1px solid var(--ap-line-tipis);}
+.ap-pm-baris-kepala{display:flex;align-items:center;gap:9px;width:100%;padding:9px 16px;border:none;background:none;cursor:pointer;text-align:left;font-family:inherit;color:var(--ap-dim);}
+.ap-pm-baris-kepala:hover{background:var(--ap-aksen-bg);}
+.ap-pm-baris-kepala .ap-pm-judul{font-weight:600;}
+.ap-pm-baris-isi{display:flex;flex-direction:column;gap:9px;padding:2px 16px 14px 40px;}
 .ap-pm{padding:16px 18px;display:flex;flex-direction:column;gap:9px;border-left:3px solid var(--ap-line);}
 .ap-pm.merah{border-left-color:var(--ap-bad);}
 .ap-pm.kuning{border-left-color:var(--ap-warn);}
@@ -591,10 +604,26 @@
 .ap-pa-antrean-nota{padding:8px 12px;border-top:1px solid var(--ap-warn-line);
   font-size:10.5px;line-height:1.55;color:var(--ap-dim);}
 
-/* ── Pusat Kendali W6: tab Peran → Per orang (orang × menu) ─────────────────── */
+/* ── Pusat Kendali W6: Pusat Akses → Semua orang (orang × menu; dulu di tab Peran) ── */
 .ap-tom-mode{display:inline-flex;border:1px solid var(--ap-line);border-radius:8px;overflow:hidden;margin-bottom:14px;}
-.ap-tom-mode button{padding:6px 14px;font-size:11px;font-weight:700;letter-spacing:.5px;border:none;background:transparent;color:var(--ap-dim);cursor:pointer;}
+.ap-tom-mode button{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;font-size:11px;font-weight:700;letter-spacing:.5px;border:none;background:transparent;color:var(--ap-dim);cursor:pointer;}
 .ap-tom-mode button.aktif{background:var(--ap-aksen-bg);color:var(--ap-aksen);}
+/* Sakelar Satu orang | Semua orang + tautan antar-tampilan. */
+.ap-pa-atas{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}
+.ap-pa-atas .ap-tom-mode{margin-bottom:0;}
+.ap-pa-atas-ket{font-size:11px;line-height:1.6;color:var(--ap-dim);}
+.ap-tom-mode .ap-ri-lencana{margin-left:2px;}
+/* Halaman Pemeriksaan & Status: Status di bawah temuan; pintasan "Buka Status" menggulir ke sini (topbar sticky 56px). */
+#ap-status{scroll-margin-top:72px;}
+.ap-status-bawah{margin-top:28px;border-top:1px solid var(--ap-line);padding-top:22px;}
+.ap-pa-tautan{display:inline-flex;align-items:center;gap:4px;border:none;background:none;padding:0;cursor:pointer;font-family:inherit;font-size:11px;font-weight:700;color:var(--ap-aksen);white-space:nowrap;}
+.ap-pa-tautan:hover{text-decoration:underline;}
+.ap-pa-saring{display:flex;gap:6px;flex-wrap:wrap;}
+.ap-pa-khusus{padding:0 6px;border-radius:999px;border:1px solid var(--ap-aksen-line);color:var(--ap-aksen);font-weight:700;}
+.ap-pa-menu-lain{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;border:none;background:none;cursor:pointer;font-family:inherit;font-size:11px;color:var(--ap-dim);padding:4px 0 2px 22px;}
+.ap-pa-menu-lain:hover{color:var(--ap-aksen);}
+.ap-tom-nama{display:inline-flex;align-items:center;gap:5px;border:none;background:none;padding:0;cursor:pointer;font-family:inherit;font-size:inherit;font-weight:700;color:var(--ap-fg);text-align:left;}
+.ap-tom-nama:hover{color:var(--ap-aksen);}
 .ap-tom-modul{padding:5px 12px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700;border:1px solid var(--ap-line);background:transparent;color:var(--ap-dim);}
 .ap-tom-modul.aktif{border-color:var(--ap-aksen-line);background:var(--ap-aksen-bg);color:var(--ap-fg);}
 .ap-tom-cari{display:flex;align-items:center;gap:6px;color:var(--ap-dim);}

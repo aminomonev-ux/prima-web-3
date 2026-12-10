@@ -37,6 +37,8 @@ export default function AsetClient({ username, role, themePreference, beku, izin
   const bolehUbah = izin.aset === 'EDIT';
   const [data, setData] = useState<DaftarAset>(awal);
   const [golongan, setGolongan] = useState<Golongan | ''>('');
+  /** Sub kelompok golongan terpilih; '' = semua sub, 0 = "Lainnya". */
+  const [sub, setSub] = useState<number | ''>('');
   const [q, setQ] = useState('');
   const [tahun, setTahun] = useState('');
   const [kondisi, setKondisi] = useState<SaringanKondisi | ''>('');
@@ -53,8 +55,10 @@ export default function AsetClient({ username, role, themePreference, beku, izin
   const [pilih, setPilih] = useState<Set<number>>(new Set());
   const [aksi, setAksi] = useState<Aksi | null>(null);
   const nomor = useRef(0);
-  const kunci = `${golongan}|${kondisi}|${tahun}|${lokasi}|${gedungF}|${barang?.id ?? ''}|${tanda}`;
-  const kunciTermuat = useRef(`|||||${barangAwal?.id ?? ''}|`);
+  const kunci = `${golongan}|${sub}|${kondisi}|${tahun}|${lokasi}|${gedungF}|${barang?.id ?? ''}|${tanda}`;
+  const kunciTermuat = useRef(`||||||${barangAwal?.id ?? ''}|`);
+  // Ganti golongan melepas pilihan sub: sub milik golongan yang lain.
+  const pilihGolongan = (g: Golongan | '') => { setGolongan(g); setSub(''); };
 
   async function muat() {
     const n = ++nomor.current;
@@ -63,6 +67,7 @@ export default function AsetClient({ username, role, themePreference, beku, izin
     try {
       const p = new URLSearchParams();
       if (golongan) p.set('golongan', golongan);
+      if (sub !== '') p.set('sub', String(sub));
       if (kondisi) p.set('kondisi', kondisi);
       if (q.trim()) p.set('q', q.trim());
       if (/^\d{4}$/.test(tahun)) p.set('tahun', tahun);
@@ -160,7 +165,7 @@ export default function AsetClient({ username, role, themePreference, beku, izin
                 const n = g ? data.perGolongan[g].jumlah : Object.values(data.perGolongan).reduce((s, x) => s + x.jumlah, 0);
                 const kini = golongan === g;
                 return (
-                  <button key={label} type="button" onClick={() => setGolongan(g)}
+                  <button key={label} type="button" onClick={() => pilihGolongan(g)}
                     style={{ padding: '5px 12px', fontSize: 12, fontWeight: 600, borderRadius: 20, cursor: 'pointer',
                       border: `1px solid ${kini ? '#EF9F27' : c.border}`, background: kini ? 'rgba(239,159,39,.15)' : 'transparent', color: kini ? '#EF9F27' : c.sub }}>
                     {label} <span style={{ fontFamily: MONO, opacity: .8 }}>{n.toLocaleString('id-ID')}</span>
@@ -168,6 +173,22 @@ export default function AsetClient({ username, role, themePreference, beku, izin
                 );
               })}
             </div>
+
+            {data.perSub && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+                {([['', 'Semua sub'], ...data.perSub.map(x => [x.id, x.nama] as [number, string])] as [number | '', string][]).map(([id, label]) => {
+                  const n = id === '' ? data.perSub!.reduce((s, x) => s + x.jumlah, 0) : data.perSub!.find(x => x.id === id)?.jumlah ?? 0;
+                  const kini = sub === id;
+                  return (
+                    <button key={label} type="button" onClick={() => setSub(id)}
+                      style={{ padding: '5px 12px', fontSize: 12, fontWeight: 600, borderRadius: 20, cursor: 'pointer',
+                        border: `1px solid ${kini ? '#EF9F27' : c.border}`, background: kini ? 'rgba(239,159,39,.15)' : 'transparent', color: kini ? '#EF9F27' : c.sub }}>
+                      {label} <span style={{ fontFamily: MONO, opacity: .8 }}>{n.toLocaleString('id-ID')}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
               <input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void muat(); }} placeholder="Cari nama, kode barang, register, keterangan…" style={{ ...inp, flex: 1, minWidth: 180 }} aria-label="Cari aset" />
@@ -250,7 +271,7 @@ export default function AsetClient({ username, role, themePreference, beku, izin
                             </div>
                           </div>
                         </td>
-                        <td style={{ ...td, fontFamily: MONO }}>{k.golongan}</td>
+                        <td style={{ ...td, fontFamily: MONO }}>{k.golongan}{k.sub_nama ? ` · ${k.sub_nama}` : ''}</td>
                         <td style={{ ...td, fontFamily: MONO, textAlign: 'center' }}>{k.tahun ?? '—'}</td>
                         <td style={td}>{k.lokasi_nama ?? <span style={{ color: c.sub }}>—</span>}</td>
                         <td style={{ ...td, fontFamily: MONO, fontSize: 11.5, whiteSpace: 'nowrap' }}>{banyak ? `${k.ids.length} unit · ` : ''}{k.register.length > 0 && rentangRegister(k.register)}

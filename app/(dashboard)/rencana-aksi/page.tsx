@@ -53,9 +53,10 @@ export default async function RencanaAksiPage({
   const level: RaLevel = (VALID_LEVELS as readonly string[]).includes(sp.level ?? '')
     ? (sp.level as RaLevel)
     : 'sub-kegiatan';
-  const mode: 'dashboard' | 'data-entry' | 'cetak' =
+  const mode: 'dashboard' | 'data-entry' | 'cetak' | 'rab' =
     sp.mode === 'data-entry' ? 'data-entry' :
-    sp.mode === 'cetak' ? 'cetak' : 'dashboard';
+    sp.mode === 'cetak' ? 'cetak' :
+    sp.mode === 'rab' ? 'rab' : 'dashboard';
 
   const beku = await bekuLayarModul('rencana_aksi');
   const initialRows = await listRencanaAksi(tahun, level);

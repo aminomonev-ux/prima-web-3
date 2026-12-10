@@ -2,6 +2,7 @@
 // CRUD tabel `buku_besar_aset`. Optimistic lock per-row via kolom `version` (L48 CAS).
 // canonical_id stabil lintas-tahun, di-derive dari AUTO_INCREMENT id (anti-race, bukan MAX+1).
 // Kolom turunan (sisa/pct) TIDAK disimpan (Checkpoint D) — dihitung di mapper.
+import { alasanTolakKelompok } from '@/lib/bba/kelompok';
 import type mysql from 'mysql2/promise';
 import { sql, queryMany, queryOne, withTransaction, bulkInsert, escapeLike, sqlInt, type Penanya } from '@/lib/data/db';
 import { toDateStr, tanggalHariIniWIB, waktuSekarangWIB } from '@/lib/shared/waktu-wib';
@@ -10,8 +11,9 @@ import { KUNCI_PENGATURAN, bacaPengaturan, type PengaturanBba } from '@/lib/bba/
 import type { Golongan, Kondisi } from '@/lib/bba/kib';
 import {
   KATEGORI_LAMA_KIB, POLA_KODE_OPERASI, adalahModal, cocokSaringKategori, deteksiKelompokKib, gabungRekeningBlud, kataCariRekening, BATAS_CARI_REKENING, normalisasiKategoriItem,
+  namaKelompokSaring,
   type InfoKategoriItem, type JenisKategoriItem,
-  type MasterKategoriData, type RekeningBludItem,
+  type KelompokKibItem, type MasterKategoriData, type RekeningBludItem, type SaringKategori,
 } from '@/lib/bba/kategori';
 import { alasanTakBisaUbahAnggaran, bolehDitandai, ANGGARAN, type JenisRencana, type Anggaran } from '@/lib/bba/rencana';
 import { semuaKurang, KALIMAT_KURANG } from '@/lib/bba/tahap';
@@ -349,7 +351,7 @@ async function isiRingkasan(rows: BbaRow[]): Promise<BbaRow[]> {
 
 export interface BbaListResult { rows: BbaRow[]; total: number; page: number; limit: number }
 
-function buildWhere(f: BbaQuery) {
+function buildWhere(f: BbaQuery, kelompokNama?: string[] | null) {
   let where = sql`WHERE 1=1`;
   if (f.tahun)     where = sql`${where} AND b.tahun_anggaran = ${f.tahun}`;
   if (f.status)    where = sql`${where} AND b.status = ${f.status}`;
@@ -364,6 +366,7 @@ function buildWhere(f: BbaQuery) {
   if (f.jenis_kategori) {
     where = sql`${where} AND (b.jenis_kategori = ${f.jenis_kategori} OR (b.jenis_kategori IS NULL AND b.kategori_aset = ${f.jenis_kategori}))`;
   }
+  if (kelompokNama?.length) where = sql`${where} AND b.kelompok_kib IN (${kelompokNama})`;
   if (f.pj)        where = sql`${where} AND b.penanggung_jawab = ${f.pj}`;
   if (f.origin)    where = sql`${where} AND b.origin = ${f.origin}`;
   if (f.keputusan) where = sql`${where} AND b.usulan_keputusan = ${f.keputusan}`;
@@ -382,8 +385,13 @@ export interface BbaKpi { rencana: number; realisasi: number; pct: number; backl
 // A1: KPI dihitung SQL atas SELURUH data ter-filter — bukan dari page yang
 // ter-cap 200 baris. Baris usulan DITOLAK = catatan sejarah, dikecualikan
 // (mirror aturan KPI client). NULL keputusan (MANUAL) tetap ikut.
+/** Nama kelompok yang lolos saringan — satu aturan dengan layar & Excel (`namaKelompokSaring`), bukan cermin SQL-nya. */
+async function kelompokNamaSaring(kelompok?: string): Promise<string[] | null> {
+  return namaKelompokSaring(kelompok ? await daftarKelompokKib() : [], kelompok);
+}
+
 export async function getAsetKpi(f: BbaQuery): Promise<BbaKpi> {
-  const where = buildWhere(f);
+  const where = buildWhere(f, await kelompokNamaSaring(f.kelompok));
   const r = await queryOne<Record<string, unknown>>(sql`
     SELECT
       COALESCE(SUM(CASE WHEN b.usulan_keputusan = 'DITOLAK' THEN 0 ELSE b.nilai_rencana END), 0)   AS rencana,
@@ -406,7 +414,7 @@ export async function getAsetKpi(f: BbaQuery): Promise<BbaKpi> {
 }
 
 export async function listAset(f: BbaQuery): Promise<BbaListResult> {
-  const where = buildWhere(f);
+  const where = buildWhere(f, await kelompokNamaSaring(f.kelompok));
   const offset = (f.page - 1) * f.limit;
   const rows = await queryMany<Record<string, unknown>>(sql`
     SELECT ${SELECT_COLS} ${FROM_JOIN} ${where}
@@ -415,6 +423,16 @@ export async function listAset(f: BbaQuery): Promise<BbaListResult> {
   `);
   const totalRow = await queryOne<{ total: number }>(sql`SELECT COUNT(*) AS total FROM buku_besar_aset b ${where}`);
   return { rows: await isiRingkasan(rows.map(mapRow)), total: Number(totalRow?.total ?? 0), page: f.page, limit: f.limit };
+}
+
+/**
+ * Baris yang lolos saringan LAIN tapi tidak ikut saringan kelompok karena `kelompok_kib`-nya kosong —
+ * angka yang wajib disebut di layar; tanpa itu saringan §9.7 tampak seperti data yang hilang.
+ */
+export async function hitungTanpaKelompok(f: BbaQuery): Promise<number> {
+  const where = buildWhere({ ...f, kelompok: undefined });
+  const r = await queryOne<{ n: number }>(sql`SELECT COUNT(*) AS n FROM buku_besar_aset b ${where} AND b.kelompok_kib IS NULL`);
+  return Number(r?.n ?? 0);
 }
 
 /** Semua rencana setahun dengan ringkasan referensi — bahan `tahapRencana` untuk pita alur (§3.1). */
@@ -724,7 +742,7 @@ export async function selesaikanKategori(
     kelompok_kib = null;
   } else {
     if (!kelompok_kib) {
-      kelompok_kib = deteksiKelompokKib(kode_rekening, jenis_kategori);
+      kelompok_kib = deteksiKelompokKib(kode_rekening, jenis_kategori, await daftarKelompokKib(q));
     }
     if (kelompok_kib) {
       const kibRow = await q`SELECT nama FROM bba_kelompok_kib WHERE LOWER(TRIM(nama)) = LOWER(TRIM(${kelompok_kib})) LIMIT 1 FOR SHARE` as Array<Record<string, unknown>>;
@@ -1188,7 +1206,7 @@ export async function pembelianSebelumnya(barangId: number, kecualiId?: number):
 
 export interface RencanaExcel { rows: BbaRow[]; dimiliki: Map<number, Dimiliki>; sasaran: Map<number, string[]> }
 
-export async function rencanaUntukExcel(tahun: number, filter?: { kategori?: string; jenis_kategori?: string }): Promise<RencanaExcel> {
+export async function rencanaUntukExcel(tahun: number, filter?: SaringKategori): Promise<RencanaExcel> {
   const [rowsRaw, milik, batas, sas] = await Promise.all([
     queryMany<Record<string, unknown>>(sql`SELECT ${SELECT_COLS} ${FROM_JOIN} WHERE b.tahun_anggaran = ${tahun} ORDER BY b.canonical_id`),
     ambilDimiliki(),
@@ -1205,7 +1223,10 @@ export async function rencanaUntukExcel(tahun: number, filter?: { kategori?: str
     sasaran.set(k, [...(sasaran.get(k) ?? []), `${String(s.nama ?? '')}${s.register ? ` reg. ${s.register}` : ''}`]);
   }
   let rows = rowsRaw.map(mapRow);
-  if (filter?.kategori || filter?.jenis_kategori) rows = rows.filter(r => cocokSaringKategori(r, filter));
+  if (filter?.kategori || filter?.jenis_kategori || filter?.kelompok) {
+    const daftar = filter.kelompok ? await daftarKelompokKib() : [];
+    rows = rows.filter(r => cocokSaringKategori(r, filter, daftar));
+  }
   return { rows, dimiliki: ringkasDimilikiPerBarang(milik, batas), sasaran };
 }
 
@@ -1297,12 +1318,13 @@ export async function commitImportUsulan(tahun: number, userId: number): Promise
         ORDER BY k.urutan ASC, k.id ASC FOR SHARE
       ` as Promise<Array<{ id: number; nama: string; kode_rekening: string | null; kelompok_kib: string | null }>>,
     ]);
+    const kelompokMaster = await daftarKelompokKib(tx);
     const barangList = daftarBarang.map(b => ({ id: Number(b.id), nama: String(b.nama) }));
     const barangPer = cands.map(c => barangBernamaSama(c.nama_barang, barangList)?.id ?? null);
     const modalId = modalRows[0]?.id ? Number(modalRows[0].id) : null;
     const modalNama = modalRows[0]?.nama ? String(modalRows[0].nama) : 'Modal';
     const petakanKategoriUsulan = (c: BbaImportCandidate) => {
-      const kibTerdeteksi = deteksiKelompokKib(null, `${c.jenis_belanja} ${c.uraian}`);
+      const kibTerdeteksi = deteksiKelompokKib(null, `${c.jenis_belanja} ${c.uraian}`, kelompokMaster);
       const jenisMatch = jenisModalRows.find(j =>
         (kibTerdeteksi && (j.kelompok_kib?.toUpperCase() === kibTerdeteksi || j.nama.toUpperCase() === kibTerdeteksi))
         || j.nama.toLowerCase() === c.jenis_belanja.toLowerCase(),
@@ -1351,7 +1373,7 @@ export type KategoriAset = JenisKategoriItem;
 export async function listKategoriLengkap(): Promise<MasterKategoriData> {
   const [indukRows, kibRows, jenisRows] = await Promise.all([
     queryMany<Record<string, unknown>>(sql`SELECT id, nama, bawaan, urutan FROM bba_kategori_induk ORDER BY urutan ASC, nama ASC LIMIT 100`),
-    queryMany<Record<string, unknown>>(sql`SELECT id, nama, bawaan, urutan FROM bba_kelompok_kib ORDER BY urutan ASC, nama ASC LIMIT 100`),
+    daftarKelompokKib(),
     queryMany<Record<string, unknown>>(sql`
       SELECT k.id, k.kategori_id, i.nama AS kategori_nama, k.nama, k.kode_rekening, k.kelompok_kib, k.urutan
         FROM bba_kategori_aset k
@@ -1363,9 +1385,7 @@ export async function listKategoriLengkap(): Promise<MasterKategoriData> {
     induk: indukRows.map(r => ({
       id: Number(r.id), nama: String(r.nama ?? ''), bawaan: Number(r.bawaan ?? 0) === 1, urutan: Number(r.urutan ?? 0),
     })),
-    kelompok_kib: kibRows.map(r => ({
-      id: Number(r.id), nama: String(r.nama ?? ''), bawaan: Number(r.bawaan ?? 0) === 1, urutan: Number(r.urutan ?? 0),
-    })),
+    kelompok_kib: kibRows,
     jenis: jenisRows.map(r => ({
       id: Number(r.id),
       kategori_id: Number(r.kategori_id),
@@ -1409,15 +1429,57 @@ export async function deleteKategoriInduk(id: number): Promise<boolean> {
   });
 }
 
-export async function createKelompokKib(namaMentah: string): Promise<{ id: number; nama: string }> {
-  const nama = namaMentah.trim();
+/** Golongan KIB & sub kelompok, urut Master. `kunci` = FOR UPDATE seluruh daftar (kelompok hanya belasan baris; susunannya diperiksa sebagai satu kesatuan). */
+export async function daftarKelompokKib(q: Penanya = sql, kunci = false): Promise<KelompokKibItem[]> {
+  const rows = await q`SELECT id, nama, induk_id, golongan, ruas, bawaan, urutan FROM bba_kelompok_kib ORDER BY urutan ASC, nama ASC LIMIT 300 ${kunci ? sql`FOR UPDATE` : sql``}` as Array<Record<string, unknown>>;
+  return rows.map(r => ({
+    id: Number(r.id), nama: String(r.nama ?? ''), bawaan: Number(r.bawaan ?? 0) === 1, urutan: Number(r.urutan ?? 0),
+    induk_id: r.induk_id == null ? null : Number(r.induk_id), golongan: (r.golongan as Golongan | null) ?? null, ruas: (r.ruas as string | null) ?? null,
+  }));
+}
+
+export interface KelompokKibInput { nama: string; induk_id?: number | null; ruas?: string | null }
+
+export async function createKelompokKib(input: KelompokKibInput): Promise<{ id: number; nama: string }> {
+  const nama = input.nama.trim(), induk_id = input.induk_id ?? null, ruas = input.ruas?.trim() || null;
   return withTransaction(async ({ tx }) => {
-    const dup = await tx`SELECT id FROM bba_kelompok_kib WHERE LOWER(TRIM(nama)) = LOWER(TRIM(${nama})) LIMIT 1 FOR UPDATE` as Array<{ id: number }>;
-    if (dup.length > 0) throw new BbaKategoriKembarError(`Kelompok KIB "${nama}" sudah ada.`);
-    const mx = await tx`SELECT COALESCE(MAX(urutan), 0) AS m FROM bba_kelompok_kib` as Array<{ m: number }>;
-    const urutan = Number(mx[0]?.m ?? 0) + 1;
-    const res = await tx`INSERT INTO bba_kelompok_kib (nama, bawaan, urutan) VALUES (${nama}, 0, ${urutan})` as unknown as Array<{ insertId: number }>;
+    const daftar = await daftarKelompokKib(tx, true);
+    const tolak = alasanTolakKelompok(daftar, { nama, induk_id, ruas });
+    if (tolak) throw new BbaKategoriKembarError(tolak);
+    const urutan = Math.max(0, ...daftar.map(k => k.urutan)) + 1;
+    const res = await tx`INSERT INTO bba_kelompok_kib (nama, induk_id, ruas, bawaan, urutan) VALUES (${nama}, ${induk_id}, ${ruas}, 0, ${urutan})` as unknown as Array<{ insertId: number }>;
     return { id: Number(res[0]?.insertId ?? 0), nama };
+  });
+}
+
+/**
+ * Ganti nama, pindah induk, atau ubah ruas sebuah kelompok. Nama kelompok tersimpan sebagai TEKS di rekening, barang,
+ * rencana, dan surat penawaran — ganti nama menjalar ke keempatnya di transaksi yang sama (label saja: angka kunci
+ * dan `updated_at` rencana tidak disentuh). Golongan resmi (bawaan tingkat atas) tidak bisa dijadikan sub.
+ */
+export async function ubahKelompokKib(input: KelompokKibInput & { id: number }): Promise<{ nama: string; namaLama: string; menjalar: number } | null> {
+  return withTransaction(async ({ tx }) => {
+    const daftar = await daftarKelompokKib(tx, true);
+    const cur = daftar.find(k => k.id === input.id);
+    if (!cur) return null;
+    const nama = input.nama.trim();
+    const induk_id = input.induk_id === undefined ? cur.induk_id ?? null : input.induk_id;
+    const ruas = input.ruas === undefined ? cur.ruas ?? null : (input.ruas?.trim() || null);
+    if (cur.golongan && induk_id) throw new BbaKategoriDipakaiError(`"${cur.nama}" golongan KIB resmi — tidak bisa dijadikan sub kelompok.`);
+    const tolak = alasanTolakKelompok(daftar, { id: cur.id, nama, induk_id, ruas });
+    if (tolak) throw new BbaKategoriKembarError(tolak);
+    await tx`UPDATE bba_kelompok_kib SET nama = ${nama}, induk_id = ${induk_id}, ruas = ${ruas} WHERE id = ${cur.id}`;
+    let menjalar = 0;
+    if (nama !== cur.nama) {
+      const hasil = [
+        await tx`UPDATE bba_kategori_aset SET kelompok_kib = ${nama} WHERE kelompok_kib = ${cur.nama}`,
+        await tx`UPDATE bba_barang SET kelompok_kib = ${nama} WHERE kelompok_kib = ${cur.nama}`,
+        await tx`UPDATE buku_besar_aset SET kelompok_kib = ${nama}, updated_at = updated_at WHERE kelompok_kib = ${cur.nama}`,
+        await tx`UPDATE bba_penawaran SET kelompok_kib = ${nama}, updated_at = updated_at WHERE kelompok_kib = ${cur.nama}`,
+      ] as Array<Array<{ affectedRows?: number }>>;
+      menjalar = hasil.reduce((s, h) => s + Number(h[0]?.affectedRows ?? 0), 0);
+    }
+    return { nama, namaLama: cur.nama, menjalar };
   });
 }
 
@@ -1426,6 +1488,8 @@ export async function deleteKelompokKib(id: number): Promise<boolean> {
     const rows = await tx`SELECT id, nama, bawaan FROM bba_kelompok_kib WHERE id = ${id} LIMIT 1 FOR UPDATE` as Array<{ id: number; nama: string; bawaan: number }>;
     if (rows.length === 0) return false;
     if (Number(rows[0].bawaan) === 1) throw new BbaKategoriDipakaiError(`Kelompok KIB bawaan "${rows[0].nama}" tidak dapat dihapus.`);
+    const sub = await tx`SELECT COUNT(*) AS n FROM bba_kelompok_kib WHERE induk_id = ${id}` as Array<{ n: number }>;
+    if (Number(sub[0]?.n ?? 0) > 0) throw new BbaKategoriDipakaiError(`"${rows[0].nama}" masih punya ${sub[0].n} sub kelompok — hapus atau pindahkan sub-nya dulu.`);
     // Item/barang/penawaran menyimpan teks kelompok KIB; menghapusnya membuat Simpan berikutnya ditolak "tidak ditemukan".
     const nama = String(rows[0].nama);
     const [pakai] = await tx`
@@ -1460,7 +1524,7 @@ async function selesaikanIndukDanKibJenis(
   if (kategori.toLowerCase() === 'modal') {
     kib = input.kelompok_kib !== undefined
       ? (input.kelompok_kib?.trim() || null)
-      : deteksiKelompokKib(kode, namaJenis);
+      : deteksiKelompokKib(kode, namaJenis, await daftarKelompokKib(tx));
     if (kib) {
       const kibRow = await tx`SELECT nama FROM bba_kelompok_kib WHERE LOWER(TRIM(nama)) = LOWER(TRIM(${kib})) LIMIT 1 FOR SHARE` as Array<{ nama: string }>;
       if (kibRow.length === 0) throw new BbaKategoriTidakDikenalError(`Kelompok KIB "${kib}" tidak ditemukan di Master Kategori.`);
@@ -1595,6 +1659,8 @@ export interface BbaBarang {
   jumlah_item: number;
   jumlah_pendataan: number;
   jumlah_aset: number;
+  /** Baris surat penawaran yang menautkan barang ini. */
+  jumlah_penawaran: number;
 }
 
 const kodeGalat = (e: unknown) => (e as { code?: string }).code;
@@ -1604,8 +1670,9 @@ export async function listBarang(): Promise<BbaBarang[]> {
     SELECT g.id, g.nama, g.kategori_aset, g.kategori_id, g.jenis_kategori_id, g.kategori, g.jenis_kategori, g.kode_rekening, g.kelompok_kib, g.satuan,
            (SELECT COUNT(*) FROM buku_besar_aset b WHERE b.barang_id = g.id) AS jumlah_item,
            (SELECT COUNT(*) FROM bba_eksisting e WHERE e.barang_id = g.id) AS jumlah_pendataan,
-           (SELECT COUNT(*) FROM bba_aset a WHERE a.barang_id = g.id) AS jumlah_aset
-    FROM bba_barang g ORDER BY g.nama ASC LIMIT 2000
+           (SELECT COUNT(*) FROM bba_aset a WHERE a.barang_id = g.id) AS jumlah_aset,
+           (SELECT COUNT(*) FROM bba_penawaran_item p WHERE p.barang_id = g.id) AS jumlah_penawaran
+    FROM bba_barang g ORDER BY g.nama ASC LIMIT 5000
   `);
   return rows.map(r => {
     const kat = normalisasiKategoriItem({
@@ -1621,7 +1688,7 @@ export async function listBarang(): Promise<BbaBarang[]> {
       jenis_kategori_id: r.jenis_kategori_id == null ? null : Number(r.jenis_kategori_id),
       kategori: kat.kategori, jenis_kategori: kat.jenis_kategori, kode_rekening: kat.kode_rekening, kelompok_kib: kat.kelompok_kib,
       satuan: r.satuan as string | null, jumlah_item: Number(r.jumlah_item ?? 0), jumlah_pendataan: Number(r.jumlah_pendataan ?? 0),
-      jumlah_aset: Number(r.jumlah_aset ?? 0),
+      jumlah_aset: Number(r.jumlah_aset ?? 0), jumlah_penawaran: Number(r.jumlah_penawaran ?? 0),
     };
   });
 }
@@ -1897,7 +1964,7 @@ export async function perBarangTahun(tahun: number): Promise<PerBarangTahun> {
 
 export interface DimilikiPerRuang { lokasi_id: number | null; lokasi: string | null; ringkas: Dimiliki }
 export interface DetailBarang {
-  barang: Omit<BbaBarang, 'jumlah_item' | 'jumlah_pendataan' | 'jumlah_aset'>; ringkas: RingkasBarang; riwayat: BarisRiwayat[];
+  barang: Omit<BbaBarang, 'jumlah_item' | 'jumlah_pendataan' | 'jumlah_aset' | 'jumlah_penawaran'>; ringkas: RingkasBarang; riwayat: BarisRiwayat[];
   /** Register Buku Aset yang ditautkan ke barang ini; per ruangan (tanpa ruangan = lokasi_id null). */
   dimiliki: Dimiliki; dimiliki_per_ruang: DimilikiPerRuang[];
 }

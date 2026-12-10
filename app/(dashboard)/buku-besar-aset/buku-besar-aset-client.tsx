@@ -34,6 +34,7 @@ import MenuBaris, { type ButirMenu } from './_components/MenuBaris';
 import LembarKeputusan, { LABEL_KURANG } from './_components/LembarKeputusan';
 import KartuPagu from './_components/KartuPagu';
 import { TombolUnduhBuku } from './_components/UnduhBuku';
+import PilihKelompok from './_components/PilihKelompok';
 import { JENIS_RENCANA, LABEL_JENIS, LABEL_ANGGARAN, alasanTakBisaUbahAnggaran, type Anggaran } from '@/lib/bba/rencana';
 import {
   tahapRencana, kurangPertama, masukTabRencana, hitungTabRencana, TAB_RENCANA, LABEL_TAB_RENCANA, type TabRencana, type Kurang,
@@ -94,9 +95,12 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
   const [fJenis, setFJenis] = useState('');
   const [fKat, setFKat] = useState('');
   const [fJenisKat, setFJenisKat] = useState('');
+  const [fKelompok, setFKelompok] = useState('');
   const [q, setQ] = useState('');
   /** Kata cari yang benar-benar dipakai muatan terakhir (q baru berlaku saat dimuat). */
   const [qDimuat, setQDimuat] = useState('');
+  /** Baris yang tidak ikut saringan kelompok karena kelompoknya kosong (§9.7) — disebut, bukan disembunyikan. */
+  const [tanpaKelompok, setTanpaKelompok] = useState(0);
   const [fBukti, setFBukti] = useState(false);
   const [saringanBuka, setSaringanBuka] = useState(false);
   /** Keputusan anggaran yang dipilih di lembar keputusan tapi belum disimpan — id → pilihan. */
@@ -122,11 +126,11 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
   // Jawaban muatan bisa tiba tidak berurutan (ganti tahun saat muatan lama belum pulang) —
   // hanya muatan TERAKHIR yang boleh mengisi tabel, kalau tidak tabel menampilkan tahun lain.
   const nomorMuat = useRef(0);
-  const kunciSaringan = `${tahun}|${fSumber}|${fOrigin}|${fJenis}|${fKat}|${fJenisKat}`;
+  const kunciSaringan = `${tahun}|${fSumber}|${fOrigin}|${fJenis}|${fKat}|${fJenisKat}|${fKelompok}`;
   const kunciTermuat = useRef(kunciSaringan);
   const load = useCallback(async () => {
     const nomor = ++nomorMuat.current;
-    kunciTermuat.current = `${tahun}|${fSumber}|${fOrigin}|${fJenis}|${fKat}|${fJenisKat}`;
+    kunciTermuat.current = `${tahun}|${fSumber}|${fOrigin}|${fJenis}|${fKat}|${fJenisKat}|${fKelompok}`;
     setLoading(true);
     try {
       const params = new URLSearchParams({ tahun: String(tahun), page: '1', limit: String(BATAS_MUAT) });
@@ -135,12 +139,14 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
       if (fJenis)  params.set('jenis', fJenis);
       if (fKat)    params.set('kategori', fKat);
       if (fJenisKat) params.set('jenis_kategori', fJenisKat);
+      if (fKelompok) params.set('kelompok', fKelompok);
       if (q.trim()) params.set('q', q.trim());
       const d = await fetchJson<unknown>(`/api/buku-besar-aset?${params}`);
       if (nomor !== nomorMuat.current) return;
       if (d.ok) {
-        const r = d as unknown as BbaListResult & { kpi?: BbaKpi };
+        const r = d as unknown as BbaListResult & { kpi?: BbaKpi; tanpaKelompok?: number };
         setRows(r.rows); setTotal(r.total); setQDimuat(q.trim());
+        setTanpaKelompok(r.tanpaKelompok ?? 0);
         // Pilihan yang belum tersimpan bertahan di atas data terbaru (L77) — kecuali yang barisnya hilang
         // atau yang kini sudah sama dengan yang tersimpan.
         setPilihan(p => {
@@ -152,7 +158,7 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
         if (r.kpi) setKpi(r.kpi);
       } else toast.error(d.message || 'Gagal memuat');
     } finally { if (nomor === nomorMuat.current) setLoading(false); }
-  }, [tahun, fSumber, fOrigin, fJenis, fKat, fJenisKat, q]);
+  }, [tahun, fSumber, fOrigin, fJenis, fKat, fJenisKat, fKelompok, q]);
 
   /** Sesudah ada yang tertulis: tabel, tampilan Per Barang, dan pita alur ikut segar. */
   const { data: drive, muat: muatDrive } = useDriveMenunggu(tahun);
@@ -331,7 +337,7 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
   const inp: React.CSSProperties = { border: `1px solid ${c.border}`, borderRadius: 6, padding: '6px 9px', fontSize: 13, color: c.text, background: c.input };
   const th: React.CSSProperties = { padding: '8px 10px', fontSize: 11, color: c.sub, textAlign: 'left', borderBottom: `1px solid ${c.border}`, whiteSpace: 'nowrap' };
   const td: React.CSSProperties = { padding: '8px 10px', fontSize: 12.5, color: c.text, borderBottom: `1px solid ${c.border}`, verticalAlign: 'middle' };
-  const adaSaringan = !!(fSumber || fOrigin || fJenis || fKat || fJenisKat || q.trim() || fBukti);
+  const adaSaringan = !!(fSumber || fOrigin || fJenis || fKat || fJenisKat || fKelompok || q.trim() || fBukti);
   const indukDipilih = kategori.induk.find(i => i.nama === fKat);
 
   // Ringkas bilah Simpan keputusan: berapa didanai (dan nilainya), berapa tidak.
@@ -357,7 +363,7 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
       </header>
 
       <div style={{ padding: '24px clamp(16px, 3vw, 28px) 140px' }}>
-      <BbaNav aktif="rencana" peta={izin} c={c} tahun={tahun} segarkan={segarkanBarang}
+      <BbaNav aktif="rencana" peta={izin} c={c} admin={bolehBatalkanFinal(role)} tahun={tahun} segarkan={segarkanBarang}
         pindah={(halaman, t) => { if (halaman !== 'rencana' || !(TAB_RENCANA as readonly string[]).includes(t)) return false; void gantiTab(t as TabRencana); return true; }} />
       <SpandukBeku {...beku}/>
       {!bolehBukti && <SpandukLihat label="Rencana" />}
@@ -377,7 +383,8 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {bolehRencana && <PrimaButton variant="purple" data-rima="bba.tambah-item" onClick={bukaBaru}>+ Tambah rencana</PrimaButton>}
           {bolehRencana && <PrimaButton variant="ghost" data-rima="bba.tarik-usulan" onClick={openImportPreview} disabled={saving}><Download size={14} style={{ marginRight: 5, verticalAlign: -2 }} />Tarik dari Usulan</PrimaButton>}
-          <TombolUnduhBuku tahun={tahun} lembar="Rencana" />
+          <TombolUnduhBuku tahun={tahun} lembar="Rencana"
+            saring={{ ...(fKat ? { kategori: fKat } : {}), ...(fJenisKat ? { jenis_kategori: fJenisKat } : {}), ...(fKelompok ? { kelompok: fKelompok } : {}) }} />
         </div>
       </div>
 
@@ -432,6 +439,7 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
           <select value={fJenis} onChange={e => setFJenis(e.target.value)} style={inp} aria-label="Jenis rencana"><option value="">Semua jenis</option>{JENIS_RENCANA.map(j => <option key={j} value={j}>{LABEL_JENIS[j]}</option>)}<option value="KOSONG">Belum digolongkan</option></select>
           <select value={fKat} onChange={e => { setFKat(e.target.value); setFJenisKat(''); }} style={inp} aria-label="Kategori"><option value="">Semua kategori</option>{kategori.induk.map(i => <option key={i.id} value={i.nama}>{i.nama}</option>)}</select>
           {indukDipilih && <select value={fJenisKat} onChange={e => setFJenisKat(e.target.value)} style={{ ...inp, maxWidth: 260 }} aria-label="Jenis kategori"><option value="">Semua jenis kategori</option>{kategori.jenis.filter(j => j.kategori_id === indukDipilih.id).map(j => <option key={j.id} value={j.nama}>{j.kode_rekening ? `${j.kode_rekening} — ${j.nama}` : j.nama}</option>)}</select>}
+          <PilihKelompok daftar={kategori.kelompok_kib} nilai={fKelompok} onUbah={setFKelompok} style={{ ...inp, maxWidth: 240 }} />
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: c.sub, cursor: 'pointer' }}>
             <input type="checkbox" checked={fBukti} onChange={e => setFBukti(e.target.checked)} /> Bukti dukung belum lengkap
           </label>
@@ -443,6 +451,12 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
       {tampilan === 'BARANG' ? (
         <PerBarang tahun={tahun} c={c} segarkan={segarkanBarang} onTautkan={bolehRencana ? () => setTautkanBuka(true) : undefined} />
       ) : (<>
+      {fKelompok && tanpaKelompok > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10, padding: '8px 12px', borderRadius: 10, border: '1px solid rgba(186,117,23,.45)', background: 'rgba(186,117,23,.08)', fontSize: 12.5 }}>
+          <span style={{ color: '#BA7517', fontWeight: 600 }}>{tanpaKelompok} rencana {tahun} belum punya kelompok KIB</span>
+          <span style={{ color: c.sub }}>— tidak ikut saringan ini. Isi lewat Ubah item dengan memilih rekening Modal-nya; kelompok mengikuti rekening.</span>
+        </div>
+      )}
       {/* §5.1: item tanpa barang → riwayat beli tidak bisa dijawab untuknya */}
       {belumBarang > 0 && bolehRencana && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10, padding: '8px 12px', borderRadius: 10, border: '1px solid rgba(186,117,23,.45)', background: 'rgba(186,117,23,.08)', fontSize: 12.5 }}>
@@ -457,7 +471,7 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
       {tab === 'siap' ? (
         <LembarKeputusan rows={rowsTampil} pilihan={pilihan} c={c} bolehUbah={bolehRencana}
           onPilih={pilihAnggaran} onLengkapi={lengkapi} onBuka={r => bukaItem(r, 'data')}
-          atas={<KartuPagu tahun={tahun} rows={rows} pilihan={pilihan} c={c} tersaring={!!(fSumber || fOrigin || fJenis || fKat || fJenisKat || qDimuat) || rows.length < total} />} />
+          atas={<KartuPagu tahun={tahun} rows={rows} pilihan={pilihan} c={c} tersaring={!!(fSumber || fOrigin || fJenis || fKat || fJenisKat || fKelompok || qDimuat) || rows.length < total} />} />
       ) : (
       <div style={{ background: c.card, border: `1px solid ${c.border}`, borderRadius: 10, overflow: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
@@ -607,7 +621,7 @@ export default function BukuBesarAsetClient({ username, role, themePreference, i
       </div>
 
       <FloatingDock isLight={isLight} limelight
-        nav={navDockBba(izin, 'rencana', href => router.push(href))}
+        nav={navDockBba(izin, 'rencana', href => router.push(href), bolehBatalkanFinal(role))}
         actions={[
           ...(bolehRencana ? [{ icon: <Plus size={17} />, label: 'Tambah', onClick: bukaBaru }] : []),
           { icon: <Search size={17} />, label: 'Saringan', onClick: () => { setSaringanBuka(true); setTimeout(() => searchRef.current?.focus(), 0); } },

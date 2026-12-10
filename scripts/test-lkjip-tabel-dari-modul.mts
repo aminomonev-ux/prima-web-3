@@ -82,7 +82,7 @@ const sd = salinanKinerjaDetail({ tahun: 2040, sumber: 'BLUD', bulan: 3, versi: 
 ok('A11b Cetak Detail: semua 15 kolom, judul menyebut sumber & bulan, versi apa adanya', sd.kolom.length === 15 && sd.judul.includes('BLUD') && sd.judul.includes('Maret')
   && sd.setelan.versi === 'MURNI:0')
 ok('A12 sumber baru terdaftar di registry, Zod, dan pemilih', URUTAN_SUMBER.includes('kinerja-detail') && DAFTAR_SUMBER['kinerja-detail'].modul === 'E-Anggaran'
-  && kode('lib/lkjip/schemas.ts').includes("'pk', 'kinerja-detail'] as const"))
+  && /SUMBER_TAUTAN = \[[^\]]*'kinerja-detail'[^\]]*\] as const/.test(kode('lib/lkjip/schemas.ts')))
 
 // ─────────────────────────────────────────────────────────────────────────────
 console.log('B. Sumber Cetak Detail')
@@ -301,7 +301,7 @@ ok('E14 Batal di modal salinan awal → pemilik membuang blok kosongnya; Masukka
   te.includes('if (dariSalinanAwalRef.current) { dariSalinanAwalRef.current = false; lkjip.onSalinanBatal?.(); }')
   && /dariSalinanAwalRef\.current = false;\n\s*pasangDanSimpan\(p\);/.test(te)
   && ed.includes('onSalinanBatal={() => void buangBlokTempelBatal(b.id)}') && ed.includes('if (!b || !tabelBelumDiisi(b.payload)) return;')
-  && ed.includes('lkjip={{ tahunDokumen, TautanModal, salinanAwal, onSalinanDipakai, onSalinanBatal }}'))
+  && ed.includes('lkjip={{ tahunDokumen, TautanModal, salinanAwal, onSalinanDipakai, onSalinanBatal,'))
 ok('E15 batas baris tangan: menu & tombol memakai alasan yang sama', te.includes('const alasanSisipTangan = tautan ? alasanTakBisaSisipTangan({ rows, tautan }) : null;')
   && te.includes('disabled: readOnly || rect.r2 < headerRows - 1 || !!alasanSisipTangan,')
   && te.includes('const alasan = alasanTakBisaSisipTangan(p);\n    if (alasan) { toast.info(alasan); return; }'))

@@ -46,6 +46,11 @@ function menuKinerja(jenis: string): MenuKinerja {
   return jenis.startsWith('rko') ? 'rko' : 'cetak';
 }
 
+/** Menu Renaksi yang memegang tombol Unduh tiap jenis berkas (`renaksi:<tahun>:<jenis>[:id]`); null = selalu terbuka. */
+function menuRenaksi(jenis: string): 'cetak' | 'rab' | null {
+  return jenis === 'cetak' ? 'cetak' : jenis === 'rab' || jenis === 'rab-rekap' ? 'rab' : null;
+}
+
 async function bolehKunci(s: Sesi, modul: ModulLaporan, kunci: string): Promise<boolean> {
   switch (modul) {
     case 'blud': {
@@ -59,10 +64,12 @@ async function bolehKunci(s: Sesi, modul: ModulLaporan, kunci: string): Promise<
       return (await petaIzinKinerja(s.userId, s.role))[menuKinerja(kunci.split(':')[2] ?? '')] !== 'TIDAK';
     }
     case 'renaksi': {
-      // Cetak gabungan ikut menu Cetak; Matriks Bulanan hidup di layar Indikator (Realisasi, selalu terbuka).
+      // Cetak gabungan ikut menu Cetak; dokumen & Rekap RAB ikut menu RAB; Matriks Bulanan hidup di layar Indikator
+      // (Realisasi, selalu terbuka).
       const g = await guardRenaksi();
       if (!g.ok) return false;
-      return (kunci.split(':')[2] ?? '') !== 'cetak' || (await petaIzinRenaksi(s.userId, s.role)).cetak !== 'TIDAK';
+      const menu = menuRenaksi(kunci.split(':')[2] ?? '');
+      return menu === null || (await petaIzinRenaksi(s.userId, s.role))[menu] !== 'TIDAK';
     }
     case 'iki': {
       // Tombol "Buka di Drive" IKI duduk di samping Unduh PDF/Excel — ikut menu Unduh.
@@ -100,7 +107,7 @@ export async function GET(req: NextRequest) {
     const jenis = k.split(':')[2] ?? '';
     const kelompok = modul === 'blud' ? `blud:${menuBlud(jenis).menu.join('+')}`
       : modul === 'kinerja' ? `kinerja:${menuKinerja(jenis)}`
-      : modul === 'renaksi' ? `renaksi:${jenis === 'cetak' ? 'cetak' : 'lain'}` : modul;
+      : modul === 'renaksi' ? `renaksi:${menuRenaksi(jenis) ?? 'lain'}` : modul;
     if (!putusan.has(kelompok)) putusan.set(kelompok, bolehKunci(session, modul, k));
     if (await putusan.get(kelompok)) diizinkan.push(k);
   }

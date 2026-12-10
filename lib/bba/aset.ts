@@ -55,6 +55,8 @@ export function belumDicek(a: Pick<AsetRingan, 'kondisi' | 'kondisi_sumber'>): b
 export interface KelompokAset {
   kunci: string
   golongan: Golongan
+  /** Sub kelompok register (konsep §9.3); null = tidak ada sub / masuk "Lainnya". */
+  sub_nama: string | null
   nama: string
   nama_resmi: string
   tahun: number | null
@@ -71,16 +73,18 @@ export interface KelompokAset {
 
 /**
  * Sejenis-setahun-seruangan: nama tampil + kode objek + tahun + ruangan. Data tetap per register.
- * `batas` = `batasCek(hari ini, jarak opname)`; tanpa itu `lewat` selalu 0.
+ * `batas` = `batasCek(hari ini, jarak opname)`; tanpa itu `lewat` selalu 0. `subDari` (opsional, Buku Aset) menambah
+ * sub kelompok ke kunci kelompok — tanpa itu hasilnya persis seperti sebelumnya.
  */
-export function kelompokkan(rows: readonly AsetRingan[], batas = ''): KelompokAset[] {
+export function kelompokkan(rows: readonly AsetRingan[], batas = '', subDari?: (a: AsetRingan) => string | null): KelompokAset[] {
   const peta = new Map<string, KelompokAset>()
   for (const a of rows) {
     const nama = namaTampil(a)
-    const kunci = [a.golongan, nama.toLowerCase(), a.kode_objek ?? '', a.tahun_perolehan ?? '', a.lokasi_id ?? ''].join('|')
+    const sub = subDari ? subDari(a) : null
+    const kunci = [a.golongan, nama.toLowerCase(), a.kode_objek ?? '', a.tahun_perolehan ?? '', a.lokasi_id ?? '', ...(subDari ? [sub ?? ''] : [])].join('|')
     let k = peta.get(kunci)
     if (!k) {
-      k = { kunci, golongan: a.golongan, nama, nama_resmi: a.nama_resmi, tahun: a.tahun_perolehan, lokasi_id: a.lokasi_id,
+      k = { kunci, golongan: a.golongan, sub_nama: sub, nama, nama_resmi: a.nama_resmi, tahun: a.tahun_perolehan, lokasi_id: a.lokasi_id,
         ids: [], register: [], harga: 0, kondisi: { B: 0, RR: 0, RB: 0, kosong: 0 }, belumDicek: 0, lewat: 0, belumTeregister: 0 }
       peta.set(kunci, k)
     }
@@ -187,6 +191,35 @@ export function rencanakanImpor(lama: readonly AsetRingan[], baca: readonly Aset
   hasil.baru = sisa
   hasil.tidakDiBerkas = hilang.filter(a => !lamaTerpasang.has(a.id))
   return hasil
+}
+
+/** Pilihan di modal Impor KIB (§24.1). Bawaan menambah saja: menimpa catatan yang ada selalu disengaja. */
+export interface PilihanImpor { tambah: boolean; perbarui: boolean }
+export const PILIHAN_IMPOR_BAWAAN: PilihanImpor = { tambah: true, perbarui: false }
+
+export interface RencanaTulis {
+  baru: AsetBaca[]
+  cocok: RencanaImpor['cocok']
+  berubah: RencanaImpor['berubah']
+  dipasangkan: RencanaImpor['dipasangkan']
+  /** Register baru yang TIDAK dimasukkan karena mungkin milik catatan yang sudah ada — butuh Perbarui untuk diputuskan. */
+  ditahan: AsetBaca[]
+}
+
+/**
+ * Yang benar-benar ditulis menurut pilihan. "Perbarui" = semua yang mengubah catatan lama: kolom KIB berbeda,
+ * barang diterima yang mendapat nomor, dan pasangan "nomornya berubah". Tanpa Perbarui, register baru yang
+ * calon dua hal terakhir itu ditahan — dimasukkan sebagai aset baru, barang yang sama tercatat dua kali.
+ */
+export function rencanaTulis(r: RencanaImpor, p: PilihanImpor): RencanaTulis {
+  if (p.perbarui) return { baru: p.tambah ? r.baru : [], cocok: r.cocok, berubah: r.berubah, dipasangkan: r.dipasangkan, ditahan: [] }
+  if (!p.tambah) return { baru: [], cocok: [], berubah: [], dipasangkan: [], ditahan: [] }
+  const calon = new Set(r.calon.flatMap(c => c.baru.map(b => b.kunci)))
+  const tahan = (b: AsetBaca) => calon.has(b.kunci)
+  return {
+    baru: r.baru.filter(b => !tahan(b)), cocok: [], berubah: [], dipasangkan: [],
+    ditahan: [...r.cocok.map(x => x.baru), ...r.dipasangkan.map(x => x.baru), ...r.baru.filter(tahan)],
+  }
 }
 
 const kunciPasang = (golongan: string, tahun: number | null, harga: number) => `${golongan}|${tahun ?? ''}|${Math.round(harga * 100)}`

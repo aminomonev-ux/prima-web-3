@@ -14,8 +14,8 @@ import {
   argb, rgb, teksNomorKolom, kopDokExcel, gayaKepalaExcel, nomorKolomExcel, hiasSelData,
   warnaiTingkatExcel, hiasBarisTotalExcel, catatanExcel, blokTtdExcel, aturCetakExcel,
   kopDokPdf, catatanPdf, blokTtdPdf, gayaTingkatPdf, gayaTotalPdf, rupiahPdf, isiBlokTtd,
-  latarTingkat, RUPIAH, BARIS_KEPALA,
-  type KopDok, type Tingkat, type NamaWarna, type BlokTtd, type DokPdf, type SelAutoTable,
+  latarTingkat, RUPIAH, BARIS_KEPALA, identitasExcel, identitasPdf,
+  type KopDok, type Tingkat, type NamaWarna, type BlokTtd, type DokPdf, type SelAutoTable, type IdentitasDok,
 } from './gaya-dokumen'
 
 export type JenisKolom = 'teks' | 'uraian' | 'nomor' | 'kode' | 'rupiah' | 'angka' | 'desimal' | 'persen'
@@ -52,6 +52,11 @@ export interface SelKepala { teks: string; colSpan?: number; rowSpan?: number }
 
 export interface DokTabel {
   kop: KopDok
+  /**
+   * Baris identitas di antara kop dan kepala tabel ("Program : …"). Menggeser kepala ke bawah sebanyak
+   * jumlahnya + satu baris jeda; tanpa ini kepala tetap di baris 7.
+   */
+  identitas?: IdentitasDok[]
   kolom: KolomDok[]
   /** Kepala bertingkat; tanpa ini = satu baris dari `kolom[].judul`. */
   kepala?: SelKepala[][]
@@ -120,7 +125,8 @@ export function tulisTabelExcel(
   if (geser === 0) kopDokExcel(ws, kol, dok.kop, sanitizeCell)
   else tulisKopBergeser(ws, kol, dok.kop, geser)
 
-  const kepalaAwal = BARIS_KEPALA + geser
+  const identitas = dok.identitas ?? []
+  const kepalaAwal = BARIS_KEPALA + geser + (identitas.length ? identitas.length + 1 : 0)
   const kepala = kepalaDok(dok)
   for (const s of tataKepala(kepala)) {
     const sel = ws.getRow(kepalaAwal + s.r).getCell(s.c + 1)
@@ -186,6 +192,8 @@ export function tulisTabelExcel(
     const ingin = k.lebar ?? lebarBawaan(k)
     if (!w.width || w.width < ingin) w.width = ingin
   })
+  // Sesudah lebar kolom ditetapkan: tinggi baris identitas ditaksir dari lebar itu.
+  identitas.forEach((t, i) => identitasExcel(ws, BARIS_KEPALA + geser + i, kol, t, sanitizeCell))
   if (geser === 0) {
     aturCetakExcel(ws, { mendatar: dok.mendatar ?? kol > 6, kepalaAwal, kepalaAkhir, modul: dok.kop.modul })
   }
@@ -275,9 +283,9 @@ export function gambarTabelPdf<D extends object>(
 ): number {
   const d = doc as unknown as DokPdf
   if (opsi.halamanBaru) d.addPage()
-  const y = kopDokPdf(d, dok.kop)
   const L = d.internal.pageSize.getWidth()
   const tepi = 10
+  const y = identitasPdf(d, dok.identitas ?? [], kopDokPdf(d, dok.kop), tepi)
   const lebar = opsi.lebarKolom ?? lebarPdf(dok.kolom, L - 2 * tepi)
   const kepala = kepalaDok(dok)
   const head: Array<Array<{ content: string; colSpan?: number; rowSpan?: number }>> = kepala.map(b =>
@@ -342,6 +350,40 @@ export function lebarPdf(kolom: readonly KolomDok[], total: number): number[] {
   const bobot = kolom.map(k => k.lebar ?? lebarBawaan(k))
   const jml = bobot.reduce((s, v) => s + v, 0) || 1
   return bobot.map(b => (b / jml) * total)
+}
+
+const LEBAR_URAIAN_TERKECIL = 30
+
+/**
+ * Lebar kolom PDF (mm) yang menjamin nomor, angka, dan kata judul kolom TIDAK patah di tengah: pembagian sebanding
+ * `lebar` dulu, lalu kolom yang kurang dilebarkan dan selisihnya diambil dari kolom uraian. jsPDF memecah kata yang
+ * lebih lebar dari selnya per huruf — "20.792.910.013" tercetak "20.792.910.01" lalu "3" di baris bawahnya, dan
+ * judul "VOLUME" jadi "VOLUM" / "E". Dioper ke `gambarTabelPdf` lewat `lebarKolom`.
+ */
+export function lebarPdfPas<D extends object>(doc: D, dok: DokTabel, huruf = 7.5): number[] {
+  const d = doc as unknown as DokPdf
+  const lebar = lebarPdf(dok.kolom, d.internal.pageSize.getWidth() - 2 * 10)
+  const ruang = 2 * 1.4 + 0.8
+  d.setFontSize(huruf)
+  const butuh = dok.kolom.map((k, c) => {
+    d.setFont('helvetica', 'bold')
+    let w = Math.max(0, ...k.judul.split(/\s+/).map(kata => d.getTextWidth(kata)))
+    if (kolomAngka(k) || jenisDari(k) === 'nomor') {
+      // Diukur tebal: baris kelompok dan baris total dicetak tebal.
+      d.setFont(kolomAngka(k) ? 'courier' : 'helvetica', 'bold')
+      for (const b of dok.baris) w = Math.max(w, d.getTextWidth(teksSelPdf(k, b.sel[c])))
+    }
+    return w + ruang
+  })
+  d.setFont('helvetica', 'normal')
+  const kurang = butuh.map((b, c) => Math.max(0, b - lebar[c]))
+  const total = kurang.reduce((s, v) => s + v, 0)
+  const donor = dok.kolom.findIndex(k => jenisDari(k) === 'uraian')
+  if (!total || donor < 0) return lebar
+  const sisa = lebar[donor] - kurang[donor] - Math.max(butuh[donor], LEBAR_URAIAN_TERKECIL)
+  if (sisa <= 0) return lebar
+  const skala = Math.min(1, sisa / (total - kurang[donor] || 1))
+  return lebar.map((l, c) => (c === donor ? l - (total - kurang[donor]) * skala : l + kurang[c] * skala))
 }
 
 /** Berkas PDF baru A4 (mendatar bawaan bila kolomnya banyak). */

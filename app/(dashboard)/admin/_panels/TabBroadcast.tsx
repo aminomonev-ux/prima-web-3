@@ -29,7 +29,7 @@ export function TabBroadcast() {
       const j = await fetchJson('/api/admin/broadcast',{method:'POST',body:JSON.stringify({pesan,targetRole:target||undefined})});
       if (j.ok) {
         const sent = (j as { sent?: number }).sent ?? 0;
-        toast.success(`Broadcast terkirim ke ${sent} user.`); setPesan(''); setTarget(''); loadHistory();
+        toast.success(`Pengumuman terkirim ke ${sent} pengguna.`); setPesan(''); setTarget(''); loadHistory();
       }
       else toast.error(j.message);
     } finally { setLoad(false); }
@@ -37,10 +37,10 @@ export function TabBroadcast() {
 
   return (
     <div>
-      <div className="ap-section-title">KIRIM BROADCAST</div>
+      <div className="ap-section-title">KIRIM PENGUMUMAN</div>
       <div className="ap-card" style={{marginBottom:20}}>
         <div style={{display:'grid',gridTemplateColumns:'1fr 200px',gap:10,marginBottom:10}}>
-          <textarea className="ap-input" rows={3} placeholder="Tulis pesan broadcast..." value={pesan} onChange={e=>setPesan(e.target.value)} style={{resize:'vertical'}}/>
+          <textarea className="ap-input" rows={3} placeholder="Tulis pengumuman…" value={pesan} onChange={e=>setPesan(e.target.value)} style={{resize:'vertical'}}/>
           <div style={{display:'flex',flexDirection:'column',gap:8}}>
             <select className="ap-select" style={{width:'100%'}} value={target} onChange={e=>setTarget(e.target.value)}>
               <option value="">Semua Peran</option>
@@ -55,13 +55,13 @@ export function TabBroadcast() {
         <div style={{fontSize:10,color:'var(--ap-dim)'}}>{pesan.length}/500 karakter</div>
       </div>
 
-      <div className="ap-section-title">RIWAYAT BROADCAST</div>
+      <div className="ap-section-title">RIWAYAT PENGUMUMAN</div>
       <div className="ap-table-wrap">
         <table className="ap-table">
           <thead><tr><th>WAKTU</th><th>PENERIMA</th><th>PESAN</th></tr></thead>
           <tbody>
             {history.length === 0 ? (
-              <tr><td colSpan={3} style={{textAlign:'center',padding:24,color:'var(--ap-dim)'}}>Belum ada broadcast</td></tr>
+              <tr><td colSpan={3} style={{textAlign:'center',padding:24,color:'var(--ap-dim)'}}>Belum ada pengumuman.</td></tr>
             ) : history.map(h=>(
               <tr key={h.id}>
                 <td style={{fontSize:11,color:'var(--ap-dim)',whiteSpace:'nowrap'}}>{fmtTs(h.created_at)}</td>

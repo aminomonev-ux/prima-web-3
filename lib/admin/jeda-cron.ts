@@ -9,10 +9,13 @@ import { JADWAL_CRON, type EndpointCron } from './jadwal-cron';
 
 export const KUNCI_JEDA_CRON = 'cron_jeda';
 /**
- * Penjaga tidak bisa dijeda: pemantau paling dibutuhkan justru saat aplikasi sedang dibongkar, dan ia juga pemicu
- * cadangan peralihan "hentikan penyimpanan" (Tahap 8).
+ * Tidak bisa dijeda:
+ * - penjaga: pemantau paling dibutuhkan justru saat aplikasi sedang dibongkar, dan ia juga pemicu cadangan peralihan
+ *   "hentikan penyimpanan" (Tahap 8);
+ * - akses-kedaluwarsa & promotion-expire: tenggat akses berjangka dan permintaan promosi HANYA ditegakkan cron ini
+ *   (`hasAppAccess` tidak membaca tenggat) — menjedanya memperpanjang wewenang yang seharusnya sudah habis.
  */
-export const TAK_BISA_DIJEDA: readonly EndpointCron[] = ['penjaga'];
+export const TAK_BISA_DIJEDA: readonly EndpointCron[] = ['penjaga', 'akses-kedaluwarsa', 'promotion-expire'];
 export const BISA_DIJEDA: readonly EndpointCron[] = JADWAL_CRON.map((j) => j.endpoint).filter((e) => !TAK_BISA_DIJEDA.includes(e));
 export const PILIHAN_LAMA_JEDA_JAM = [0.5, 1, 2, 4, 8, 24] as const;
 export const LAMA_JEDA_MAKS_JAM = 72;
@@ -55,4 +58,4 @@ export function menitLamaJeda(jam: number): number | null {
 }
 
 export const kalimatDijeda = (j: JedaCron) =>
-  `Dijeda sampai ${j.sampai.slice(0, 16)}${j.oleh ? ` oleh ${j.oleh}` : ''}. Task Scheduler tetap memanggilnya, pekerjaannya dilewati.`;
+  `Dijeda sampai ${j.sampai.slice(0, 16)}${j.oleh ? ` oleh ${j.oleh}` : ''}. Tugas tetap dipanggil Task Scheduler, tetapi pekerjaannya dilewati.`;

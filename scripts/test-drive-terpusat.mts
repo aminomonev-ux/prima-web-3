@@ -144,7 +144,7 @@ const mig = baca('docs/migrations/migration-drive-arsip.sql'), skema = baca('doc
 const tabel = (src: string, n: string) => src.slice(src.indexOf(`CREATE TABLE IF NOT EXISTS ${n} (`)).split(') ENGINE')[0]
 ok('B23 skema acuan = migrasi untuk kedua tabel', ['drive_arsip', 'drive_health'].every((n) => tabel(mig, n).length > 50 && tabel(mig, n) === tabel(skema, n)))
 const admin = baca('app/(dashboard)/admin/admin-client.tsx')
-ok('B24 tab Drive & Backup hanya untuk SUPER_ADMIN', admin.includes("...(isSA ? [{ id:'drive-backup' as Tab") && admin.includes("{tab === 'drive-backup'    && isSA && <TabDriveBackup/>}"))
+ok('B24 tab Drive & Backup hanya untuk SUPER_ADMIN', /\{ id: 'drive-backup', label: 'Drive & Backup', icon: <HardDrive size=\{13\}\/>, sa: true \}/.test(admin) && admin.includes("{tab === 'drive-backup'    && isSA && <TabDriveBackup/>}"))
 
 const tujuanSrc = tanpaKomentar(baca('lib/services/drive-tujuan.ts'))
 const badanBuat = tujuanSrc.slice(tujuanSrc.indexOf('withTransaction(async ({ tx }) => {'), tujuanSrc.indexOf('.finally('))
@@ -353,6 +353,63 @@ else {
       terdiatur.filter((t) => t.tujuan !== 'backup_db').every((t) => t.ok) && probeTerhapus === new Set(terdiatur.map((t) => t.folderId)).size, String(probeTerhapus))
     const kesBackup = (await sql`SELECT kode FROM drive_health WHERE tujuan = 'backup_db'` as { kode: string }[])[0]
     ok('D18 kegagalan Uji tercatat di kesehatan dengan kodenya', kesBackup?.kode === 'lama_tak_terbaca')
+
+    // Folder induk buatan pemilik: izinnya tak terbaca → disimpulkan dari subfolder langsungnya (konsep §22).
+    const INDUK_SAKSI = 'INDUKSAKSI00000006'
+    const { barisBerbagiDrive } = await import('../lib/admin/status-keamanan')
+    const { putusanInduk, sisaTakTerbaca } = await import('../lib/services/drive-status')
+    const keadaan = { indukTerbaca: false, publik: 'tidak' as 'tidak' | 'semua' | 'satu', pindah: false }
+    let nomorSaksi = 0, folderPertama = ''
+    ;(google as unknown as { drive: unknown }).drive = () => ({
+      about: { get: async () => ({ data: { user: { emailAddress: 'uji@contoh.test' }, storageQuota: { usage: '10', limit: '100' } } }) },
+      files: {
+        list: async () => ({ data: { files: [] } }),
+        create: async (o: { requestBody: { mimeType?: string } }) => {
+          const id = `UJISAKSI${String(++nomorSaksi).padStart(8, '0')}`
+          if (!folderPertama && o.requestBody.mimeType === 'application/vnd.google-apps.folder') folderPertama = id
+          return { data: { id, name: 'p', size: '30' } }
+        },
+        get: async (o: { fileId: string; fields?: string }) => ({ data: o.fields === 'parents' ? { parents: [keadaan.pindah ? 'TEMPATLAIN0000001' : INDUK_SAKSI] } : { id: o.fileId } }),
+        delete: async () => ({ data: {} }),
+      },
+      permissions: {
+        list: async (o: { fileId: string }) => {
+          if (o.fileId === INDUK_SAKSI) {
+            if (!keadaan.indukTerbaca) throw Object.assign(new Error('File not found'), { code: 404 })
+            return { data: { permissions: [{ type: 'user', emailAddress: 'pemilik@contoh.test' }] } }
+          }
+          const terbuka = keadaan.publik === 'semua' || (keadaan.publik === 'satu' && o.fileId === folderPertama)
+          return { data: { permissions: [{ type: 'user', emailAddress: 'pemilik@contoh.test' }, ...(terbuka ? [{ type: 'anyone' }] : [])] } }
+        },
+      },
+    })
+    await T.aturFolderInduk(INDUK_SAKSI)
+    const ujiInduk = async () => { const h = await U.ujiDrive(); return { b: h.berbagi!, baris: barisBerbagiDrive({ driveUji: { waktu: h.waktu, berbagi: h.berbagi }, sekarang: h.waktu }) } }
+    const bersih = await ujiInduk()
+    ok('D20 induk tak terbaca, subfolder bersih: disimpulkan TERTUTUP, kartu hijau dan menyebut dasarnya',
+      bersih.b.takTerbaca === 1 && (bersih.b.indukDisimpulkan?.anak ?? 0) >= 2 && bersih.b.indukDisimpulkan?.publik === 0
+      && putusanInduk(bersih.b.indukDisimpulkan) === 'tertutup' && sisaTakTerbaca(bersih.b) === 0
+      && bersih.baris.nada === 'ok' && (bersih.baris.catatan ?? '').includes('disimpulkan tertutup'), JSON.stringify(bersih))
+    keadaan.publik = 'semua'
+    const semua = await ujiInduk()
+    ok('D21 semua subfolder melaporkan "siapa saja": merah, dan menunjuk folder INDUK',
+      semua.b.indukDisimpulkan?.publik === semua.b.indukDisimpulkan?.anak && putusanInduk(semua.b.indukDisimpulkan) === 'publik'
+      && semua.baris.nada === 'bahaya' && (semua.baris.catatan ?? '').includes('folder induknya'), JSON.stringify(semua.baris))
+    keadaan.publik = 'satu'
+    const satu = await ujiInduk()
+    ok('D22 SATU subfolder publik: merah untuk folder itu, induk tetap disimpulkan tertutup (tidak dituduh)',
+      satu.b.publik.length === 1 && satu.b.indukDisimpulkan?.publik === 1 && putusanInduk(satu.b.indukDisimpulkan) === 'tertutup'
+      && satu.baris.nada === 'bahaya' && !(satu.baris.catatan ?? '').includes('folder induknya'), JSON.stringify(satu))
+    keadaan.publik = 'tidak'; keadaan.pindah = true
+    const pindah = await ujiInduk()
+    ok('D23 subfolder sudah dipindah keluar dari induk: BUKAN saksi, kartu tetap kuning',
+      pindah.b.indukDisimpulkan?.anak === 0 && putusanInduk(pindah.b.indukDisimpulkan) === 'tak-tahu' && sisaTakTerbaca(pindah.b) === 1
+      && pindah.baris.nada === 'waspada', JSON.stringify(pindah))
+    keadaan.pindah = false; keadaan.indukTerbaca = true
+    const terbacaLangsung = await ujiInduk()
+    ok('D24 induk terbaca langsung: tidak ada penyimpulan (dan tidak ada panggilan parents)',
+      terbacaLangsung.b.takTerbaca === 0 && terbacaLangsung.b.indukDisimpulkan === undefined && terbacaLangsung.baris.nada === 'ok' && !terbacaLangsung.baris.catatan, JSON.stringify(terbacaLangsung))
+    await T.aturFolderInduk('')
     await sql`DELETE FROM drive_arsip WHERE file_id = 'UJIKARANGAN000000000001'`
     await sql`DELETE FROM app_config WHERE \`key\` = ${U.KUNCI_UJI_TERAKHIR}`
     await sql`DELETE FROM drive_health`

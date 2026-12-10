@@ -56,7 +56,8 @@ function StatusBadge({ s }: { s: Status }) {
   );
 }
 
-export function PromotionRequestsPanel() {
+/** `onJumlahMenunggu` — lencana "Promosi" di Pusat Akses ikut tiap kali daftar Menunggu dimuat (sesudah setuju/tolak juga). */
+export function PromotionRequestsPanel({ onJumlahMenunggu }: { onJumlahMenunggu?: (n: number) => void } = {}) {
   const [tab, setTab]       = useState<Tab>('PENDING');
   const [rows, setRows]     = useState<PromotionRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -79,13 +80,14 @@ export function PromotionRequestsPanel() {
         // For HISTORY: filter out PENDING + COOLDOWN.
         const data = json.data ?? [];
         setRows(tab === 'HISTORY' ? data.filter((r) => !['PENDING','COOLDOWN'].includes(r.status)) : data);
+        if (tab === 'PENDING') onJumlahMenunggu?.(data.length);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Jaringan bermasalah.');
     } finally {
       setLoading(false);
     }
-  }, [tab]);
+  }, [tab, onJumlahMenunggu]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -105,7 +107,7 @@ export function PromotionRequestsPanel() {
 
   async function handleReject(id: number, reason: string) {
     if (reason.trim().length < 10) {
-      toast.error('Alasan penolakan minimal 10 karakter.');
+      toast.error('Alasan penolakan minimal 10 huruf.');
       return;
     }
     setActing(true);
@@ -186,7 +188,7 @@ export function PromotionRequestsPanel() {
           <thead>
             <tr style={{ background: 'rgba(124,92,252,0.08)' }}>
               <th style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--ap-dim)', fontWeight: 600 }}>Pemohon</th>
-              <th style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--ap-dim)', fontWeight: 600 }}>Dari → Ke</th>
+              <th style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--ap-dim)', fontWeight: 600 }}>Perubahan peran</th>
               <th style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--ap-dim)', fontWeight: 600 }}>Status</th>
               <th style={{ padding: '10px 12px', textAlign: 'left', color: 'var(--ap-dim)', fontWeight: 600 }}>Diajukan</th>
               <th style={{ padding: '10px 12px', textAlign: 'right', color: 'var(--ap-dim)', fontWeight: 600 }}>Aksi</th>
@@ -320,7 +322,7 @@ export function PromotionRequestsPanel() {
               onChange={(e) => setRejectReason(e.target.value)}
               rows={4}
               maxLength={500}
-              placeholder="Alasan penolakan (minimal 10 karakter)…"
+              placeholder="Alasan penolakan (minimal 10 huruf)…"
               style={{
                 width: '100%', padding: 10, borderRadius: 6,
                 background: 'var(--ap-canvas)', color: 'var(--ap-fg)',

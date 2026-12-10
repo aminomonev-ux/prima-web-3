@@ -39,7 +39,8 @@ export type UserStatus = 'AKTIF' | 'NONAKTIF' | 'MENUNGGU';
 export interface User {
   id: number;
   username: string;
-  email: string;
+  /** NULL = akun tanpa email (opsional sejak 2026-12-07). */
+  email: string | null;
   role: Role;
   nama_lengkap?: string;
   status: UserStatus;

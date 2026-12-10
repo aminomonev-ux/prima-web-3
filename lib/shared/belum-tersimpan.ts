@@ -36,16 +36,17 @@ export function alasanBelumTersimpan(): string | null {
 /**
  * Dipanggil tombol navigasi yang BUKAN `<a href>` — di BLUD: "Menu", "Ganti
  * Password", dan "Keluar" di `blud-shell`; di Admin Panel: "Keluar".
- * Memulangkan true kalau boleh lanjut.
+ * Memulangkan true kalau boleh lanjut. `judul` untuk perpindahan DI DALAM halaman
+ * (ganti orang / ganti tampilan di Pusat Akses): yang ditinggalkan isiannya, bukan halamannya.
  *
  * Khusus Keluar, ini WAJIB dipanggil sebelum sesi dimatikan: kalau urutannya
  * terbalik, menjawab "tetap di sini" meninggalkan orang di halaman yang
  * sesinya sudah mati — Simpan berikutnya ditolak 401 dan isiannya tetap hilang.
  */
-export async function bolehTinggalkanHalaman(): Promise<boolean> {
+export async function bolehTinggalkanHalaman(judul = 'Tinggalkan halaman ini?'): Promise<boolean> {
   if (!pesanAktif) return true
   return confirmDialog({
-    title:        'Tinggalkan halaman ini?',
+    title:        judul,
     message:      pesanAktif,
     confirmLabel: 'Tinggalkan, buang isian',
     cancelLabel:  'Tetap di sini',

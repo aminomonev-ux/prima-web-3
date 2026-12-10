@@ -7,6 +7,7 @@ import {
   BCRYPT_COST, LOCK_DURATION_MINUTES, LOGIN_IP_BURST, MAX_LOGIN_ATTEMPTS,
   RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_SECONDS, SESSION_ABSOLUTE_LIFETIME_HOURS, SESSION_INACTIVE_MINUTES,
 } from '@/lib/constants';
+import { putusanInduk, sisaTakTerbaca, type IndukDisimpulkan } from '@/lib/services/drive-status';
 
 export type Nada = 'ok' | 'waspada' | 'bahaya' | 'catatan';
 
@@ -14,6 +15,7 @@ export interface BarisStatus { kunci: string; label: string; nada: Nada; nilai: 
 
 export interface PeriksaBerbagiTersimpan {
   diperiksa: number; takTerbaca: number; publik: { nama: string; folderId: string }[];
+  indukDisimpulkan?: IndukDisimpulkan;
 }
 
 export interface FaktaServer {
@@ -54,34 +56,42 @@ export function barisBerbagiDrive(f: Pick<FaktaServer, 'driveUji' | 'sekarang'>)
     return { ...dasar, nada: 'waspada', nilai: 'belum diperiksa', catatan: 'Uji terakhir dibuat sebelum pemeriksaan berbagi ada. Tekan Uji lagi.' };
   }
   const b = u.berbagi;
+  const induk = putusanInduk(b.indukDisimpulkan);
   if (b.publik.length > 0) {
+    // Semua saksi melaporkannya (≥ 2) = hampir pasti folder INDUK yang dibuka; menutup subfolder satu per satu tidak menolong.
+    const dariInduk = induk === 'publik' && (b.indukDisimpulkan?.anak ?? 0) >= 2
+      ? ' Semua subfolder melaporkannya, jadi kemungkinan folder induknya yang dibuka. Tutup di folder induk.' : '';
     return {
       ...dasar, nada: 'bahaya', nilai: `${b.publik.length} folder publik`,
-      catatan: `Dibagikan "siapa saja yang memiliki link": ${b.publik.map((p) => p.nama).join(', ')}. Ubah ke Restricted di Drive.`,
+      catatan: `Dibagikan "siapa saja yang memiliki link": ${b.publik.map((p) => p.nama).join(', ')}. Ubah ke Restricted di Drive.${dariInduk}`,
     };
   }
   const umur = selisihHari(u.waktu, f.sekarang);
   if (umur !== null && umur > BATAS_UMUR_UJI_DRIVE_HARI) {
     return { ...dasar, nada: 'waspada', nilai: `uji ${umur} hari lalu`, catatan: 'Izin berbagi bisa diubah di Drive kapan saja. Tekan Uji lagi.' };
   }
-  if (b.takTerbaca > 0) {
+  const sisa = sisaTakTerbaca(b);
+  if (sisa > 0) {
     return {
-      ...dasar, nada: 'waspada', nilai: `${b.takTerbaca} folder tak terbaca`,
-      catatan: 'Biasanya folder induk buatan pemilik (akun PRIMA tidak bisa membaca izinnya). Periksa manual di Drive.',
+      ...dasar, nada: 'waspada', nilai: `${sisa} folder tidak terbaca`,
+      catatan: 'Akun PRIMA tidak bisa membaca izin folder ini, dan izinnya tidak bisa disimpulkan dari subfoldernya. Tekan Uji lagi. Kalau tetap begini, periksa langsung di Drive.',
     };
   }
-  return { ...dasar, nada: 'ok', nilai: `${b.diperiksa} folder tertutup` };
+  // Di sini tidak ada folder publik sama sekali, jadi semua saksi bersih: jumlahnya = `anak`.
+  return induk === 'tertutup'
+    ? { ...dasar, nada: 'ok', nilai: `${b.diperiksa} folder tertutup`, catatan: `Folder induk disimpulkan tertutup dari ${b.indukDisimpulkan!.anak} subfoldernya (izin folder menurun ke isinya).` }
+    : { ...dasar, nada: 'ok', nilai: `${b.diperiksa} folder tertutup` };
 }
 
 export function susunStatusKeamanan(f: FaktaServer, h: FaktaHeader | null): BarisStatus[] {
   const baris: BarisStatus[] = [];
   const http = f.protokol === 'http';
 
-  baris.push({ kunci: 'kunci-akun', label: 'Kunci akun', nada: 'ok', nilai: `${MAX_LOGIN_ATTEMPTS}x salah → ${LOCK_DURATION_MINUTES} menit`, catatan: 'Disimpan di MySQL, selamat dari restart.' });
+  baris.push({ kunci: 'kunci-akun', label: 'Kunci akun', nada: 'ok', nilai: `${MAX_LOGIN_ATTEMPTS} kali salah, terkunci ${LOCK_DURATION_MINUTES} menit`, catatan: 'Disimpan di MySQL, jadi tidak hilang saat aplikasi dijalankan ulang.' });
 
   baris.push(f.percayaHeaderProxy
     ? { kunci: 'rem-login', label: 'Rem login per IP', nada: 'ok', nilai: `${LOGIN_IP_BURST}/menit per IP` }
-    : { kunci: 'rem-login', label: 'Rem login per IP', nada: 'catatan', nilai: `${LOGIN_IP_BURST}/menit, satu ember sekantor`, catatan: 'IP pengguna tak terbaca tanpa Nginx (TRUST_PROXY_HEADERS=false). Pengaman akun tetap kunci per akun di atas.' });
+    : { kunci: 'rem-login', label: 'Rem login per IP', nada: 'catatan', nilai: `${LOGIN_IP_BURST}/menit, dihitung bersama untuk seluruh kantor`, catatan: 'Alamat IP pengguna tidak terbaca tanpa Nginx (TRUST_PROXY_HEADERS=false). Akun tetap dijaga oleh kunci per akun di atas.' });
 
   baris.push(f.backendRateLimit === 'none'
     ? { kunci: 'rem-laju', label: 'Rem laju API', nada: 'catatan', nilai: `${RATE_LIMIT_REQUESTS}/${RATE_LIMIT_WINDOW_SECONDS} dtk · memori`, catatan: 'Hitungan per proses, kembali nol saat PM2 restart. Normal untuk satu proses (panduan §11.3).' }
@@ -107,7 +117,7 @@ export function susunStatusKeamanan(f: FaktaServer, h: FaktaHeader | null): Bari
   }
 
   if (http) {
-    baris.push({ kunci: 'https', label: 'HTTPS / HSTS', nada: 'waspada', nilai: 'tidak berlaku (HTTP)', catatan: 'Lalu lintas LAN tidak terenkripsi; HSTS diabaikan peramban lewat HTTP. Lihat panduan §11.2.' });
+    baris.push({ kunci: 'https', label: 'HTTPS / HSTS', nada: 'waspada', nilai: 'tidak berlaku (HTTP)', catatan: 'Lalu lintas LAN tidak terenkripsi. HSTS diabaikan peramban lewat HTTP. Lihat panduan §11.2.' });
   } else if (h === null) {
     baris.push({ kunci: 'https', label: 'HTTPS / HSTS', nada: 'catatan', nilai: 'HTTPS · HSTS belum diperiksa' });
   } else {
@@ -127,7 +137,7 @@ export function susunStatusKeamanan(f: FaktaServer, h: FaktaHeader | null): Bari
 
   const t = f.jenisAuditTerpanjang;
   if (f.lebarKolomAudit === null) {
-    baris.push({ kunci: 'audit', label: 'Jejak audit', nada: 'waspada', nilai: 'lebar kolom tak terbaca' });
+    baris.push({ kunci: 'audit', label: 'Jejak audit', nada: 'waspada', nilai: 'lebar kolom tidak terbaca' });
   } else if (f.lebarKolomAudit < t.panjang) {
     baris.push({
       kunci: 'audit', label: 'Jejak audit', nada: 'bahaya', nilai: `kolom ${f.lebarKolomAudit} < ${t.panjang} huruf`,
@@ -138,9 +148,9 @@ export function susunStatusKeamanan(f: FaktaServer, h: FaktaHeader | null): Bari
   }
 
   if (f.enumEmailKurang === null) {
-    baris.push({ kunci: 'log-email', label: 'Log email', nada: 'waspada', nilai: 'status tak terbaca' });
+    baris.push({ kunci: 'log-email', label: 'Log email', nada: 'waspada', nilai: 'status tidak terbaca' });
   } else if (f.enumEmailKurang.length > 0) {
-    baris.push({ kunci: 'log-email', label: 'Log email', nada: 'bahaya', nilai: `status hilang: ${f.enumEmailKurang.join(', ')}`, catatan: 'Catatan email ditolak diam-diam. Jalankan migration-audit-email-lebar.sql.' });
+    baris.push({ kunci: 'log-email', label: 'Log email', nada: 'bahaya', nilai: `status hilang: ${f.enumEmailKurang.join(', ')}`, catatan: 'Catatan email ditolak tanpa pesan. Jalankan migration-audit-email-lebar.sql.' });
   } else {
     baris.push({ kunci: 'log-email', label: 'Log email', nada: 'ok', nilai: 'semua status tercatat' });
   }

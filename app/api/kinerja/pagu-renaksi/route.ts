@@ -1,10 +1,13 @@
 // GET /api/kinerja/pagu-renaksi?tahun= — pagu sub kegiatan Rencana Aksi + agregat RKO versi terbaru
 // semua tab, untuk pita di layar RKO (docs/konsep/renaksi/CONCEPT-renaksi-pagu-rko.md Tahap B). Hanya membaca.
+// `rab` = jumlah & total dokumen RAB tiap sub kegiatan (CONCEPT-renaksi-rab §22) — satu baris keterangan di pita.
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/security/auth';
 import { hasAppAccess } from '@/lib/security/guard';
 import { isKinerjaRole, kinerjaRateLimit, KinerjaQuerySchema } from '@/lib/data/kinerja-schemas';
 import { muatBahanPaguRenaksi } from '@/lib/data/pagu-renaksi-rko';
+import { ringkasRabPerSub } from '@/lib/data/renaksi-rab';
+import { petaIzinRenaksi } from '@/lib/renaksi/izin-server';
 import { sql } from '@/lib/data/db';
 import { kinerjaMati } from '../_guard';
 
@@ -20,5 +23,9 @@ export async function GET(req: NextRequest) {
 
   const q = KinerjaQuerySchema.safeParse({ tahun: new URL(req.url).searchParams.get('tahun') ?? undefined });
   if (!q.success || !q.data.tahun) return NextResponse.json({ ok: false, message: 'Tahun tidak valid' }, { status: 400 });
-  return NextResponse.json({ ok: true, ...(await muatBahanPaguRenaksi(sql, Number(q.data.tahun))) });
+  const tahun = Number(q.data.tahun);
+  // Bawaan menu RAB = Ubah, jadi TIDAK selalu berarti sengaja ditutup untuk akun ini: keterangannya tidak dikirim.
+  const rabTertutup = (await petaIzinRenaksi(session.userId, session.role)).rab === 'TIDAK';
+  const [bahan, rab] = await Promise.all([muatBahanPaguRenaksi(sql, tahun), rabTertutup ? [] : ringkasRabPerSub(tahun)]);
+  return NextResponse.json({ ok: true, ...bahan, rab });
 }

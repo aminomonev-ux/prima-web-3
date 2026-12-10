@@ -1,10 +1,10 @@
 // lib/services/drive-uji.ts — tombol UJI & status panel "Drive & Backup" (server).
 // Konsep: docs/konsep/sistem/CONCEPT-drive-terpusat.md §8 (Uji), §10 (panel), §16.2 (tempat ID berkas lama).
 import { sql, sqlInt } from '@/lib/data/db';
-import { aksesFolderDrive, getDriveClient, infoKuota, jenisGalatDrive, uploadBufferToDrive } from '@/lib/services/drive';
+import { aksesFolderDrive, getDriveClient, indukFolderDrive, infoKuota, jenisGalatDrive, uploadBufferToDrive } from '@/lib/services/drive';
 import { catatKesehatan, ringkasGalat } from '@/lib/services/drive-catatan';
 import { DRIVE_TUJUAN, folderInduk, folderTercatat, folderUntuk, terkonfigurasiDengan, type DriveTujuan } from '@/lib/services/drive-tujuan';
-import { backupBasi, LABEL_TUJUAN, type KodeUji } from '@/lib/services/drive-status';
+import { backupBasi, LABEL_TUJUAN, type IndukDisimpulkan, type KodeUji } from '@/lib/services/drive-status';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 
 /**
@@ -41,6 +41,8 @@ export interface PeriksaBerbagi {
   diperiksa: number; takTerbaca: number; publik: { nama: string; folderId: string }[]
   /** W5 Pusat Kendali — email pemegang tiap folder yang izinnya terbaca. Tidak ada di hasil uji sebelum 3 Des 2026. */
   pemegang?: { nama: string; folderId: string; email: string[] }[]
+  /** Hanya ada bila folder induk TIDAK terbaca: izinnya disimpulkan dari subfolder langsungnya (`putusanInduk`). */
+  indukDisimpulkan?: IndukDisimpulkan
 }
 
 /** Batas folder yang diperiksa per uji (satu panggilan Google per folder). */
@@ -59,14 +61,35 @@ async function periksaBerbagi(induk: string | null, tujuan: HasilUjiTujuan[]): P
   };
   for (const f of laporan) if (!calon.has(f.folder_id)) calon.set(f.folder_id, jalurNama(f.kunci));
   const h: PeriksaBerbagi = { diperiksa: 0, takTerbaca: 0, publik: [], pemegang: [] };
+  /** true = melaporkan "siapa saja"; false = terbaca dan bersih. Yang tak terbaca tidak masuk. */
+  const terbaca = new Map<string, boolean>();
+  let indukTakTerbaca = false;
   for (const [folderId, nama] of [...calon].slice(0, BATAS_PERIKSA_BERBAGI)) {
     h.diperiksa++;
     const a = await aksesFolderDrive(folderId);
-    if (!a) { h.takTerbaca++; continue; }
+    if (!a) { h.takTerbaca++; if (folderId === induk) indukTakTerbaca = true; continue; }
+    terbaca.set(folderId, a.semua);
     if (a.semua) h.publik.push({ nama, folderId });
     h.pemegang!.push({ nama, folderId, email: [...new Set(a.email)].sort() });
   }
+  if (induk && indukTakTerbaca) h.indukDisimpulkan = await saksiInduk(induk, tujuan, terbaca);
   return h;
+}
+
+/**
+ * Saksi folder induk = subfolder tujuan yang izinnya terbaca DAN masih berada langsung di dalam folder induk.
+ * `parents` dibaca ulang dari Drive, bukan dipercaya dari catatan: subfolder yang dipindah orang keluar dari induk
+ * tidak lagi mewarisi izinnya, dan memakainya sebagai saksi akan menyimpulkan "tertutup" tanpa dasar.
+ */
+async function saksiInduk(induk: string, tujuan: HasilUjiTujuan[], terbaca: Map<string, boolean>): Promise<IndukDisimpulkan> {
+  const d: IndukDisimpulkan = { anak: 0, publik: 0 };
+  for (const folderId of new Set(tujuan.map(t => t.folderId))) {
+    if (!folderId || folderId === induk || !terbaca.has(folderId)) continue;
+    if (!(await indukFolderDrive(folderId))?.includes(induk)) continue;
+    d.anak++;
+    if (terbaca.get(folderId)) d.publik++;
+  }
+  return d;
 }
 
 /** DATETIME mysql2 (pool +07:00) → 'YYYY-MM-DD HH:MM:SS' WIB. */
@@ -76,13 +99,22 @@ function wib(v: unknown): string | null {
   return String(v).slice(0, 19).replace('T', ' ');
 }
 
+/**
+ * Kapan backup TERAKHIR benar-benar naik = berkas backup terbaru di manifest (`drive_arsip`), TERMASUK yang
+ * sudah dirotasi. BUKAN `drive_health.terakhir_ok_at`: kolom itu "sambungan terakhir berhasil" dan ikut ditulis
+ * Uji Drive untuk semua tujuan — 7 Des 2026 backup terakhir 3 Des, tetapi satu klik Uji membuat Pemeriksaan,
+ * Tugas terjadwal, dan spanduk Drive berbunyi "berhasil 07 Des 07.42". Tabel belum ada = null ('belum').
+ */
+export async function backupTerakhirNaik(): Promise<string | null> {
+  try {
+    const r = await sql`SELECT MAX(dibuat_pada) AS t FROM drive_arsip WHERE tujuan = 'backup_db'` as { t: unknown }[];
+    return wib(r[0]?.t);
+  } catch { return null; }
+}
+
 /** Status backup DB saja (tab Tugas terjadwal, Pemeriksaan) — satu kueri, tanpa membaca folder. Tabel belum ada = 'belum'. */
 export async function statusBackup(): Promise<ReturnType<typeof backupBasi> & { terakhirOk: string | null }> {
-  let terakhirOk: string | null = null;
-  try {
-    const r = await sql`SELECT terakhir_ok_at FROM drive_health WHERE tujuan = 'backup_db' LIMIT 1` as { terakhir_ok_at: unknown }[];
-    terakhirOk = wib(r[0]?.terakhir_ok_at);
-  } catch { terakhirOk = null; }
+  const terakhirOk = await backupTerakhirNaik();
   return { ...backupBasi(terakhirOk, PROSES_MULAI, waktuSekarangWIB()), terakhirOk };
 }
 
@@ -251,6 +283,6 @@ export async function bacaStatusDrive(): Promise<StatusDrive> {
 
   return {
     induk, tujuan, arsip, tabelAda, ujiTerakhir, salinan,
-    backup: backupBasi(kesehatan.get('backup_db')?.terakhir_ok ?? null, PROSES_MULAI, waktuSekarangWIB()),
+    backup: backupBasi(await backupTerakhirNaik(), PROSES_MULAI, waktuSekarangWIB()),
   };
 }

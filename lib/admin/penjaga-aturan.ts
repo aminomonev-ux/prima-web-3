@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { golonganPantau, type GolonganPantau } from '@/lib/security/pantau-audit';
 import type { JamKerja } from '@/lib/admin/jadwal-cron';
 
-export const KODE_ATURAN = ['A1a', 'A1b', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'] as const;
+export const KODE_ATURAN = ['A1a', 'A1b', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8'] as const;
 export type KodeAturan = typeof KODE_ATURAN[number];
 
 export const TINGKAT = ['RENDAH', 'SEDANG', 'TINGGI', 'KRITIS'] as const;
@@ -24,7 +24,7 @@ export interface InfoAturan {
   golongan: GolonganPantau;
   /** Kabar saja: tercatat & tampil, tanpa lonceng (A3 — unduhan borongan bisa sah, mis. cetak akhir bulan). */
   kabarSaja?: boolean;
-  /** Tidak bisa dimatikan / diatur ambangnya (A7: Super Admin baru selalu dikabarkan). */
+  /** Tidak bisa dimatikan / diatur ambangnya, tidak pernah ditenangkan (A7 Super Admin baru, A8 pemantau dilonggarkan). */
   tetap?: boolean;
   /** Arti angka ambang di panel. */
   satuan: string;
@@ -39,6 +39,9 @@ export const ATURAN_PENJAGA: Record<KodeAturan, InfoAturan> = {
   A5: { label: 'Sakelar dimatikan-dinyalakan berulang', tingkat: 'SEDANG', golongan: 'SAKELAR', satuan: 'perubahan sakelar' },
   A6: { label: 'Penyalahgunaan yang dikenali modul', tingkat: 'SEDANG', golongan: 'PENYALAHGUNAAN', satuan: 'peristiwa' },
   A7: { label: 'Super Admin baru lahir', tingkat: 'TINGGI', golongan: 'WEWENANG', tetap: true, satuan: '' },
+  // §5.2: melonggarkan ambang diam-diam = cara termudah membutakan pemantau. Tidak bisa diatur: kalau A8 bisa
+  // dimatikan, mematikannya sendiri adalah pelonggaran yang tidak terlihat.
+  A8: { label: 'Pemantau dilonggarkan', tingkat: 'TINGGI', golongan: 'PENJAGA', tetap: true, satuan: '' },
 };
 
 // ─── Pengaturan (§5.2, bagian `penjaga` dari `pusat_kendali_atur`) ──────────────
@@ -50,8 +53,8 @@ const AmbangSchema = z.object({
 });
 export type Ambang = z.infer<typeof AmbangSchema>;
 
-export const KODE_BISA_DIATUR = KODE_ATURAN.filter((k) => !ATURAN_PENJAGA[k].tetap) as Exclude<KodeAturan, 'A7'>[];
-type KodeDiatur = Exclude<KodeAturan, 'A7'>;
+type KodeDiatur = Exclude<KodeAturan, 'A7' | 'A8'>;
+export const KODE_BISA_DIATUR = KODE_ATURAN.filter((k) => !ATURAN_PENJAGA[k].tetap) as KodeDiatur[];
 
 export const PenjagaAturSchema = z.object({
   aturan: z.object({
@@ -95,6 +98,38 @@ export function bedaAtur(lama: PenjagaAtur, baru: PenjagaAtur): string[] {
   if (lama.abaikanA3Hari !== baru.abaikanA3Hari) out.push(`abaikan A3 ${lama.abaikanA3Hari} → ${baru.abaikanA3Hari} hari`);
   if (lama.selangLoncengJam !== baru.selangLoncengJam) out.push(`selang lonceng ${lama.selangLoncengJam} → ${baru.selangLoncengJam} jam`);
   return out;
+}
+
+/**
+ * A8 — perubahan yang MELONGGARKAN pemantau: aturan dimatikan, ambang dinaikkan, jendela dipendekkan, masa tenang /
+ * abaikan A3 / selang lonceng dipanjangkan. Mengetatkan tidak dihitung.
+ */
+export function longgarAtur(lama: PenjagaAtur, baru: PenjagaAtur): string[] {
+  const out: string[] = [];
+  for (const k of KODE_BISA_DIATUR) {
+    const a = lama.aturan[k], b = baru.aturan[k];
+    if (a.aktif && !b.aktif) out.push(`${k} dimatikan`);
+    if (b.ambang > a.ambang) out.push(`${k} ambang ${a.ambang} → ${b.ambang}`);
+    if (b.jendelaMenit < a.jendelaMenit) out.push(`${k} jendela ${a.jendelaMenit} → ${b.jendelaMenit} menit`);
+  }
+  if (baru.masaTenangJam > lama.masaTenangJam) out.push(`masa tenang ${lama.masaTenangJam} → ${baru.masaTenangJam} jam`);
+  if (baru.abaikanA3Hari > lama.abaikanA3Hari) out.push(`abaikan A3 ${lama.abaikanA3Hari} → ${baru.abaikanA3Hari} hari`);
+  if (baru.selangLoncengJam > lama.selangLoncengJam) out.push(`selang lonceng ${lama.selangLoncengJam} → ${baru.selangLoncengJam} jam`);
+  return out;
+}
+
+const RE_LONGGAR = /^\[MELONGGARKAN: ([^\]]*)\] /;
+
+/** Kalimat audit `PENJAGA_ATURAN_UBAH`: penanda pelonggaran di depan, supaya A8 tidak menebak arah dari angka. */
+export function detailAturUbah(beda: readonly string[], longgar: readonly string[]): string {
+  const awal = longgar.length ? `[MELONGGARKAN: ${longgar.join('; ').replace(/\]/g, ')')}] ` : '';
+  return `${awal}Ambang Penjaga: ${beda.join('; ')}`.slice(0, 2000);
+}
+
+/** Isi pelonggaran dari baris audit, atau null bila perubahan itu tidak melonggarkan. */
+export function isiLonggar(b: { event_type: string; detail: string | null }): string | null {
+  if (b.event_type !== 'PENJAGA_ATURAN_UBAH') return null;
+  return RE_LONGGAR.exec(b.detail ?? '')?.[1] ?? null;
 }
 
 export function masihBawaan(a: PenjagaAtur): boolean {
@@ -288,6 +323,11 @@ export function nilaiPantau(m: MasukanPantau): Dugaan[] {
     out.push(dugaanDari('A7', akun, rows));
   }
 
+  // A8 — tiap pelonggaran pemantau, selalu (tanpa ambang, tanpa sakelar), dikelompokkan per pelaku.
+  for (const { akun, rows } of kelompok(g('PENJAGA').filter((b) => b.id > m.titik && isiLonggar(b) !== null), pelakuBaris).values()) {
+    out.push(dugaanDari('A8', akun, rows, String(isiLonggar(rows[rows.length - 1])).slice(0, 120)));
+  }
+
   // A4 — perubahan wewenang ORANG LAIN (pelaku ≠ sasaran; reset sandi sendiri bukan perubahan wewenang).
   const a4 = m.atur.aturan.A4;
   if (a4.aktif) {
@@ -344,10 +384,10 @@ export function tingkatDugaan(d: Dugaan, terbukaAkunIni: readonly InsidenRingkas
 
 /**
  * Dugaan yang sudah Selesai/Diabaikan untuk (aturan + akun) yang sama tidak dibuka lagi sebelum masa tenang lewat.
- * A7 tidak pernah ditenangkan: tiap Super Admin baru dikabarkan.
+ * Aturan `tetap` (A7, A8) tidak pernah ditenangkan: tiap kejadiannya dikabarkan.
  */
 export function masihTenang(kode: KodeAturan, ditutup: readonly Pick<InsidenRingkas, 'status' | 'ditangani_pada'>[], sekarang: string, atur: PenjagaAtur): boolean {
-  if (kode === 'A7') return false;
+  if (ATURAN_PENJAGA[kode].tetap) return false;
   const kini = detikWib(sekarang);
   return ditutup.some((i) => {
     if (!i.ditangani_pada || STATUS_TERBUKA.includes(i.status)) return false;

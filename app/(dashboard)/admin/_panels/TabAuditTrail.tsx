@@ -114,14 +114,14 @@ export function TabAuditTrail() {
           <input className="ap-input" style={{width:170}} placeholder="Cari di detail…" value={cari} onChange={e=>setCari(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')load(1);}}/>
           <PrimaButton variant="ghost" size="sm" iconLeft={<RefreshCw size={12}/>} onClick={()=>load(1)} disabled={loading} aria-label="Muat ulang jejak audit"/>
           <PrimaButton variant="success" size="sm" iconLeft={<Download size={12}/>} onClick={()=>void unduh()} disabled={unduhan || total === 0}
-            data-tooltip="Semua entri yang cocok saringan (paling banyak 5.000 terbaru). Unduhan ini ikut tercatat di Jejak Audit.">
+            data-tooltip="Semua entri yang cocok dengan saringan, paling banyak 5.000 terbaru. Unduhan ini ikut tercatat di Jejak Audit.">
             Excel
           </PrimaButton>
         </div>
       </div>
       <div className="ap-table-wrap">
         <table className="ap-table">
-          <thead><tr><th>WAKTU</th><th>EVENT</th><th>USERNAME</th><th>IP</th><th>DETAIL</th></tr></thead>
+          <thead><tr><th>WAKTU</th><th>PERISTIWA</th><th>NAMA PENGGUNA</th><th>ALAMAT IP</th><th>RINCIAN</th></tr></thead>
           <tbody>
             {loading ? (
               <tr><td colSpan={5} style={{textAlign:'center',padding:24,color:'var(--ap-dim)'}}>MEMUAT…</td></tr>

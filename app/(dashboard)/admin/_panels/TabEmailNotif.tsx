@@ -115,7 +115,7 @@ export function TabEmailNotif({ isSA }: { isSA:boolean }) {
         <Mail size={14}/>
         <span>
           <b>Pengiriman email tidak terpasang di edisi intranet.</b> Pengaturan di bawah tetap disimpan tetapi
-          tidak dipakai, dan tidak ada email yang benar-benar dikirim. Log mencatat setiap email yang dilewati.
+          tidak dipakai, dan tidak ada email yang benar-benar dikirim. Riwayat mencatat setiap email yang dilewati.
         </span>
       </div>
       {!isSA && <div className="ap-sk-ingat">Hanya Super Admin yang dapat mengubah pengaturan email.</div>}
@@ -123,7 +123,7 @@ export function TabEmailNotif({ isSA }: { isSA:boolean }) {
       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:16,alignItems:'start'}}>
         {/* Konfigurasi */}
         <div className="ap-card">
-          <div className="ap-card-title">KONFIGURASI NOTIFIKASI</div>
+          <div className="ap-card-title">PENGATURAN NOTIFIKASI</div>
           <div style={{marginBottom:20}}>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 0',borderBottom:'1px solid var(--ap-line-tipis)'}}>
               <span style={{fontSize:13,color:'var(--ap-fg)',fontWeight:700}}>Email Notifikasi Aktif</span>
@@ -239,7 +239,7 @@ export function TabEmailNotif({ isSA }: { isSA:boolean }) {
           </div>
 
           <div className="ap-card">
-            <div className="ap-card-title">INFO PROVIDER</div>
+            <div className="ap-card-title">LAYANAN PENGIRIM</div>
             {[
               ['Provider',     quota?.provider??'Gmail',   'cyan'],
               ['From Email',   process.env.NEXT_PUBLIC_GMAIL_USER??'admin@example.com', 'cyan'],
@@ -270,8 +270,8 @@ export function TabEmailNotif({ isSA }: { isSA:boolean }) {
                 <tr style={{borderBottom:'1px solid var(--ap-line)'}}>
                   <th style={{textAlign:'left',padding:'8px 6px',color:'var(--ap-dim)',fontWeight:600,letterSpacing:.5}}>WAKTU</th>
                   <th style={{textAlign:'left',padding:'8px 6px',color:'var(--ap-dim)',fontWeight:600,letterSpacing:.5}}>PENERIMA</th>
-                  <th style={{textAlign:'left',padding:'8px 6px',color:'var(--ap-dim)',fontWeight:600,letterSpacing:.5}}>EVENT</th>
-                  <th style={{textAlign:'left',padding:'8px 6px',color:'var(--ap-dim)',fontWeight:600,letterSpacing:.5}}>SUBJECT</th>
+                  <th style={{textAlign:'left',padding:'8px 6px',color:'var(--ap-dim)',fontWeight:600,letterSpacing:.5}}>PERISTIWA</th>
+                  <th style={{textAlign:'left',padding:'8px 6px',color:'var(--ap-dim)',fontWeight:600,letterSpacing:.5}}>JUDUL</th>
                   <th style={{textAlign:'center',padding:'8px 6px',color:'var(--ap-dim)',fontWeight:600,letterSpacing:.5}}>STATUS</th>
                 </tr>
               </thead>

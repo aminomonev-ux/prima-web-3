@@ -8,7 +8,8 @@
 // atas wewenang adalah cara tercepat membuat orang kehilangan akses tanpa ada yang
 // tahu kenapa. Yang aman diperbaiki mesin (grant mubazir) pun tetap diserahkan ke
 // manusia — kalau tidak, layar ini berhenti bisa dipercaya sebagai laporan.
-import { RefreshCw, AlertTriangle, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useState } from 'react';
+import { RefreshCw, AlertTriangle, AlertCircle, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import type { Temuan } from '@/lib/admin/pemeriksaan';
 
@@ -36,6 +37,8 @@ export function TabPemeriksaan(
   },
 ) {
   const perluDilihat = temuan.filter(t => t.keparahan !== 'aman').length;
+  // Pemeriksaan yang bersih diringkas jadi satu baris; rinciannya dibuka per baris.
+  const [buka, setBuka] = useState<Record<string, boolean>>({});
 
   return (
     <div>
@@ -57,7 +60,7 @@ export function TabPemeriksaan(
       {!err && temuan.length > 0 && (
         <div className={perluDilihat ? 'ap-sk-ingat' : 'ap-pm-bersih'}>
           {perluDilihat
-            ? <>{IKON.kuning}<span>{perluDilihat} dari {temuan.length} pemeriksaan menemukan sesuatu. Tidak ada yang diperbaiki otomatis; semua keputusan ada di tangan Anda.</span></>
+            ? <>{IKON.kuning}<span>{perluDilihat} dari {temuan.length} pemeriksaan menemukan hal yang perlu dilihat. Tidak ada yang diperbaiki otomatis. Semua keputusan ada di tangan Anda.</span></>
             : <>{IKON.aman}<span>Semua {temuan.length} pemeriksaan bersih.</span></>}
         </div>
       )}
@@ -65,12 +68,39 @@ export function TabPemeriksaan(
       {GOLONGAN.map(g => {
         const isi = temuan.filter(t => (t.golongan ?? 'akses') === g.kunci);
         if (!isi.length) return null;
+        // Yang perlu dilihat tampil sebagai kartu di atas; yang bersih diringkas jadi daftar satu baris per butir.
+        // Dulu semuanya kartu setinggi isinya dalam satu kisi: satu kartu berincian meninggalkan ruang kosong di
+        // bawah kartu-kartu sebarisnya, dan 14 paragraf "bersih" menenggelamkan satu yang perlu dibaca.
+        const perlu = isi.filter(t => t.keparahan !== 'aman');
+        const bersih = isi.filter(t => t.keparahan === 'aman');
         return (
           <section key={g.kunci} className="ap-pm-golongan">
             <div className="ap-pm-golongan-judul">{g.judul}</div>
-            <div className="ap-pm-daftar">
-              {isi.map(t => <KartuTemuan key={t.id} t={t} onKeAkses={onKeAkses} onKeTab={onKeTab}/>)}
-            </div>
+            {perlu.length > 0 && (
+              <div className="ap-pm-daftar">
+                {perlu.map(t => <KartuTemuan key={t.id} t={t} onKeAkses={onKeAkses} onKeTab={onKeTab}/>)}
+              </div>
+            )}
+            {bersih.length > 0 && (
+              <div className="ap-card ap-pm-bersih-daftar">
+                <div className="ap-pm-bersih-judul">Tidak ada masalah · {bersih.length} pemeriksaan</div>
+                {bersih.map(t => {
+                  const terbuka = Boolean(buka[t.id]);
+                  return (
+                    <div key={t.id} className="ap-pm-baris">
+                      <button type="button" className="ap-pm-baris-kepala" aria-expanded={terbuka}
+                        onClick={() => setBuka(p => ({ ...p, [t.id]: !p[t.id] }))}>
+                        <span className="ap-pm-ikon green">{IKON.aman}</span>
+                        <span className="ap-pm-judul">{t.judul}</span>
+                        <span className="ap-badge badge-green">{t.jumlah}</span>
+                        {terbuka ? <ChevronDown size={13}/> : <ChevronRight size={13}/>}
+                      </button>
+                      {terbuka && <div className="ap-pm-baris-isi"><IsiTemuan t={t} onKeAkses={onKeAkses} onKeTab={onKeTab}/></div>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
         );
       })}
@@ -89,7 +119,9 @@ const LABEL_TAB: Record<string, string> = {
   'security-status': 'Buka Status',
 };
 
-function KartuTemuan({ t, onKeAkses, onKeTab }: { t: Temuan; onKeAkses: (id: number) => void; onKeTab: (tab: string) => void }) {
+type PropsTemuan = { t: Temuan; onKeAkses: (id: number) => void; onKeTab: (tab: string) => void };
+
+function KartuTemuan({ t, onKeAkses, onKeTab }: PropsTemuan) {
   return (
     <div className={`ap-card ap-pm ${t.keparahan}`}>
       <div className="ap-pm-atas">
@@ -99,6 +131,15 @@ function KartuTemuan({ t, onKeAkses, onKeTab }: { t: Temuan; onKeAkses: (id: num
           {t.jumlah}
         </span>
       </div>
+      <IsiTemuan t={t} onKeAkses={onKeAkses} onKeTab={onKeTab}/>
+    </div>
+  );
+}
+
+/** Isi sebuah temuan — SATU susunan untuk kartu (perlu dilihat) dan baris yang dibuka (bersih). */
+function IsiTemuan({ t, onKeAkses, onKeTab }: PropsTemuan) {
+  return (
+    <>
       <div className="ap-pm-ringkas">{t.ringkas}</div>
       {t.contoh.length > 0 && (
         <ul className="ap-pm-contoh">
@@ -120,6 +161,6 @@ function KartuTemuan({ t, onKeAkses, onKeTab }: { t: Temuan; onKeAkses: (id: num
           <PrimaButton variant="ghost" size="sm" onClick={() => onKeTab(t.keTab!)}>{LABEL_TAB[t.keTab]}</PrimaButton>
         </div>
       )}
-    </div>
+    </>
   );
 }

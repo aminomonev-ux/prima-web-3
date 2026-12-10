@@ -26,14 +26,14 @@ const baca = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'u
 const kode = (p: string) => baca(p).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 const ALL_ROLES = Object.keys(ROLE_LABELS)
 const samaHimpunan = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x))
-const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubahan']
+const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubahan', 'rab', 'rab-final']
 
 // ── A. Pembanding perilaku hari ini (§13.1 no. 1) ────────────────────────────
 {
-  cek('A1 enam menu sesuai §13.2', samaHimpunan(MENU_RENAKSI, [...TULIS, 'pengaturan', 'cetak']))
+  cek('A1 delapan menu: enam dari §13.2 + RAB + Finalisasi RAB (CONCEPT-renaksi-rab §7)', samaHimpunan(MENU_RENAKSI, [...TULIS, 'pengaturan', 'cetak']))
   cek('A2 lantai = PERAN_PEMBATAL_FINAL', samaHimpunan(PERAN_ADMIN_RENAKSI, PERAN_PEMBATAL_FINAL))
   const kunci = ALL_ROLES.filter((r) => TULIS.some((m) => !bolehEdit(r, m)))
-  cek(`A3 semua ${ALL_ROLES.length} peran tetap Ubah di Data Entry, Realisasi, Impor, Pagu Perubahan (hari ini: tiap pemegang akses)`, kunci.length === 0, kunci.join(','))
+  cek(`A3 semua ${ALL_ROLES.length} peran tetap Ubah di Data Entry, Realisasi, Impor, Pagu Perubahan, RAB, Finalisasi RAB (tiap pemegang akses)`, kunci.length === 0, kunci.join(','))
   const pg = ALL_ROLES.filter((r) => ((PERAN_PEMBATAL_FINAL as readonly string[]).includes(r)
     ? !bolehEdit(r, 'pengaturan') : izinMenu(r, 'pengaturan') !== 'TIDAK'))
   cek('A4 Pengaturan: SA/ADMIN Ubah, lainnya tertutup (Kunci Periode & Duplikasi hari ini khusus Admin)', pg.length === 0, pg.join(','))
@@ -41,7 +41,7 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
   cek('A6 Realisasi (layar Indikator) pintu modul, tak bisa ditutup', bolehBuka('PROGRAM', 'realisasi', 'TIDAK') && !bolehBuka('PROGRAM', 'data-entry', 'TIDAK'))
   cek('A7 penimpa EDIT Pengaturan untuk PROGRAM tidak menembus lantai', izinMenu('PROGRAM', 'pengaturan', 'EDIT') === 'EDIT' && !bolehEdit('PROGRAM', 'pengaturan', 'EDIT'))
   cek('A8 tugas sesuai draf yang disetujui (keputusan #14)', JSON.stringify(TUGAS_RENAKSI.map((t) => [t.nama, [...t.edit]])) === JSON.stringify([
-    ['Penyusun Renaksi', ['data-entry', 'impor', 'pagu-perubahan']], ['Pengisi Realisasi', ['realisasi']], ['Pemantau', []],
+    ['Penyusun Renaksi', ['data-entry', 'impor', 'pagu-perubahan']], ['Penyusun RAB', ['rab']], ['Penyusun & Pengesah RAB', ['rab', 'rab-final']], ['Pengisi Realisasi', ['realisasi']], ['Pemantau', []],
   ]))
   cek('A9 peran.ts daun', [...baca('lib/renaksi/peran.ts').matchAll(/^import .* from '([^']+)'/gm)].every((m) => m[1] === '@/lib/akses/aturan-menu'))
 }
@@ -49,7 +49,7 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
 // ── B. Registry & Admin Panel ────────────────────────────────────────────────
 {
   const app = aplikasiMenu('rencana_aksi')
-  cek('B1 terdaftar di MENU_APPS: 6 menu berkunci rencana_aksi.*', !!app && app.menus.length === 6
+  cek('B1 terdaftar di MENU_APPS: 8 menu berkunci rencana_aksi.*', !!app && app.menus.length === 8 && keyMenuRenaksi('rab-final') === 'rencana_aksi.rab_final'
     && app.menus.every((m) => m.key.startsWith('rencana_aksi.')) && keyMenuRenaksi('pagu-perubahan') === 'rencana_aksi.pagu_perubahan')
   const beda: string[] = []
   for (const r of ALL_ROLES) for (const m of MENU_RENAKSI) for (const p of [null, 'EDIT', 'LIHAT', 'TIDAK'] as (Izin | null)[]) {
@@ -68,14 +68,20 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
 // ── C. Route ─────────────────────────────────────────────────────────────────
 {
   const r = periksaPagarMenu('rencana_aksi')
-  cek(`C1 semua handler tulis (${r.handler.length}) berpagar menu`, r.handler.length === 7 && r.salah.length === 0, r.salah.join('; '))
+  cek(`C1 semua handler tulis (${r.handler.length}) berpagar menu`, r.handler.length === 13 && r.salah.length === 0, r.salah.join('; '))
   const HARAP: Record<string, string> = {
     '. POST': "'data-entry'", '. DELETE': "'data-entry'", '. PATCH': 'MENU_AKSI_PATCH[action]',
     'duplikasi POST': "'pengaturan'", 'lock POST': "'pengaturan'", 'pagu-perubahan POST': "'pagu-perubahan'", 'import POST': "'impor'",
+    'rab POST': "'rab'", 'rab PUT': "'rab'", 'rab DELETE': "'rab'", 'rab/final POST': "'rab-final'", 'rab/final DELETE': "'rab-final'", 'rab/impor POST': "'rab'",
   }
   const salah = r.handler.filter((h) => !h.badan.includes(`tolakKecualiEdit(g.session, ${HARAP[h.id]})`)).map((h) => h.id)
   cek('C2 tiap handler memakai menu yang benar', salah.length === 0, salah.join(','))
   const rt = kode('app/api/rencana-aksi/route.ts')
+  // Membuka kembali dokumen final = lantai Admin DAN izin Ubah Finalisasi; lantainya diperiksa lebih dulu.
+  const rf = kode('app/api/rencana-aksi/rab/final/route.ts')
+  cek('C2b buka kembali RAB final: lantai PERAN_PEMBATAL_FINAL sebelum izin menu, terdaftar di wewenang khusus',
+    rf.indexOf('if (!bolehBatalkanFinal(g.session.role)) {') > 0 && rf.indexOf('if (!bolehBatalkanFinal(g.session.role)) {') < rf.lastIndexOf("tolakKecualiEdit(g.session, 'rab-final')")
+    && kode('lib/akses/wewenang-khusus.ts').includes("kunci: 'renaksi-rab-buka', app: APP_RENAKSI, aksi: 'Buka kembali dokumen RAB yang sudah final', peran: PERAN_PEMBATAL_FINAL,"))
   cek('C3 PATCH: TW/bulanan/Matriks/Reset = Realisasi, target/jenis = Data Entry',
     rt.includes("quarter: 'realisasi', 'bulan-realisasi': 'realisasi', 'bulan-bulk': 'realisasi', 'reset-realisasi': 'realisasi',")
     && rt.includes("targets: 'data-entry', jenis: 'data-entry',"))
@@ -102,15 +108,17 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
   cek('D2 KunciMenu: pembekuan modul tetap menang', pakai(beku, false).startsWith('<i>true|') && !pakai(beku, false).includes('MENU') && pakai(beku, true).startsWith('<i>true|'))
   const kl = kode('app/(dashboard)/rencana-aksi/ra-client.tsx')
   const kunciMenu = (komp: string, m: string) => { const i = kl.indexOf(komp); const j = kl.lastIndexOf('<KunciMenu', i); return j > 0 && kl.slice(j, i).includes(`ubahMenu('${m}')`) && !kl.slice(j, i).includes('</KunciMenu>') }
-  for (const [k, m] of [['<DataEntryForm', 'data-entry'], ['<MatrixBulananModal', 'realisasi'], ['<MainDashboard', 'realisasi'], ['<QuarterModal', 'realisasi']]) {
+  for (const [k, m] of [['<DataEntryForm', 'data-entry'], ['<MatrixBulananModal', 'realisasi'], ['<MainDashboard', 'realisasi'], ['<QuarterModal', 'realisasi'], ['<RabPanel', 'rab']]) {
     cek(`D3 ${k.slice(1)} dibungkus izin ${m}`, kunciMenu(k, m))
   }
   cek('D4 Reset Realisasi: lantai admin + izin Realisasi', kl.includes("isAdminTools && ubahMenu('realisasi')"))
   cek('D5 menu tertutup tidak bisa dibuka lewat sidebar, ?mode=, atau tautan "Ubah di Data Entry"',
-    kl.includes("if (!bukaMenu('data-entry')) return;") && kl.includes("if (!bukaMenu('cetak')) return;")
-    && kl.includes("(initialMode === 'data-entry' && izin['data-entry'] === 'TIDAK')") && kl.includes("onUbahDiDataEntry={bukaMenu('data-entry') ? handleUbahDiDataEntry : null}"))
+    kl.includes("if (!bukaMenu('data-entry') || ") && kl.includes("if (!bukaMenu('cetak') || ")
+    && kl.includes("if (!bukaMenu('rab')) return;")
+    && kl.includes("const MENU_MODE: Partial<Record<Mode, MenuRenaksi>> = { 'data-entry': 'data-entry', cetak: 'cetak', rab: 'rab' };")
+    && kl.includes("return menu && izin[menu] === 'TIDAK' ? 'dashboard' : initialMode;") && kl.includes("onUbahDiDataEntry={bukaMenu('data-entry') ? handleUbahDiDataEntry : null}"))
   const sb = kode('app/(dashboard)/rencana-aksi/_components/Sidebar.tsx')
-  cek('D6 sidebar menyembunyikan Data Entry & Cetak yang ditutup', sb.includes('{bukaDataEntry && <div>') && sb.includes("{bukaCetak && <div className="))
+  cek('D6 sidebar menyembunyikan Data Entry, Cetak & RAB yang ditutup', sb.includes('{bukaDataEntry && <div>') && sb.includes("{bukaCetak && <div className=") && sb.includes("{bukaRab && <div className="))
   const hd = kode('app/(dashboard)/rencana-aksi/_components/Header.tsx')
   cek('D7 header: Import ikut menu Impor, Duplikasi & Kunci Periode ikut Pengaturan', hd.includes("{izin.ubah('impor') && <button") && hd.includes("{izin.ubah('pengaturan') && (") && !hd.includes('isAdminTools'))
   const de = kode('app/(dashboard)/rencana-aksi/_components/DataEntryForm.tsx')
@@ -124,9 +132,10 @@ const TULIS: MenuRenaksi[] = ['data-entry', 'realisasi', 'impor', 'pagu-perubaha
 // ── E. Pintu lain ────────────────────────────────────────────────────────────
 {
   const dt = kode('app/api/laporan-drive/tautan/route.ts')
-  cek('E1 "Buka di Drive" Cetak gabungan ikut menu Cetak, Matriks tetap',
-    dt.includes("return (kunci.split(':')[2] ?? '') !== 'cetak' || (await petaIzinRenaksi(s.userId, s.role)).cetak !== 'TIDAK';")
-    && dt.includes("modul === 'renaksi' ? `renaksi:${jenis === 'cetak' ? 'cetak' : 'lain'}`"))
+  cek('E1 "Buka di Drive" Cetak gabungan ikut menu Cetak, dokumen & Rekap RAB ikut menu RAB, Matriks tetap',
+    dt.includes("return jenis === 'cetak' ? 'cetak' : jenis === 'rab' || jenis === 'rab-rekap' ? 'rab' : null;")
+    && dt.includes("return menu === null || (await petaIzinRenaksi(s.userId, s.role))[menu] !== 'TIDAK';")
+    && dt.includes("modul === 'renaksi' ? `renaksi:${menuRenaksi(jenis) ?? 'lain'}`"))
 }
 
 // ── F. DB sungguhan ──────────────────────────────────────────────────────────

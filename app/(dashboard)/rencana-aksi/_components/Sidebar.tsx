@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import {
   ChevronDown, ChevronRight, LayoutDashboard, BarChart3, Layers,
-  ClipboardCheck, X, Database, Menu, Printer, Target, Crosshair,
+  ClipboardCheck, X, Database, Menu, Printer, Target, Crosshair, Receipt,
 } from 'lucide-react';
 import type { RaLevel } from '../_lib/types';
 import { LEVEL_COLORS } from '../_lib/types';
@@ -11,10 +11,11 @@ import Tip from '@/components/ui/Tip';
 
 interface Props {
   currentMenu: RaLevel;
-  viewMode: 'dashboard' | 'data-entry' | 'cetak';
+  viewMode: 'dashboard' | 'data-entry' | 'cetak' | 'rab';
   onSelectMenu: (m: RaLevel) => void;
   onSelectDataEntry: (m: RaLevel) => void;
   onSelectCetak: () => void;
+  onSelectRab: () => void;
   isOpen: boolean;
   onToggle: () => void;
   collapsed: boolean;
@@ -22,6 +23,7 @@ interface Props {
   /** Menu bertanda Tutup tidak digambar (Pusat Kendali §13.2). Indikator Kinerja = pintu modul, selalu ada. */
   bukaDataEntry: boolean;
   bukaCetak: boolean;
+  bukaRab: boolean;
 }
 
 // Warna diambil dari LEVEL_COLORS (_lib/types.ts) — sumber tunggal bersama CetakPanel,
@@ -45,8 +47,8 @@ const dataEntrySubMenus: SubMenu[] = [
 ];
 
 export default function Sidebar({
-  currentMenu, viewMode, onSelectMenu, onSelectDataEntry, onSelectCetak,
-  isOpen, onToggle, collapsed, onToggleCollapse, bukaDataEntry, bukaCetak,
+  currentMenu, viewMode, onSelectMenu, onSelectDataEntry, onSelectCetak, onSelectRab,
+  isOpen, onToggle, collapsed, onToggleCollapse, bukaDataEntry, bukaCetak, bukaRab,
 }: Props) {
   const [openGroup, setOpenGroup] = useState<'data-entry' | 'kinerja' | null>(
     viewMode === 'data-entry' ? 'data-entry' : 'kinerja'
@@ -238,6 +240,24 @@ export default function Sidebar({
                   </div>
                 )}
               </div>
+
+              {bukaRab && <div className={collapsed ? 'pt-2' : 'pt-3'}>
+                <button
+                  onClick={onSelectRab}
+                  data-tooltip={collapsed ? 'RAB Sub Kegiatan' : ''}
+                  data-tooltip-pos="right"
+                  className={`group flex w-full items-center ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'} rounded-lg py-2.5 text-sm font-semibold transition-all cursor-pointer ${
+                    viewMode === 'rab'
+                      ? 'bg-[#0C447C]/45 border-l-2 border-[#EF9F27] text-white'
+                      : 'text-gray-200 hover:bg-[#0C447C]/40 hover:text-white'
+                  }`}
+                >
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1D9E75]/10 text-[#1D9E75] shrink-0">
+                    <Receipt className="h-4 w-4" />
+                  </div>
+                  {!collapsed && <span>RAB Sub Kegiatan</span>}
+                </button>
+              </div>}
 
               {/* Cetak — single button (non-collapsible group) */}
               {bukaCetak && <div className={collapsed ? 'pt-2' : 'pt-3'}>

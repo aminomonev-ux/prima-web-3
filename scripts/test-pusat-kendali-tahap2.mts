@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { MENU_APPS, aplikasiMenu, type Izin } from '../lib/registry/menu-apps'
 import { izinDariTugas, selisihBawaan, tugasYangCocok } from '../lib/admin/tugas-menu'
-import { izinBerikutnya, khususUntukDisimpan, pasangTugas, pilihanSah, ringkasIzin } from '../lib/admin/tabel-orang-menu'
+import { izinBerikutnya, khususUntukDisimpan, menuDijabarkan, modulBerbeda, pasangTugas, pilihanSah, ringkasIzin } from '../lib/admin/tabel-orang-menu'
 import { uraikanMenuKhusus } from '../lib/admin/tinjauan-baris'
 import { BoronganBodySchema } from '../lib/data/menu-access-schemas'
 
@@ -89,6 +89,26 @@ const bawaanRT: Record<string, Izin> = Object.fromEntries(bba.menus.map((m) => [
     pasangTugas('perjanjian_kinerja', 'PROGRAM', tugasNakal, pk.menus, bawaanPkKabag)['perjanjian_kinerja.pejabat'] === 'TIDAK')
   cek('B10 ringkasan menyebut yang bisa diubah & jumlah khusus',
     ringkasIzin(bba.menus, isi, khusus).startsWith('Ubah: Pengadaan, Penawaran') && ringkasIzin(bba.menus, isi, khusus).endsWith('4 khusus'))
+
+  // Gabungan 7 Des — lipatan berkas orang & saringan "yang berbeda".
+  const tiga = [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }]
+  cek('B12 ringkasan tanpa Ubah: "Lihat saja: n menu · semuanya ikut peran" (bukan "Tidak ada yang bisa diubah")',
+    ringkasIzin(tiga, { a: 'LIHAT', b: 'LIHAT', c: 'LIHAT' }, {}) === 'Lihat saja: 3 menu · semuanya ikut peran')
+  cek('B13 ringkasan: Lihat dihitung tanpa yang Tutup; semua Tutup tidak mengarang "Lihat saja: 0 menu"',
+    ringkasIzin(tiga, { a: 'LIHAT', b: 'TIDAK', c: 'LIHAT' }, { b: 'TIDAK' }) === 'Lihat saja: 2 menu · Tutup: B · 1 khusus'
+    && ringkasIzin(tiga, { a: 'TIDAK', b: 'TIDAK', c: 'TIDAK' }, {}) === 'Tutup: A, B, C · semuanya ikut peran')
+  cek('B14 terlipat: hanya menu yang diatur khusus di LAYAR', sama(menuDijabarkan(tiga, { b: 'EDIT' }, {}, false).map((m) => m.key), ['b']))
+  cek('B15 terlipat: yang khusus TERSIMPAN tetap tampil walau baru dikembalikan ke "Ikut peran" di layar',
+    sama(menuDijabarkan(tiga, {}, { c: 'TIDAK' }, false).map((m) => m.key), ['c']))
+  cek('B16 terlipat tanpa khusus = nol baris; dibuka = semua menu, urutan modul',
+    menuDijabarkan(tiga, {}, {}, false).length === 0 && sama(menuDijabarkan(tiga, { c: 'EDIT' }, {}, true).map((m) => m.key), ['a', 'b', 'c']))
+  const pintu = { kunci: 'x', bisaDicentang: true }
+  cek('B17 berbeda: pintu diberikan per orang (di layar ATAU tersimpan)',
+    modulBerbeda(pintu, ['x'], [], undefined, undefined) && modulBerbeda(pintu, [], ['x'], {}, {}) && !modulBerbeda(pintu, ['y'], ['y'], {}, {}))
+  cek('B18 berbeda: menu khusus di layar atau tersimpan; pintu terbuka karena peran + centang tertinggal BUKAN perbedaan',
+    modulBerbeda({ kunci: 'x', bisaDicentang: false }, [], [], { a: 'EDIT' }, {})
+    && modulBerbeda({ kunci: 'x', bisaDicentang: false }, [], [], {}, { a: 'TIDAK' })
+    && !modulBerbeda({ kunci: 'x', bisaDicentang: false }, ['x'], ['x'], {}, undefined))
 }
 
 // ── C. Kabel & pagar ─────────────────────────────────────────────────────────
@@ -110,11 +130,83 @@ const bawaanRT: Record<string, Izin> = Object.fromEntries(bba.menus.map((m) => [
   const tom = kode('app/(dashboard)/admin/_panels/TabelOrangModul.tsx')
   const pa = kode('app/(dashboard)/admin/_panels/TabPusatAkses.tsx')
   cek('C9 tabel & berkas orang memakai aturan sel yang sama', ['pilihanSah(', 'pasangTugas(', 'khususUntukDisimpan('].every((f) => tom.includes(f) && pa.includes(f)))
-  cek('C10 W7: menu modul terbuka langsung tampil', pa.includes('const terbuka = buka[b.kunci] ?? true;'))
+  // W7 sejak gabungan 7 Des: ringkasan selalu tampil (di luar syarat lipatan), yang khusus selalu dijabarkan.
+  cek('C10 W7: ringkasan modul tampil tanpa syarat lipatan, baris menu lewat menuDijabarkan',
+    pa.includes('{b.punyaMenu && b.terbuka && blok && (() => {') && pa.includes('const lengkap = buka[b.kunci] ?? false;')
+    && pa.includes('const dijabarkan = menuDijabarkan(blok.menus, draf, blok.orang, lengkap);') && pa.includes('{dijabarkan.map(m => {'))
   cek('C11 W9: pasang lagi bawaannya mati & hanya saat ganti peran', pa.includes('const [pasangLagi, setPasangLagi] = useState(false);')
     && pa.includes('pasang_lagi_menu: peranBerubah && pasangLagi'))
   cek('C12 W9: skema bawaan false', kode('lib/data/admin-schemas.ts').includes('pasang_lagi_menu: z.boolean().default(false)'))
-  cek('C13 tab Peran membuka "Per orang"', kode('app/(dashboard)/admin/_panels/MenuAccessPanel.tsx').includes("<TabelOrangModul isSA={isSA}/>"))
+  // ── Gabungan 7 Des (konsep §2.4a): tabel orang × menu hidup di Pusat Akses, tab Peran tinggal aturan bawaan.
+  const peran = kode('app/(dashboard)/admin/_panels/MenuAccessPanel.tsx')
+  const klien = kode('app/(dashboard)/admin/admin-client.tsx')
+  cek('C13 tabel orang × menu dirender Pusat Akses (tampilan "Semua orang"), bukan tab Peran',
+    pa.includes("{tampilan === 'semua' && (") && pa.includes('<TabelOrangModul isSA modulAwal={modulTabel}') && !peran.includes('TabelOrangModul'))
+  cek('C15 SATU pengingat belum-tersimpan untuk dua tampilan (tabel melapor lewat onKotor)',
+    !tom.includes('useIngatkanBelumTersimpan') && tom.includes('onKotor?.(jumlahBerubah)') && tom.includes('return () => onKotor?.(0)')
+    && pa.split('useIngatkanBelumTersimpan(').length === 2 && pa.includes('? (kotorTabel ?') && pa.includes(': (berubah ?') && pa.includes('onKotor={setKotorTabel}'))
+  const badan = (teks: string, awal: string) => { const i = teks.indexOf(awal); return i < 0 ? '' : teks.slice(i, teks.indexOf('\n  }', i)) }
+  const ganti = badan(pa, 'async function gantiTampilan'), buka = badan(pa, 'async function bukaOrang')
+  const TANYA = 'if (!(await bolehTinggalkanHalaman(JUDUL_BUANG))) return;'
+  cek('C16 "Bandingkan di tabel": tanya dulu → baru pindah tampilan',
+    ganti.indexOf(TANYA) > 0 && ganti.indexOf('setTampilan(ke);') > ganti.indexOf(TANYA))
+  cek('C17 buka orang (daftar kiri, nama di tabel, akun baru): tanya dulu → pindah',
+    buka.indexOf(TANYA) > 0 && buka.indexOf('setPilih(id);') > buka.indexOf(TANYA) && buka.indexOf("setTampilan('satu');") > buka.indexOf(TANYA)
+    && pa.includes('onClick={() => void bukaOrang(o.id)}') && pa.includes('onBukaOrang={id => void bukaOrang(id)}')
+    && pa.includes('if (id) await bukaOrang(id);') && !pa.includes('onClick={() => setPilih(o.id)}'))
+  cek('C18 efek pemuat berkas ikut `tampilan` (tiap ganti tampilan dimuat ulang: draf dibuang, sidik segar sesudah tabel menulis); daftar ikut',
+    pa.includes('useEffect(() => { if (pilih) void muatBerkas(pilih); }, [pilih, muatBerkas, tampilan]);')
+    && pa.includes("useEffect(() => { if (tampilan === 'satu') void muatDaftar(); }, [muatDaftar, tampilan]);"))
+  cek('C19 SETUJUI permintaan bertanya dulu sebelum menyetel ulang draf', badan(pa, 'const bawaKeForm = useCallback(').indexOf(TANYA) > 0
+    && badan(pa, 'const bawaKeForm = useCallback(').indexOf(TANYA) < badan(pa, 'const bawaKeForm = useCallback(').indexOf('permintaanRef.current = q;'))
+  const pindah = badan(klien, 'async function pindahTab')
+  cek('C20 rel Admin: pindah bagian bertanya dulu (tombol rel bukan <a href>)',
+    pindah.includes('if (id !== tab && !(await bolehTinggalkanHalaman())) return;') && klien.includes('onClick={() => void bukaMenu(m)}')
+    && badan(klien, 'async function bukaMenu').includes('await pindahTab(v[0].id);')
+    && !klien.includes('onClick={()=>{setTab(t.id);setRail(false);}}'))
+
+  // ── Rel diringkas 7 Des (konsep §2.4b): 16 menu jadi 10, tujuan (`Tab`) tetap 16.
+  const menuRel = [...klien.matchAll(/label: '([^']+)',\s*icon: <\w+ size=\{15\}/g)].map((m) => m[1])
+  cek('C25 rel: sepuluh menu, urutannya', sama(menuRel, ['Pusat Akses', 'Peran', 'Sakelar & Pemeliharaan', 'Pemeriksaan',
+    'Tugas terjadwal', 'Drive & Backup', 'Sesi Aktif', 'Insiden', 'Jejak Audit', 'Komunikasi']))
+  const TUJUAN = ['sessions', 'app-control', 'insiden', 'pusat-akses', 'menu-access', 'security-status', 'broadcast', 'audit-trail',
+    'email-notif', 'promotion', 'rima-feedback', 'pemeriksaan', 'tinjauan', 'pemeliharaan', 'drive-backup', 'tugas-terjadwal']
+  const grup = klien.slice(klien.indexOf('const GRUP:'), klien.indexOf('const terlihat ='))
+  cek('C26 keenam belas tujuan tetap punya tempat di rel (pintasan setTab/keTab tidak ada yang yatim)',
+    TUJUAN.every((id) => grup.includes(`id: '${id}'`)) && TUJUAN.every((id) => klien.includes(`tab === '${id}'`)))
+  const pilihSub = badan(klien, 'async function pilihSub')
+  cek('C27 deret tombol bertanya dulu, lalu menyetel tampilan + tujuan',
+    pilihSub.indexOf('if (!(await bolehTinggalkanHalaman(JUDUL_BUANG))) return;') > 0
+    && pilihSub.indexOf('setTab(s.id);') > pilihSub.indexOf('bolehTinggalkanHalaman') && pilihSub.includes('if (s.tampilan) setTampilanAkses(s.tampilan);'))
+  const SA = ['pusat-akses', 'tinjauan', 'promotion', 'pemeliharaan', 'pemeriksaan', 'tugas-terjadwal', 'drive-backup', 'insiden']
+  const barisTujuan = (id: string) => grup.split('\n').filter((l) => l.includes(`id: '${id}'`))
+  cek('C28 tujuan khusus Super Admin bertanda `sa`, yang terbuka untuk Admin Staff tidak',
+    SA.every((id) => barisTujuan(id).length > 0 && barisTujuan(id).every((l) => l.includes('sa: true')))
+    && TUJUAN.filter((id) => !SA.includes(id)).every((id) => barisTujuan(id).every((l) => !l.includes('sa: true'))))
+  cek('C29 menu tanpa tujuan yang boleh dilihat tidak digambar; satu tujuan tersisa = rel menyebut tujuan itu',
+    klien.includes('g.items.filter(m => terlihat(m).length > 0) })).filter(g => g.items.length > 0)')
+    && klien.includes('const terlihat = (m: MenuRel) => m.subs.filter(s => isSA || !s.sa);')
+    && klien.includes('return v.length === 1 && m.subs.length > 1 ? v[0].label : m.label;')
+    && klien.includes("useState<Tab>(isSA ? 'pusat-akses' : 'menu-access')"))
+  cek('C30 Pemeriksaan & Status satu halaman: temuan (SA) di atas, Status di bawah; pintasan Status menggulir ke sana',
+    klien.includes("{(tab === 'pemeriksaan' || tab === 'security-status') && (") && klien.includes('<div id="ap-status"')
+    && /\{isSA && \(\s*<TabPemeriksaan/.test(klien) && klien.includes("document.getElementById('ap-status')?.scrollIntoView("))
+  cek('C31 lencana rel Pusat Akses = antrean akses + promosi menunggu; panel promosi melapor jumlahnya',
+    klien.includes('lencana: antrean.length + promosiMenunggu') && klien.includes('<PromotionRequestsPanel onJumlahMenunggu={setPromosiMenunggu}/>')
+    && kode('app/(dashboard)/admin/_panels/PromotionRequestsPanel.tsx').includes("if (tab === 'PENDING') onJumlahMenunggu?.(data.length);"))
+  cek('C32 sakelar Satu/Semua orang digambar rel (satu deret dengan Tinjauan & Promosi), bukan Pusat Akses sendiri',
+    !pa.includes('role="tablist"') && /id: 'pusat-akses', tampilan: 'semua', label: 'Semua orang'/.test(klien))
+  cek('C21 tampilan dipegang induk: pintasan ATUR selalu "Satu orang", tab Peran membuka "Semua orang"',
+    klien.includes("const bukaOrang = useCallback((id: number) => { setPilihOrang(id); setTampilanAkses('satu'); setTab('pusat-akses'); }, []);")
+    && klien.includes("keSemuaOrang={isSA ? () => { setTampilanAkses('semua'); setTab('pusat-akses'); } : undefined}")
+    && klien.includes('tampilan={tampilanAkses} setTampilan={setTampilanAkses}') && !klien.includes("setPilihOrang(id); setTab('pusat-akses');"))
+  cek('C22 tautan dua arah: nama di tabel → berkas, kartu modul → tabel modul itu',
+    tom.includes('onClick={() => onBukaOrang(o.id)}') && pa.includes("onClick={() => void gantiTampilan('semua', b.kunci)}")
+    && tom.includes('useState(() => MENU_APPS.find(a => a.key === modulAwal)?.key ?? MENU_APPS[0].key)'))
+  cek('C23 daftar orang membawa jumlah menu khusus', kode('app/api/admin/pusat-akses/route.ts').includes('(SELECT COUNT(*) FROM menu_user_access x WHERE x.user_id = u.id) AS menu_khusus')
+    && pa.includes('{Number(o.menu_khusus) > 0 &&'))
+  cek('C24 saringan "Yang berbeda dari perannya" lewat modulBerbeda (satu aturan)',
+    pa.includes('pintuDraf.filter(b => modulBerbeda(b, draGrant, berkas.appAccess,') && pa.includes("{(saring === 'beda' ? pintuBerbeda : pintuDraf).map(b => {"))
   cek('C14 W2: Tinjauan menguraikan menu khusus, Excel ikut',
     sama(uraikanMenuKhusus(`${BBA}|${BBA}.pengadaan|EDIT;${BBA}|${BBA}.hantu|EDIT`), ['Buku Besar Aset · Pengadaan: Ubah'])
     && kode('lib/admin/tinjauan-baris.ts').includes("'Menu khusus', 'Akses berjangka'"))

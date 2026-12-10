@@ -13,6 +13,10 @@
 # (data nyata) → docs/referensi/. Pola lama di atas tetap dipasang sebagai jaring.
 /docs/audit/
 /docs/referensi/
+# Dump basis data (ekspor HeidiSQL/mysqldump) sering ditaruh di docs/ saat memindah data
+# ke server — isinya akun, hash sandi, dan angka anggaran. Skema acuan tetap dilacak.
+/docs/*.sql
+!/docs/schema-mysql.sql
 
 # dependencies
 /node_modules

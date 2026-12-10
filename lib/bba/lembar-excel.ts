@@ -17,6 +17,8 @@ import { kondisiSensus, statusCek, fmtTanggal } from './kondisi'
 import {
   tulisLembar, nilaiSelKib, urutCetak, blokKiri, blokKanan, kopBawaan, barisIsi, FMT_UANG,
 } from './kib-excel'
+import { subAset } from './kelompok'
+import type { KelompokKibItem } from './kategori'
 
 const kisiDari = (kolom: readonly KolomKib[], baris = 3) => Array.from({ length: baris }, (_, i) => kolom.map(k => k.kepala[i]))
 const urut = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1))
@@ -187,61 +189,72 @@ export type AsetKerja = AsetRingan & {
   lokasi_nama?: string | null
   gedung_nama?: string | null
   barang_nama?: string | null
+  /** Kelompok KIB barang Master yang ditautkan — cadangan sub register saat kodenya tidak sampai rincian (konsep §9.3). */
+  barang_kelompok?: string | null
   kondisi_oleh_nama?: string | null
   /** "2027 Penggantian BBA-000123; …" — rencana yang menjadikan aset ini sasaran (Tahap D). */
   rencana_terkait?: string | null
+  /** Hanya terisi di berkas cadangan (§24.2) — satu-satunya unduhan yang memuat aset yang sudah dihapus. */
+  hapus_sk_nomor?: string | null
+  hapus_sk_tgl?: string | null
 }
 
 const LABEL_CEK = { BELUM: 'Belum dicek', LEWAT: 'Perlu dicek ulang', TERKINI: 'Terkini' } as const
 
-const KOLOM_KERJA: [judul: string, lebar: number, nilai: (a: AsetKerja, batas: string) => ExcelJS.CellValue, fmt?: string][] = [
-  ['Golongan', 9, a => a.golongan],
-  ['Kode Barang', 30, a => a.kode_barang ?? ''],
-  ['Register', 9, a => a.register ?? ''],
-  ['Nama Resmi', 32, a => a.nama_resmi],
-  ['Nama Sehari-hari', 28, a => namaTampil(a) === a.nama_resmi ? '' : namaTampil(a)],
-  ['Barang (Master)', 24, a => a.barang_nama ?? ''],
-  ['Tahun', 7, a => a.tahun_perolehan ?? ''],
-  ['Merk/Type', 18, a => spesifikasi(a).merk],
-  ['Nomor', 18, a => spesifikasi(a).nomor],
-  ['Bahan', 14, a => spesifikasi(a).bahan],
-  ['Ukuran', 12, a => spesifikasi(a).ukuran],
-  ['Harga', 17, a => a.harga, FMT_UANG],
-  ['Asal Usul', 16, a => a.asal_usul ?? ''],
-  ['Ruangan', 20, a => a.lokasi_nama ?? ''],
-  ['Gedung', 20, a => a.gedung_nama ?? ''],
-  ['Kondisi', 14, a => (a.kondisi ? TEKS_KONDISI_KIB[a.kondisi] : '')],
-  ['Sumber Kondisi', 12, a => (a.kondisi_sumber === 'CEK' ? 'Dicek di PRIMA' : a.kondisi_sumber === 'IMPOR' ? 'Impor KIB' : '')],
-  ['Dicek Tanggal', 13, a => (a.kondisi_sumber === 'CEK' ? fmtTanggal(a.kondisi_tgl) : '')],
-  ['Dicek Oleh', 20, a => (a.kondisi_sumber === 'CEK' ? a.kondisi_oleh_nama ?? '' : '')],
-  ['Status Cek', 12, (a, batas) => { const s = statusCek(a, batas); return s ? LABEL_CEK[s] : '' }],
-  ['Keterangan', 30, a => a.keterangan ?? ''],
-  ['Rencana Terkait', 32, a => a.rencana_terkait ?? ''],
-  ['Status', 9, a => a.status],
+const KOLOM_KERJA: [judul: string, lebar: number, nilai: (a: AsetKerja, batas: string) => ExcelJS.CellValue, jenis: JenisKolom, fmt?: string][] = [
+  ['Golongan', 9, a => a.golongan, 'teks'],
+  ['Kode Barang', 30, a => a.kode_barang ?? '', 'kode'],
+  ['Register', 9, a => a.register ?? '', 'teks'],
+  ['Nama Resmi', 32, a => a.nama_resmi, 'uraian'],
+  ['Nama Sehari-hari', 28, a => (namaTampil(a) === a.nama_resmi ? '' : namaTampil(a)), 'teks'],
+  ['Barang (Master)', 24, a => a.barang_nama ?? '', 'teks'],
+  ['Tahun', 7, a => a.tahun_perolehan ?? '', 'teks'],
+  ['Merk/Type', 18, a => spesifikasi(a).merk, 'teks'],
+  ['Nomor', 18, a => spesifikasi(a).nomor, 'teks'],
+  ['Bahan', 14, a => spesifikasi(a).bahan, 'teks'],
+  ['Ukuran', 12, a => spesifikasi(a).ukuran, 'teks'],
+  ['Harga', 17, a => a.harga, 'rupiah', FMT_UANG],
+  ['Asal Usul', 16, a => a.asal_usul ?? '', 'teks'],
+  ['Ruangan', 20, a => a.lokasi_nama ?? '', 'teks'],
+  ['Gedung', 20, a => a.gedung_nama ?? '', 'teks'],
+  ['Kondisi', 14, a => (a.kondisi ? TEKS_KONDISI_KIB[a.kondisi] : ''), 'teks'],
+  ['Sumber Kondisi', 12, a => (a.kondisi_sumber === 'CEK' ? 'Dicek di PRIMA' : a.kondisi_sumber === 'IMPOR' ? 'Impor KIB' : ''), 'teks'],
+  ['Dicek Tanggal', 13, a => (a.kondisi_sumber === 'CEK' ? fmtTanggal(a.kondisi_tgl) : ''), 'teks'],
+  ['Dicek Oleh', 20, a => (a.kondisi_sumber === 'CEK' ? a.kondisi_oleh_nama ?? '' : ''), 'teks'],
+  ['Status Cek', 12, (a, batas) => { const s = statusCek(a, batas); return s ? LABEL_CEK[s] : '' }, 'teks'],
+  ['Keterangan', 30, a => a.keterangan ?? '', 'teks'],
+  ['Rencana Terkait', 32, a => a.rencana_terkait ?? '', 'teks'],
+  ['Status', 9, a => a.status, 'teks'],
 ]
-
-/** Jenis kolom format kerja (perataan & huruf angka) — sejajar `KOLOM_KERJA`. */
-const JENIS_KERJA = (i: number): JenisKolom => (i === 1 ? 'kode' : i === 3 ? 'uraian' : i === 11 ? 'rupiah' : 'teks')
 
 /**
  * Lembar datar untuk disaring/diolah sendiri — bukan dokumen resmi: gaya PRIMA bersama
  * (kop, kepala navy) tanpa tanda tangan dan tanpa baris (1)(2)…, supaya saringan otomatis
  * di baris kepala langsung mengenai datanya.
  */
-export function tulisLembarKerja(wb: ExcelJS.Workbook, rows: readonly AsetKerja[], batas: string): ExcelJS.Worksheet {
+export function tulisLembarKerja(wb: ExcelJS.Workbook, rows: readonly AsetKerja[], batas: string, daftarKelompok: readonly KelompokKibItem[]): ExcelJS.Worksheet {
   const ws = wb.addWorksheet('Buku Aset PRIMA')
   const urut = urutCetak(rows)
+  const sub = (a: AsetKerja) => subAset(daftarKelompok, { golongan: a.golongan, kode_objek: a.kode_objek, barang_kelompok: a.barang_kelompok ?? null }).sub?.nama ?? ''
+  // Sub Kelompok tepat sesudah Golongan — disisipkan di sini karena nilainya butuh `daftarKelompok` dari pemanggil.
+  const kolom: typeof KOLOM_KERJA = [
+    ['Golongan', 9, a => a.golongan, 'teks'],
+    ['Sub Kelompok', 22, a => sub(a), 'teks'],
+    ...KOLOM_KERJA.slice(1),
+  ]
   const letak = tulisTabelExcel(ws, {
     kop: { judul: 'BUKU ASET — FORMAT KERJA', subjudul: 'BUKU BESAR ASET PRIMA', keterangan: `Status cek dihitung per ${fmtTanggal(batas)}`, modul: 'BUKU BESAR ASET' },
-    kolom: KOLOM_KERJA.map(([judul, lebar, , fmt], i) => ({ judul, lebar, jenis: JENIS_KERJA(i), ...(fmt ? { numFmt: fmt } : {}) })),
-    baris: urut.map(a => ({ sel: KOLOM_KERJA.map(([, , nilai]) => nilai(a, batas) as string | number | null) })),
+    kolom: kolom.map(([judul, lebar, , jenis, fmt]) => ({ judul, lebar, jenis, ...(fmt ? { numFmt: fmt } : {}) })),
+    baris: urut.map(a => ({ sel: kolom.map(([, , nilai]) => nilai(a, batas) as string | number | null) })),
     tanpaNomorKolom: true,
     mendatar: true,
   })
+  // Letak kolom dicari dari judulnya: menyisipkan kolom baru tidak boleh menggeser format ke sel lain.
+  const ke = (judul: string) => kolom.findIndex(([j]) => j === judul) + 1
   for (let r = letak.dataAwal; r < letak.dataAwal + urut.length; r++) {
-    ws.getCell(r, 7).numFmt = '0'
-    ws.getCell(r, 3).numFmt = '@'
+    ws.getCell(r, ke('Tahun')).numFmt = '0'
+    ws.getCell(r, ke('Register')).numFmt = '@'
   }
-  ws.autoFilter = { from: { row: letak.kepalaAkhir, column: 1 }, to: { row: letak.kepalaAkhir, column: KOLOM_KERJA.length } }
+  ws.autoFilter = { from: { row: letak.kepalaAkhir, column: 1 }, to: { row: letak.kepalaAkhir, column: kolom.length } }
   return ws
 }

@@ -2,6 +2,10 @@ import type { RaLevel, RaRow, RaJenis } from './types';
 import type { JenisPerubahan, PemakaiNama } from '@/lib/renaksi/pemakai';
 import type { RincianPagu } from '@/lib/renaksi/pagu';
 import type { BandingPaguSub } from '@/lib/kinerja/pagu-renaksi';
+import type { BarisRab, JenisRab } from '@/lib/renaksi/rab';
+import type { DirekturRab, DokumenRab } from '@/lib/data/renaksi-rab';
+import type { HasilBerkasRab } from '@/lib/renaksi/rab-baca-berkas';
+import type { AcuanHarga } from '@/lib/renaksi/rab-saran';
 
 export type AgregatSubRko = BandingPaguSub;
 
@@ -197,14 +201,14 @@ export async function apiUpdateBulanBulk(items: BulanBulkItem[]): Promise<BulanB
   return { saved: body.saved, failed: body.failed };
 }
 
-export async function apiDuplikasiTahun(dariTahun: number, keTahun: number): Promise<number> {
+export async function apiDuplikasiTahun(dariTahun: number, keTahun: number, ikutRab = false): Promise<{ inserted: number; rab: { dokumen: number; baris: number; dilewati: number } | null }> {
   const r = await fetch('/api/rencana-aksi/duplikasi', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dari_tahun: dariTahun, ke_tahun: keTahun }),
+    body: JSON.stringify({ dari_tahun: dariTahun, ke_tahun: keTahun, ...(ikutRab ? { ikut_rab: true } : {}) }),
   });
-  const body = await jsonOrThrow<{ ok: true; inserted: number }>(r);
-  return body.inserted;
+  const body = await jsonOrThrow<{ ok: true; inserted: number; rab?: { dokumen: number; baris: number; dilewati: number } | null }>(r);
+  return { inserted: body.inserted, rab: body.rab ?? null };
 }
 
 export async function apiGetLock(tahun: number): Promise<number> {
@@ -220,6 +224,114 @@ export async function apiSetLock(tahun: number, bulan: number): Promise<void> {
     body: JSON.stringify({ tahun, bulan }),
   });
   await jsonOrThrow(r);
+}
+
+// ─── RAB sub kegiatan (docs/konsep/renaksi/CONCEPT-renaksi-rab.md) ───────────
+
+/** Galat RAB yang layarnya punya jawaban sendiri (bentrok versi, baris berkurang banyak). */
+export class RabApiError extends Error {
+  constructor(message: string, public readonly kode: string, public readonly data: Record<string, unknown>, public readonly status = 0) {
+    super(message); this.name = 'RabApiError';
+  }
+}
+
+async function rabJson<T>(r: Response): Promise<T> {
+  let body: { ok?: boolean; error?: string; code?: string; [k: string]: unknown } = {};
+  try { body = await r.json(); } catch {/* dijawab di bawah */}
+  if (!r.ok || body.ok === false) throw new RabApiError(body.error || `HTTP ${r.status}`, body.code ?? '', body, r.status);
+  return body as unknown as T;
+}
+
+export async function apiRabDaftar(tahun: number, signal?: AbortSignal): Promise<DokumenRab[]> {
+  const r = await fetch(`/api/rencana-aksi/rab?tahun=${tahun}`, { cache: 'no-store', signal });
+  return (await rabJson<{ data: DokumenRab[] }>(r)).data;
+}
+
+export async function apiRabBaca(tahun: number, id: number, signal?: AbortSignal): Promise<{ dokumen: DokumenRab; baris: BarisRab[] }> {
+  const r = await fetch(`/api/rencana-aksi/rab?tahun=${tahun}&id=${id}`, { cache: 'no-store', signal });
+  return rabJson<{ dokumen: DokumenRab; baris: BarisRab[] }>(r);
+}
+
+/** Semua dokumen setahun + barisnya — bahan Rekap RAB. */
+export async function apiRabSemua(tahun: number): Promise<{ dokumen: DokumenRab[]; baris: Record<string, BarisRab[]> }> {
+  const r = await fetch(`/api/rencana-aksi/rab?tahun=${tahun}&semua=1`, { cache: 'no-store' });
+  return rabJson<{ dokumen: DokumenRab[]; baris: Record<string, BarisRab[]> }>(r);
+}
+
+/** Direktur tahun itu dari Master Pejabat PK; null = belum diisi. */
+export async function apiRabDirektur(tahun: number): Promise<DirekturRab | null> {
+  const r = await fetch(`/api/rencana-aksi/rab?tahun=${tahun}&direktur=1`, { cache: 'no-store' });
+  return (await rabJson<{ direktur: DirekturRab | null }>(r)).direktur;
+}
+
+/** Uraian · satuan · harga terakhir dari dokumen RAB lain (tahun ini & tahun lalu). */
+export async function apiRabAcuan(tahun: number, kecualiId: number, signal?: AbortSignal): Promise<AcuanHarga[]> {
+  const r = await fetch(`/api/rencana-aksi/rab?tahun=${tahun}&acuan=${kecualiId}`, { cache: 'no-store', signal });
+  return (await rabJson<{ acuan: AcuanHarga[] }>(r)).acuan;
+}
+
+/** Dari kode yang ditanyakan, mana yang tidak ada di Master Akun. */
+export async function apiRabKodeAsing(kode: string[]): Promise<string[]> {
+  if (!kode.length) return [];
+  const r = await fetch(`/api/rencana-aksi/rab?${kode.map(k => `kode=${encodeURIComponent(k)}`).join('&')}`, { cache: 'no-store' });
+  return (await rabJson<{ asing: string[] }>(r)).asing;
+}
+
+export interface BuatRabPayload {
+  tahun: number; program: string; kegiatan: string; sub_kegiatan: string;
+  jenis: JenisRab; judul: string; sumber: string; pagu: number | null;
+}
+
+export async function apiRabBuat(p: BuatRabPayload): Promise<number> {
+  const r = await fetch('/api/rencana-aksi/rab', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+  return (await rabJson<{ id: number }>(r)).id;
+}
+
+export interface SimpanRabPayload {
+  id: number; tahun: number; expected_version: number;
+  judul: string; sumber: string; pagu: number | null; catatan: string | null;
+  baris: BarisRab[]; force?: boolean;
+}
+
+export async function apiRabSimpan(p: SimpanRabPayload): Promise<{ berubah: boolean; version: number; total: number }> {
+  const r = await fetch('/api/rencana-aksi/rab', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+  return rabJson<{ berubah: boolean; version: number; total: number }>(r);
+}
+
+export async function apiRabHapus(tahun: number, id: number, expected_version: number): Promise<void> {
+  const r = await fetch('/api/rencana-aksi/rab', {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tahun, id, expected_version }),
+  });
+  await rabJson(r);
+}
+
+export async function apiRabFinal(tahun: number, id: number, expected_version: number): Promise<number> {
+  const r = await fetch('/api/rencana-aksi/rab/final', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tahun, id, expected_version }),
+  });
+  return (await rabJson<{ version: number }>(r)).version;
+}
+
+export async function apiRabBuka(tahun: number, id: number, expected_version: number, alasan: string): Promise<number> {
+  const r = await fetch('/api/rencana-aksi/rab/final', {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tahun, id, expected_version, alasan }),
+  });
+  return (await rabJson<{ version: number }>(r)).version;
+}
+
+export type HasilImporRab = HasilBerkasRab & { nama: string };
+
+/** Membaca berkas di server dan memulangkan isinya; tidak menyimpan apa pun. */
+export async function apiRabImpor(file: File): Promise<HasilImporRab> {
+  const fd = new FormData();
+  fd.append('file', file);
+  const r = await fetch('/api/rencana-aksi/rab/impor', { method: 'POST', body: fd });
+  return rabJson<HasilImporRab>(r);
+}
+
+export async function apiRabSaranRekening(cari: string, signal?: AbortSignal): Promise<{ kode: string; uraian: string }[]> {
+  const r = await fetch(`/api/rencana-aksi/rab?rekening=${encodeURIComponent(cari)}`, { cache: 'no-store', signal });
+  return (await rabJson<{ saran: { kode: string; uraian: string }[] }>(r)).saran;
 }
 
 // T4: kode 4-digit acaknya diperiksa di browser dan berhenti di sana — dulu ikut

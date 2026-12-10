@@ -7,13 +7,13 @@ import type mysql from 'mysql2/promise';
 import { sql, queryMany, withTransaction, bulkInsert, sqlInt, type TxSql } from '@/lib/data/db';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import { ringkasPenerimaan, alasanTolakPenerimaan, sisaDitempatkan, salinanYangDibeli } from '@/lib/bba/penerimaan';
-import { adalahModal, normalisasiKategoriItem } from '@/lib/bba/kategori';
+import { adalahModal, normalisasiKategoriItem, golonganDariKelompokKib } from '@/lib/bba/kategori';
 import type { BbaStatus } from '@/lib/bba/status';
 import { bolehBerRuang, punyaKondisi } from '@/lib/bba/kondisi';
 import { uraiKodeBarang, golonganDariKodeObjek, TEKS_KONDISI_KIB, type Golongan, type Kondisi } from '@/lib/bba/kib';
 import type { JenisRencana } from '@/lib/bba/rencana';
 import {
-  SELECT_COLS, SYARAT_MODAL, FROM_JOIN, mapRow, listReferensi, bekukanTautanUsulan, pastikanBerkasBba,
+  SELECT_COLS, SYARAT_MODAL, FROM_JOIN, mapRow, listReferensi, bekukanTautanUsulan, pastikanBerkasBba, daftarKelompokKib,
   BbaNotFoundError, BbaVersionConflictError, BbaLokasiTidakDikenalError, type BbaRow,
 } from '@/lib/data/buku-besar-aset';
 import { AsetVersiError, AsetTidakAdaError, AsetDitolakError } from '@/lib/data/bba-aset';
@@ -174,6 +174,8 @@ export interface AntreanTerima {
   penerimaan_id: number; rencana_id: number; canonical_id: string; tahun: number; uraian: string; jenis: JenisRencana | null;
   barang_id: number | null; barang_nama: string | null; tgl: string; vol: number; sisa: number; harga_satuan: number; merk_tipe: string | null;
   kategori: string | null; jenis_kategori: string | null; kode_rekening: string | null; kelompok_kib: string | null;
+  /** Golongan KIB awal dari kelompoknya di Master (sub kelompok → golongan induknya). */
+  golongan_saran: Golongan | null;
 }
 export interface AntreanRehab {
   rencana_id: number; canonical_id: string; uraian: string; tgl: string; aset_id: number; aset_version: number;
@@ -183,7 +185,7 @@ export interface AntreanRehab {
 const BATAS_ANTREAN = 500;
 
 export async function antreanBukuAset(): Promise<{ terima: AntreanTerima[]; rehab: AntreanRehab[] }> {
-  const [rows, rehab] = await Promise.all([
+  const [rows, rehab, kelompok] = await Promise.all([
     // `pindahan` = realisasi lama yang dipindah migrasi: barangnya sudah di KIB provinsi.
     // Hanya kategori Modal (termasuk data lama tanpa kategori non-5.1) yang masuk antrean register Buku Aset (KIB).
     queryMany<Record<string, unknown>>(sql`
@@ -207,6 +209,7 @@ export async function antreanBukuAset(): Promise<{ terima: AntreanTerima[]; reha
                         AND JSON_UNQUOTE(JSON_EXTRACT(r.sesudah, '$.rencana')) = b.canonical_id)
       ORDER BY b.tgl_realisasi DESC LIMIT ${sqlInt(BATAS_ANTREAN)}
     `),
+    daftarKelompokKib(),
   ]);
   return {
     terima: rows.map(r => {
@@ -224,6 +227,7 @@ export async function antreanBukuAset(): Promise<{ terima: AntreanTerima[]; reha
         tgl: (r.tgl as string | null) ?? '', vol: Number(r.vol), sisa: sisaDitempatkan({ vol: Number(r.vol) }, Number(r.sudah ?? 0), jenis),
         harga_satuan: Number(r.harga_satuan), merk_tipe: (r.merk_tipe as string | null) ?? null,
         kategori: kat.kategori, jenis_kategori: kat.jenis_kategori, kode_rekening: kat.kode_rekening, kelompok_kib: kat.kelompok_kib,
+        golongan_saran: golonganDariKelompokKib(kat.kelompok_kib, (r.kategori_aset as string | null) ?? null, kelompok),
       };
     }),
     rehab: rehab.map(r => ({

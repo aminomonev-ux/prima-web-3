@@ -114,7 +114,7 @@ const MENU_TULIS: MenuKinerja[] = ['master', 'rekening', 'rko', 'realisasi', 'tu
     (MODUL_APPS_DATA as readonly { kunci: string; punyaMenu: boolean }[]).find((m) => m.kunci === 'new_econtrolling')?.punyaMenu === true)
   const ma = kode('app/api/admin/menu-access/route.ts')
   // Sejak Tahap 6 baris terkunci diturunkan dari WEWENANG_KHUSUS (W1).
-  cek('C6 baris terkunci Admin Panel menyebut Pengaturan & hapus Master', ma.includes('wewenangModul(appKey)') && kode('lib/akses/wewenang-khusus.ts').includes("app: APP_KINERJA, aksi: 'Ubah Pengaturan (Reset & hapus versi)', peran: PERAN_PENGATURAN_KINERJA,") && kode('lib/akses/wewenang-khusus.ts').includes("app: APP_KINERJA, aksi: 'Hapus entri Master Rekening', peran: MASTER_HAPUS_ROLES,"))
+  cek('C6 baris terkunci Admin Panel menyebut Pengaturan & hapus Master', ma.includes('wewenangModul(appKey)') && kode('lib/akses/wewenang-khusus.ts').includes("app: APP_KINERJA, aksi: 'Ubah Pengaturan (Reset dan hapus versi)', peran: PERAN_PENGATURAN_KINERJA,") && kode('lib/akses/wewenang-khusus.ts').includes("app: APP_KINERJA, aksi: 'Hapus entri Master Rekening', peran: MASTER_HAPUS_ROLES,"))
   cek('C7 MENU_APPS: tiap modul ber-punyaMenu terdaftar & sebaliknya',
     samaHimpunan(MENU_APPS.map((a) => a.key), (MODUL_APPS_DATA as readonly { kunci: string; punyaMenu: boolean }[]).filter((m) => m.punyaMenu).map((m) => m.kunci)))
 }

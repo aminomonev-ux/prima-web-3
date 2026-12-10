@@ -43,12 +43,16 @@ export const MIGRASI_WAJIB: readonly MigrasiWajib[] = [
   { berkas: 'migration-bba-penawaran-master.sql', penanda: [{ tabel: 'bba_penawaran', kolom: 'pic_nama' }, { tabel: 'bba_penawaran_lampiran' }] },
   { berkas: 'migration-bba-drive-potret.sql', penanda: [{ tabel: 'bba_drive_potret' }] },
   { berkas: 'migration-bba-master-kategori.sql', penanda: [{ tabel: 'bba_kategori_induk' }, { tabel: 'bba_kelompok_kib' }, { tabel: 'bba_barang', kolom: 'kategori_id' }] },
+  { berkas: 'migration-bba-sub-kelompok.sql', penanda: [{ tabel: 'bba_kelompok_kib', kolom: 'induk_id' }] },
   { berkas: 'migration-renaksi-realisasi-null.sql', penanda: [{ tabel: 'rencana_aksi', kolom: 'q4_realisasi', bolehNull: true }] },
   { berkas: 'migration-lkjip-versi-pdf.sql', penanda: [{ tabel: 'lkjip_versi', kolom: 'pdf_file_id' }] },
   { berkas: 'migration-renaksi-pagu-sumber.sql', penanda: [{ tabel: 'rencana_aksi_pagu' }, { tabel: 'renaksi_pagu_perubahan' }] },
   { berkas: 'migration-iki-custom.sql', penanda: [{ tabel: 'iki_dokumen', kolom: 'varian', tipeMemuat: "'custom'" }, { tabel: 'iki_templat' }] },
   { berkas: 'migration-audit-email-lebar.sql', penanda: [{ tabel: 'audit_log', kolom: 'event_type', tipeMemuat: 'varchar(64)' }, { tabel: 'email_log', kolom: 'status', tipeMemuat: "'skipped_no_provider'" }] },
   { berkas: 'migration-penjaga-insiden.sql', penanda: [{ tabel: 'penjaga_insiden' }, { tabel: 'audit_log', indeks: 'idx_audit_log_event_waktu' }] },
+  { berkas: 'migration-users-email-opsional.sql', penanda: [{ tabel: 'users', kolom: 'email', bolehNull: true }] },
+  { berkas: 'migration-renaksi-rab.sql', penanda: [{ tabel: 'renaksi_rab' }, { tabel: 'renaksi_rab_baris' }] },
+  { berkas: 'migration-renaksi-rab-uid-tingkat.sql', penanda: [{ tabel: 'renaksi_rab_baris', kolom: 'uid' }, { tabel: 'renaksi_rab_baris', kolom: 'tingkat' }, { tabel: 'renaksi_rab_baris', indeks: 'uq_rab_baris_uid' }] },
 ];
 
 /** Hasil `information_schema` untuk skema yang sedang dipakai. Kunci kolom/indeks = 'tabel.nama', huruf kecil. */

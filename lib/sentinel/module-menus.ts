@@ -38,7 +38,7 @@ export function moduleMenusFor(moduleId: string, role: Role | null): string[] {
     case 'perjanjian_kinerja': // pk-shell.tsx TILES
       return ['Beranda', 'Master Sasaran', 'Master Program', 'Form PK', 'Riwayat', 'Master Pejabat', 'Master Unit']
     case 'rencana_aksi': // rencana-aksi Sidebar.tsx (Indikator + Data Entry)
-      return ['Indikator Kinerja (Tujuan, Sasaran, Program, Kegiatan, Sub Kegiatan)', 'Data Entry (Tujuan, Sasaran, Program, Kegiatan, Sub Kegiatan)']
+      return ['Indikator Kinerja (Tujuan, Sasaran, Program, Kegiatan, Sub Kegiatan)', 'Data Entry (Tujuan, Sasaran, Program, Kegiatan, Sub Kegiatan)', 'RAB (rencana anggaran biaya sub kegiatan, finalisasi)']
     case 'buku_besar_aset': // HALAMAN_BBA di buku-besar-aset/_components/BbaNav.tsx
       return ['Buku Aset', 'Rencana', 'Master', 'Cetak & Excel']
     case 'lkjip': // lkjip-client.tsx — daftar dokumen + editor kerangka
@@ -47,7 +47,8 @@ export function moduleMenusFor(moduleId: string, role: Role | null): string[] {
       // Fase F Tahap 16b (T11) — dulu nama tab lama (App Control, User Management, …):
       // RIMA menyuruh orang mencari tab yang tidak ada. `test-tahap-16.mts` mencocokkannya
       // ke label rel `admin-client.tsx` apa adanya.
-      return ['Pusat Akses', 'Peran', 'Promosi Peran', 'Tinjauan', 'Sakelar', 'Pemeliharaan', 'Pemeriksaan', 'Tugas terjadwal', 'Drive & Backup', 'Status', 'Sesi Aktif', 'Insiden', 'Jejak Audit', 'Broadcast', 'Email', 'RIMA']
+      // Rel diringkas 2026-12-07: sepuluh menu, tujuan di dalamnya disebut dalam kurung (deret tombol di atas isi).
+      return ['Pusat Akses (Satu orang, Semua orang, Tinjauan, Promosi)', 'Peran', 'Sakelar & Pemeliharaan (Sakelar, Pemeliharaan)', 'Pemeriksaan (Status)', 'Tugas terjadwal', 'Drive & Backup', 'Sesi Aktif', 'Insiden', 'Jejak Audit', 'Komunikasi (Pengumuman, Email, RIMA)']
     default:
       return []
   }

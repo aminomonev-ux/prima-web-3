@@ -11,7 +11,7 @@ import { buatAturanMenu, type Izin } from '@/lib/akses/aturan-menu'
 
 export type { Izin }
 
-export const MENU_RENAKSI = ['data-entry', 'realisasi', 'impor', 'pagu-perubahan', 'pengaturan', 'cetak'] as const
+export const MENU_RENAKSI = ['data-entry', 'realisasi', 'impor', 'pagu-perubahan', 'rab', 'rab-final', 'pengaturan', 'cetak'] as const
 export type MenuRenaksi = typeof MENU_RENAKSI[number]
 
 export const LABEL_MENU_RENAKSI: Record<MenuRenaksi, string> = {
@@ -19,6 +19,8 @@ export const LABEL_MENU_RENAKSI: Record<MenuRenaksi, string> = {
   realisasi:        'Realisasi',
   impor:            'Impor',
   'pagu-perubahan': 'Pagu Perubahan',
+  rab:              'RAB',
+  'rab-final':      'Finalisasi RAB',
   pengaturan:       'Pengaturan',
   cetak:            'Cetak',
 }
@@ -32,6 +34,8 @@ export const PERAN_ADMIN_RENAKSI = ['SUPER_ADMIN', 'ADMIN'] as const
  */
 export const TUGAS_RENAKSI: readonly { nama: string; keterangan: string; edit: readonly MenuRenaksi[] }[] = [
   { nama: 'Penyusun Renaksi', keterangan: 'Menyusun indikator, mengimpor matriks, pagu perubahan.', edit: ['data-entry', 'impor', 'pagu-perubahan'] },
+  { nama: 'Penyusun RAB', keterangan: 'Menyusun rencana anggaran biaya sub kegiatan.', edit: ['rab'] },
+  { nama: 'Penyusun & Pengesah RAB', keterangan: 'Menyusun RAB dan memfinalkannya.', edit: ['rab', 'rab-final'] },
   { nama: 'Pengisi Realisasi', keterangan: 'Mengisi realisasi triwulan & bulanan.', edit: ['realisasi'] },
   { nama: 'Pemantau', keterangan: 'Semua menu hanya dilihat.', edit: [] },
 ]

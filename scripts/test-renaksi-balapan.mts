@@ -179,7 +179,7 @@ try {
   ok('E5 Duplikasi: kunci tahun tujuan sesudah RA_DUPLIKASI, sebelum COUNT', /acquireBludLock\(tx, 'RA_DUPLIKASI', String\(toTahun\)\);\s*await kunciTahunRenaksi\(tx, toTahun\);/.test(data))
   const imp = tanpaKomentar(readFileSync(new URL('../lib/renaksi/import-data.ts', import.meta.url), 'utf8'))
   const commitFn = imp.slice(imp.indexOf('export async function commitImportRenaksi('))
-  ok('E6 Impor: kunci tahun pertama, lalu rencana dibaca ulang lewat tx', /withTransaction\(async \(\{ tx, conn \}\) => \{\s*await kunciTahunRenaksi\(tx, tahun\);\s*const paguSebelum = await potretPaguRenaksi\(tx, tahun\);\s*const siap = await siapkanImpor\(tahun, mode, rows, tx\);/.test(commitFn))
+  ok('E6 Impor: kunci tahun pertama, lalu rencana dibaca ulang lewat tx', /withTransaction\(async \(\{ tx, conn \}\) => \{\s*await kunciTahunRenaksi\(tx, tahun\);\s*const paguSebelum = await potretPaguRenaksi\(tx, tahun\);\s*const rabYatimSebelum = await rabYatim\(tx, tahun\);\s*const siap = await siapkanImpor\(tahun, mode, rows, tx\);/.test(commitFn))
   ok('E7 Impor tidak lagi membaca rencana di luar transaksi', !/await siapkanImpor\(tahun, mode, rows\);/.test(commitFn))
 } finally {
   await k.query('ROLLBACK').catch(() => {})
