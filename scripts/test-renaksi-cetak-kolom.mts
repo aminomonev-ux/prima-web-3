@@ -11,8 +11,9 @@
 import { readFileSync } from 'node:fs'
 import type { RaRow } from '../app/(dashboard)/rencana-aksi/_lib/types'
 import { capaianTahunan, capaianRpjmd, capaianTriwulan, hitungCapaianPct, realisasiAkhirTahun, anggaranRollup, paguBelumTertaut } from '../app/(dashboard)/rencana-aksi/_lib/types'
-import { cetakHeader, lebarKolomPdf, tulisSelCetak, tulisCapaian, DEFAULT_CETAK_FILTER, type CetakFilter } from '../app/(dashboard)/rencana-aksi/_lib/cetak-filter'
-import { buatWorkbookGabungan, buildCombinedPdf, buatWorkbookIndikator, buatPdfIndikator, buatPdfList } from '../lib/renaksi/ekspor'
+import { buildCetakRows, cetakHeader, identitasTampil, lebarKolomPdf, tulisSelCetak, tulisCapaian, DEFAULT_CETAK_FILTER, type CetakFilter } from '../app/(dashboard)/rencana-aksi/_lib/cetak-filter'
+import { buatWorkbookGabungan, buildCombinedPdf, buatWorkbookIndikator, buatPdfIndikator, buatPdfList, dokGabungan } from '../lib/renaksi/ekspor'
+import { setelanRenaksiCetak, salinanRenaksiCetak, tarikRenaksiCetak } from '../lib/lkjip/sumber/renaksi-cetak'
 import { sanitizeCell } from '../lib/shared/excel-export'
 import { tulisPersen } from '../lib/shared/desimal'
 
@@ -310,6 +311,96 @@ console.log('\nK. Widget Realisasi Kinerja /dashboard (realisasi kosong tidak la
   const dash = kode('app/(dashboard)/dashboard/dashboard-client.tsx')
   ok('K4 widget menulis "—" saat null dan menampilkan Belum Diisi',
     /rk\.pct_capaian_total == null \? '—'/.test(dash) && /rk\.belum_diisi/.test(dash))
+}
+
+console.log('\nL. Kolom ikut LEVEL, sakelar RPJMD, FOKUS banyak pilihan (2026-12-11)')
+{
+  // LEVEL Program + Kegiatan saja: kolom tingkat lain hilang di layar, PDF, Excel.
+  const duaTingkat: CetakFilter = {
+    ...DEFAULT_CETAK_FILTER,
+    levels: { tujuan: false, sasaran: false, program: true, kegiatan: true, 'sub-kegiatan': false },
+  }
+  const lead = cetakHeader(duaTingkat).lead.map(c => c.key)
+  ok('L1 LEVEL Program+Kegiatan: kolom Tujuan/Sasaran/Sub Kegiatan hilang',
+    JSON.stringify(lead.slice(0, 3)) === JSON.stringify(['no', 'program', 'kegiatan']), lead.join(','))
+  ok('L2 kolom indikator & angka tidak ikut hilang', lead.includes('indikator') && lead.includes('tahunan') && lead.includes('rpjmd'))
+  ok('L3 identitasTampil = sumber yang sama dengan cetakHeader',
+    JSON.stringify(identitasTampil(duaTingkat)) === JSON.stringify(['program', 'kegiatan']))
+  ok('L3b semua tingkat mati -> tanpa kolom identitas (No tetap)',
+    JSON.stringify(cetakHeader({ ...DEFAULT_CETAK_FILTER, levels: { tujuan: false, sasaran: false, program: false, kegiatan: false, 'sub-kegiatan': false } }).lead.map(c => c.key).slice(0, 1)) === JSON.stringify(['no']))
+
+  const tanpaRpjmd = cetakHeader({ ...DEFAULT_CETAK_FILTER, showRpjmd: false }).flat.map(c => c.key)
+  ok('L4 RPJMD dimatikan: kolomnya hilang, Tahunan tetap', !tanpaRpjmd.includes('rpjmd') && tanpaRpjmd.includes('tahunan'))
+  ok('L5 bawaan RPJMD tetap tampil (unduhan lama tidak berubah)',
+    cetakHeader(DEFAULT_CETAK_FILTER).flat.some(c => c.key === 'rpjmd') && DEFAULT_CETAK_FILTER.showRpjmd !== false)
+
+  const wbTingkat = await buatWorkbookGabungan(semua, duaTingkat)
+  const judulTingkat: string[] = []
+  wbTingkat.worksheets[0].getRow(7).eachCell({ includeEmpty: true }, (c, i) => { judulTingkat[i] = String(c.value ?? '') })
+  ok('L6 Excel sungguhan: kepala tanpa Tujuan/Sasaran/Sub Kegiatan, Program & Kegiatan ada',
+    !judulTingkat.includes('Tujuan') && !judulTingkat.includes('Sasaran') && !judulTingkat.includes('Sub Kegiatan')
+      && judulTingkat.includes('Program') && judulTingkat.includes('Kegiatan'), judulTingkat.join(' | '))
+  ok('L7 kop PDF menyebut tingkat yang tampil saja',
+    dokGabungan(semua, 2099, duaTingkat).kop.keterangan === 'Program » Kegiatan',
+    String(dokGabungan(semua, 2099, duaTingkat).kop.keterangan))
+
+  // FOKUS banyak pilihan: dua program = gabungan subtree + leluhurnya, tanpa baris dobel.
+  const progLain: RaRow = { ...program, id: 20, program: 'Program Lain', sasaran: 'Sasaran Kedua', indikator: 'Indikator Lain' }
+  const kegLain: RaRow = { ...kegiatan, id: 21, program: 'Program Lain', kegiatan: 'Kegiatan Lain', indikator: 'Kegiatan Lain' }
+  const dataFokus = [...semua, progLain, kegLain]
+  const idFokus = (f: CetakFilter) => buildCetakRows(dataFokus, f).map(h => h.source.id)
+  const satuProg = idFokus({ ...DEFAULT_CETAK_FILTER, fProgram: ['Program Uji'] })
+  ok('L8 fokus 1 program = perilaku lama (subtree + leluhur)',
+    [1, 2, 3, 4, 5].every(id => satuProg.includes(id)) && !satuProg.includes(20), satuProg.join(','))
+  const duaProg = idFokus({ ...DEFAULT_CETAK_FILTER, fProgram: ['Program Uji', 'Program Lain'] })
+  ok('L9 fokus 2 program = kedua cabang ikut', duaProg.includes(3) && duaProg.includes(20) && duaProg.includes(21) && duaProg.includes(5), duaProg.join(','))
+  ok('L10 ...leluhur tiap cabang ikut sebagai konteks', duaProg.includes(1) && duaProg.includes(2) && duaProg.includes(6), duaProg.join(','))
+  ok('L11 ...tanpa baris dobel', new Set(duaProg).size === duaProg.length, duaProg.join(','))
+  const duaSasaran = idFokus({ ...DEFAULT_CETAK_FILTER, fSasaran: ['Sasaran Uji', 'Sasaran Kedua'] })
+  ok('L12 fokus 2 sasaran: program & kegiatan di bawah keduanya ikut',
+    duaSasaran.includes(3) && duaSasaran.includes(20) && duaSasaran.includes(21))
+
+  // LKJIP: blok lama menyimpan fokus sebagai satu teks (bukan daftar).
+  const lama = setelanRenaksiCetak({ tahun: 2099, fTujuan: 'Tujuan Uji', fSasaran: '', fProgram: '' }, 2099)
+  ok('L13 setelan LKJIP lama (teks) terbaca sebagai daftar satu',
+    JSON.stringify(lama.fTujuan) === JSON.stringify(['Tujuan Uji']) && lama.fSasaran.length === 0 && lama.fProgram.length === 0)
+  const baru = setelanRenaksiCetak({ fProgram: ['A', 'B'], showRpjmd: false }, 2099)
+  ok('L14 setelan baru: daftar utuh, RPJMD bisa dimatikan',
+    JSON.stringify(baru.fProgram) === JSON.stringify(['A', 'B']) && baru.showRpjmd === false)
+  ok('L15 bawaan setelan: RPJMD nyala', setelanRenaksiCetak({}, 2099).showRpjmd === true)
+
+  const salinan = salinanRenaksiCetak(2099, { ...DEFAULT_CETAK_FILTER, fProgram: ['Program Uji'], showRpjmd: false })
+  ok('L16 salinan LKJIP membawa fokus daftar + sakelar RPJMD',
+    JSON.stringify((salinan.setelan as { fProgram: string[] }).fProgram) === JSON.stringify(['Program Uji'])
+      && (salinan.setelan as { showRpjmd: boolean }).showRpjmd === false)
+
+  // Tabel LKJIP: katalog kolom tetap lengkap walau LEVEL dimatikan, jadi kunci lama tidak lenyap.
+  const t = await tarikRenaksiCetak(
+    { ...setelanRenaksiCetak({ tahun: 2099 }, 2099), levels: { tujuan: false, sasaran: false, program: true, kegiatan: true, 'sub-kegiatan': false } },
+    async url => {
+      const lv = /level=([a-z-]+)/.exec(url)?.[1] as RaRow['level']
+      return { ok: true, data: semua.filter(r => r.level === lv) }
+    },
+  )
+  ok('L17 LKJIP: sel tetap memuat kunci semua kolom (rpjmd, tujuan, sub_kegiatan)',
+    t.baris.length > 0 && t.baris.every(b => ['rpjmd', 'tujuan', 'sub_kegiatan', 'indikator'].every(k => k in b.sel)))
+  ok('L18 LKJIP: baris tetap ikut LEVEL (tanpa tujuan/sasaran/sub kegiatan)',
+    t.baris.every(b => !['ra:1', 'ra:2', 'ra:5'].includes(b.kunci)), t.baris.map(b => b.kunci).join(','))
+  ok('L19 tarik ulang dengan setelan lama (fokus teks) tetap jalan',
+    (await tarikRenaksiCetak(setelanRenaksiCetak({ tahun: 2099, fProgram: 'Program Uji' }, 2099),
+      async url => { const lv = /level=([a-z-]+)/.exec(url)?.[1] as RaRow['level']; return { ok: true, data: semua.filter(r => r.level === lv) } }))
+      .baris.some(b => b.kunci === 'ra:4'))
+
+  const panel2 = kode('app/(dashboard)/rencana-aksi/_components/CetakPanel.tsx')
+  ok('L20 layar memakai identitasTampil yang sama (bukan daftar kolom kedua)',
+    panel2.includes("const idTampil = new Set(identitasTampil(filter))") && panel2.includes("idTampil.has('tujuan')")
+      && panel2.includes("idTampil.has('sub_kegiatan')"))
+  ok('L21 layar: chip RPJMD ada & ikut menentukan "bawaan"',
+    panel2.includes("setF({ showRpjmd: filter.showRpjmd === false })") && panel2.includes('filter.showRpjmd !== false'))
+  const sumberLkjip = kode('app/(dashboard)/lkjip/[id]/SetelanSumber.tsx')
+  ok('L22 setelan LKJIP: fokus banyak pilihan + RPJMD',
+    sumberLkjip.includes('Array.isArray(setelan[f])') && sumberLkjip.includes("onUbah('showRpjmd'") 
+      && sumberLkjip.includes('type="checkbox" checked={dipilih.includes(n)}'))
 }
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`)

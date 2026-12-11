@@ -12,7 +12,7 @@ import type { RaRow, RaLevel, HierarchyRow } from '../_lib/types';
 import { LEVEL_LABELS, LEVEL_COLORS, LEVEL_TEXT, realisasiAkhirTahun, tulisRealisasi, outcomeOf, anggaranRollup, capaianTahunan, warnaCapaian } from '../_lib/types';
 import { tulisDesimal } from '@/lib/shared/desimal';
 import type { CetakFilter, ColMode } from '../_lib/cetak-filter';
-import { DEFAULT_CETAK_FILTER, ALL_LEVELS, buildCetakRows, catatanPaguCetak, cetakRollupBase, tulisCapaian } from '../_lib/cetak-filter';
+import { DEFAULT_CETAK_FILTER, ALL_LEVELS, buildCetakRows, catatanPaguCetak, cetakRollupBase, identitasTampil, tulisCapaian } from '../_lib/cetak-filter';
 import { paguBaris, tulisPerSumber } from '@/lib/renaksi/pagu';
 import { apiListAll } from '../_lib/api';
 import { buildCombinedPdf, exportCombinedPdf, exportCombinedXlsx } from '../_lib/exports';
@@ -220,19 +220,19 @@ function FilterBar({ allRows, filter, setFilter }: {
   [allRows]);
   const sasaranOpts = useMemo(() => {
     let rows = allRows.filter(r => r.level === 'sasaran');
-    if (filter.fTujuan) rows = rows.filter(r => r.tujuan === filter.fTujuan);
+    if (filter.fTujuan.length) rows = rows.filter(r => r.tujuan != null && filter.fTujuan.includes(r.tujuan));
     return Array.from(new Set(rows.map(r => r.program).filter(Boolean))).sort();
   }, [allRows, filter.fTujuan]);
   const programOpts = useMemo(() => {
     let rows = allRows.filter(r => r.level === 'program');
-    if (filter.fSasaran) rows = rows.filter(r => r.sasaran === filter.fSasaran);
+    if (filter.fSasaran.length) rows = rows.filter(r => r.sasaran != null && filter.fSasaran.includes(r.sasaran));
     return Array.from(new Set(rows.map(r => r.program).filter(Boolean))).sort();
   }, [allRows, filter.fSasaran]);
 
-  const focusActive = !!(filter.fTujuan || filter.fSasaran || filter.fProgram);
+  const focusActive = !!(filter.fTujuan.length || filter.fSasaran.length || filter.fProgram.length);
   const isDefault =
     filter.mode === 'hirarki' && filter.colMode === 'both' &&
-    filter.showAnggaran && filter.showOutcome && filter.showTw && !filter.penanda &&
+    filter.showAnggaran && filter.showOutcome && filter.showTw && filter.showRpjmd !== false && !filter.penanda &&
     ALL_LEVELS.every(l => filter.levels[l]) && !focusActive;
 
   return (
@@ -280,6 +280,7 @@ function FilterBar({ allRows, filter, setFilter }: {
           {filter.showAnggaran && (
             <Chip active={!!filter.showSumberAnggaran} onClick={() => setF({ showSumberAnggaran: !filter.showSumberAnggaran })}>Sumber Dana</Chip>
           )}
+          <Chip active={filter.showRpjmd !== false} onClick={() => setF({ showRpjmd: filter.showRpjmd === false })}>RPJMD</Chip>
           <Chip active={filter.showOutcome} onClick={() => setF({ showOutcome: !filter.showOutcome })}>Outcome</Chip>
           <Chip active={!!filter.penanda} onClick={() => setF({ penanda: !filter.penanda })}>Penanda matriks</Chip>
         </div>
@@ -306,32 +307,35 @@ function FilterBar({ allRows, filter, setFilter }: {
       <div className="flex flex-wrap items-end gap-3 pt-2 border-t border-slate-100">
         <div className="w-full flex items-center gap-2">
           <FieldLabel>Fokus</FieldLabel>
-          <span className="text-[10px] text-slate-400">pilih 1 untuk menampilkan hanya cabangnya (drill-down ke bawah). Kosongkan = tampil semua.</span>
+          <span className="text-[10px] text-slate-400">boleh pilih lebih dari satu — cabangnya digabung. Kosongkan = tampil semua.</span>
         </div>
         <div className="min-w-[180px] ra-cascade-cell">
           <FieldLabel>Fokus Tujuan</FieldLabel>
           <SoftSelect
-            value={filter.fTujuan}
-            options={[{ value: '', label: '— Semua —' }, ...tujuanOpts.map(t => ({ value: t, label: rapikanNamaEntitas(t) }))]}
-            onChange={(v) => setF({ fTujuan: v, fSasaran: '', fProgram: '' })}
+            multiple
+            values={filter.fTujuan}
+            options={tujuanOpts.map(t => ({ value: t, label: rapikanNamaEntitas(t) }))}
+            onChangeValues={(v) => setF({ fTujuan: v, fSasaran: [], fProgram: [] })}
             placeholder="— Semua —"
           />
         </div>
         <div className="min-w-[180px] ra-cascade-cell">
           <FieldLabel>Fokus Sasaran</FieldLabel>
           <SoftSelect
-            value={filter.fSasaran}
-            options={[{ value: '', label: '— Semua —' }, ...sasaranOpts.map(s => ({ value: s, label: rapikanNamaEntitas(s) }))]}
-            onChange={(v) => setF({ fSasaran: v, fProgram: '' })}
+            multiple
+            values={filter.fSasaran}
+            options={sasaranOpts.map(s => ({ value: s, label: rapikanNamaEntitas(s) }))}
+            onChangeValues={(v) => setF({ fSasaran: v, fProgram: [] })}
             placeholder="— Semua —"
           />
         </div>
         <div className="min-w-[180px] ra-cascade-cell">
           <FieldLabel>Fokus Program</FieldLabel>
           <SoftSelect
-            value={filter.fProgram}
-            options={[{ value: '', label: '— Semua —' }, ...programOpts.map(p => ({ value: p, label: rapikanNamaEntitas(p) }))]}
-            onChange={(v) => setF({ fProgram: v })}
+            multiple
+            values={filter.fProgram}
+            options={programOpts.map(p => ({ value: p, label: rapikanNamaEntitas(p) }))}
+            onChangeValues={(v) => setF({ fProgram: v })}
             placeholder="— Semua —"
           />
         </div>
@@ -356,6 +360,9 @@ function HierarchyTable({ rows, rollupRows, filter, tahun }: {
   const showT = filter.colMode !== 'realisasi';
   const showR = filter.colMode !== 'target';
   const showReal = filter.colMode !== 'target';
+  // Kolom tingkat yang chip LEVEL-nya mati ikut hilang — aturannya dari `identitasTampil`, sama dengan PDF/Excel.
+  const idTampil = new Set(identitasTampil(filter));
+  const showRpjmd = filter.showRpjmd !== false;
   const twSpan = (showT && showR) ? 2 : 1;
   const quarters: (1 | 2 | 3 | 4)[] = filter.showTw ? [1, 2, 3, 4] : [];
   // R7: hierarki match by nama — rename induk memutus rantai → baris jatuh
@@ -387,18 +394,30 @@ function HierarchyTable({ rows, rollupRows, filter, tahun }: {
           <thead className="bg-slate-50 text-slate-600 sticky top-0 z-10">
             <tr className="bg-slate-50">
               <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider">No</th>
-              <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[160px]">Tujuan</th>
-              <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[160px]">Sasaran</th>
-              <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[160px]">Program</th>
-              <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[140px]">Kegiatan</th>
-              <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[140px]">Sub Kegiatan</th>
+              {idTampil.has('tujuan') && (
+                <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[160px]">Tujuan</th>
+              )}
+              {idTampil.has('sasaran') && (
+                <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[160px]">Sasaran</th>
+              )}
+              {idTampil.has('program') && (
+                <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[160px]">Program</th>
+              )}
+              {idTampil.has('kegiatan') && (
+                <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[140px]">Kegiatan</th>
+              )}
+              {idTampil.has('sub_kegiatan') && (
+                <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[140px]">Sub Kegiatan</th>
+              )}
               {filter.showOutcome && (
                 <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[200px]">Sasaran (Outcome)</th>
               )}
               <th rowSpan={2} className="px-3 py-2.5 text-left font-bold uppercase tracking-wider min-w-[200px]">Indikator</th>
               <th rowSpan={2} className="px-3 py-2.5 text-center font-bold uppercase tracking-wider">Jenis</th>
               <th rowSpan={2} className="px-3 py-2.5 text-center font-bold uppercase tracking-wider">Satuan</th>
-              <th rowSpan={2} className="px-3 py-2.5 text-right font-bold uppercase tracking-wider">RPJMD</th>
+              {showRpjmd && (
+                <th rowSpan={2} className="px-3 py-2.5 text-right font-bold uppercase tracking-wider">RPJMD</th>
+              )}
               <th rowSpan={2} className="px-3 py-2.5 text-right font-bold uppercase tracking-wider">Tahunan</th>
               {quarters.map(q => (
                 <th key={q} colSpan={twSpan} className="px-3 py-2 text-center font-bold uppercase tracking-wider whitespace-nowrap border-l border-slate-200">
@@ -447,11 +466,21 @@ function HierarchyTable({ rows, rollupRows, filter, tahun }: {
                 // (penjaga `used` di buildHierarchyRows), tapi h.no tidak bergantung padanya.
                 <tr key={h.no} className={`hover:bg-slate-50/50 transition-colors ${h.isOrphan ? 'bg-[#E24B4A]/5' : ''}`}>
                   <td className="px-3 py-2 text-slate-400" style={{ ...moneyFont, boxShadow: `inset 4px 0 0 ${fillColor}` }}>{h.no}</td>
-                  <td className="px-3 py-2 font-bold leading-snug" style={{ color: h.tujuan ? fillColor : '#CBD5E1', ...(h.tujuan ? indent : {}) }}>{h.tujuan || ''}</td>
-                  <td className="px-3 py-2 font-bold leading-snug" style={{ color: h.sasaran ? fillColor : '#CBD5E1', ...(h.sasaran ? indent : {}) }}>{h.sasaran || ''}</td>
-                  <td className="px-3 py-2 font-bold leading-snug" style={{ color: h.program ? fillColor : '#CBD5E1', ...(h.program ? indent : {}) }}>{h.program || ''}</td>
-                  <td className="px-3 py-2 font-bold leading-snug" style={{ color: h.kegiatan ? fillColor : '#CBD5E1', ...(h.kegiatan ? indent : {}) }}>{h.kegiatan || ''}</td>
-                  <td className="px-3 py-2 font-bold leading-snug" style={{ color: h.sub_kegiatan ? fillColor : '#CBD5E1', ...(h.sub_kegiatan ? indent : {}) }}>{h.sub_kegiatan || ''}</td>
+                  {idTampil.has('tujuan') && (
+                    <td className="px-3 py-2 font-bold leading-snug" style={{ color: h.tujuan ? fillColor : '#CBD5E1', ...(h.tujuan ? indent : {}) }}>{h.tujuan || ''}</td>
+                  )}
+                  {idTampil.has('sasaran') && (
+                    <td className="px-3 py-2 font-bold leading-snug" style={{ color: h.sasaran ? fillColor : '#CBD5E1', ...(h.sasaran ? indent : {}) }}>{h.sasaran || ''}</td>
+                  )}
+                  {idTampil.has('program') && (
+                    <td className="px-3 py-2 font-bold leading-snug" style={{ color: h.program ? fillColor : '#CBD5E1', ...(h.program ? indent : {}) }}>{h.program || ''}</td>
+                  )}
+                  {idTampil.has('kegiatan') && (
+                    <td className="px-3 py-2 font-bold leading-snug" style={{ color: h.kegiatan ? fillColor : '#CBD5E1', ...(h.kegiatan ? indent : {}) }}>{h.kegiatan || ''}</td>
+                  )}
+                  {idTampil.has('sub_kegiatan') && (
+                    <td className="px-3 py-2 font-bold leading-snug" style={{ color: h.sub_kegiatan ? fillColor : '#CBD5E1', ...(h.sub_kegiatan ? indent : {}) }}>{h.sub_kegiatan || ''}</td>
+                  )}
                   {filter.showOutcome && (
                     <td className="px-3 py-2 leading-snug italic text-slate-600">{outcome || ''}</td>
                   )}
@@ -461,7 +490,9 @@ function HierarchyTable({ rows, rollupRows, filter, tahun }: {
                   </td>
                   <td className="px-3 py-2 text-center text-slate-600">{r.jenis}</td>
                   <td className="px-3 py-2 text-center text-slate-600">{r.satuan}</td>
-                  <td className="px-3 py-2 text-right font-bold text-slate-700" style={moneyFont}>{tulisDesimal(r.target_rpjmd)}</td>
+                  {showRpjmd && (
+                    <td className="px-3 py-2 text-right font-bold text-slate-700" style={moneyFont}>{tulisDesimal(r.target_rpjmd)}</td>
+                  )}
                   <td className="px-3 py-2 text-right font-bold text-slate-700" style={moneyFont}>{tulisDesimal(r.target_tahunan)}</td>
                   {quarters.map(q => [
                     showT ? <td key={`t${q}`} className="px-2 py-2 text-center text-slate-500 border-l border-slate-100" style={moneyFont}>{tulisDesimal(r[`q${q}_target`])}</td> : null,

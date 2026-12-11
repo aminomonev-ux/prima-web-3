@@ -97,7 +97,7 @@ sama('C6 berpenanda: indikator (impor & ketikan tangan seragam)', nilai(berpenan
 sama('C7 berpenanda: nama', [nilai(berpenanda, 'tujuan')[0], nilai(berpenanda, 'program')[2], nilai(berpenanda, 'kegiatan')[3], nilai(berpenanda, 'sub_kegiatan')[4]],
   ['Tujuan T *', 'PROGRAM P ***', 'Kegiatan K ****', 'Sub S *****'])
 cek('C8 data sumber tidak diubah', DATA[2].indikator === '(1) Indikator P1 ***' && buildCetakRows(DATA, bersih)[2].source.indikator === '(1) Indikator P1 ***' && buildCetakRows(DATA, bersih)[5].source.id === 4)
-const fokus = buildCetakRows(DATA, { ...bersih, fProgram: 'PROGRAM P ***' })
+const fokus = buildCetakRows(DATA, { ...bersih, fProgram: ['PROGRAM P ***'] })
 cek('C9 fokus program tetap memakai nama tersimpan', fokus.some(h => h.source.id === 5) && fokus.every(h => !/\*/.test(h.program)))
 sama('C10 mode flat ikut bersih', buildCetakRows(DATA, { ...bersih, mode: 'flat' }).map(h => h.indikator).sort(), nilai(bersih, 'indikator').map(String).sort())
 

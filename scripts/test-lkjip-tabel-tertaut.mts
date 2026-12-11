@@ -358,7 +358,7 @@ ok('I8 pilihan fokus dari data', tRa.fokus.sasaran.join() === 'Meningkatnya Mutu
 let pesanRa = ''
 try { await tarikRenaksiCetak(sRa, async () => ({ ok: false, status: 403, message: 'Akses ditolak' })) } catch (e) { pesanRa = (e as Error).message }
 ok('I9 tanpa akses Rencana Aksi → kalimat menyebut modulnya', pesanRa.startsWith('Butuh akses Rencana Aksi'), pesanRa)
-const tFokus = await tarikRenaksiCetak({ ...setelanRenaksiCetak({}, 2099), fProgram: 'Program Mutu' }, ambilRa)
+const tFokus = await tarikRenaksiCetak({ ...setelanRenaksiCetak({}, 2099), fProgram: ['Program Mutu'] }, ambilRa)
 ok('I10 fokus program menyaring pohon (+ leluhurnya)', tFokus.baris.some(b => b.kunci === 'ra:21') && !tFokus.baris.some(b => b.kunci === 'ra:13'))
 ok('I11 daftar sumber: dua penghubung, kolom bawaan ada di katalognya',
   Object.values(DAFTAR_SUMBER).every(s => s.kolomBawaan().every(k => s.kolom().some(x => x.kunci === k))))
@@ -463,7 +463,8 @@ ok('K13 penghubung E-Anggaran memakai pemuat & hitungan layar Cetak, judul unduh
   kin.includes('await muatBahanRekap(') && kin.includes('hitungRekap(bahan.rows, bahan.items') && kin.includes('label: REKAP_HEADER[i]'))
 const ra = kode('lib/lkjip/sumber/renaksi-cetak.ts')
 ok('K14 penghubung Renaksi memakai buildCetakRows & cetakHeader layar Cetak',
-  ra.includes('buildCetakRows(semua, filter)') && ra.includes('cetakHeader(filter).flat') && ra.includes('cetakRollupBase(semua, filter)'))
+  ra.includes('buildCetakRows(semua, filter)') && ra.includes('cetakHeader({ ...DEFAULT_CETAK_FILTER, ...FILTER_KOLOM }).flat')
+  && ra.includes('cetakRollupBase(semua, filter)'))
 const modal = kode('app/(dashboard)/lkjip/[id]/TautanModal.tsx')
 ok('K15 modal berhenti di FORM — tidak memanggil API tulis', !/method:\s*'(POST|PATCH|PUT|DELETE)'/.test(modal) && modal.includes('onTerapkan({ ...dasar, rows: rowsBaru, tautan })'))
 ok('K16 modal menolak Masukkan selama ada masalah (rumus, kolom hilang, batas, basi)',

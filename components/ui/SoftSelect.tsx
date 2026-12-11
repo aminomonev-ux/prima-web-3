@@ -3,6 +3,7 @@
 // Custom dropdown menggantikan native <select> untuk konteks yang butuh
 // styling konsisten dengan dark theme PRIMA (native <option> tidak bisa di-style).
 // Pair dengan CSS class .select-brutalist-soft + .soft-select-menu di globals.css.
+// `multiple` = daftar centang yang tetap terbuka sampai diklik lagi (dipakai filter Cetak Renaksi).
 
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Check } from 'lucide-react'
@@ -12,10 +13,8 @@ export interface SoftSelectOption<T extends string | number> {
   label: string
 }
 
-interface Props<T extends string | number> {
-  value:    T
+interface PropsDasar<T extends string | number> {
   options:  SoftSelectOption<T>[]
-  onChange: (v: T) => void
   /** Label fallback kalau value tidak match options (jarang terjadi). */
   placeholder?: string
   /** Min-width trigger (default 160px). */
@@ -24,9 +23,24 @@ interface Props<T extends string | number> {
   disabled?: boolean
 }
 
-export default function SoftSelect<T extends string | number>({
-  value, options, onChange, placeholder = '—', minWidth = 160, disabled = false,
-}: Props<T>) {
+interface PropsTunggal<T extends string | number> extends PropsDasar<T> {
+  multiple?: false
+  value:    T
+  onChange: (v: T) => void
+}
+
+interface PropsBanyak<T extends string | number> extends PropsDasar<T> {
+  multiple: true
+  values:   T[]
+  onChangeValues: (v: T[]) => void
+}
+
+type Props<T extends string | number> = PropsTunggal<T> | PropsBanyak<T>
+
+export default function SoftSelect<T extends string | number>(props: Props<T>) {
+  const { options, placeholder = '—', minWidth = 160, disabled = false } = props
+  const banyak = props.multiple === true
+  const terpilih = banyak ? props.values : []
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
 
@@ -53,8 +67,17 @@ export default function SoftSelect<T extends string | number>({
     }
   }, [open])
 
-  const selected = options.find(o => o.value === value)
-  const label    = selected?.label ?? placeholder
+  const aktif = (v: T) => banyak ? terpilih.includes(v) : v === props.value
+  const label = banyak
+    ? (terpilih.length === 0 ? placeholder : terpilih.length === 1
+      ? (options.find(o => o.value === terpilih[0])?.label ?? `${terpilih.length} dipilih`)
+      : `${terpilih.length} dipilih`)
+    : (options.find(o => o.value === props.value)?.label ?? placeholder)
+
+  const pilih = (v: T) => {
+    if (!banyak) { props.onChange(v); setOpen(false); return }
+    props.onChangeValues(terpilih.includes(v) ? terpilih.filter(x => x !== v) : [...terpilih, v])
+  }
 
   return (
     <div ref={wrapRef} className="soft-select" style={{ minWidth }}>
@@ -70,9 +93,19 @@ export default function SoftSelect<T extends string | number>({
         <ChevronDown className={`soft-select-chevron ${open ? 'open' : ''}`} size={12} />
       </button>
       {open && (
-        <div className="soft-select-menu" role="listbox">
+        <div className="soft-select-menu" role="listbox" aria-multiselectable={banyak || undefined}>
+          {banyak && (
+            <div className="soft-select-aksi">
+              <button type="button" className="soft-select-aksi-btn" onClick={() => props.onChangeValues(options.map(o => o.value))}>
+                Pilih semua
+              </button>
+              <button type="button" className="soft-select-aksi-btn" onClick={() => props.onChangeValues([])}>
+                Kosongkan
+              </button>
+            </div>
+          )}
           {options.map(opt => {
-            const active = opt.value === value
+            const active = aktif(opt.value)
             // Trigger memotong nama panjang dengan elipsis; di daftar teksnya dibungkus utuh
             // (.soft-select-item-label) — `title=` bawaan browser dilarang (Gate J).
             return (
@@ -82,7 +115,7 @@ export default function SoftSelect<T extends string | number>({
                 role="option"
                 aria-selected={active}
                 className={`soft-select-item${active ? ' active' : ''}`}
-                onClick={() => { onChange(opt.value); setOpen(false) }}
+                onClick={() => pilih(opt.value)}
               >
                 <span className="soft-select-item-label">{opt.label}</span>
                 {active && <Check size={12} className="soft-select-item-check" />}

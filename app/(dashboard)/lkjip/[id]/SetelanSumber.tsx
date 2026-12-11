@@ -173,15 +173,34 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               })}
             </span>
           </div>
+          <div className="lk-taut-cek">Kolom
+            <span>
+              <label className="lk-taut-inline">
+                <input type="checkbox" checked={setelan.showRpjmd !== false} onChange={e => onUbah('showRpjmd', e.target.checked)} />
+                RPJMD
+              </label>
+            </span>
+          </div>
           {(['fTujuan', 'fSasaran', 'fProgram'] as const).map(f => {
             const daftar = hasil?.fokus?.[f === 'fTujuan' ? 'tujuan' : f === 'fSasaran' ? 'sasaran' : 'program'] ?? [];
+            // Blok lama menyimpan fokus sebagai satu teks — dibaca sebagai daftar berisi satu.
+            const dipilih: string[] = Array.isArray(setelan[f])
+              ? (setelan[f] as unknown[]).filter((x): x is string => typeof x === 'string')
+              : (typeof setelan[f] === 'string' && setelan[f] ? [setelan[f] as string] : []);
             return (
-              <label key={f}>Fokus {f.slice(1)}
-                <select value={String(setelan[f] ?? '')} disabled={!hasil?.fokus} onChange={e => onUbah(f, e.target.value)}>
-                  <option value="">{hasil?.fokus ? 'Semua' : 'Tarik data dulu'}</option>
-                  {daftar.map(n => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </label>
+              <div key={f} className="lk-taut-cek">
+                Fokus {LABEL_LEVEL[f === 'fTujuan' ? 'tujuan' : f === 'fSasaran' ? 'sasaran' : 'program']}
+                <span>
+                  {!hasil?.fokus ? <span className="lk-taut-inline">Tarik data dulu</span> : daftar.map(n => (
+                    <label key={n} className="lk-taut-inline">
+                      <input type="checkbox" checked={dipilih.includes(n)} onChange={e => onUbah(f, e.target.checked
+                        ? [...dipilih, n]
+                        : dipilih.filter(x => x !== n))} />
+                      {n}
+                    </label>
+                  ))}
+                </span>
+              </div>
             );
           })}
         </>

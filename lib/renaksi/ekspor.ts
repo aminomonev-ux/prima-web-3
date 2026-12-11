@@ -5,7 +5,7 @@
 import type { RaRow } from '@/app/(dashboard)/rencana-aksi/_lib/types';
 import { realisasiAkhirTahun, tulisRealisasi, quartersOf, LEVEL_LABELS, outcomeOf, capaianTahunan, capaianRpjmd, capaianTriwulan } from '@/app/(dashboard)/rencana-aksi/_lib/types';
 import type { CetakFilter } from '@/app/(dashboard)/rencana-aksi/_lib/cetak-filter';
-import { DEFAULT_CETAK_FILTER, buildCetakRows, cetakRollupBase, cetakHeader, catatanPaguCetak, lebarKolomPdf, tulisSelCetak } from '@/app/(dashboard)/rencana-aksi/_lib/cetak-filter';
+import { ALL_LEVELS, DEFAULT_CETAK_FILTER, buildCetakRows, cetakRollupBase, cetakHeader, catatanPaguCetak, lebarKolomPdf, tulisSelCetak } from '@/app/(dashboard)/rencana-aksi/_lib/cetak-filter';
 import { sanitizeCell, loadExcelJs } from '@/lib/shared/excel-export';
 import { tulisDesimal, tulisPersen } from '@/lib/shared/desimal';
 import { kakiDokPdf, kopDokPdf, periodeTahun, rgb, gayaKepalaExcel, hiasSelData, type KopDok, type DokPdf } from '@/lib/shared/gaya-dokumen';
@@ -158,6 +158,10 @@ function xlsxColWidth(key: string): number {
  * Dokumen Cetak gabungan — SATU susunan untuk Excel DAN PDF. Angka tetap ANGKA di Excel
  * (persen 85,5 disimpan 0,855 berformat 0.00%); teks PDF = `tulisSelCetak` (= layar).
  */
+const LABEL_TINGKAT: Record<RaRow['level'], string> = {
+  tujuan: 'Tujuan', sasaran: 'Sasaran', program: 'Program', kegiatan: 'Kegiatan', 'sub-kegiatan': 'Sub Kegiatan',
+};
+
 export function dokGabungan(allRows: RaRow[], tahun: number | null, filter: CetakFilter = DEFAULT_CETAK_FILTER): DokTabel {
   const hier = buildCetakRows(allRows, filter);
   const rollup = cetakRollupBase(allRows, filter);
@@ -176,7 +180,9 @@ export function dokGabungan(allRows: RaRow[], tahun: number | null, filter: Ceta
   return {
     // Pemisah pakai » (WinAnsi 0xBB), BUKAN → (U+2192): font bawaan jsPDF cuma paham WinAnsi
     // (Gate F, scripts/check-pdf-glyphs.mjs).
-    kop: kopRenaksi('RENCANA AKSI & KINERJA', tahun, 'Tujuan » Sasaran » Program » Kegiatan » Sub Kegiatan'),
+    // Keterangan kop menyebut tingkat yang kolomnya benar-benar ada (LEVEL yang dimatikan tak ikut).
+    kop: kopRenaksi('RENCANA AKSI & KINERJA', tahun,
+      ALL_LEVELS.filter(l => filter.levels[l]).map(l => LABEL_TINGKAT[l]).join(' » ') || null),
     kepala,
     kolom: hdr.flat.map(c => ({
       judul: c.header,

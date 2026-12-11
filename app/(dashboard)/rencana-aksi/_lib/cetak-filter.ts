@@ -18,12 +18,15 @@ export interface CetakFilter {
   /** Kolom rincian pagu per sumber dana di samping Anggaran. Bawaan mati: bentuk unduhan lama tetap. */
   showSumberAnggaran?: boolean;
   showOutcome: boolean;
+  /** Kolom Target RPJMD. Bawaan nyala: bentuk unduhan lama tetap. */
+  showRpjmd?: boolean;
   showTw: boolean;                  // detail triwulan TW1-4
   /** Bintang tingkat & nomor "(1)" matriks resmi. Bawaan mati: hasil cetak bersih. */
   penanda?: boolean;
-  fTujuan: string;                  // fokus nilai spesifik (opsional)
-  fSasaran: string;
-  fProgram: string;
+  /** Fokus nilai spesifik (opsional). Beberapa pilihan = gabungan cabangnya. */
+  fTujuan: string[];
+  fSasaran: string[];
+  fProgram: string[];
 }
 
 export const ALL_LEVELS: RaLevel[] = ['tujuan', 'sasaran', 'program', 'kegiatan', 'sub-kegiatan'];
@@ -34,10 +37,11 @@ export const DEFAULT_CETAK_FILTER: CetakFilter = {
   colMode: 'both',
   showAnggaran: true,
   showOutcome: true,
+  showRpjmd: true,
   showTw: true,
-  fTujuan: '',
-  fSasaran: '',
-  fProgram: '',
+  fTujuan: [],
+  fSasaran: [],
+  fProgram: [],
 };
 
 /**
@@ -45,40 +49,47 @@ export const DEFAULT_CETAK_FILTER: CetakFilter = {
  * (program > sasaran > tujuan) + leluhurnya (utk konteks pohon). Tidak ada
  * pilihan → kembalikan semua.
  */
+const dipilih = (v: readonly string[] | undefined) => (v ?? []).filter(Boolean);
+
 export function applyFocus(allRows: RaRow[], f: CetakFilter): RaRow[] {
-  const { fTujuan, fSasaran, fProgram } = f;
-  if (fProgram) {
-    const progRows = allRows.filter(r => r.level === 'program' && r.program === fProgram);
+  const fProgram = dipilih(f.fProgram);
+  const fSasaran = dipilih(f.fSasaran);
+  const fTujuan = dipilih(f.fTujuan);
+  if (fProgram.length) {
+    const prog = new Set(fProgram);
+    const progRows = allRows.filter(r => r.level === 'program' && prog.has(r.program));
     const sasNames = new Set(progRows.map(r => r.sasaran).filter((s): s is string => !!s));
     const tujNames = new Set(
       allRows.filter(r => r.level === 'sasaran' && sasNames.has(r.program))
         .map(r => r.tujuan).filter((t): t is string => !!t),
     );
     return allRows.filter(r =>
-      (r.level === 'program' && r.program === fProgram) ||
-      ((r.level === 'kegiatan' || r.level === 'sub-kegiatan') && r.program === fProgram) ||
+      (r.level === 'program' && prog.has(r.program)) ||
+      ((r.level === 'kegiatan' || r.level === 'sub-kegiatan') && prog.has(r.program)) ||
       (r.level === 'sasaran' && sasNames.has(r.program)) ||
       (r.level === 'tujuan' && tujNames.has(r.program)),
     );
   }
-  if (fSasaran) {
-    const sasRows = allRows.filter(r => r.level === 'sasaran' && r.program === fSasaran);
-    const progNames = new Set(allRows.filter(r => r.level === 'program' && r.sasaran === fSasaran).map(r => r.program));
+  if (fSasaran.length) {
+    const sas = new Set(fSasaran);
+    const sasRows = allRows.filter(r => r.level === 'sasaran' && sas.has(r.program));
+    const progNames = new Set(allRows.filter(r => r.level === 'program' && r.sasaran != null && sas.has(r.sasaran)).map(r => r.program));
     const tujNames = new Set(sasRows.map(r => r.tujuan).filter((t): t is string => !!t));
     return allRows.filter(r =>
-      (r.level === 'sasaran' && r.program === fSasaran) ||
-      (r.level === 'program' && r.sasaran === fSasaran) ||
+      (r.level === 'sasaran' && sas.has(r.program)) ||
+      (r.level === 'program' && r.sasaran != null && sas.has(r.sasaran)) ||
       ((r.level === 'kegiatan' || r.level === 'sub-kegiatan') && progNames.has(r.program)) ||
       (r.level === 'tujuan' && tujNames.has(r.program)),
     );
   }
-  if (fTujuan) {
-    const sasNames = new Set(allRows.filter(r => r.level === 'sasaran' && r.tujuan === fTujuan).map(r => r.program));
+  if (fTujuan.length) {
+    const tuj = new Set(fTujuan);
+    const sasNames = new Set(allRows.filter(r => r.level === 'sasaran' && r.tujuan != null && tuj.has(r.tujuan)).map(r => r.program));
     const progNames = new Set(
       allRows.filter(r => r.level === 'program' && r.sasaran != null && sasNames.has(r.sasaran)).map(r => r.program),
     );
     return allRows.filter(r =>
-      (r.level === 'tujuan' && r.program === fTujuan) ||
+      (r.level === 'tujuan' && tuj.has(r.program)) ||
       (r.level === 'sasaran' && sasNames.has(r.program)) ||
       (r.level === 'program' && r.sasaran != null && sasNames.has(r.sasaran)) ||
       ((r.level === 'kegiatan' || r.level === 'sub-kegiatan') && progNames.has(r.program)),
@@ -184,19 +195,37 @@ export interface CetakHeader {
   flat: CetakColumn[];
 }
 
+export type KunciIdentitas = 'tujuan' | 'sasaran' | 'program' | 'kegiatan' | 'sub_kegiatan';
+
+// Satu daftar: menentukan `<th>`/`<td>` layar DAN kolom PDF/Excel. LEVEL yang dimatikan = kolomnya hilang.
+const IDENTITAS: readonly { level: RaLevel; key: KunciIdentitas; header: string }[] = [
+  { level: 'tujuan', key: 'tujuan', header: 'Tujuan' },
+  { level: 'sasaran', key: 'sasaran', header: 'Sasaran' },
+  { level: 'program', key: 'program', header: 'Program' },
+  { level: 'kegiatan', key: 'kegiatan', header: 'Kegiatan' },
+  { level: 'sub-kegiatan', key: 'sub_kegiatan', header: 'Sub Kegiatan' },
+];
+
+/** Kolom identitas yang tampil menurut LEVEL — dipakai `cetakHeader` dan tabel layar. */
+export function identitasTampil(f: CetakFilter): KunciIdentitas[] {
+  return IDENTITAS.filter(k => f.levels[k.level]).map(k => k.key);
+}
+
+export function kolomIdentitas(f: CetakFilter): CetakColumn[] {
+  const tampil = new Set(identitasTampil(f));
+  const kolom: CetakColumn[] = [{ key: 'no', header: 'No', align: 'right', value: h => h.no }];
+  for (const k of IDENTITAS) {
+    if (tampil.has(k.key)) kolom.push({ key: k.key, header: k.header, align: 'left', value: h => h[k.key] });
+  }
+  return kolom;
+}
+
 export function cetakHeader(f: CetakFilter): CetakHeader {
   const showT = f.colMode !== 'realisasi';
   const showR = f.colMode !== 'target';
   const showReal = f.colMode !== 'target';
 
-  const lead: CetakColumn[] = [
-    { key: 'no', header: 'No', align: 'right', value: h => h.no },
-    { key: 'tujuan', header: 'Tujuan', align: 'left', value: h => h.tujuan },
-    { key: 'sasaran', header: 'Sasaran', align: 'left', value: h => h.sasaran },
-    { key: 'program', header: 'Program', align: 'left', value: h => h.program },
-    { key: 'kegiatan', header: 'Kegiatan', align: 'left', value: h => h.kegiatan },
-    { key: 'sub_kegiatan', header: 'Sub Kegiatan', align: 'left', value: h => h.sub_kegiatan },
-  ];
+  const lead: CetakColumn[] = kolomIdentitas(f);
   if (f.showOutcome) {
     lead.push({ key: 'outcome', header: 'Sasaran (Outcome)', align: 'left', value: h => outcomeOf(h.source) });
   }
@@ -204,9 +233,11 @@ export function cetakHeader(f: CetakFilter): CetakHeader {
     { key: 'indikator', header: 'Indikator', align: 'left', value: h => (h.indikator ?? h.source.indikator) + (h.isOrphan ? ' (orphan)' : '') },
     { key: 'jenis', header: 'Jenis', align: 'center', value: h => h.source.jenis },
     { key: 'satuan', header: 'Satuan', align: 'center', value: h => h.source.satuan },
-    { key: 'rpjmd', header: 'RPJMD', align: 'right', value: h => h.source.target_rpjmd },
-    { key: 'tahunan', header: 'Tahunan', align: 'right', value: h => h.source.target_tahunan },
   );
+  if (f.showRpjmd !== false) {
+    lead.push({ key: 'rpjmd', header: 'RPJMD', align: 'right', value: h => h.source.target_rpjmd });
+  }
+  lead.push({ key: 'tahunan', header: 'Tahunan', align: 'right', value: h => h.source.target_tahunan });
 
   const twQuarters: { q: number; sub: CetakColumn[] }[] = [];
   if (f.showTw) {

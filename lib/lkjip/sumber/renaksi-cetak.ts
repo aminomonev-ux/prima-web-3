@@ -16,9 +16,10 @@ export interface SetelanRenaksiCetak {
   tahun:    number;
   mode:     'hirarki' | 'flat';
   levels:   Record<RaLevel, boolean>;
-  fTujuan:  string;
-  fSasaran: string;
-  fProgram: string;
+  showRpjmd: boolean;
+  fTujuan:  string[];
+  fSasaran: string[];
+  fProgram: string[];
 }
 
 export const LABEL_LEVEL: Record<RaLevel, string> = {
@@ -46,14 +47,18 @@ export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): Setelan
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const lv = (o.levels && typeof o.levels === 'object' ? o.levels : {}) as Record<string, unknown>;
   const levels = Object.fromEntries(ALL_LEVELS.map(l => [l, typeof lv[l] === 'boolean' ? lv[l] : DEFAULT_CETAK_FILTER.levels[l]])) as Record<RaLevel, boolean>;
-  const teks = (v: unknown) => (typeof v === 'string' ? v.slice(0, 255) : '');
+  // Blok LKJIP lama menyimpan fokus sebagai SATU teks — dibaca sebagai daftar berisi satu.
+  const daftar = (v: unknown): string[] =>
+    (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string' && !!x.trim())
+      .slice(0, 100).map(x => x.slice(0, 255));
   return {
     tahun:    angkaDalam(o.tahun, 2000, 2100, tahunDokumen),
     mode:     o.mode === 'flat' ? 'flat' : 'hirarki',
     levels,
-    fTujuan:  teks(o.fTujuan),
-    fSasaran: teks(o.fSasaran),
-    fProgram: teks(o.fProgram),
+    showRpjmd: o.showRpjmd !== false,
+    fTujuan:  daftar(o.fTujuan),
+    fSasaran: daftar(o.fSasaran),
+    fProgram: daftar(o.fProgram),
   };
 }
 
@@ -76,15 +81,18 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
 
   const filter: CetakFilter = {
     ...DEFAULT_CETAK_FILTER, ...FILTER_KOLOM,
-    mode: s.mode, levels: s.levels, fTujuan: s.fTujuan, fSasaran: s.fSasaran, fProgram: s.fProgram,
+    mode: s.mode, levels: s.levels, showRpjmd: s.showRpjmd,
+    fTujuan: s.fTujuan, fSasaran: s.fSasaran, fProgram: s.fProgram,
   };
   const hier = buildCetakRows(semua, filter);
   const rollup = cetakRollupBase(semua, filter);
-  const kolomSpek = cetakHeader(filter).flat;
+  // Katalog kolom LKJIP sengaja tetap memuat SEMUA tingkat: kunci kolom yang pernah dipilih orang
+  // tidak boleh lenyap saat LEVEL dimatikan (sel tingkat tersembunyi memang sudah kosong).
+  const spekKolom = cetakHeader({ ...DEFAULT_CETAK_FILTER, ...FILTER_KOLOM }).flat;
 
   const yatim = hier.filter(h => h.isOrphan).length;
   const capaianKosong = hier.filter(h => h.source.jenis === 'Progres Negatif'
-    && kolomSpek.find(c => c.key === 'capaian')?.value(h, rollup) == null).length;
+    && spekKolom.find(c => c.key === 'capaian')?.value(h, rollup) == null).length;
   const catatan = [
     yatim > 0 ? `${yatim} baris tidak terhubung ke induknya (nama induknya diubah) — tidak ikut rollup anggaran. Perbaiki di Data Entry Renaksi.` : null,
     capaianKosong > 0 ? `${capaianKosong} indikator Progres Negatif belum diisi realisasinya — Capaian-nya ditulis "—".` : null,
@@ -93,7 +101,7 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
   const dipilih = ALL_LEVELS.filter(l => s.levels[l]);
   const levelTampil = `${s.mode === 'flat' ? 'daftar' : 'pohon'} ${dipilih.length === ALL_LEVELS.length
     ? 'semua level' : dipilih.map(l => LABEL_LEVEL[l]).join(', ')}`;
-  const fokus = s.fProgram || s.fSasaran || s.fTujuan;
+  const fokus = [...s.fProgram, ...s.fSasaran, ...s.fTujuan].join(', ');
   const nama = (lvl: RaLevel) => [...new Set(semua.filter(r => r.level === lvl).map(r => r.program))].sort((a, b) => a.localeCompare(b));
   return {
     kolom: kolomRenaksi(),
@@ -101,7 +109,7 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
       kunci: `ra:${h.source.id}`,
       label: h.source.indikator,
       indent: s.mode === 'hirarki' ? KEDALAMAN[h.source.level] : 0,
-      sel: Object.fromEntries(kolomSpek.map(c => {
+      sel: Object.fromEntries(spekKolom.map(c => {
         const v = c.value(h, rollup);
         return [c.key, c.realisasi && v == null ? KOSONG : v];
       })),
@@ -126,7 +134,7 @@ export function salinanRenaksiCetak(tahun: number, f: CetakFilter): SalinanModul
   }
   return {
     v: 1, sumber: 'renaksi-cetak',
-    setelan: { tahun, mode: f.mode, levels: f.levels, fTujuan: f.fTujuan, fSasaran: f.fSasaran, fProgram: f.fProgram },
+    setelan: { tahun, mode: f.mode, levels: f.levels, showRpjmd: f.showRpjmd !== false, fTujuan: f.fTujuan, fSasaran: f.fSasaran, fProgram: f.fProgram },
     kolom: h.flat.map(c => c.key), judulKolom: h.flat.map(c => c.header),
     ...(kelompok.length ? { kelompok } : {}),
     judul: `Rencana Aksi dan Capaian Kinerja Tahun ${tahun}`,
