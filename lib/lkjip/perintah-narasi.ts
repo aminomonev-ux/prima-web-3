@@ -447,8 +447,9 @@ export function ambilFormat(state: EditorState): FormatKuas {
 }
 
 /**
- * Format huruf mengenai teks terpilih; tanpa pilihan, kata di kursor. Format paragraf hanya mengenai paragraf yang
- * SELURUH teksnya terpilih: menyapu satu kata di tengah paragraf tidak boleh mengubah perataan seluruh paragraf.
+ * Format huruf mengenai teks terpilih; tanpa pilihan, kata di kursor. Format paragraf mengenai paragraf yang
+ * SELURUH teksnya terpilih, ATAU paragraf di kursor saat pilihan kosong (Word: klik dengan kuas = paragrafnya).
+ * Menyeret sebagian paragraf tetap tidak mengubah perataan paragraf itu.
  * Daftar sengaja tidak ikut: format daftar milik pohonnya (`samakanPohon`), bukan milik paragraf.
  */
 export const terapkanFormat = (f: FormatKuas): Perintah => (state, dispatch) => {
@@ -468,7 +469,9 @@ export const terapkanFormat = (f: FormatKuas): Perintah => (state, dispatch) => 
   doc.nodesBetween(from, to, (n, pos, induk, indeks) => {
     if (!n.isTextblock) return true;
     const awal = pos + 1;
-    if (from > awal || to < awal + n.content.size) return false;
+    // Klik dengan kuas menghasilkan kursor, bukan pilihan. Tanpa ini hanya huruf di bawah kursor yang berubah,
+    // sedangkan indent/spasi/perataan — yang justru ingin disamakan orang — dibiarkan, jadi kuas terasa mati.
+    if ((from > awal || to < awal + n.content.size) && !(empty && n === $from.parent)) return false;
     const diButir = induk?.type.name === 'listItem';
     if (diButir && indeks === 0) {
       tr.setNodeMarkup(pos, undefined, { ...n.attrs, textAlign: f.textAlign });
