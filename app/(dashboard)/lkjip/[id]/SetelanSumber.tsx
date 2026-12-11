@@ -4,7 +4,9 @@
 
 import { DAFTAR_SUMBER, URUTAN_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
 import { LABEL_KEDALAMAN } from '@/lib/lkjip/sumber/kinerja-rekap';
-import { LABEL_LEVEL, type PilihanFokus } from '@/lib/lkjip/sumber/renaksi-cetak';
+import {
+  LABEL_LEVEL, TAHUN_RENAKSI_MIN, TAHUN_RENAKSI_MAKS, type PilihanFokus,
+} from '@/lib/lkjip/sumber/renaksi-cetak';
 import { KEDALAMAN_BLUD_MAKS } from '@/lib/lkjip/sumber/blud-realisasi';
 import { labelPilihanVersiDetail } from '@/lib/lkjip/sumber/kinerja-detail';
 import { LABEL_TAMPILAN_RAB } from '@/lib/lkjip/sumber/renaksi-rab';
@@ -33,6 +35,10 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
       </select>
     </label>
   );
+  // Renaksi hanya punya data 2026–2045; tahun di luar itu ditolak API dengan "Query tidak valid".
+  // Sebabnya dijelaskan di dekat tombol Tarik (TautanModal/AngkaModal), bukan di sini — sekali saja.
+  const renaksi = sumberId === 'renaksi-cetak';
+  const tahunSetelan = Number(setelan.tahun);
   return (
     <div className="lk-taut-grid">
       <label>Sumber
@@ -41,7 +47,8 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
         </select>
       </label>
       <label>Tahun
-        <input type="number" min={2000} max={2100} value={Number(setelan.tahun)} onChange={e => onUbah('tahun', Number(e.target.value))} />
+        <input type="number" min={renaksi ? TAHUN_RENAKSI_MIN : 2000} max={renaksi ? TAHUN_RENAKSI_MAKS : 2100}
+          value={tahunSetelan} onChange={e => onUbah('tahun', Number(e.target.value))} />
       </label>
       {sumberId === 'kinerja-rekap' ? (
         <>

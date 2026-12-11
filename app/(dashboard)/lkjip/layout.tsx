@@ -4,10 +4,16 @@
 // Di LAYOUT karena `/lkjip/[id]` halaman penuh tersendiri — dan editor itulah yang paling
 // sering dibuka dari tautan langsung, bukan dari daftar dokumennya.
 import { jagaLayarModul } from '@/lib/security/penjaga-layar';
+import TipOtomatis from '@/components/ui/TipOtomatis';
 
 export const dynamic = 'force-dynamic';
 
 export default async function LkjipLayout({ children }: { children: React.ReactNode }) {
   await jagaLayarModul('lkjip');
-  return <>{children}</>;
+  return (
+    <>
+      <TipOtomatis />
+      {children}
+    </>
+  );
 }

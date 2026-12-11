@@ -10,6 +10,7 @@ import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import { DAFTAR_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
+import { tahunRenaksiSah, PESAN_TAHUN_RENAKSI } from '@/lib/lkjip/sumber/renaksi-cetak';
 import { GagalTarik } from '@/lib/lkjip/sumber/umum';
 import { DAFTAR_TEMPLAT, type TemplatTabel } from '@/lib/lkjip/sumber/templat';
 import { templatDariSalinan, centangAwalSalinan, LEWAT_BATAS_KOLOM, type SalinanModul } from '@/lib/lkjip/salinan-modul';
@@ -144,6 +145,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const [kosongAwal] = useState(() => tabelKosong(payload) && !payload.tautan);
 
   const sumber = DAFTAR_SUMBER[sumberId];
+  const tahunSalah = sumberId === 'renaksi-cetak' && !tahunRenaksiSah(Number(setelan.tahun));
   const katalog = hasil?.kolom ?? sumber.kolom(setelan);
   const perKunci = useMemo(() => new Map(katalog.map(k => [k.kunci, k])), [katalog]);
   const grupKatalog = useMemo(() => {
@@ -387,11 +389,13 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
             <div className="lk-taut-judul">1. Sumber data</div>
             <SetelanSumber sumberId={sumberId} setelan={setelan} hasil={hasil} onSumber={gantiSumber} onUbah={setS} onTampilan={gantiTampilan} />
             <div className="lk-taut-aksi">
-              <PrimaButton variant="purple" size="sm" iconLeft={<RefreshCw size={14} />} onClick={() => void tarik()} disabled={memuat}>
+              <PrimaButton variant="purple" size="sm" iconLeft={<RefreshCw size={14} />} onClick={() => void tarik()}
+                disabled={memuat || tahunSalah} data-tooltip={tahunSalah ? PESAN_TAHUN_RENAKSI(Number(setelan.tahun)) : undefined}>
                 {memuat ? 'Menarik…' : hasil ? 'Tarik Ulang' : 'Tarik Data'}
               </PrimaButton>
               {hasil && !basi && <span className="lk-taut-ok">{hasil.baris.length} baris · {hasil.ringkas}</span>}
               {basi && <span className="lk-taut-peringatan">Setelan berubah sejak ditarik.</span>}
+              {tahunSalah && <span className="lk-taut-peringatan">{PESAN_TAHUN_RENAKSI(Number(setelan.tahun))}</span>}
             </div>
             {galat && <div className="lk-taut-galat">{galat}</div>}
             {hasil && hasil.catatan.length > 0 && (

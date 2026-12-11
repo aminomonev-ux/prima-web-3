@@ -24,7 +24,10 @@ import type { LaporanSumber } from '../app/(dashboard)/kinerja/_types'
 import { displayValue, buildTableMeta, angkaSel, type TabelCell } from '../lib/lkjip/tabel'
 import { TabelPayloadSchema, GrafikPayloadSchema } from '../lib/lkjip/schemas'
 import { tarikKinerjaRekap, setelanKinerjaRekap, KOLOM_KINERJA_REKAP } from '../lib/lkjip/sumber/kinerja-rekap'
-import { tarikRenaksiCetak, setelanRenaksiCetak, kolomRenaksi } from '../lib/lkjip/sumber/renaksi-cetak'
+import {
+  tarikRenaksiCetak, setelanRenaksiCetak, kolomRenaksi,
+  TAHUN_RENAKSI_MIN, TAHUN_RENAKSI_MAKS, tahunRenaksiSah, PESAN_TAHUN_RENAKSI,
+} from '../lib/lkjip/sumber/renaksi-cetak'
 import { DAFTAR_SUMBER } from '../lib/lkjip/sumber'
 import { muatBahanRekap, type AmbilJson } from '../lib/kinerja/muat-rekap'
 import { hitungRekap, type ItemSskAktif } from '../lib/kinerja/rekap'
@@ -362,6 +365,38 @@ const tFokus = await tarikRenaksiCetak({ ...setelanRenaksiCetak({}, 2099), fProg
 ok('I10 fokus program menyaring pohon (+ leluhurnya)', tFokus.baris.some(b => b.kunci === 'ra:21') && !tFokus.baris.some(b => b.kunci === 'ra:13'))
 ok('I11 daftar sumber: dua penghubung, kolom bawaan ada di katalognya',
   Object.values(DAFTAR_SUMBER).every(s => s.kolomBawaan().every(k => s.kolom().some(x => x.kunci === k))))
+// Tahun di luar 2026–2045 dijawab API dengan 400 "Query tidak valid". Kalimat itu menyuruh orang
+// mencari kesalahan di datanya, padahal yang salah tahunnya — jadi diterjemahkan di penghubung.
+ok('I12 rentang tahun Renaksi 2026–2045', TAHUN_RENAKSI_MIN === 2026 && TAHUN_RENAKSI_MAKS === 2045
+  && tahunRenaksiSah(2026) && tahunRenaksiSah(2045) && !tahunRenaksiSah(2025) && !tahunRenaksiSah(2046))
+let pesan400 = ''
+try { await tarikRenaksiCetak(setelanRenaksiCetak({ tahun: 2099 }, 2099), async () => ({ ok: false, status: 400, message: 'Query tidak valid' })) } catch (e) { pesan400 = (e as Error).message }
+ok('I13 tahun di luar rentang → sebut tahunnya + rentangnya, bukan "Query tidak valid"',
+  pesan400 === PESAN_TAHUN_RENAKSI(2099) && pesan400.includes('2099') && pesan400.includes('2026') && pesan400.includes('2045')
+  && !pesan400.includes('Query tidak valid'), pesan400)
+ok('I13b kalimat menyebut jalan keluarnya', pesan400.includes('Ubah isian Tahun'), pesan400)
+const setelanSrc = kode('app/(dashboard)/lkjip/[id]/SetelanSumber.tsx')
+ok('I14 isian Tahun Renaksi dibatasi 2026–2045',
+  setelanSrc.includes('min={renaksi ? TAHUN_RENAKSI_MIN : 2000}') && setelanSrc.includes('max={renaksi ? TAHUN_RENAKSI_MAKS : 2100}')
+  && setelanSrc.includes("sumberId === 'renaksi-cetak'"))
+const tautanSrc = kode('app/(dashboard)/lkjip/[id]/TautanModal.tsx')
+ok('I15 tombol Tarik Data mati saat tahun di luar rentang, sebabnya jadi tooltip',
+  tautanSrc.includes("sumberId === 'renaksi-cetak' && !tahunRenaksiSah") && tautanSrc.includes('disabled={memuat || tahunSalah}')
+  && tautanSrc.includes('data-tooltip={tahunSalah ? PESAN_TAHUN_RENAKSI'))
+// Jalur angka sebaris memakai modal sendiri — pagar yang sama wajib ikut di sana (L69).
+ok('I15b Angka dari Modul ikut dijaga & menyebut sebabnya',
+  kode('app/(dashboard)/lkjip/[id]/AngkaModal.tsx').includes("disabled={memuat || tahunSalah}")
+  && kode('app/(dashboard)/lkjip/[id]/AngkaModal.tsx').includes('{tahunSalah && <span className="lk-taut-peringatan">'))
+// Tooltip pseudo di dalam wadah bergulir terpotong separuh. Modul LKJIP menampilkannya lewat
+// portal untuk SEMUA `[data-tooltip]` sekaligus — 40+ pemakai tidak dibungkus satu per satu.
+const tipOtomatis = kode('components/ui/TipOtomatis.tsx')
+ok('I16 tooltip LKJIP lewat portal + letakTip (sadar tepi layar)',
+  tipOtomatis.includes("closest<HTMLElement>('[data-tooltip]')") && tipOtomatis.includes('letakTip(') && tipOtomatis.includes('<TipLayang'))
+ok('I17 tombol PrimaButton tidak dapat tooltip kedua (portalnya sendiri)',
+  tipOtomatis.includes("el.matches(PUNYA_PORTAL_SENDIRI) || el.closest(PUNYA_PORTAL_SENDIRI)"))
+ok('I18 TipOtomatis dipasang di layout modul, pseudo dimatikan saat portal tampil',
+  kode('app/(dashboard)/lkjip/layout.tsx').includes('<TipOtomatis />')
+  && kode('app/globals.css').includes('[data-tip-portal="on"]::after') && tipOtomatis.includes("setAttribute('data-tip-portal', 'on')"))
 
 // ─── J. Pemuat Rekap lama vs baru ─────────────────────────────────────────────
 console.log('\nJ. Pemuat Rekap: lama (kinerja-client sebelum dipindah) = baru')

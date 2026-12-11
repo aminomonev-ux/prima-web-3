@@ -1472,6 +1472,10 @@ input, textarea { caret-color: #FBBF24; }
 /* Empty data-tooltip ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ suppress (untuk conditional tooltip yang berisi '') */
 [data-tooltip=""]::after,
 [data-tooltip=""]::before { display: none !important; }
+/* Modul yang memasang `TipOtomatis` (LKJIP) menampilkan tooltip lewat portal; pseudo milik
+   elemen yang sedang tampil dimatikan supaya kalimatnya tidak muncul dua kali. */
+[data-tip-portal="on"]::after,
+[data-tip-portal="on"]::before { content: none !important; }
 /* Tooltip yang TIDAK sedang tampil tetap ikut tata letak (opacity 0 bukan display: none),
    jadi kalimat panjang yang dipusatkan memperlebar HALAMAN walau tak terlihat — terukur di
    layar DPA: 1014px jadi 1230px, di 375px jadi 592px; halaman bisa digeser ke samping dan

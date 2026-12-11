@@ -73,9 +73,21 @@ export function kolomRenaksi(): KolomSumber[] {
 
 export interface PilihanFokus { tujuan: string[]; sasaran: string[]; program: string[] }
 
+/** Rentang tahun yang diterima API Renaksi (`TahunSchema` di `rencana-aksi-schemas.ts`). */
+export const TAHUN_RENAKSI_MIN = 2026;
+export const TAHUN_RENAKSI_MAKS = 2045;
+export const tahunRenaksiSah = (t: number) => Number.isInteger(t) && t >= TAHUN_RENAKSI_MIN && t <= TAHUN_RENAKSI_MAKS;
+/** Satu kalimat untuk layar: sebab + rentang + jalan keluarnya. */
+export const PESAN_TAHUN_RENAKSI = (tahun: number) =>
+  `Renaksi belum punya data untuk tahun ${tahun} — tahun yang didukung ${TAHUN_RENAKSI_MIN} sampai ${TAHUN_RENAKSI_MAKS}.`
+  + ` Ubah isian Tahun di sini, atau buka dokumen LKJIP bertahun ${TAHUN_RENAKSI_MIN}–${TAHUN_RENAKSI_MAKS}.`;
+
 export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson): Promise<HasilTarik & { fokus: PilihanFokus }> {
   const jawaban = await Promise.all(ALL_LEVELS.map(l => ambil(`/api/rencana-aksi?tahun=${s.tahun}&level=${l}`)));
   const gagal = jawaban.find(d => !d.ok);
+  // 400 di sini selalu berarti tahun di luar `TahunSchema` — Level selalu salah satu ALL_LEVELS.
+  // "Query tidak valid" menyuruh orang mencari kesalahan di datanya, padahal yang salah tahunnya.
+  if (gagal && !gagal.ok && gagal.status === 400) throw new GagalTarik(PESAN_TAHUN_RENAKSI(s.tahun));
   if (gagal && !gagal.ok) throw new GagalTarik(pesanDitolak('Rencana Aksi', gagal.status, gagal.message));
   const semua = jawaban.flatMap(d => ((d as { data?: RaRow[] }).data ?? []));
 
