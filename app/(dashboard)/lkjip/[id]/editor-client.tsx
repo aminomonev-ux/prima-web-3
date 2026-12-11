@@ -34,7 +34,7 @@ import type { InfoBeku } from '@/lib/security/beku';
 import { FONT_CHOICES } from '@/lib/lkjip/style-constants';
 import type { StyleConfig } from '@/lib/lkjip/schemas';
 import { putusanPindah, putusanHapus, type BagianRingkas, type Putusan } from '@/lib/lkjip/aturan-bab';
-import { normalizeRows, angkaSel, tabelBelumDiisi } from '@/lib/lkjip/tabel';
+import { normalizeRows, angkaSel, angkaKetikanId, tabelBelumDiisi } from '@/lib/lkjip/tabel';
 import { sidikGrafik } from '@/lib/lkjip/tautan';
 import {
   kumpulkanTabelTertaut, kumpulkanNarasiTertaut, kumpulkanSelGalat, kumpulkanRujukanPutus, periksaSemua,
@@ -1346,6 +1346,47 @@ function GrafikRender({ type, data }: { type: 'pie' | 'bar' | 'line'; data: Graf
 // recharts butuh DOM → render client-only (cegah SSR; section pertama auto-terpilih saat load).
 const GrafikRenderClient = dynamic(() => Promise.resolve({ default: GrafikRender }), { ssr: false });
 
+/** Nilai grafik ditulis seperti nominal di dokumen: titik ribuan. `toLocaleString` = tampilan id-ID. */
+const tulisNilaiGrafik = (n: number) =>
+  Number.isFinite(n) ? n.toLocaleString('id-ID', { maximumFractionDigits: 6 }) : '';
+
+/** Ketikan → angka lewat aturan sel tabel ("59.182.235.000" & "7,5" terbaca benar), bukan `parseFloat`. */
+const bacaNilaiGrafik = (t: string): number | null => {
+  const n = angkaKetikanId(t);
+  if (n != null) return n;
+  // Pemisah ribuan berulang dengan koma ("59,900,9000") ditolak aturan id-ID, tetapi orang mengetiknya
+  // sebagai ribuan — dibuang semua, bukan dibaca sebagai koma desimal.
+  return /^\d[\d.,\s]*$/.test(t.trim()) ? Number(t.replace(/[.,\s]/g, '')) : null;
+};
+
+/**
+ * Isian nilai satu baris data grafik manual. `type="number"` dulu menolak ketikan bergaya Indonesia:
+ * "59.182.235.000" tetap dianggap desimal (59182235), dan koma yang tak terbaca browser menghapus isinya.
+ */
+function IsianNilaiGrafik({ nilai, onUbah, label }: { nilai: number; onUbah: (n: number) => void; label: string }) {
+  const [teks, setTeks] = useState(() => tulisNilaiGrafik(nilai));
+  const fokus = useRef(false);
+  // Sinkron dari induk hanya saat tidak diketik; "59.182." setengah jadi tidak boleh dirapikan di depan mata.
+  useEffect(() => { if (!fokus.current) setTeks(tulisNilaiGrafik(nilai)); }, [nilai]);
+  return (
+    <input
+      placeholder="Nilai"
+      aria-label={label}
+      inputMode="decimal"
+      value={teks}
+      onFocus={() => { fokus.current = true; }}
+      onChange={e => {
+        const t = e.target.value;
+        setTeks(t);
+        const n = bacaNilaiGrafik(t);
+        if (n != null) onUbah(n);
+        else if (t.trim() === '') onUbah(0);
+      }}
+      onBlur={() => { fokus.current = false; setTeks(tulisNilaiGrafik(nilai)); }}
+    />
+  );
+}
+
 function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok, geo }: { block: BlockNode; readOnly: boolean; onSave: (p: unknown) => void; onKotor: (kotor: boolean) => void; tableBlocks: BlockNode[]; nomorBlok?: NomorBlok; geo: Geometri }) {
   const p0 = block.payload as Partial<GrafikP>;
   const [judul, setJudul] = useState(p0.judul ?? '');
@@ -1401,8 +1442,8 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
 
   const addRow = () => setData(d => [...d, { label: `Kategori ${d.length + 1}`, value: 0 }]);
   const delRow = (i: number) => setData(d => (d.length > 1 ? d.filter((_, j) => j !== i) : d));
-  const setRow = (i: number, key: 'label' | 'value', v: string) =>
-    setData(d => d.map((row, j) => j === i ? { ...row, [key]: key === 'value' ? (parseFloat(v) || 0) : v } : row));
+  const setRow = (i: number, ubah: Partial<GrafikDatum>) =>
+    setData(d => d.map((row, j) => (j === i ? { ...row, ...ubah } : row)));
 
   const handleSave = async () => {
     setSaving(true);
@@ -1493,8 +1534,8 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
         <div className="lk-grafik-data">
           {data.map((row, i) => (
             <div key={i} className="lk-grafik-row">
-              <input placeholder="Label" value={row.label} onChange={e => setRow(i, 'label', e.target.value)} />
-              <input type="number" placeholder="Nilai" value={row.value} onChange={e => setRow(i, 'value', e.target.value)} />
+              <input placeholder="Label" value={row.label} onChange={e => setRow(i, { label: e.target.value })} />
+              <IsianNilaiGrafik nilai={row.value} onUbah={v => setRow(i, { value: v })} label={`Nilai ${row.label || `baris ${i + 1}`}`} />
               <button data-tooltip="Hapus baris" data-tooltip-pos="below" onClick={() => delRow(i)} disabled={data.length <= 1}>×</button>
             </div>
           ))}
