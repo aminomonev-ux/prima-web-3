@@ -44,12 +44,22 @@ export interface HasilTarik {
 }
 
 export type IsiKolom =
-  | { jenis: 'sumber'; kunci: string }
+  /**
+   * `kunciLain` (opsional): kolom ini diisi dari beberapa kolom sumber sekaligus — yang dipakai adalah
+   * nilai PERTAMA yang tidak kosong. Dipakai untuk kolom gabungan "Program/Kegiatan", sebab tiap baris
+   * sumber hanya mengisi kolom tingkatnya sendiri (dilaporkan 2026-12-14).
+   */
+  | { jenis: 'sumber'; kunci: string; kunciLain?: string[] }
   | { jenis: 'nomor' }
   | { jenis: 'rumus'; ekspresi: string }
   /** Diketik orangnya, diingat per KUNCI baris — ikut barisnya saat Perbarui mengubah urutan. */
   | { jenis: 'tangan'; nilai: Record<string, string> };
 export type FormatKolom = 'teks' | 'angka' | 'rp' | 'persen';
+
+/** Semua kolom sumber yang mengisi satu kolom tabel, berurutan: kunci utama lalu tambahannya. */
+export function kunciSumberIsi(isi: IsiKolom): string[] {
+  return isi.jenis === 'sumber' ? [isi.kunci, ...(isi.kunciLain ?? [])] : [];
+}
 export interface KolomTaut {
   isi:         IsiKolom;
   format?:     FormatKolom;
@@ -330,7 +340,7 @@ export function bangunBadan(hasil: HasilTarik, resep: Pick<Tautan, 'kolom' | 'se
   const kolomHilang: number[] = [];
   const galatRumus: HasilBadan['galatRumus'] = [];
   resep.kolom.forEach((k, i) => {
-    if (k.isi.jenis === 'sumber' && !sumber.has(k.isi.kunci)) kolomHilang.push(i);
+    if (k.isi.jenis === 'sumber' && kunciSumberIsi(k.isi).some(kunci => !sumber.has(kunci))) kolomHilang.push(i);
     if (k.isi.jenis === 'rumus') {
       const p = periksaRumusKolom(k.isi.ekspresi, ncol, i);
       if ('galat' in p) galatRumus.push({ kolom: i, pesan: p.galat });
@@ -349,7 +359,15 @@ export function bangunBadan(hasil: HasilTarik, resep: Pick<Tautan, 'kolom' | 'se
       if (k.isi.jenis === 'tangan') return { v: k.isi.nilai[b.kunci] ?? '' };
       const ks = sumber.get(k.isi.kunci);
       if (!ks) return { v: '' };
-      const sel = selDariNilai(b.sel[ks.kunci], ks.jenis, k.format ?? formatBawaan(ks.jenis), k.desimal);
+      let sel = selDariNilai(b.sel[ks.kunci], ks.jenis, k.format ?? formatBawaan(ks.jenis), k.desimal);
+      // Kolom gabungan (Program/Kegiatan): nilai pertama yang terisi yang dipakai, urut sesuai resep.
+      for (const lain of k.isi.kunciLain ?? []) {
+        if (sel.v !== '' && sel.v !== KOSONG) break;
+        const kl = sumber.get(lain);
+        if (!kl) continue;
+        const s2 = selDariNilai(b.sel[kl.kunci], kl.jenis, k.format ?? formatBawaan(kl.jenis), k.desimal);
+        if (s2.v !== '' && s2.v !== KOSONG) sel = s2;
+      }
       if (k.bertingkat && b.indent && !sel.nf && sel.v) sel.v = INDENT.repeat(b.indent) + sel.v;
       return sel;
     });

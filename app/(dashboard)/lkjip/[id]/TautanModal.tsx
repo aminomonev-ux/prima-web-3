@@ -16,8 +16,8 @@ import { DAFTAR_TEMPLAT, type TemplatTabel } from '@/lib/lkjip/sumber/templat';
 import { templatDariSalinan, centangAwalSalinan, LEWAT_BATAS_KOLOM, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 import { BATAS_KOLOM_TABEL } from '@/lib/lkjip/tabel';
 import {
-  bangunBadan, pasangBadan, periksaRumusKolom, petakanRumusKolom, formatBawaan, jumlahBarisKepala, pesanLewatBatas, jumlahIsianTangan, judulIkutSetelan, BATAS_KOLOM,
-  type KolomTaut, type KolomSumber, type PayloadTabel, type Tautan, type FormatKolom,
+  bangunBadan, pasangBadan, periksaRumusKolom, petakanRumusKolom, formatBawaan, jumlahBarisKepala, pesanLewatBatas, jumlahIsianTangan, judulIkutSetelan, kunciSumberIsi, BATAS_KOLOM,
+  type IsiKolom, type KolomTaut, type KolomSumber, type PayloadTabel, type Tautan, type FormatKolom,
 } from '@/lib/lkjip/tautan';
 import {
   displayValue, buildTableMeta, colLabel, pastikanKepalaSel, namaKolomDariKepala, letakAwal, rapikanLetak, selMilikKolom,
@@ -125,6 +125,24 @@ function bentukAwal(p: PayloadTabel, sumberId: IdSumber, setelan: Record<string,
 
 const nilaiIsi = (t: KolomTaut | null): string =>
   !t ? '' : t.isi.jenis === 'sumber' ? `s:${t.isi.kunci}` : t.isi.jenis;
+/** Satu kolom boleh diisi maksimal 4 kolom sumber (kunci utama + 3 tambahan). */
+const BATAS_GABUNG_KOLOM = 4;
+
+/** `kunciLain` kosong disimpan sebagai tak-ada kunci, supaya payload tidak membawa kunci hampa. */
+function denganKunciLain(isi: Extract<IsiKolom, { jenis: 'sumber' }>, kunciLain: string[]): IsiKolom {
+  const bersih = kunciLain.filter((x, i, a) => !!x && a.indexOf(x) === i);
+  return bersih.length ? { jenis: 'sumber', kunci: isi.kunci, kunciLain: bersih } : { jenis: 'sumber', kunci: isi.kunci };
+}
+
+/** Ganti sumber: kolom lain yang tidak ada di katalog baru dibuang, kunci utama yang hilang melepas tautan. */
+function tanpaKunciHilang(k: KolomForm, katalog: Set<string>): KolomForm {
+  const isi = k.taut?.isi;
+  if (!isi || isi.jenis !== 'sumber') return k;
+  if (!katalog.has(isi.kunci)) return { ...k, taut: null };
+  const kunciLain = (isi.kunciLain ?? []).filter(x => katalog.has(x));
+  if (kunciLain.length === (isi.kunciLain ?? []).length) return k;
+  return { ...k, taut: { ...k.taut!, isi: denganKunciLain(isi, kunciLain) } };
+}
 
 export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup, salinan }: Props) {
   const awalSumber: IdSumber = payload.tautan?.sumber ?? 'kinerja-rekap';
@@ -191,7 +209,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     setHasil(null); setGalat(''); setSembunyi([]);
     setBentuk(b => (kosongAwal
       ? bentukAwal({ ...payload, tautan: undefined }, id, setelanBaru)
-      : { ...b, kolom: b.kolom.map(k => (k.taut?.isi.jenis === 'sumber' && !katalogBaru.has(k.taut.isi.kunci) ? { ...k, taut: null } : k)) }));
+      : { ...b, kolom: b.kolom.map(k => tanpaKunciHilang(k, katalogBaru)) }));
   }
 
   /** Templat dan tempelan dari modul mengisi form lewat satu jalan — berhenti di form, yang menulis tetap Masukkan (L78). */
@@ -242,12 +260,28 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
       }
       const kunci = nilai.slice(2);
       const ks = perKunci.get(kunci);
-      const taut: KolomTaut = { isi: { jenis: 'sumber', kunci }, gabungSama: k.taut?.gabungSama, bertingkat: k.taut?.bertingkat };
+      // Gabungan kolom sumber tetap terbawa saat kolom utamanya diganti (mis. Program → Kegiatan).
+      const kunciLain = k.taut?.isi.jenis === 'sumber' ? k.taut.isi.kunciLain : undefined;
+      const taut: KolomTaut = { isi: { jenis: 'sumber', kunci, ...(kunciLain?.length ? { kunciLain } : {}) }, gabungSama: k.taut?.gabungSama, bertingkat: k.taut?.bertingkat };
       return judulBawaan(judul) || k.asal === null ? pasang(taut, ks?.label ?? kunci, alignJenis(ks)) : pasang(taut);
     });
   }
   const ubahTaut = (i: number, ubah: Partial<KolomTaut>) =>
     ubahKolom(i, k => (k.taut ? { ...k, taut: { ...k.taut, ...ubah } } : k));
+  /** Kolom sumber tambahan: `ke` = urutan di `kunciLain`, `''` membuangnya. */
+  const ubahKunciLain = (i: number, ke: number, kunci: string) => ubahKolom(i, k => {
+    if (k.taut?.isi.jenis !== 'sumber') return k;
+    const kunciLain = [...(k.taut.isi.kunciLain ?? [])];
+    if (kunci) kunciLain[ke] = kunci; else kunciLain.splice(ke, 1);
+    return { ...k, taut: { ...k.taut, isi: denganKunciLain(k.taut.isi, kunciLain) } };
+  });
+  const tambahKunciLain = (i: number) => ubahKolom(i, k => {
+    if (k.taut?.isi.jenis !== 'sumber') return k;
+    const terpakai = new Set(kunciSumberIsi(k.taut.isi));
+    const pilih = katalog.find(d => !terpakai.has(d.kunci));
+    if (!pilih) return k;
+    return { ...k, taut: { ...k.taut, isi: denganKunciLain(k.taut.isi, [...(k.taut.isi.kunciLain ?? []), pilih.kunci]) } };
+  });
   // Kolom baru: judulnya ditaruh di sel miliknya di kisi kepala (§4.6).
   const tambahKolom = () => setBentuk(b => {
     if (b.kolom.length >= BATAS_KOLOM) return b;
@@ -433,6 +467,33 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                         <option value="tangan">Isian tangan (diketik sendiri)</option>
                       </optgroup>
                     </select>
+                    {isi?.jenis === 'sumber' && (
+                      <>
+                        {(isi.kunciLain ?? []).map((kk, j) => (
+                          <select key={`lain-${j}`} className="lk-taut-isi" value={kk}
+                            aria-label={`Kolom sumber lain ${j + 1} untuk kolom ${colLabel(i)}`}
+                            onChange={e => ubahKunciLain(i, j, e.target.value)}>
+                            <option value="">— buang —</option>
+                            {grupKatalog.map(([grup, daftar]) => (
+                              <optgroup key={grup} label={grup}>
+                                {daftar.map(d => (
+                                  <option key={d.kunci} value={d.kunci}
+                                    disabled={d.kunci === isi.kunci || (isi.kunciLain ?? []).some((x, xj) => xj !== j && x === d.kunci)}>
+                                    {d.label}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                        ))}
+                        {1 + (isi.kunciLain ?? []).length < BATAS_GABUNG_KOLOM && (
+                          <button type="button" className="lk-taut-tambah" onClick={() => tambahKunciLain(i)}
+                            data-tooltip="Isi kolom ini dari beberapa kolom sumber — yang dipakai nilai pertama yang terisi (mis. Program lalu Kegiatan, jadi satu kolom memuat keduanya)" data-tooltip-pos="below">
+                            <Plus size={12} /> Gabung kolom
+                          </button>
+                        )}
+                      </>
+                    )}
                     {isi?.jenis === 'rumus' && (
                       <input className="lk-taut-rumus" value={isi.ekspresi} placeholder="mis. =C-D atau =D/C" aria-label={`Rumus kolom ${colLabel(i)}`}
                         onChange={e => ubahTaut(i, { isi: { jenis: 'rumus', ekspresi: e.target.value } })} />

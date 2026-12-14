@@ -260,7 +260,8 @@ export const NarasiPayloadSchema = z.object({
 // tabelnya tampak benar, tombol Perbarui lenyap begitu halaman dimuat ulang.
 const KunciBarisSchema = z.string().min(1).max(2000);
 const IsiKolomSchema = z.discriminatedUnion('jenis', [
-  z.object({ jenis: z.literal('sumber'), kunci: z.string().min(1).max(64) }),
+  // `kunciLain` = kolom gabungan (Program/Kegiatan): nilai pertama yang terisi yang dipakai.
+  z.object({ jenis: z.literal('sumber'), kunci: z.string().min(1).max(64), kunciLain: z.array(z.string().min(1).max(64)).max(3).optional() }),
   z.object({ jenis: z.literal('nomor') }),
   z.object({ jenis: z.literal('rumus'), ekspresi: z.string().trim().min(1).max(200) }),
   // Isian tangan per kunci baris — termasuk baris yang sedang disembunyikan.

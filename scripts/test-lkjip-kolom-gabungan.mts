@@ -1,0 +1,99 @@
+#!/usr/bin/env npx tsx
+// scripts/test-lkjip-kolom-gabungan.mts — satu kolom LKJIP diisi dari BEBERAPA kolom sumber
+// ("Program/Kegiatan": tiap baris sumber hanya mengisi kolom tingkatnya sendiri, dilaporkan 2026-12-14).
+// Konsep: docs/konsep/lkjip/CONCEPT-lkjip-tabel-tertaut.md
+// Jalankan: npx tsx scripts/test-lkjip-kolom-gabungan.mts
+import { readFileSync } from 'node:fs'
+import { bangunBadan, kunciSumberIsi, type HasilTarik, type KolomTaut } from '../lib/lkjip/tautan'
+import { TabelPayloadSchema } from '../lib/lkjip/schemas'
+
+let lulus = 0
+const gagal: string[] = []
+function ok(nama: string, syarat: unknown, ket = '') {
+  if (syarat) { lulus++; console.log(`  ok  ${nama}`) }
+  else { gagal.push(nama); console.log(`FAIL  ${nama}${ket ? ' — ' + ket : ''}`) }
+}
+const kode = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
+
+// Baris Renaksi: kolom `program` hanya terisi di baris program, `kegiatan` di baris kegiatan.
+const hasil: HasilTarik = {
+  kolom: [
+    { kunci: 'program', label: 'Program', jenis: 'teks' },
+    { kunci: 'kegiatan', label: 'Kegiatan', jenis: 'teks' },
+    { kunci: 'indikator', label: 'Indikator', jenis: 'teks' },
+    { kunci: 'tahunan', label: 'Tahunan', jenis: 'angka' },
+  ],
+  baris: [
+    { kunci: 'ra:1', label: 'PROGRAM A', sel: { program: 'PROGRAM A', kegiatan: '', indikator: 'IK program 1', tahunan: 100 } },
+    { kunci: 'ra:2', label: 'KEGIATAN A1', sel: { program: '', kegiatan: 'KEGIATAN A1', indikator: 'IK kegiatan 1', tahunan: 60 } },
+    { kunci: 'ra:3', label: 'KEGIATAN A2', sel: { program: '', kegiatan: 'KEGIATAN A2', indikator: 'IK kegiatan 2', tahunan: 40 } },
+  ],
+  catatan: [], ringkas: 'uji',
+}
+
+const kolom = (isi: KolomTaut['isi'], lain: Partial<KolomTaut> = {}): KolomTaut => ({ isi, ...lain })
+const resep = (k: KolomTaut[]) => ({ kolom: k, sembunyi: [] as string[], tebalInduk: false })
+
+console.log('A. Kolom gabungan memakai nilai pertama yang terisi')
+const a = bangunBadan(hasil, resep([
+  kolom({ jenis: 'sumber', kunci: 'program', kunciLain: ['kegiatan'] }, { gabungSama: true }),
+  kolom({ jenis: 'sumber', kunci: 'indikator' }),
+]))
+const teksA = a.rows.map(r => r[0].v)
+ok('A1 tiap baris dapat nama tingkatnya sendiri (Program A · Kegiatan A1 · Kegiatan A2)',
+  teksA.join('|') === 'PROGRAM A|KEGIATAN A1|KEGIATAN A2', teksA.join('|'))
+ok('A2 kolom tanpa gabungan tetap satu kolom sumber', a.rows.map(r => r[1].v).join('|') === 'IK program 1|IK kegiatan 1|IK kegiatan 2')
+ok('A3 tanpa kunciLain isinya bolong seperti dulu (sebabnya fitur ini ada)',
+  bangunBadan(hasil, resep([kolom({ jenis: 'sumber', kunci: 'program' })])).rows.map(r => r[0].v).join('|') === 'PROGRAM A||')
+
+console.log('\nB. Urutan kunci menentukan pemenang')
+const urut = bangunBadan(hasil, resep([kolom({ jenis: 'sumber', kunci: 'kegiatan', kunciLain: ['program'] })]))
+ok('B1 kegiatan lebih dulu → baris kegiatan menang, baris program jatuh ke cadangan',
+  urut.rows.map(r => r[0].v).join('|') === 'PROGRAM A|KEGIATAN A1|KEGIATAN A2', urut.rows.map(r => r[0].v).join('|'))
+
+console.log('\nC. Angka, sel kosong, dan kunci yang hilang')
+ok('C1 semua kosong → sel kosong, bukan "—" atau 0',
+  bangunBadan(hasil, resep([kolom({ jenis: 'sumber', kunci: 'program', kunciLain: ['kegiatan'] })])).rows[0][0].v === 'PROGRAM A'
+  && bangunBadan({ ...hasil, baris: [{ kunci: 'ra:x', label: 'x', sel: {} }] },
+    resep([kolom({ jenis: 'sumber', kunci: 'program', kunciLain: ['kegiatan'] })])).rows[0][0].v === '')
+ok('C2 kolom angka: cadangan dipakai hanya saat kolom utama kosong',
+  bangunBadan({ ...hasil, baris: [{ kunci: 'ra:y', label: 'y', sel: { tahunan: null, indikator: 7 } }] },
+    resep([kolom({ jenis: 'sumber', kunci: 'tahunan', kunciLain: ['indikator'] }, { format: 'angka' })])).rows[0][0].v === '7')
+ok('C3 kunci tambahan yang tak ada di sumber dilaporkan sebagai kolom hilang',
+  bangunBadan(hasil, resep([kolom({ jenis: 'sumber', kunci: 'program', kunciLain: ['tidak-ada'] })])).kolomHilang.join(',') === '0')
+ok('C4 kunciSumberIsi mengembalikan kunci utama lalu tambahannya',
+  kunciSumberIsi({ jenis: 'sumber', kunci: 'program', kunciLain: ['kegiatan', 'sub_kegiatan'] }).join(',') === 'program,kegiatan,sub_kegiatan'
+  && kunciSumberIsi({ jenis: 'nomor' }).length === 0)
+
+console.log('\nD. Payload tersimpan masih membawa kunciLain (Zod tidak membuangnya)')
+const payload = {
+  judul: 'Uji', kolom: ['Program/Kegiatan', 'Indikator'], align: ['left', 'left'], headerRows: 1,
+  rows: [[{ v: 'Program/Kegiatan' }, { v: 'Indikator' }], [{ v: 'PROGRAM A' }, { v: 'IK' }]],
+  tautan: {
+    sumber: 'renaksi-cetak', setelan: { tahun: 2026 }, ditarikPada: '2026-12-14 10:00', ringkas: 'uji', catatan: [],
+    kolom: [{ isi: { jenis: 'sumber', kunci: 'program', kunciLain: ['kegiatan'] } }, { isi: { jenis: 'sumber', kunci: 'indikator' } }],
+    kunciBaris: ['ra:1'], sembunyi: [], tebalInduk: false,
+  },
+}
+const parsed = TabelPayloadSchema.safeParse(payload)
+const isiTersimpan = parsed.success ? (parsed.data.tautan as { kolom: { isi: { kunciLain?: string[] } }[] } | undefined)?.kolom[0].isi : null
+ok('D1 skema menyimpan kunciLain apa adanya', !!isiTersimpan && isiTersimpan.kunciLain?.join(',') === 'kegiatan', JSON.stringify(isiTersimpan))
+ok('D2 kunciLain lebih dari 3 ditolak skema',
+  !TabelPayloadSchema.safeParse({ ...payload, tautan: { ...payload.tautan, kolom: [
+    { isi: { jenis: 'sumber', kunci: 'program', kunciLain: ['a', 'b', 'c', 'd'] } }, { isi: { jenis: 'sumber', kunci: 'indikator' } }] } }).success)
+
+console.log('\nE. Jalur layar ikut menyesuaikan (L69)')
+const te = kode('app/(dashboard)/lkjip/[id]/TautanModal.tsx')
+ok('E1 tiap kunci tambahan punya pemilih sendiri + tombol Gabung kolom',
+  te.includes('aria-label={`Kolom sumber lain ${j + 1} untuk kolom ${colLabel(i)}`}') && te.includes('<Plus size={12} /> Gabung kolom')
+  && te.includes('{1 + (isi.kunciLain ?? []).length < BATAS_GABUNG_KOLOM &&'))
+ok('E2 ganti sumber membuang kunci tambahan yang tidak ada di katalog baru',
+  te.includes('function tanpaKunciHilang(k: KolomForm, katalog: Set<string>): KolomForm')
+  && te.includes('kolom: b.kolom.map(k => tanpaKunciHilang(k, katalogBaru))') && te.includes('if (!katalog.has(isi.kunci)) return { ...k, taut: null };'))
+ok('E3 payload tidak membawa kunci hampa', te.includes('const bersih = kunciLain.filter((x, i, a) => !!x && a.indexOf(x) === i);'))
+ok('E4 kunci tambahan terbawa saat kolom utama diganti',
+  te.includes("const kunciLain = k.taut?.isi.jenis === 'sumber' ? k.taut.isi.kunciLain : undefined;"))
+
+console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
+process.exit(gagal.length ? 1 : 0)

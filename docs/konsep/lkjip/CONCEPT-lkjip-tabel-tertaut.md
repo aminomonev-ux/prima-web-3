@@ -38,7 +38,7 @@ tautan?: {
   /** Sejajar dengan `kolom` tabel — pemetaan menempel pada KOLOM, bukan posisi. */
   kolom: Array<{
     isi:
-      | { jenis: 'sumber'; kunci: string }        // kolom sumber, mis. 'realKeu'
+      | { jenis: 'sumber'; kunci: string; kunciLain?: string[] }  // kolom sumber, mis. 'realKeu' (+ kolom gabungan, §6.5)
       | { jenis: 'nomor' }                        // nomor urut dihitung ulang
       | { jenis: 'rumus'; ekspresi: string }      // mis. '=C-D'
     gabungSama?: boolean                          // §6.3
@@ -131,6 +131,26 @@ selama tertaut, alat gabung sel **mati di badan tabel**, dan penggantinya centan
 Rekap E-Anggaran punya tingkat (`indent`) dan baris tebal (`tebal`). Kolom berisi uraian bisa
 diberi centang **"bertingkat"**: menjorok dengan spasi di depan (cara unduhan Rekap yang sudah
 ada; tabel Word tidak punya indentasi per baris) + baris induk ditebalkan.
+
+### 6.5 Kolom gabungan (beberapa kolom sumber dalam satu kolom)
+
+Tiap baris sumber hanya mengisi kolom tingkatnya sendiri: di Renaksi Cetak, kolom `program`
+terisi di baris program dan kosong di baris kegiatan (dan sebaliknya). Satu kolom yang cuma
+memilih satu kolom sumber jadi bolong di separuh baris, padahal laporan LKJIP memakai **satu**
+kolom "Program/Kegiatan".
+
+Karena itu "Isi dari…" boleh ditambah lewat tombol **Gabung kolom** (maksimal 4 kolom sumber):
+
+- Nilai yang dipakai = **nilai pertama yang terisi**, urut sesuai resep (`kunci` lalu `kunciLain`).
+  Semua kosong → sel kosong, bukan "—" atau 0.
+- Disimpan di resep sebagai `kunciLain` di isi kolom yang sama, jadi tidak ada jenis isi baru dan
+  Word tetap menerima sel biasa.
+- **Gabung sama** tetap bekerja sesudahnya: nama program yang sama di beberapa baris indikator
+  ditarik jadi satu sel — persis bentuk tabel pada laporan.
+- Berganti sumber membuang kunci tambahan yang tidak ada di katalog barunya (kunci utama yang
+  hilang melepas tautan kolom itu, seperti sebelumnya). Kolom yang salah satu kuncinya hilang
+  dilaporkan sebagai kolom hilang (§9.2), jadi Masukkan ditahan sampai dipilih lagi.
+- Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14).
 
 ## 7. Perbarui
 
