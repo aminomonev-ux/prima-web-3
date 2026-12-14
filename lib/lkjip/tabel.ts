@@ -237,16 +237,22 @@ const ANGKA_TUNGGAL = /^-?[\d.,]+%?$/;
 
 /**
  * Salinan dari PDF/layar kehilangan tab, jadi sederet angka tiba sebagai SATU sel berjarak spasi
- * ("75,24 75,46 75,68": dilaporkan 2026-12-14, hasilnya satu angka per baris). Dipecah hanya bila
- * SEMUA bagiannya angka — kalimat biasa tetap satu sel.
+ * ("75,24 75,46 75,68": dilaporkan 2026-12-14, hasilnya satu angka per baris).
+ * Label di depan angkanya ikut terpakai sebagai sel pertama ("UHH 75,24 75,46" → "UHH" | "75,24" | "75,46").
+ * Syaratnya ketat supaya kalimat biasa tetap satu sel: minimal DUA angka, angkanya berderet di AKHIR, dan
+ * kata di depannya tidak membawa angka ("Sasaran 2026" tetap utuh; "Naik 5% jadi 75,24 75,46" tak dipecah).
  */
 export function pecahAngkaSpasi(grid: TabelCell[][]): TabelCell[] | null {
   if (grid.length !== 1 || grid[0].length !== 1) return null;
   const teks = (grid[0][0].v ?? '').trim();
   if (!teks || /[\t\n]/.test(teks)) return null;
   const bagian = teks.split(/\s+/);
-  if (bagian.length < 2 || !bagian.every(b => ANGKA_TUNGGAL.test(b))) return null;
-  return bagian.map(v => ({ v }));
+  const awalAngka = bagian.findIndex(b => ANGKA_TUNGGAL.test(b));
+  if (awalAngka < 0) return null;
+  const angka = bagian.slice(awalAngka), kepala = bagian.slice(0, awalAngka);
+  if (angka.length < 2 || !angka.every(b => ANGKA_TUNGGAL.test(b))) return null;
+  if (kepala.some(k => /\d/.test(k))) return null;
+  return [...(kepala.length ? [kepala.join(' ')] : []), ...angka].map(v => ({ v }));
 }
 
 /**

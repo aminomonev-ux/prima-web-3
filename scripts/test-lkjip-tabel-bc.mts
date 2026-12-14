@@ -323,6 +323,13 @@ ok('J9 satu sel berjarak spasi dipecah jadi sederet angka (salinan PDF)', !!spas
 ok('J10 kalimat biasa & sel tunggal tidak dipecah', pecahAngkaSpasi([[sel('Kantor Wilayah Provinsi')]]) === null
   && pecahAngkaSpasi([[sel('75,24')]]) === null && pecahAngkaSpasi([[sel('75,24 75,46'), sel('x')]]) === null
   && pecahAngkaSpasi([baris('75,24 75,46'), baris('x')]) === null)
+// Pemakai 2026-12-14: baris PDF bercampur label + angka.
+const campur = pecahAngkaSpasi([[sel('UHH 75,24 75,46 75,68')]])
+ok('J12 label di depan angka ikut jadi sel pertama', !!campur && campur.map(c => c.v).join('|') === 'UHH|75,24|75,46|75,68')
+ok('J13 kalimat tetap utuh: satu angka saja, angka di tengah, atau kata sesudah angka',
+  pecahAngkaSpasi([[sel('Sasaran 2026')]]) === null
+  && pecahAngkaSpasi([[sel('Naik 5% jadi 75,24 75,46')]]) === null
+  && pecahAngkaSpasi([[sel('UHH 75,24 75,46 selesai')]]) === null)
 ok('J11 satu sel berkalimat tidak diulang ke banyak kolom (dulu jadi dinding teks)',
   nilai(ulangIsi([[sel('75,24 75,46 75,68')]], 1, 3)) === '75,24 75,46 75,68' && nilai(ulangIsi([[sel('T')]], 1, 2)) === 'T|T')
 
