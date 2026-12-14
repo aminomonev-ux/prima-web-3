@@ -504,6 +504,17 @@ ok('P18 editor: daftar tujuan & nomor dari setelan dokumen; Finalisasi memeriksa
   && badan(ec, 'async function finalize()').includes('kumpulkanRujukanPutus(flat.map(f => f.node), new Set(nomorBlok.keys()))')
   && ec.includes("onChange={e => setStyleForm({ ...styleForm, nomorPerBab: e.target.value === '1' })}"))
 ok('P19 Pulihkan versi menjalankan pemetaan grafik DAN narasi', vs.includes('for (const u of [...petakanRujukanGrafik(masuk, sekarang), ...petakanRujukanNarasi(masuk, sekarang)]) {'))
+// Dilaporkan 2026-12-14: dobel-klik masuk menyunting TIDAK memblok kata, dan sel menyusut jadi satu baris selama menyunting
+// (textarea `rows` hanya menghitung baris baru, jadi teks yang membungkus terpotong dan tabel terlihat mengecil).
+ok('P20 dobel-klik memblok satu kata di titik klik; tinggi sel menyunting ikut isinya (tabel tidak mengecil)',
+  te.includes('onDoubleClick={e => mulaiSunting(ri, ci, undefined, { x: e.clientX, y: e.clientY })}')
+  && te.includes('if (kata) n.setSelectionRange(kata[0], kata[1]);')
+  && badan(te, 'function kataDiTitik(').includes('sampai.setEnd(jarak.startContainer, jarak.startOffset);')
+  && badan(te, 'function kataDiTitik(').includes('while (a > 0 && !/\\s/.test(teks[a - 1])) a--;')
+  // Cermin transparan WAJIB bisa ditunjuk: `caretRangeFromPoint` melewati elemen pointer-events:none.
+  && badan(te, 'function kataDiTitik(').includes('opacity:0;pointer-events:auto;')
+  && badan(te, 'const aturTinggiIsi = (t: HTMLTextAreaElement) =>').includes('t.style.height = `${t.scrollHeight}px`;')
+  && te.includes('{ editInputRef.current = n; aturTinggiIsi(n); }') && te.includes('ubahSel(ri, ci, e.target.value); aturTinggiIsi(e.target);'))
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`)
 if (gagal.length) { console.log('Gagal:\n' + gagal.map(g => '  - ' + g).join('\n')); process.exit(1) }

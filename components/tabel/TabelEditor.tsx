@@ -73,7 +73,43 @@ export type TabelEditorHandle = { ubahBentuk: (ubah: (b: BentukEditor) => Bentuk
 
 type TabelP = { judul: string; kolom: string[]; align: TabelAlign[]; colWidths?: number[]; headerRows?: number; rows: TabelCell[][]; tautan?: Tautan; peran?: unknown };
 type Snap = { kolom: string[]; align: TabelAlign[]; colWidths: number[]; headerRows: number; rows: TabelCell[][]; atur: AturTabel; peran: Record<string, number> };
-type Sunting = { r: number; c: number; awal: string; ganti: boolean };
+type Titik = { x: number; y: number };
+type Sunting = { r: number; c: number; awal: string; ganti: boolean; titik?: Titik };
+
+/** Tinggi textarea ikut isinya. `rows` hanya menghitung baris baru, jadi sel bertakik panjang tampil terpotong
+ *  dan barisnya MENYUSUT selama menyunting (dilaporkan 2026-12-14: dobel-klik membuat tabel terlihat mengecil). */
+const aturTinggiIsi = (t: HTMLTextAreaElement) => {
+  t.style.height = 'auto';
+  t.style.height = `${t.scrollHeight}px`;
+};
+
+/** Kata di bawah titik klik — dobel-klik = satu kata terblok, seperti Excel. Textarea tak punya API titik→offset,
+ *  jadi isi sel dicerminkan ke div sebentuk lalu karakternya dibaca lewat `caretRangeFromPoint`. */
+function kataDiTitik(t: HTMLTextAreaElement, x: number, y: number): [number, number] | null {
+  const cs = getComputedStyle(t), r = t.getBoundingClientRect();
+  const cermin = document.createElement('div');
+  cermin.textContent = t.value;
+  cermin.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;box-sizing:${cs.boxSizing};`
+    + `font:${cs.font};line-height:${cs.lineHeight};letter-spacing:${cs.letterSpacing};padding:${cs.padding};`
+    // pointer-events WAJIB auto: `caretRangeFromPoint` melewati elemen yang tak bisa ditunjuk, jadi cermin
+    // transparan yang tak menangkap klik akan mengembalikan TEXTAREA-nya sendiri, bukan posisi teks.
+    + 'white-space:pre-wrap;overflow-wrap:break-word;opacity:0;pointer-events:auto;z-index:2147483647;';
+  document.body.appendChild(cermin);
+  try {
+    const jarak = document.caretRangeFromPoint?.(x, y);
+    if (!jarak || !cermin.contains(jarak.startContainer)) return null;
+    const sampai = document.createRange();
+    sampai.selectNodeContents(cermin);
+    sampai.setEnd(jarak.startContainer, jarak.startOffset);
+    const i = sampai.toString().length, teks = t.value;
+    let a = i, b = i;
+    while (a > 0 && !/\s/.test(teks[a - 1])) a--;
+    while (b < teks.length && !/\s/.test(teks[b])) b++;
+    return a < b ? [a, b] : null;
+  } finally {
+    cermin.remove();
+  }
+}
 
 const PESAN_BADAN = 'Badan tabel tertaut mengikuti sumbernya — klik kanan untuk sisip baris tangan atau sembunyikan baris, ubah lewat Atur Bentuk, atau Lepas Tautan untuk menyunting bebas.';
 const PESAN_KOLOM_TAUT = 'Kolom tabel tertaut diatur lewat Atur Bentuk.';
@@ -246,13 +282,13 @@ export default function TabelEditor({
     setRows(r => r.map((row, i) => i === ri ? row.map((c, j) => (j === ci ? { ...c, v: nilaiKetikan(c, c.v) } : c)) : row));
 
   // ── Menyunting (F2 / dobel-klik / langsung mengetik) ──────────────────────────
-  const mulaiSunting = (r: number, c: number, ketikan?: string) => {
+  const mulaiSunting = (r: number, c: number, ketikan?: string, titik?: Titik) => {
     if (readOnly || !rows[r]?.[c] || rows[r][c].h) return;
     if (terkunci(r, c)) { toast.info(PESAN_BADAN, { id: 'badan-terkunci' }); return; }
     if (diNomor(r, c)) { toast.info(PESAN_NOMOR, { id: 'kolom-nomor' }); return; }
     pushHist();
     if (ketikan !== undefined && !ubahSel(r, c, ketikan)) return;
-    pakaiSunting({ r, c, awal: rows[r][c].v, ganti: ketikan !== undefined });
+    pakaiSunting({ r, c, awal: rows[r][c].v, ganti: ketikan !== undefined, titik });
   };
   const selesaiSunting = (arah?: { dr: number; dc: number }) => {
     const s = suntingRef.current;
@@ -1310,11 +1346,18 @@ export default function TabelEditor({
                         onMouseDown={e => onSelDown(ri, ci, e)}
                         onContextMenu={e => bukaMenu(e, () => pil.keSel(ri, ci), diPilih(ri, ci))}
                         onMouseEnter={() => (isi ? seretIsi(ri, ci) : pil.seretSel(ri, ci))}
-                        onDoubleClick={() => mulaiSunting(ri, ci)}>
+                        onDoubleClick={e => mulaiSunting(ri, ci, undefined, { x: e.clientX, y: e.clientY })}>
                         {sedang ? (
                           <textarea autoFocus value={cell.v} style={gaya} className="lk-sel-edit" rows={Math.max(1, cell.v.split('\n').length)}
-                            ref={n => { if (n) editInputRef.current = n; }}
-                            onFocus={e => { const n = e.currentTarget; const p = n.value.length; n.setSelectionRange(p, p); }}
+                            ref={n => { if (n) { editInputRef.current = n; aturTinggiIsi(n); } }}
+                            onFocus={e => {
+                              const n = e.currentTarget;
+                              const titik = suntingRef.current?.titik;
+                              const kata = titik ? kataDiTitik(n, titik.x, titik.y) : null;
+                              if (kata) n.setSelectionRange(kata[0], kata[1]);
+                              else { const p = n.value.length; n.setSelectionRange(p, p); }
+                              aturTinggiIsi(n);
+                            }}
                             onKeyDown={e => {
                               e.stopPropagation();
                               if (e.key === 'Enter' && e.altKey) { e.preventDefault(); sisipGantiBaris(e.currentTarget, ri, ci); }
@@ -1329,7 +1372,7 @@ export default function TabelEditor({
                               else if (sunting?.ganti && ARAH[e.key] && !e.shiftKey) { e.preventDefault(); selesaiSunting(ARAH[e.key]); }
                             }}
                             onBlur={() => selesaiSunting()}
-                            onChange={e => ubahSel(ri, ci, e.target.value)} />
+                            onChange={e => { ubahSel(ri, ci, e.target.value); aturTinggiIsi(e.target); }} />
                         ) : (
                           <div className={`lk-sel-isi${ef.rot ? ' tegak' : ''}`} style={gaya}>{tampil}</div>
                         )}
