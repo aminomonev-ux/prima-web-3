@@ -413,6 +413,8 @@ const MARK_KUAS = ['bold', 'italic', 'underline', 'strike', 'superscript', 'subs
 const KUNCI_SPASI_NODE = ['spSebelum', 'spSesudah', 'spBaris'] as const;
 const KUNCI_INDEN_NODE = ['indKiri', 'indKanan', 'indPertama'] as const;
 type NilaiNode = Record<string, unknown>;
+/** Daftar sumber kuas (gaya & susunan akar), cukup untuk membuat daftar baru yang menyambungnya. */
+export interface DaftarKuas { gaya: KodeGaya; susunan: unknown }
 /** JSON, bukan simpul ProseMirror: kuas berpindah antar-blok, dan tiap editor punya objek skema sendiri. */
 export interface FormatKuas {
   marks: { type: string; attrs?: NilaiNode }[];
@@ -421,6 +423,8 @@ export interface FormatKuas {
   spasi: NilaiNode;
   /** `null` = sumbernya paragraf pertama butir: indent-nya milik tingkat daftar, tidak ikut dibawa. */
   inden: NilaiNode | null;
+  /** `null` = sumber di luar daftar: kuas tidak membuat nomor di tujuan. */
+  daftar?: DaftarKuas | null;
 }
 const pilihAttr = (n: PMNode, kunci: readonly string[]): NilaiNode => Object.fromEntries(kunci.map(k => [k, n.attrs[k] ?? null]));
 
@@ -437,12 +441,16 @@ export function ambilFormat(state: EditorState): FormatKuas {
   }
   const blok = $from.parent;
   const butirPertama = $from.depth >= 2 && $from.node(-1).type.name === 'listItem' && $from.index(-1) === 0;
+  const pos = posisiDaftar($from);
   return {
     marks: marks.filter(m => (MARK_KUAS as readonly string[]).includes(m.type.name)).map(m => ({ type: m.type.name, ...(Object.keys(m.attrs).length ? { attrs: { ...m.attrs } } : {}) })),
     level: blok.type.name === 'heading' ? Number(blok.attrs.level) : null,
     textAlign: blok.attrs.textAlign ?? null,
     spasi: pilihAttr(butirPertama ? $from.node(-1) : blok, KUNCI_SPASI_NODE),
     inden: butirPertama ? null : pilihAttr(blok, KUNCI_INDEN_NODE),
+    // Word menyalin penomoran bersama format paragraf, jadi kuas dari "d." ke paragraf polos menghasilkan "e.".
+    // Yang dibawa hanya akarnya (gaya + susunan); nomornya sendiri dihitung `mulaiDaftarBlok` di tujuan.
+    daftar: pos && blok.type.name !== 'heading' ? { gaya: gayaNode(pos.akar), susunan: pos.akar.attrs.susunan ?? null } : null,
   };
 }
 
@@ -450,7 +458,8 @@ export function ambilFormat(state: EditorState): FormatKuas {
  * Format huruf mengenai teks terpilih; tanpa pilihan, kata di kursor. Format paragraf mengenai paragraf yang
  * SELURUH teksnya terpilih, ATAU paragraf di kursor saat pilihan kosong (Word: klik dengan kuas = paragrafnya).
  * Menyeret sebagian paragraf tetap tidak mengubah perataan paragraf itu.
- * Daftar sengaja tidak ikut: format daftar milik pohonnya (`samakanPohon`), bukan milik paragraf.
+ * Daftar yang SUDAH ada tidak diubah susunannya (`samakanPohon` yang punya daftar): format daftar milik pohonnya.
+ * Yang dibuat hanya daftar untuk paragraf polos, dan ia menyambung daftar sumbernya seperti Word (`lanjut`).
  */
 export const terapkanFormat = (f: FormatKuas): Perintah => (state, dispatch) => {
   const { selection: { from, to, empty, $from }, doc, schema } = state;
@@ -461,6 +470,7 @@ export const terapkanFormat = (f: FormatKuas): Perintah => (state, dispatch) => 
     b = $from.start() + y;
   }
   const tr = state.tr;
+  const jadiDaftar: number[] = [];
   const marksBaru = f.marks.flatMap(m => (schema.marks[m.type] ? [schema.marks[m.type].create(m.attrs)] : []));
   if (a < b) {
     for (const nama of MARK_KUAS) if (schema.marks[nama]) tr.removeMark(a, b, schema.marks[nama]);
@@ -481,9 +491,24 @@ export const terapkanFormat = (f: FormatKuas): Perintah => (state, dispatch) => 
     const attrs = { ...n.attrs, textAlign: f.textAlign, ...f.spasi, ...(f.inden ?? {}) };
     if (induk?.type.name !== 'doc') tr.setNodeMarkup(pos, undefined, attrs);
     else if (f.level !== null) tr.setNodeMarkup(pos, schema.nodes.heading, { ...attrs, level: f.level });
-    else tr.setNodeMarkup(pos, schema.nodes.paragraph, attrs);
+    else {
+      tr.setNodeMarkup(pos, schema.nodes.paragraph, attrs);
+      if (f.daftar && n.type.name === 'paragraph') jadiDaftar.push(pos);
+    }
     return false;
   });
+  // Paragraf polos yang disapu menjadi butir yang MENYAMBUNG daftar sumber (`data-lanjut`), jadi "d." yang disapu ke
+  // "Landasan Hukum" di bawahnya menghasilkan "e." — tanpa memindahkan paragraf itu ke dalam daftar sumbernya.
+  const d = f.daftar;
+  if (d) {
+    const tipe = adalahBullet(d.gaya) ? schema.nodes.bulletList : schema.nodes.orderedList;
+    const attrs = adalahBullet(d.gaya) ? { gaya: d.gaya } : { gaya: d.gaya, susunan: d.susunan, lanjut: true, start: 1 };
+    // Terbalik: membungkus menambah ukuran dokumen, jadi posisi sesudahnya (yang belum digeser) tetap sah.
+    for (const pos of jadiDaftar.reverse()) {
+      const range = tr.doc.resolve(pos + 1).blockRange();
+      if (range) wrapRangeInList(tr, range, tipe, attrs);
+    }
+  }
   // Paragraf kosong: tak ada teks untuk diberi tanda, jadi ketikan berikutnya yang memakainya.
   if (empty && a === b) tr.setStoredMarks(marksBaru);
   if (tr.docChanged || (empty && a === b)) dispatch?.(tr);

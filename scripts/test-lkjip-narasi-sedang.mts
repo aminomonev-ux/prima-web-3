@@ -21,11 +21,11 @@ import { narasiToXml, rakitDocx } from '../lib/lkjip/docgen'
 import { bacaDocxLkjip } from '../lib/lkjip/impor-word'
 import { susunNarasi } from '../lib/lkjip/susun-daftar'
 import { tempelDariWord } from '../lib/lkjip/tempel-word'
-import { lanjutanDaftar } from '../lib/lkjip/lanjut-daftar'
+import { lanjutanDaftar, mulaiDaftarBlok } from '../lib/lkjip/lanjut-daftar'
 import { cssGayaDaftar } from '../lib/lkjip/gaya-daftar'
 import type { BlockNode, SectionNode } from '../lib/lkjip/numbering'
 import {
-  ambilFormat, dalamLanjutan, enterLanjutan, hapusFormat, posisiDaftar, sasaranParagraf, simpananInden, simpananSpasi, sisipTab, tekanTab, terapkanFormat, type Perintah,
+  akarBlokDari, ambilFormat, dalamLanjutan, enterLanjutan, hapusFormat, posisiDaftar, sasaranParagraf, simpananInden, simpananSpasi, sisipTab, tekanTab, terapkanFormat, type Perintah,
 } from '../lib/lkjip/perintah-narasi'
 import { GayaDaftar, SpasiParagraf, Stabilo, Subskrip, Superskrip, TabNarasi, pecahTab } from '../lib/lkjip/ekstensi-narasi'
 
@@ -267,7 +267,10 @@ ok('D45 paragraf kedua butir: indent & spasi ke paragraf itu', k10.s.doc.child(1
 const fButir = ambilFormat(stateDi(dBut, 'Butir'))
 ok('D46 sumber butir: spasi dari butir, indent tak dibawa', fButir.spasi.spSesudah === 60 && fButir.inden === null)
 const k11 = jalan(statePilih(dBut, 'p', 'p'), terapkanFormat(fButir))
-ok('D47 sumber butir ke paragraf: indent tujuan tetap', k11.s.doc.child(0).attrs.indKiri === 360 && k11.s.doc.child(0).attrs.spSesudah === 60)
+// Kuas dari butir kini ikut membawa penomoran (cara Word): paragraf tujuan menjadi butir, indent miliknya tetap.
+const k11Atas = k11.s.doc.child(0)
+const k11Par = k11Atas.type.name === 'orderedList' ? k11Atas.firstChild!.firstChild! : k11Atas
+ok('D47 sumber butir ke paragraf: indent tujuan tetap, parasnya ikut jadi butir', k11Par.attrs.indKiri === 360 && k11Par.attrs.spSesudah === 60 && k11Atas.type.name === 'orderedList', bentuk(k11.s.doc))
 const k11b = jalan(stateDi(dBut, 'Butir'), terapkanFormat(ambilFormat(stateDi(dBut, 'p'))))
 const liK11b = k11b.s.doc.child(1).firstChild!
 ok('D47b klik tanpa pilihan di butir: perataan & spasi paragraf ikut, indent tingkat tetap', liK11b.firstChild!.attrs.textAlign === 'center' && liK11b.attrs.spBaris === 480 && liK11b.attrs.indKiri === 1000 && liK11b.firstChild!.attrs.indKiri === null)
@@ -282,6 +285,27 @@ ok('D49 simpul tab di pilihan tetap ada', tabDi(k12.s.doc) === 1 && k12.s.doc.fi
 const k13 = jalan(statePilih(dokPolos, 'satu', 'satu'), terapkanFormat({ marks: [{ type: 'markTakAda' }], level: null, textAlign: null, spasi: {}, inden: null }))
 ok('D50 tanda yang tak dikenal skema diabaikan', k13.r === true && bentuk(k13.s.doc) === bentuk(dokPolos))
 ok('D51 posisi daftar di paragraf kedua tetap terbaca (menu daftar berlaku)', posisiDaftar(stateDi(dLanj, 'Penjelas').selection.$from)?.kedalaman === 1)
+
+// Kuas membawa penomoran (cara Word): paragraf polos jadi butir yang MENYAMBUNG daftar sumber.
+const dKuasDaftar = dok(OL(LI('A'), LI('B'), LI('C'), LI('D')), P('Landasan Hukum'))
+const fDaftar = ambilFormat(stateDi(dKuasDaftar, 'D'))
+ok('D52 ambil dari butir: gaya daftar sumber ikut terbawa', fDaftar.daftar?.gaya === '1.', String(fDaftar.daftar?.gaya))
+const k14 = jalan(stateDi(dKuasDaftar, 'Hukum'), terapkanFormat(fDaftar))
+const akarK14 = k14.s.doc.child(1)
+ok('D53 paragraf polos jadi butir, teks tetap, daftar sumber utuh', bentuk(k14.s.doc) === 'doc(ol(li(p(A))li(p(B))li(p(C))li(p(D)))ol(li(p(Landasan Hukum))))', bentuk(k14.s.doc))
+ok('D54 daftar baru menyambung (lanjut), bukan mulai dari 1', akarK14.attrs.lanjut === true && akarK14.attrs.start === 1 && akarK14.attrs.gaya === '1.')
+const mulaiK14 = mulaiDaftarBlok(akarBlokDari(k14.s.doc).akar, undefined, false)
+ok('D55 nomor sesudah disapu = nomor berikut daftar sumber (d. → e.)', mulaiK14.join() === '1,5', mulaiK14.join())
+const dKuasBullet = dok({ type: 'bulletList', attrs: { gaya: '•' }, content: [LI('bulatan')] }, P('Polos'))
+const k15 = jalan(stateDi(dKuasBullet, 'Polos'), terapkanFormat(ambilFormat(stateDi(dKuasBullet, 'bulatan'))))
+ok('D56 sumber bullet: tujuan jadi bullet, tanpa sambungan nomor', k15.s.doc.child(1).type.name === 'bulletList' && k15.s.doc.child(1).attrs.gaya === '•' && k15.s.doc.child(1).attrs.lanjut === null && bentuk(k15.s.doc) === 'doc(bulletList(li(p(bulatan)))bulletList(li(p(Polos))))', bentuk(k15.s.doc))
+const dDuaPolos = dok(OL(LI('A'), LI('B')), P('Satu'), P('Dua'))
+const k16 = jalan(statePilih(dDuaPolos, 'Satu', 'Dua'), terapkanFormat(ambilFormat(stateDi(dDuaPolos, 'B'))))
+ok('D57 dua paragraf terpilih: keduanya jadi butir, nomornya berurutan', bentuk(k16.s.doc) === 'doc(ol(li(p(A))li(p(B)))ol(li(p(Satu)))ol(li(p(Dua))))' && mulaiDaftarBlok(akarBlokDari(k16.s.doc).akar, undefined, false).join() === '1,3,4', bentuk(k16.s.doc))
+const dSudahButir = dok(OL(LI('A'), LI('B')), OL(LI('x')))
+const k17 = jalan(stateDi(dSudahButir, 'x'), terapkanFormat(ambilFormat(stateDi(dSudahButir, 'A'))))
+ok('D58 butir yang sudah ada tidak digabung/digeser: susunan daftar tetap', bentuk(k17.s.doc) === 'doc(ol(li(p(A))li(p(B)))ol(li(p(x))))', bentuk(k17.s.doc))
+ok('D59 sumber paragraf polos: tujuan tidak dinomori', ambilFormat(stateDi(dokPolos, 'satu')).daftar === null)
 
 // ─── E. Impor Word ────────────────────────────────────────────────────────────
 console.log('\nE. Impor Word')
