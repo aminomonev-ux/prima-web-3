@@ -22,7 +22,7 @@ import PrimaButton from '@/components/ui/PrimaButton';
 import DeleteIcon from '@/components/ui/DeleteIcon';
 import { confirmDialog, pilihDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import {
-  normalizeRows, sanitizeRows, mergeCells, unmergeAt, pasteRange, rangeToTSV, parseTSV, displayValue, colLabel,
+  normalizeRows, sanitizeRows, mergeCells, unmergeAt, pasteRange, ulangIsi, rangeToTSV, parseTSV, displayValue, colLabel,
   selGalat, daftarSelGalat, nilaiKetikan, pastikanKepalaSel, namaKolomDariKepala, sisipBaris, hapusBaris, sisipKolom, hapusKolom,
   kosongkanBlok, tanpaFormat, teksDiBaris, ubahJumlahKepala, paskanKeKertas, pxKeCm, cmKePx, tinggiBaris, aturTinggiBaris, jepitTinggiBaris, TINGGI_BARIS_MIN, TINGGI_BARIS_MAKS,
   bacaAtur, gayaSel, selBergaya, nomorUlang, ratakanLebar, blokKeHtml, selSalinan, perluPetunjukLebar, asalSel, sisipBarisBaru, lebarKertasPx, DXA_PER_PX, posisiBarisBaru,
@@ -634,8 +634,11 @@ export default function TabelEditor({
   const doCut = () => { doCopy(true); if (!readOnly) kosongkan(); };
 
   /** Tempel nilai saja (Ctrl+Shift+V): format sel TUJUAN tetap. Di badan tertaut hanya kolom isian tangan, tanpa rumus. */
-  function tempelNilaiDari(nilai: string[][]) {
-    if (!rect || readOnly || !nilai.length) return;
+  function tempelNilaiDari(nilaiAwal: string[][]) {
+    if (!rect || readOnly || !nilaiAwal.length) return;
+    // Satu nilai yang ditempel ke blok terpilih mengisi seluruh blok (cara Excel).
+    const nilai = ulangIsi(nilaiAwal.map(r => r.map(v => ({ v } as TabelCell))), rect.r2 - rect.r1 + 1, rect.c2 - rect.c1 + 1)
+      .map(r => r.map(c => c.v));
     const lebar = Math.max(...nilai.map(r => r.length));
     if (rect.c1 + lebar > ncol) toast.info(`${rect.c1 + lebar - ncol} kolom terakhir tempelan tidak muat — tabel ini ${ncol} kolom.`);
     const muatBaris = Math.max(0, BATAS_BARIS_TABEL - rect.r1);
@@ -652,8 +655,10 @@ export default function TabelEditor({
     setRows(hasil);
     if (ditahan) toast.info(terkait ? `${ditahan} sel dilewati — ${PESAN_BADAN}` : `${ditahan} sel kolom No. dilewati — nomornya diisi otomatis.`, { id: 'badan-terkunci' });
   }
-  async function tempel(grid: TabelCell[][]) {
-    if (!rect || readOnly || !grid.length) return;
+  async function tempel(masuk: TabelCell[][]) {
+    if (!rect || readOnly || !masuk.length) return;
+    // "T" yang ditempel ke dua kolom terpilih mengisi keduanya, bukan cuma sel pertama (cara Excel).
+    const grid = ulangIsi(masuk, rect.r2 - rect.r1 + 1, rect.c2 - rect.c1 + 1);
     // Badan tertaut: hanya nilai ke kolom isian tangan (§6) — format & gabungan di sana tertimpa tiap Perbarui.
     if (rectBadan) {
       const kolomTempel = Array.from({ length: Math.max(...grid.map(r => r.length)) }, (_, j) => rect.c1 + j);

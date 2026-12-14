@@ -206,6 +206,7 @@ Ini yang membuat kepala 2–3 baris rapi dengan satu klik, tanpa menggabung kolo
 - **Ctrl+Shift+V = tempel nilai saja**, tanpa format.
 - Tempelan lebih lebar dari tabel → ditawari tambah kolom sampai batas 12, sisanya **disebut** (T6).
 - Tahap C: tempel dari Excel **lengkap dengan gabungan & tebal** (membaca `text/html` clipboard).
+- **Tempelan lebih kecil dari blok terpilih diulang penuh blok itu** (`ulangIsi`, cara Excel, 2026-12-14): satu "T" yang ditempel ke dua kolom terpilih mengisi **keduanya**. Hanya bila ukuran blok kelipatan tempelan dan tempelannya muat; lima kolom dari Excel ke lima kolom tetap lima kolom, tidak dipotong atau digandakan. Tempelan bergabungan tidak diulang.
 
 ### 5.7 Isi-seret (fill handle)
 

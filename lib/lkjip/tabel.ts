@@ -234,6 +234,31 @@ export function pasteRange(rows: TabelCell[][], r1: number, c1: number, clip: Ta
 }
 
 /**
+ * Tempelan yang LEBIH KECIL dari blok tujuan diulang sampai blok itu penuh — cara Excel: satu "T" yang
+ditempel ke dua kolom terpilih mengisi keduanya (dilaporkan 2026-12-14: dulu cuma sel pertama terisi).
+Hanya bila ukuran blok KELIPATAN tempelan; selain itu tempelan dibiarkan sebesar aslinya, jadi tempelan
+lima kolom dari Excel tidak dipotong atau digandakan. Gabungan tidak diulang (hasilnya tak masuk akal).
+ */
+export function ulangIsi(grid: TabelCell[][], baris: number, kolom: number): TabelCell[][] {
+  const h = grid.length, w = Math.max(0, ...grid.map(r => r.length));
+  if (!h || !w) return grid;
+  if (grid.some(r => r.some(c => c.h || (c.cs ?? 1) > 1 || (c.rs ?? 1) > 1))) return grid;
+  // Hanya blok yang MUAT di pilihan: tempelan 2 baris ke pilihan 1 baris tetap 2 baris (cara Excel).
+  if (h > baris || w > kolom) return grid;
+  const kr = baris > h && baris % h === 0 ? baris / h : 1;
+  const kc = kolom > w && kolom % w === 0 ? kolom / w : 1;
+  if (kr === 1 && kc === 1) return grid;
+  const out: TabelCell[][] = [];
+  for (let i = 0; i < h * kr; i++) {
+    const asal = grid[i % h];
+    const barisBaru: TabelCell[] = [];
+    for (let j = 0; j < w * kc; j++) barisBaru.push({ ...asal[j % w] });
+    out.push(barisBaru);
+  }
+  return out;
+}
+
+/**
  * TSV ala Excel: sel berisi tab/baris baru (Alt+Enter) atau berawalan kutip dibungkus "…" dan kutipnya
  * digandakan — dulu baris barunya diganti spasi, jadi isi sel bertingkat rusak saat disalin.
  */

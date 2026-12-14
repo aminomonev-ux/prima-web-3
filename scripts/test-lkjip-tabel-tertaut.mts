@@ -543,7 +543,8 @@ const zT = TabelPayloadSchema.safeParse({ ...payloadT, tautan: tSinkron })
 ok('L10 skema menyimpan isian tangan (tidak dibuang Zod)', zT.success && JSON.stringify(nilaiTangan(zT.data.tautan as Tautan)) === JSON.stringify(nilaiTangan(tSinkron)))
 ok('L11 jumlahIsianTangan', jumlahIsianTangan(kolomT[1]) === 2 && jumlahIsianTangan(kolomT[0]) === 0 && jumlahIsianTangan(null) === 0)
 ok('L12 editor: kolom tangan menolak rumus (nomor baris bergeser tiap Perbarui)',
-  tabelEd.includes("if (diBadan(r) && kolomTangan.has(c) && v.trimStart().startsWith('=')) {") && tabelEd.includes('onChange={e => ubahSel(ri, ci, e.target.value)} />'))
+  tabelEd.includes("if (diBadan(r) && kolomTangan.has(c) && v.trimStart().startsWith('=')) {")
+  && tabelEd.includes('onChange={e => { ubahSel(ri, ci, e.target.value); aturTinggiIsi(e.target); }} />'))
 ok('L13 modal: opsi isian tangan + tanya dulu sebelum isian terbuang',
   modal.includes('<option value="tangan">') && modal.includes('if (tanganHilang > 0 && !(await confirmDialog({'))
 

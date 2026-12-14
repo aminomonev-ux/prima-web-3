@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import PizZip from 'pizzip'
 import {
   normalizeCell, extractRange, tanpaFormat, rangeToTSV, parseTSV, geserRumusRelatif, deretIsi, isiSeret,
-  nilaiAngkaSel, ringkasBlok, autoJumlah, tempelFormat, nilaiSaja, tempelNilai, htmlKeSel, angkaDariTempelan, angkaInggrisKeId, pasteRange,
+  nilaiAngkaSel, ringkasBlok, autoJumlah, tempelFormat, nilaiSaja, tempelNilai, htmlKeSel, angkaDariTempelan, angkaInggrisKeId, pasteRange, ulangIsi,
   ambilBlok, lepasGabunganDi, urutkanBlok, cariSel, gantiSemua, gantiDiSel, kepalaBertingkat, blokKeHtml, displayValue, sanitizeRows,
   formatSel, type TabelCell,
 } from '../lib/lkjip/tabel'
@@ -306,6 +306,17 @@ ok('J2 gabungan dari tempelan ikut', pj2[0][0].cs === 2 && pj2[0][1].h === true 
 const ab = ambilBlok(sanitizeRows([[sel('A', { cs: 3, rs: 2 }), sel(''), sel('')], baris('', '', ''), baris('x', 'y', 'z')], 3), { r1: 0, c1: 0, r2: 1, c2: 1 })
 ok('J3 salin internal membawa gabungan, dipangkas ke tepi blok', ab[0][0].cs === 2 && ab[0][0].rs === 2 && ab[1][1].h === true && ab.length === 2 && ab[0].length === 2)
 ok('J4 lepasGabunganDi tanpa gabungan = larik yang sama (tanpa salinan)', (() => { const r = [baris('a')]; return lepasGabunganDi(r, { r1: 0, c1: 0, r2: 0, c2: 0 }, 1) === r })())
+// Pemakai 2026-12-14: satu "T" dari Excel disalin, dua kolom dipilih, Ctrl+V → dulu cuma kolom pertama terisi.
+const satuT = [[sel('T')]]
+ok('J5 satu sel ditempel ke blok 1×2 mengisi KEDUA kolom (cara Excel)', nilai(ulangIsi(satuT, 1, 2)) === 'T|T')
+ok('J6 blok 2×2 diulang untuk pilihan 2×4', nilai(ulangIsi([baris('T', 'U')], 2, 4)) === 'T|U|T|U / T|U|T|U')
+ok('J7 tempelan 5 kolom dari Excel tidak dipotong & tidak digandakan bila pilihan tidak berkelipatan',
+  nilai(ulangIsi([baris('2025', '2026', '2027', '2028', '2029')], 1, 3)) === '2025|2026|2027|2028|2029'
+  && nilai(ulangIsi([baris('a', 'b', 'c')], 1, 5)) === 'a|b|c')
+const gabung = sanitizeRows([[sel('A', { cs: 2 }), sel('')]], 2)
+ok('J8 tempelan lebih besar dari pilihan & tempelan bergabungan dibiarkan apa adanya',
+  nilai(ulangIsi([baris('A'), baris('B')], 1, 2)) === 'A / B'
+  && ulangIsi(gabung, 1, 4) === gabung && ulangIsi(gabung, 1, 2)[0][0].cs === 2)
 
 // ─── K. Urutkan ───────────────────────────────────────────────────────────────
 console.log('\nK. Urutkan blok')
