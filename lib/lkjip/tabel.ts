@@ -233,6 +233,22 @@ export function pasteRange(rows: TabelCell[][], r1: number, c1: number, clip: Ta
   return sanitizeRows(next, ncol);
 }
 
+const ANGKA_TUNGGAL = /^-?[\d.,]+%?$/;
+
+/**
+ * Salinan dari PDF/layar kehilangan tab, jadi sederet angka tiba sebagai SATU sel berjarak spasi
+ * ("75,24 75,46 75,68": dilaporkan 2026-12-14, hasilnya satu angka per baris). Dipecah hanya bila
+ * SEMUA bagiannya angka — kalimat biasa tetap satu sel.
+ */
+export function pecahAngkaSpasi(grid: TabelCell[][]): TabelCell[] | null {
+  if (grid.length !== 1 || grid[0].length !== 1) return null;
+  const teks = (grid[0][0].v ?? '').trim();
+  if (!teks || /[\t\n]/.test(teks)) return null;
+  const bagian = teks.split(/\s+/);
+  if (bagian.length < 2 || !bagian.every(b => ANGKA_TUNGGAL.test(b))) return null;
+  return bagian.map(v => ({ v }));
+}
+
 /**
  * Tempelan yang LEBIH KECIL dari blok tujuan diulang sampai blok itu penuh — cara Excel: satu "T" yang
 ditempel ke dua kolom terpilih mengisi keduanya (dilaporkan 2026-12-14: dulu cuma sel pertama terisi).
@@ -243,6 +259,8 @@ export function ulangIsi(grid: TabelCell[][], baris: number, kolom: number): Tab
   const h = grid.length, w = Math.max(0, ...grid.map(r => r.length));
   if (!h || !w) return grid;
   if (grid.some(r => r.some(c => c.h || (c.cs ?? 1) > 1 || (c.rs ?? 1) > 1))) return grid;
+  // Sel tunggal berisi kalimat panjang diulang jadi dinding teks — bukan yang dimaksud siapa pun.
+  if (h === 1 && w === 1 && /\s/.test(grid[0][0].v ?? '')) return grid;
   // Hanya blok yang MUAT di pilihan: tempelan 2 baris ke pilihan 1 baris tetap 2 baris (cara Excel).
   if (h > baris || w > kolom) return grid;
   const kr = baris > h && baris % h === 0 ? baris / h : 1;

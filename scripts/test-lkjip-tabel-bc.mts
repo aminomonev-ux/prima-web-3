@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import PizZip from 'pizzip'
 import {
   normalizeCell, extractRange, tanpaFormat, rangeToTSV, parseTSV, geserRumusRelatif, deretIsi, isiSeret,
-  nilaiAngkaSel, ringkasBlok, autoJumlah, tempelFormat, nilaiSaja, tempelNilai, htmlKeSel, angkaDariTempelan, angkaInggrisKeId, pasteRange, ulangIsi,
+  nilaiAngkaSel, ringkasBlok, autoJumlah, tempelFormat, nilaiSaja, tempelNilai, htmlKeSel, angkaDariTempelan, angkaInggrisKeId, pasteRange, ulangIsi, pecahAngkaSpasi,
   ambilBlok, lepasGabunganDi, urutkanBlok, cariSel, gantiSemua, gantiDiSel, kepalaBertingkat, blokKeHtml, displayValue, sanitizeRows,
   formatSel, type TabelCell,
 } from '../lib/lkjip/tabel'
@@ -317,6 +317,14 @@ const gabung = sanitizeRows([[sel('A', { cs: 2 }), sel('')]], 2)
 ok('J8 tempelan lebih besar dari pilihan & tempelan bergabungan dibiarkan apa adanya',
   nilai(ulangIsi([baris('A'), baris('B')], 1, 2)) === 'A / B'
   && ulangIsi(gabung, 1, 4) === gabung && ulangIsi(gabung, 1, 2)[0][0].cs === 2)
+// Pemakai 2026-12-14: salinan dari PDF kehilangan tab, jadi "75,24 75,46 …" tiba sebagai SATU sel.
+const spasi = pecahAngkaSpasi([[sel('75,24 75,46 75,68 75,90 76,12 76,50')]])
+ok('J9 satu sel berjarak spasi dipecah jadi sederet angka (salinan PDF)', !!spasi && spasi.map(c => c.v).join('|') === '75,24|75,46|75,68|75,90|76,12|76,50')
+ok('J10 kalimat biasa & sel tunggal tidak dipecah', pecahAngkaSpasi([[sel('Kantor Wilayah Provinsi')]]) === null
+  && pecahAngkaSpasi([[sel('75,24')]]) === null && pecahAngkaSpasi([[sel('75,24 75,46'), sel('x')]]) === null
+  && pecahAngkaSpasi([baris('75,24 75,46'), baris('x')]) === null)
+ok('J11 satu sel berkalimat tidak diulang ke banyak kolom (dulu jadi dinding teks)',
+  nilai(ulangIsi([[sel('75,24 75,46 75,68')]], 1, 3)) === '75,24 75,46 75,68' && nilai(ulangIsi([[sel('T')]], 1, 2)) === 'T|T')
 
 // ─── K. Urutkan ───────────────────────────────────────────────────────────────
 console.log('\nK. Urutkan blok')

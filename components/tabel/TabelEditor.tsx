@@ -22,7 +22,7 @@ import PrimaButton from '@/components/ui/PrimaButton';
 import DeleteIcon from '@/components/ui/DeleteIcon';
 import { confirmDialog, pilihDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import {
-  normalizeRows, sanitizeRows, mergeCells, unmergeAt, pasteRange, ulangIsi, rangeToTSV, parseTSV, displayValue, colLabel,
+  normalizeRows, sanitizeRows, mergeCells, unmergeAt, pasteRange, ulangIsi, pecahAngkaSpasi, rangeToTSV, parseTSV, displayValue, colLabel,
   selGalat, daftarSelGalat, nilaiKetikan, pastikanKepalaSel, namaKolomDariKepala, sisipBaris, hapusBaris, sisipKolom, hapusKolom,
   kosongkanBlok, tanpaFormat, teksDiBaris, ubahJumlahKepala, paskanKeKertas, pxKeCm, cmKePx, tinggiBaris, aturTinggiBaris, jepitTinggiBaris, TINGGI_BARIS_MIN, TINGGI_BARIS_MAKS,
   bacaAtur, gayaSel, selBergaya, nomorUlang, ratakanLebar, blokKeHtml, selSalinan, perluPetunjukLebar, asalSel, sisipBarisBaru, lebarKertasPx, DXA_PER_PX, posisiBarisBaru,
@@ -657,8 +657,10 @@ export default function TabelEditor({
   }
   async function tempel(masuk: TabelCell[][]) {
     if (!rect || readOnly || !masuk.length) return;
+    // Salinan dari PDF: sederet angka jadi satu sel berjarak spasi, sedangkan yang dipilih beberapa kolom.
+    const pecah = rect.c2 > rect.c1 ? pecahAngkaSpasi(masuk) : null;
     // "T" yang ditempel ke dua kolom terpilih mengisi keduanya, bukan cuma sel pertama (cara Excel).
-    const grid = ulangIsi(masuk, rect.r2 - rect.r1 + 1, rect.c2 - rect.c1 + 1);
+    const grid = pecah ? [pecah] : ulangIsi(masuk, rect.r2 - rect.r1 + 1, rect.c2 - rect.c1 + 1);
     // Badan tertaut: hanya nilai ke kolom isian tangan (§6) — format & gabungan di sana tertimpa tiap Perbarui.
     if (rectBadan) {
       const kolomTempel = Array.from({ length: Math.max(...grid.map(r => r.length)) }, (_, j) => rect.c1 + j);
