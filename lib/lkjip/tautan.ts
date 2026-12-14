@@ -21,6 +21,13 @@ const INDENT = '    ';
 
 export type JenisKolomSumber = 'teks' | 'angka' | 'rp' | 'persen';
 export interface KolomSumber { kunci: string; label: string; jenis: JenisKolomSumber; grup?: string }
+
+/**
+ * Kolom `no` di SEMUA sumber adalah nomor urut barisnya sendiri. Di LKJIP nomornya dihitung ulang dari
+ * baris yang TAMPIL — memakai nomor sumber apa adanya melompati nomor baris yang disembunyikan
+ * (dilaporkan 2026-12-14: 6 lalu 8). Baris yang nomornya memang kosong (mis. JUMLAH) tetap kosong.
+ */
+export const kolomNomorUrutSumber = (kunci: string): boolean => kunci === 'no';
 export interface BarisSumber {
   /** Identitas yang bertahan lintas Perbarui (baris tersembunyi & ringkasan perubahan bergantung padanya). */
   kunci:  string;
@@ -347,10 +354,14 @@ export function bangunBadan(hasil: HasilTarik, resep: Pick<Tautan, 'kolom' | 'se
     }
   });
   const kunciBaris = tampil.map(x => (x.jenis === 'tangan' ? kunciBarisTangan(x.t.id) : x.b.kunci));
+  const nomorSumber = resep.kolom.map(k => (k.isi.jenis === 'sumber' && kolomNomorUrutSumber(k.isi.kunci)));
+  let nomorBerjalan = 0;
   const rows = tampil.map((x, urut) => {
     if (x.jenis === 'tangan') {
       return resep.kolom.map((k, c): TabelCell => (
-        k.isi.jenis === 'nomor' ? { v: String(urut + 1) } : k.isi.jenis === 'rumus' ? { v: '' } : { v: x.t.sel[c] ?? '' }));
+        k.isi.jenis === 'nomor' ? { v: String(urut + 1) }
+          : nomorSumber[c] ? { v: String(++nomorBerjalan) }
+            : k.isi.jenis === 'rumus' ? { v: '' } : { v: x.t.sel[c] ?? '' }));
     }
     const b = x.b;
     const baris: TabelCell[] = resep.kolom.map(k => {
@@ -359,6 +370,10 @@ export function bangunBadan(hasil: HasilTarik, resep: Pick<Tautan, 'kolom' | 'se
       if (k.isi.jenis === 'tangan') return { v: k.isi.nilai[b.kunci] ?? '' };
       const ks = sumber.get(k.isi.kunci);
       if (!ks) return { v: '' };
+      if (kolomNomorUrutSumber(ks.kunci)) {
+        // Nomor sumber hanya penanda "baris ini bernomor" — angkanya milik urutan baris yang tampil.
+        return String(b.sel[ks.kunci] ?? '').trim() === '' ? { v: '' } : { v: String(++nomorBerjalan) };
+      }
       let sel = selDariNilai(b.sel[ks.kunci], ks.jenis, k.format ?? formatBawaan(ks.jenis), k.desimal);
       // Kolom gabungan (Program/Kegiatan): nilai pertama yang terisi yang dipakai, urut sesuai resep.
       for (const lain of k.isi.kunciLain ?? []) {
@@ -455,7 +470,10 @@ export function bandingPerbarui(
   baru: { rows: TabelCell[][]; kunciBaris: string[] },
   kolom: KolomTaut[] = [],
 ): RingkasPerbarui {
-  const nomor = new Set(kolom.flatMap((k, i) => (k.isi.jenis === 'nomor' ? [i] : [])));
+  // Kolom Nomor urut (jenis `nomor` maupun kolom sumber `no`) tidak dihitung: ia bergeser sendiri
+  // begitu ada baris hilang/disembunyikan, dan "9 sel berubah" untuk itu menyesatkan pembacanya.
+  const nomor = new Set(kolom.flatMap((k, i) => (
+    k.isi.jenis === 'nomor' || (k.isi.jenis === 'sumber' && kolomNomorUrutSumber(k.isi.kunci)) ? [i] : [])));
   const posLama = new Map(lama.kunciBaris.map((k, i) => [k, i]));
   const posBaru = new Map(baru.kunciBaris.map((k, i) => [k, i]));
   let angkaBerubah = 0;

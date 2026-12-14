@@ -17,9 +17,26 @@ export interface TemplatTabel {
   kelompok?:  { judul: string; dari: number; sampai: number }[];
 }
 
-const sumber = (kunci: string, lain: Partial<KolomTaut> = {}): KolomTaut => ({ isi: { jenis: 'sumber', kunci }, ...lain });
+const sumber = (kunci: string, lain: Partial<KolomTaut> & { isiLain?: string[] } = {}): KolomTaut => {
+  const { isiLain, ...sisa } = lain;
+  return { isi: { jenis: 'sumber', kunci, ...(isiLain?.length ? { kunciLain: isiLain } : {}) }, ...sisa };
+};
 
 export const DAFTAR_TEMPLAT: TemplatTabel[] = [
+  {
+    id: 'program-kegiatan-indikator',
+    label: 'Program/Kegiatan · Indikator Kinerja · Target',
+    keterangan: 'Program dan kegiatan dalam SATU kolom (nama yang sama digabung jadi satu sel) · indikator · target tahunan (Renaksi)',
+    sumber: 'renaksi-cetak',
+    setelan: { mode: 'hirarki', levels: { tujuan: false, sasaran: false, program: true, kegiatan: true, 'sub-kegiatan': false } },
+    kolom: [
+      { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomor' } } },
+      // Satu kolom dari dua kolom sumber: tiap baris Renaksi hanya mengisi kolom tingkatnya sendiri.
+      { judul: 'Program/Kegiatan', align: 'left', taut: sumber('program', { gabungSama: true, isiLain: ['kegiatan'] }) },
+      { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+      { judul: 'Target', align: 'right', taut: sumber('tahunan') },
+    ],
+  },
   {
     id: 'pengukuran-kinerja',
     label: 'Pengukuran Kinerja',
