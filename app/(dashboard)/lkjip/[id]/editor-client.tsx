@@ -122,6 +122,9 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
   const [detail, setDetail] = useState<LkjipDetail>(initialDetail);
   const [selectedId, setSelectedId] = useState<number | null>(initialDetail.tree[0]?.id ?? null);
   const [busy, setBusy] = useState(false);
+  // Simpan Versi bisa makan belasan detik (Word + Drive); tanpa tanda di dock orang mengira kliknya tidak masuk.
+  const [versiSibuk, setVersiSibuk] = useState(false);
+  const [versiSelesai, setVersiSelesai] = useState(false);
   const [addModal, setAddModal] = useState<{ parentId: number | null; label: string } | null>(null);
   const [addJudul, setAddJudul] = useState('');
   const [renameModal, setRenameModal] = useState<{ id: number; judul: string } | null>(null);
@@ -354,15 +357,19 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
   }
 
   async function saveVersi() {
+    if (versiSibuk) return;
     setBusy(true);
+    setVersiSibuk(true);
     try {
       const res = await fetch(`/api/lkjip/${detail.id}/versi`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
       const json = await res.json();
       if (!json.ok) { toast.error(json.msg ?? 'Gagal menyimpan versi'); return; }
       const arsip = json.arsip as HasilArsip | undefined;
       (arsipLengkap(arsip) ? toast.success : toast.warning)(`Versi ${json.versi_no} tersimpan${arsip ? ` · ${ringkasArsip(arsip)}` : ''}`);
+      setVersiSelesai(true);
+      setTimeout(() => setVersiSelesai(false), 2600);
     } catch { toast.error('Gagal terhubung ke server'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setVersiSibuk(false); }
   }
 
   async function openHistory() {
@@ -537,7 +544,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
         { icon: <HelpCircle size={17} />, label: 'Panduan', onClick: () => setPanduanOpen(true) },
       ]
     : [
-        { icon: <Save size={17} />, label: 'Simpan Versi', onClick: () => void saveVersi() },
+        { icon: <Save size={17} />, label: 'Simpan Versi', sibuk: versiSibuk ? 'Menyimpan…' : undefined, selesai: versiSelesai ? 'Tersimpan' : undefined, onClick: () => void saveVersi() },
         { icon: <History size={17} />, label: 'Riwayat', onClick: () => void openHistory() },
         ...(semuaTertaut.length ? [{ icon: <RefreshCw size={17} />, label: jumlahBerubah ? `Periksa Data Modul (${jumlahBerubah})` : 'Periksa Data Modul', onClick: () => void bukaPeriksa() }] : []),
         { icon: <Search size={17} />, label: 'Cari & Ganti', onClick: () => setCariBuka(true) },
