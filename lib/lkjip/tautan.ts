@@ -498,6 +498,31 @@ export function bangunBadan(
   });
   const kunciBaris = tampil.map(x => (x.jenis === 'tangan' ? kunciBarisTangan(x.t.id) : x.b.kunci));
   const nomorSumber = resep.kolom.map(k => (k.isi.jenis === 'sumber' && kolomNomorUrutSumber(k.isi.kunci)));
+  // Program berindikator banyak: rupiah E-Anggaran menempel ke indikator yang memang beranggaran di
+  // sumber utama (anggaran per indikator Renaksi); saudaranya ditulis "—" supaya satu pagu program
+  // tidak terbaca dobel di tiap indikator. Hanya berlaku bila sumber utama punya kolom anggaran.
+  const tanpaRupiah = new Set<string>();
+  const beranggaranSendiri = (b: BarisSumber) => {
+    const v = b.sel.anggaran;
+    const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+    return Number.isFinite(n) && n > 0;
+  };
+  if (kedua && hasil.kolom.some(k => k.kunci === 'anggaran')) {
+    const perProgram = new Map<string, BarisSumber[]>();
+    for (const x of tampil) {
+      if (x.jenis !== 'sumber') continue;
+      const nama = normalCocok(x.b.sel.program);
+      if (!nama) continue;
+      const d = perProgram.get(nama);
+      if (d) d.push(x.b); else perProgram.set(nama, [x.b]);
+    }
+    for (const isi of perProgram.values()) {
+      if (isi.length < 2) continue;
+      const pemilik = isi.filter(beranggaranSendiri);
+      if (pemilik.length !== 1) continue;
+      for (const b of isi) if (b !== pemilik[0]) tanpaRupiah.add(b.kunci);
+    }
+  }
   let nomorBerjalan = 0;
   const rows = tampil.map((x, urut) => {
     if (x.jenis === 'tangan') {
@@ -514,6 +539,7 @@ export function bangunBadan(
       if (k.isi.jenis === 'sumber2') {
         const ks2 = sumber2.get(k.isi.kunci);
         if (!ks2) return { v: KOSONG };
+        if (tanpaRupiah.has(b.kunci) && ks2.jenis !== 'teks') return { v: KOSONG };
         const nilai = nilaiKedua(ks2, cocokUntuk(b));
         if (nilai === null) return { v: KOSONG };
         return selDariNilai(nilai, ks2.jenis, k.format ?? formatBawaan(ks2.jenis), k.desimal);

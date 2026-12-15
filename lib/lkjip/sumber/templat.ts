@@ -2,7 +2,7 @@
 // Templat hanya MENGISI modal (sumber, setelan, kolom); pratinjau & Masukkan tetap di tangan
 // orangnya, jadi templat tidak punya jalur tulis sendiri (L78).
 
-import type { KolomTaut } from '../tautan';
+import type { KolomTaut, SumberKedua } from '../tautan';
 import type { IdSumber } from './index';
 
 export interface KolomTemplat { judul: string; align: 'left' | 'center' | 'right'; taut: KolomTaut }
@@ -15,6 +15,8 @@ export interface TemplatTabel {
   kolom:      KolomTemplat[];
   /** Kepala bertingkat (konsep tabel-excel Tahap B): judul kelompok di atas kolom `dari..sampai`. */
   kelompok?:  { judul: string; dari: number; sampai: number }[];
+  /** Sumber kedua untuk kolom `sumber2` — templat mengisi bagian 1b sekaligus (mis. rupiah E-Anggaran). */
+  sumberKedua?: SumberKedua;
 }
 
 const sumber = (kunci: string, lain: Partial<KolomTaut> & { isiLain?: string[] } = {}): KolomTaut => {
@@ -36,6 +38,24 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
       { judul: 'Program/Kegiatan', align: 'left', taut: sumber('program', { gabungSama: true, isiLain: ['kegiatan'] }) },
       { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
       { judul: 'Target', align: 'right', taut: sumber('tahunan') },
+    ],
+  },
+  {
+    id: 'program-kegiatan-anggaran-kinerja',
+    label: 'Program/Kegiatan · Indikator · Target · Anggaran & Realisasi',
+    keterangan: 'Program/kegiatan + indikator + target (Renaksi) · Anggaran (Rp), Realisasi (Rp), % Capaian dari E-Anggaran Rekap S/D Program — dasar pagunya sama dengan realisasinya',
+    sumber: 'renaksi-cetak',
+    setelan: { mode: 'gabung', levels: { tujuan: false, sasaran: false, program: true, kegiatan: true, 'sub-kegiatan': false } },
+    sumberKedua: { sumber: 'kinerja-rekap', setelan: { sdBulan: 12, versi: 'berlaku', kedalaman: 'program' }, cocok: { jenis: 'program' } },
+    kolom: [
+      { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomor' } } },
+      { judul: 'Program/Kegiatan', align: 'left', taut: sumber('program', { gabungSama: true, isiLain: ['kegiatan'] }) },
+      { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+      { judul: 'Target', align: 'right', taut: sumber('tahunan') },
+      // Ketiganya dari baris E-Anggaran yang sama: memakai anggaran Renaksi membuat pagu & % tidak sepadan.
+      { judul: 'Anggaran (Rp)', align: 'right', taut: { isi: { jenis: 'sumber2', kunci: 'pagu' } } },
+      { judul: 'Realisasi (Rp)', align: 'right', taut: { isi: { jenis: 'sumber2', kunci: 'realKeu' } } },
+      { judul: '% Capaian', align: 'right', taut: { isi: { jenis: 'sumber2', kunci: 'pctKeu' } } },
     ],
   },
   {

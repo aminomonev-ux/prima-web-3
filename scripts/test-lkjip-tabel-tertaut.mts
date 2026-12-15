@@ -603,10 +603,15 @@ console.log('\nN. Templat')
 for (const t of DAFTAR_TEMPLAT) {
   const s = DAFTAR_SUMBER[t.sumber].setelan({ ...t.setelan, tahun: 2099 }, 2099)
   const katalog = new Set(DAFTAR_SUMBER[t.sumber].kolom(s).map(k => k.kunci))
+  const s2 = t.sumberKedua ? DAFTAR_SUMBER[t.sumberKedua.sumber].setelan({ ...t.sumberKedua.setelan, tahun: 2099 }, 2099) : null
+  const katalog2 = new Set(s2 ? DAFTAR_SUMBER[t.sumberKedua!.sumber].kolom(s2).map(k => k.kunci) : [])
   ok(`N ${t.id}: kolom menunjuk kolom sumber yang ada & rumusnya sah`,
     t.kolom.length <= 12 && t.kolom.every((k, i) => (k.taut.isi.jenis === 'sumber' ? katalog.has(k.taut.isi.kunci)
+      : k.taut.isi.jenis === 'sumber2' ? katalog2.has(k.taut.isi.kunci)
       : k.taut.isi.jenis === 'rumus' ? !('galat' in periksaRumusKolom(k.taut.isi.ekspresi, t.kolom.length, i)) : true)))
   ok(`N ${t.id}: setelannya lolos normalisasi tanpa berubah arti`, Object.entries(t.setelan).every(([k, v]) => JSON.stringify(s[k]) === JSON.stringify(v)))
+  if (s2 && t.sumberKedua) ok(`N ${t.id}: setelan sumber kedua lolos normalisasi tanpa berubah arti`,
+    Object.entries(t.sumberKedua.setelan).every(([k, v]) => JSON.stringify(s2[k]) === JSON.stringify(v)))
 }
 const tProg = DAFTAR_TEMPLAT.find(t => t.id === 'anggaran-program')!
 const bProg = bangunBadan({ kolom: KOLOM_KINERJA_REKAP, catatan: [], ringkas: 'x',
@@ -621,7 +626,8 @@ const tSd = DAFTAR_TEMPLAT.find(t => t.id === 'anggaran-sumber-dana')!
 const bSd = bangunBadan(tL, { kolom: tSd.kolom.map(k => k.taut), sembunyi: [], tebalInduk: true })
 ok('N anggaran-sumber-dana: JUMLAH di akhir, tanpa nomor, tebal', bSd.rows[2][0].v === '' && bSd.rows[2][1].v === 'JUMLAH' && !!bSd.rows[2][1].b && bSd.rows[0][0].v === '1')
 ok('N modal: templat hanya untuk tabel baru & cuma mengisi form', modal.includes('{kosongAwal && !salinan && (')
-  && badan(modal, 'function terapkanTemplat(').includes('if (tarikUlang) void tarik(t.sumber, s);')
+  && badan(modal, 'function terapkanTemplat(').includes('if (tarikUlang) void tarik(t.sumber, s, k2);')
+  && badan(modal, 'function terapkanTemplat(').includes('setKedua(k2); setHasil2(null);')
   && badan(modal, 'function pakaiTemplat(').includes('`${t.label} Tahun ${tahunDokumen}`, true);'))
 
 // ─── O. Periksa kesegaran & Finalisasi ────────────────────────────────────────

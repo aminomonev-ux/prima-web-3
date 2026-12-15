@@ -235,6 +235,10 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   /** Templat dan tempelan dari modul mengisi form lewat satu jalan — berhenti di form, yang menulis tetap Masukkan (L78). */
   function terapkanTemplat(t: TemplatTabel, s: Record<string, unknown>, judul: string, tarikUlang: boolean) {
     setSumberId(t.sumber); setSetelan(s); setSembunyi([]); setTebalInduk(true);
+    const k2 = t.sumberKedua
+      ? { ...t.sumberKedua, setelan: DAFTAR_SUMBER[t.sumberKedua.sumber].setelan({ ...t.sumberKedua.setelan, tahun: tahunDokumen }, tahunDokumen) }
+      : null;
+    setKedua(k2); setHasil2(null);
     // Templat berkepala bertingkat (Tahap B): judul kelompok di baris 1, judul kolom di baris 2.
     const { kepala: kp, letak: lt } = kepalaBertingkat(t.kolom.map(k => k.judul), t.kelompok);
     setBentuk({
@@ -242,7 +246,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
       kepala: kp, letak: lt,
     });
     setJudulTemplat(judul);
-    if (tarikUlang) void tarik(t.sumber, s);
+    if (tarikUlang) void tarik(t.sumber, s, k2);
   }
   function pakaiTemplat(t: TemplatTabel) {
     terapkanTemplat(t, DAFTAR_SUMBER[t.sumber].setelan({ ...t.setelan, tahun: tahunDokumen }, tahunDokumen), `${t.label} Tahun ${tahunDokumen}`, true);

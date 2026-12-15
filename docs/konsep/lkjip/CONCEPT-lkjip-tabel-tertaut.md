@@ -208,14 +208,28 @@ tidak menambah atau membuang baris; baris tetap milik sumber utama.
 - Kolomnya ber-jenis isi `sumber2` + `kunci`; nilainya diambil dari baris yang cocok. Tidak ketemu →
   `—` (bukan 0). Kunci yang tidak ada di katalog sumber kedua masuk `kolomHilang`, jadi Masukkan
   ditahan sampai kolomnya dipilih lagi.
+- **Program berindikator banyak** (2026-12-15, dilaporkan pemilik): di Renaksi anggaran diisi di sub
+  kegiatan lalu digulung ke indikatornya, jadi satu program bisa punya 2 indikator yang hanya SATU
+  beranggaran. Sebelumnya semua baris indikator program itu mendapat rupiah Rekap yang sama — pagu
+  program terbaca dobel. Kini `bangunBadan` mengelompokkan baris sumber utama per nama program: bila
+  ada >1 baris dan hanya SATU yang `sel.anggaran`-nya > 0, hanya baris itu yang mendapat kolom angka
+  sumber kedua (rp/angka/persen); saudaranya ditulis `—`. Kolom teks sumber kedua tetap diisi, dan
+  aturan ini tidak berlaku bila sumber utama tidak punya kolom `anggaran` (sumber lain tidak berubah).
+- **Templat satu klik** `program-kegiatan-anggaran-kinerja` (*Program/Kegiatan · Indikator · Target ·
+  Anggaran & Realisasi*): Renaksi mode `gabung` level Program+Kegiatan + sumber kedua E-Anggaran Rekap
+  `{ sdBulan: 12, versi: 'berlaku', kedalaman: 'program' }` cocok nama program; kolom Anggaran (Rp) =
+  `d:pagu`, Realisasi (Rp) = `d:realKeu`, % Capaian = `d:pctKeu`. Ketiganya dari baris Rekap yang SAMA
+  — kolom Anggaran Renaksi (`s:anggaran`) sengaja tidak dipakai karena pagu & %-nya jadi tidak sepadan.
+  `TemplatTabel.sumberKedua` diisi `terapkanTemplat` (`TautanModal`): setelannya dinormalkan dengan tahun
+  dokumen, `setKedua(k2)` + `setHasil2(null)`, lalu `tarik(t.sumber, s, k2)`.
 - Perbarui DAN Periksa menarik kedua sumber (`nilaiPerbarui(payload, hasil, { hasil, cocok })`);
   tanpa itu kolom sumber kedua akan dilaporkan berubah terus atau tampak `—`. Dialog Perbarui juga
   menyebut kedua sumbernya (`hasil.ringkas · hasil2.ringkas`), sebab sebagian sel yang berubah bisa
   datang dari sumber kedua.
-- Regresi: `npx tsx scripts/test-lkjip-dua-sumber.mts` (28 — semula 13, ditambah A6 bintang `***`,
-  F1–F4 pasangan bawaan mode kolom/kunci basi, G1–G5 penjumlahan cabang pohon Tujuan/Sasaran, dan
-  H1–H5 pencocokan per tingkat lewat `cocokPath` termasuk baris sub kegiatan; angka 12/14/18/23 di
-  catatan lama sudah usang).
+- Regresi: `npx tsx scripts/test-lkjip-dua-sumber.mts` (35 — semula 13, ditambah A6 bintang `***`,
+  F1–F4 pasangan bawaan mode kolom/kunci basi, G1–G5 penjumlahan cabang pohon Tujuan/Sasaran, H1–H5
+  pencocokan per tingkat lewat `cocokPath` termasuk baris sub kegiatan, I1–I2 templat anggaran-kinerja,
+  J1–J5 aturan program berindikator banyak; angka 12/14/18/23/28 di catatan lama sudah usang).
 - Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14) dan `scripts/test-lkjip-nomor-urut.mts` (24).
 
 ## 7. Perbarui
@@ -412,6 +426,10 @@ Regresi: `npx tsx scripts/test-lkjip-tabel-tertaut.mts` + `npx tsx scripts/test-
 ### 18.3 Templat satu klik
 Ditawarkan hanya untuk tabel baru (belum dibentuk), dan hanya **mengisi modal** — pratinjau &
 Masukkan tetap di tangan orangnya (nol jalur tulis baru, L78):
+- **Program/Kegiatan · Indikator Kinerja · Target** — Renaksi mode `gabung`, level Program + Kegiatan:
+  No · Program/Kegiatan (gabung sama, gabungan kolom program+kegiatan) · Indikator Kinerja · Target.
+- **Program/Kegiatan · Indikator · Target · Anggaran & Realisasi** — templat yang sama + sumber kedua
+  E-Anggaran Rekap S/D Program (`pagu`, `realKeu`, `pctKeu`) — lihat §6.6.
 - **Pengukuran Kinerja** — Renaksi, indikator level sasaran: No · Sasaran Strategis (gabung sama) ·
   Indikator Kinerja · Satuan · Target · Realisasi · Capaian (%).
 - **Realisasi Anggaran per Program** — Rekap E-Anggaran s/d Desember, versi berlaku: Program ·

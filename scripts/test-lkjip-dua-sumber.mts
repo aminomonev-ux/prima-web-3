@@ -8,6 +8,7 @@ import {
   type HasilTarik, type KolomTaut, type KolomSumber, type TarikanKedua,
 } from '../lib/lkjip/tautan'
 import { TabelPayloadSchema } from '../lib/lkjip/schemas'
+import { DAFTAR_TEMPLAT } from '../lib/lkjip/sumber/templat'
 
 let lulus = 0
 const gagal: string[] = []
@@ -207,6 +208,64 @@ ok('H5 baris keg/sub yang tingkatnya tidak ada di Rekap tetap "—"', (() => {
   const rekapProgramSaja: HasilTarik = { ...rekapDalam, baris: rekapDalam.baris.filter(b => (b.indent ?? 0) <= 1) }
   const r = bangunBadan(utamaDalam, resep([kolomPagu]), { hasil: rekapProgramSaja, cocok: { jenis: 'program' } })
   return r.rows[2][0].v === KOSONG && r.rows[0][0].v === '4000'
+})())
+
+console.log('\nI. Templat Program/Kegiatan · Indikator · Target · Anggaran & Realisasi')
+const tAnggaran = DAFTAR_TEMPLAT.find(t => t.id === 'program-kegiatan-anggaran-kinerja')!
+const isiT = tAnggaran.kolom.map(k => k.taut.isi)
+ok('I1 kolom Anggaran (Rp), Realisasi (Rp), % Capaian semuanya dari sumber kedua E-Anggaran',
+  tAnggaran.kolom.some(k => k.judul === 'Anggaran (Rp)' && k.taut.isi.jenis === 'sumber2' && k.taut.isi.kunci === 'pagu')
+  && tAnggaran.kolom.some(k => k.judul === 'Realisasi (Rp)' && k.taut.isi.jenis === 'sumber2' && k.taut.isi.kunci === 'realKeu')
+  && tAnggaran.kolom.some(k => k.judul === '% Capaian' && k.taut.isi.jenis === 'sumber2' && k.taut.isi.kunci === 'pctKeu')
+  && !tAnggaran.kolom.some(k => k.taut.isi.jenis === 'sumber' && (k.taut.isi.kunci === 'anggaran' || k.taut.isi.kunci === 'capaian')),
+  JSON.stringify(isiT))
+ok('I2 templat mengisi sumber kedua: E-Anggaran Rekap s/d Desember, cocok nama program',
+  tAnggaran.sumberKedua?.sumber === 'kinerja-rekap' && tAnggaran.sumberKedua.cocok.jenis === 'program'
+  && tAnggaran.sumberKedua.setelan.sdBulan === 12 && tAnggaran.sumberKedua.setelan.versi === 'berlaku')
+const rekapAnggaran: HasilTarik = {
+  kolom: rekapProgram.kolom,
+  baris: [
+    { kunci: 'pA', label: 'PROGRAM A', sel: { label: 'PROGRAM A', pagu: 1000, realKeu: 250, pctKeu: 25, targetRp: 800, realFisik: 600 } },
+    { kunci: 'pB', label: 'PROGRAM B', sel: { label: 'PROGRAM B', pagu: 2000, realKeu: 500, pctKeu: 25, targetRp: 2000, realFisik: 1000 } },
+  ],
+  catatan: [], ringkas: 'rekap anggaran',
+}
+const utamaIndikator: HasilTarik = {
+  kolom: [
+    { kunci: 'program', label: 'Program', jenis: 'teks' },
+    { kunci: 'indikator', label: 'Indikator', jenis: 'teks' },
+    { kunci: 'anggaran', label: 'Anggaran', jenis: 'rp' },
+  ],
+  baris: [
+    { kunci: 'i1', label: 'ik 1', sel: { program: 'PROGRAM A', indikator: 'ik 1', anggaran: 500 } },
+    { kunci: 'i2', label: 'ik 2', sel: { program: 'PROGRAM A', indikator: 'ik 2', anggaran: null } },
+    { kunci: 'b1', label: 'ik B1', sel: { program: 'PROGRAM B', indikator: 'ik B1', anggaran: 0 } },
+    { kunci: 'b2', label: 'ik B2', sel: { program: 'PROGRAM B', indikator: 'ik B2', anggaran: 300 } },
+  ],
+  catatan: [], ringkas: 'utama anggaran',
+}
+const kRekapAnggaran: TarikanKedua = { hasil: rekapAnggaran, cocok: { jenis: 'program' } }
+const bIndikator = bangunBadan(utamaIndikator, resep([kolomPagu, kolomReal, kolomPct]), kRekapAnggaran)
+ok('J1 indikator yang punya anggaran dapat pagu, realisasi, dan % programnya',
+  bIndikator.rows[0][0].v === '1000' && bIndikator.rows[0][1].v === '250' && bIndikator.rows[0][2].v === '0.25',
+  tampil(bIndikator.rows, 0) + ' / ' + tampil(bIndikator.rows, 1) + ' / ' + tampil(bIndikator.rows, 2))
+ok('J2 indikator saudara yang tidak beranggaran ditulis "—" (tidak ikut dobel)',
+  bIndikator.rows[1][0].v === KOSONG && bIndikator.rows[1][1].v === KOSONG && bIndikator.rows[1][2].v === KOSONG,
+  tampil(bIndikator.rows, 0) + ' / ' + tampil(bIndikator.rows, 1) + ' / ' + tampil(bIndikator.rows, 2))
+ok('J3 indikator beranggaran nol juga dianggap tidak punya anggaran (saudaranya yang dapat)',
+  bIndikator.rows[2][0].v === KOSONG && bIndikator.rows[3][0].v === '2000',
+  bIndikator.rows[2][0].v + ' / ' + bIndikator.rows[3][0].v)
+ok('J4 dua indikator yang sama-sama beranggaran tidak disembunyikan (perilaku lama tetap)', (() => {
+  const duaPemilik: HasilTarik = { ...utamaIndikator, baris: [
+    { kunci: 'x1', label: 'x1', sel: { program: 'PROGRAM A', indikator: 'x1', anggaran: 100 } },
+    { kunci: 'x2', label: 'x2', sel: { program: 'PROGRAM A', indikator: 'x2', anggaran: 200 } },
+  ] }
+  const r = bangunBadan(duaPemilik, resep([kolomPagu]), kRekapAnggaran)
+  return r.rows[0][0].v === '1000' && r.rows[1][0].v === '1000'
+})())
+ok('J5 sumber utama tanpa kolom anggaran tidak kena aturan ini', (() => {
+  const r = bangunBadan(utama, resep([kolomPagu]), kProgram)
+  return r.rows[0][0].v === '1000' && r.rows[1][0].v === KOSONG
 })())
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
