@@ -81,6 +81,27 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               {Object.entries(LABEL_KEDALAMAN).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           </label>
+          {([['fProgram', 'Program', 'program'], ['fKegiatan', 'Kegiatan', 'kegiatan'], ['fSubKegiatan', 'Sub Kegiatan', 'subKegiatan']] as const).map(([f, label, pilihan]) => {
+            const daftar = hasil?.pilihan?.[pilihan] ?? [];
+            const dipilih: string[] = Array.isArray(setelan[f])
+              ? (setelan[f] as unknown[]).filter((x): x is string => typeof x === 'string')
+              : (typeof setelan[f] === 'string' && setelan[f] ? [setelan[f] as string] : []);
+            return (
+              <div key={f} className="lk-taut-cek">Baris tampil: {label}
+                <span>
+                  {!daftar.length ? <span className="lk-taut-inline">Tarik data dulu</span> : daftar.map(n => (
+                    <label key={n} className="lk-taut-inline">
+                      <input type="checkbox" checked={dipilih.includes(n)} onChange={e => onUbah(f, e.target.checked
+                        ? [...dipilih, n]
+                        : dipilih.filter(x => x !== n))} />
+                      {n}
+                    </label>
+                  ))}
+                </span>
+              </div>
+            );
+          })}
+          <p className="lk-hint">Pilihan baris hanya menyaring yang tampil — angka program tetap jumlah seluruh kegiatannya.</p>
         </>
       ) : sumberId === 'kinerja-laporan' ? (
         <>

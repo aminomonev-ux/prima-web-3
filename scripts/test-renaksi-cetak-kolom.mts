@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs'
 import type { RaRow } from '../app/(dashboard)/rencana-aksi/_lib/types'
 import { capaianTahunan, capaianRpjmd, capaianTriwulan, hitungCapaianPct, realisasiAkhirTahun, anggaranRollup, paguBelumTertaut } from '../app/(dashboard)/rencana-aksi/_lib/types'
-import { buildCetakRows, cetakHeader, identitasTampil, lebarKolomPdf, tulisSelCetak, tulisCapaian, DEFAULT_CETAK_FILTER, type CetakFilter } from '../app/(dashboard)/rencana-aksi/_lib/cetak-filter'
+import { buildCetakRows, cetakHeader, cetakRollupBase, identitasTampil, lebarKolomPdf, tulisSelCetak, tulisCapaian, DEFAULT_CETAK_FILTER, type CetakFilter } from '../app/(dashboard)/rencana-aksi/_lib/cetak-filter'
 import { buatWorkbookGabungan, buildCombinedPdf, buatWorkbookIndikator, buatPdfIndikator, buatPdfList, dokGabungan } from '../lib/renaksi/ekspor'
 import { setelanRenaksiCetak, salinanRenaksiCetak, tarikRenaksiCetak } from '../lib/lkjip/sumber/renaksi-cetak'
 import { sanitizeCell } from '../lib/shared/excel-export'
@@ -401,6 +401,35 @@ console.log('\nL. Kolom ikut LEVEL, sakelar RPJMD, FOKUS banyak pilihan (2026-12
   ok('L22 setelan LKJIP: fokus banyak pilihan + RPJMD',
     sumberLkjip.includes('Array.isArray(setelan[f])') && sumberLkjip.includes("onUbah('showRpjmd'") 
       && sumberLkjip.includes('type="checkbox" checked={dipilih.includes(n)}'))
+}
+
+console.log('\nM. Fokus baris tidak memotong jumlah induk (2026-12-15)')
+{
+  // Program dengan DUA kegiatan beranggaran; fokus satu kegiatan hanya menyaring baris tampil.
+  const keg2: RaRow = { ...kegiatan, id: 60, kegiatan: 'Kegiatan Kedua', indikator: 'Dokumen Kedua' }
+  const sub2: RaRow = { ...sub, id: 61, kegiatan: 'Kegiatan Kedua', sub_kegiatan: 'Sub Kedua', indikator: 'Laporan Kedua', anggaran_nominal: 500_000 }
+  const data: RaRow[] = [tujuan, sasaran, program, kegiatan, sub, keg2, sub2]
+  const fokusKeg: CetakFilter = { ...DEFAULT_CETAK_FILTER, fKegiatan: ['Kegiatan Uji'] }
+  const tampil = buildCetakRows(data, fokusKeg).map(h => h.source.id)
+  ok('M1 baris tampil: hanya Kegiatan Uji (bukan Kegiatan Kedua)', tampil.includes(4) && !tampil.includes(60) && !tampil.includes(61), tampil.join(','))
+  const rollup = cetakRollupBase(data, fokusKeg)
+  ok('M2 rollup memakai SELURUH baris setahun, bukan subtree fokus', rollup.length === data.length, `${rollup.length} vs ${data.length}`)
+  ok('M3 anggaran program tetap jumlah KEDUA kegiatan (2.000.000)', anggaranRollup('program', program, rollup) === 2_000_000,
+    String(anggaranRollup('program', program, rollup)))
+  ok('M4 anggaran kegiatan terpilih tetap miliknya (1.500.000)', anggaranRollup('kegiatan', kegiatan, rollup) === 1_500_000,
+    String(anggaranRollup('kegiatan', kegiatan, rollup)))
+  const fokusSub: CetakFilter = { ...DEFAULT_CETAK_FILTER, fSubKegiatan: ['Sub Uji'] }
+  const rollupSub = cetakRollupBase(data, fokusSub)
+  ok('M5 fokus sub kegiatan juga tidak memotong anggaran program', anggaranRollup('program', program, rollupSub) === 2_000_000,
+    String(anggaranRollup('program', program, rollupSub)))
+  const fokusProg: CetakFilter = { ...DEFAULT_CETAK_FILTER, fProgram: ['Program Uji'] }
+  ok('M6 fokus program tetap memberi anggaran program penuh', anggaranRollup('program', program, cetakRollupBase(data, fokusProg)) === 2_000_000)
+  // Dokumen gabungan (PDF/Excel) memakai rollup yang sama.
+  const dok = dokGabungan(data, 2099, fokusKeg)
+  const iAng = cetakHeader(fokusKeg).flat.findIndex(c => c.key === 'anggaran')
+  const barisProgram = dok.baris.find(b => b.sel[0] === 3)
+  ok('M7 PDF/Excel: baris program tetap membawa anggaran kedua kegiatan', barisProgram?.sel[iAng] === 2_000_000,
+    String(barisProgram?.sel[iAng]))
 }
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`)

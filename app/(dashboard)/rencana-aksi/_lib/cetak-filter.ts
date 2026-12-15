@@ -198,9 +198,12 @@ function susunCetakRows(allRows: RaRow[], f: CetakFilter): HierarchyRow[] {
   return hier;
 }
 
-/** Base rows utk roll-up anggaran (subtree fokus penuh, tak terpotong level filter). */
-export function cetakRollupBase(allRows: RaRow[], f: CetakFilter): RaRow[] {
-  return applyFocus(allRows, f);
+/**
+ * Base rows utk roll-up anggaran. Fokus hanya menyaring BARIS TAMPIL — jumlah induk selalu dari
+ * seluruh anak setahun, jadi menyembunyikan/memilih sebagian kegiatan tidak memotong anggaran program.
+ */
+export function cetakRollupBase(allRows: RaRow[], _f?: CetakFilter): RaRow[] {
+  return allRows;
 }
 
 // ─── Kolom spec (dipakai export PDF/Excel; layar render JSX terpisah) ────────

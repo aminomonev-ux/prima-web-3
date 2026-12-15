@@ -322,6 +322,45 @@ export function bulanTersedia(rows: RealRow[]): number[] {
   return [...new Set(rows.map(r => r.bulan))].sort((a, b) => a - b);
 }
 
+export interface SaringanRekap {
+  program?: readonly string[];
+  kegiatan?: readonly string[];
+  subkegiatan?: readonly string[];
+}
+
+/**
+ * Saring BARIS yang tampil sesudah rekap dihitung. Angka induk tidak dihitung ulang dari baris
+ * tersaring — program tetap jumlah seluruh kegiatannya walau hanya satu kegiatan ditampilkan.
+ * Tingkat terdalam yang dipilih menang (sub > kegiatan > program), sama seperti fokus Renaksi.
+ */
+export function saringBarisRekap(baris: readonly BarisRekap[], s: SaringanRekap): BarisRekap[] {
+  const sub = (s.subkegiatan ?? []).filter(Boolean);
+  const keg = (s.kegiatan ?? []).filter(Boolean);
+  const prog = (s.program ?? []).filter(Boolean);
+  if (!sub.length && !keg.length && !prog.length) return [...baris];
+  const level = sub.length ? 2 : keg.length ? 1 : 0;
+  const nama = new Set(level === 2 ? sub : level === 1 ? keg : prog);
+  const jalur = (b: BarisRekap): string[] | null => {
+    try {
+      const p: unknown = JSON.parse(b.kunci);
+      return Array.isArray(p) && p[0] === 'P' ? p.slice(1).map(String) : null;
+    } catch { return null; }
+  };
+  const terpilih = new Set<string>();
+  for (const b of baris) {
+    const j = jalur(b);
+    if (j && nama.has(j[level] ?? '')) terpilih.add(JSON.stringify(j.slice(0, level + 1)));
+  }
+  const awalan = [...terpilih].map(k => JSON.parse(k) as string[]);
+  return baris.filter(b => {
+    const j = jalur(b);
+    if (!j) return true;
+    return awalan.some(p =>
+      JSON.stringify(j.slice(0, p.length)) === JSON.stringify(p)
+      || JSON.stringify(p.slice(0, j.length)) === JSON.stringify(j));
+  });
+}
+
 export function hitungRekap(
   rows: RealRow[],
   itemSsk: ItemSskAktif[],

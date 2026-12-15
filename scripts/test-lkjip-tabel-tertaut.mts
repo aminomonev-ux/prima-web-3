@@ -298,6 +298,44 @@ ok('H5 kunci baris unik & total berkunci tetap', new Set(tKin.baris.map(b => b.k
 ok('H6 kunci program = jalur nama', tKin.baris.some(b => b.kunci === '["P","Program 2"]'))
 ok('H7 catatan dinol-kan & sumber gagal ikut', tKin.catatan.some(c => c.includes('BLUD dinol-kan')) && tKin.catatan.some(c => c.includes('HARLEP gagal dimuat')), tKin.catatan.join(' | '))
 ok('H8 ringkasan menyebut bulan, tahun, kedalaman, versi', tKin.ringkas.includes('Rekap s/d Desember 2099') && tKin.ringkas.includes('S/D Uraian SSK') && tKin.ringkas.includes('GAJI'), tKin.ringkas)
+// Penyaring baris Rekap: memilih satu kegiatan hanya membuang baris tampil, angka induk tetap penuh.
+const ITEM_DUA: ItemSskAktif[] = [
+  { canonical_id: 'A', program: 'Program 1', kegiatan: 'Kegiatan 1', subkegiatan: 'Sub 1', uraian_ssk: 'SSK A', uraian: 'Item A', pagu: 1_200_000, months: bulanan(100_000) },
+  { canonical_id: 'C', program: 'Program 1', kegiatan: 'Kegiatan 1B', subkegiatan: 'Sub 1B', uraian_ssk: 'SSK C', uraian: 'Item C', pagu: 600_000, months: bulanan(50_000) },
+  { canonical_id: 'B', program: 'Program 2', kegiatan: 'Kegiatan 2', subkegiatan: 'Sub 2', uraian_ssk: 'SSK B', uraian: 'Item B', pagu: 2_400_000, months: bulanan(200_000) },
+]
+const mentahDua: RealRowRaw[] = []
+for (let b = 1; b <= 12; b++) {
+  mentahDua.push({ bulan: b, keterangan: 'Item A', uraian_ssk: 'SSK A', program: 'Program 1', kegiatan: 'Kegiatan 1', subkegiatan: 'Sub 1', ssk_canonical_id: 'A', ssk_versi_tipe: 'MURNI', ssk_versi_seq: 0, real_fisik: 90_000, real_keuangan: 80_000 })
+  mentahDua.push({ bulan: b, keterangan: 'Item C', uraian_ssk: 'SSK C', program: 'Program 1', kegiatan: 'Kegiatan 1B', subkegiatan: 'Sub 1B', ssk_canonical_id: 'C', ssk_versi_tipe: 'MURNI', ssk_versi_seq: 0, real_fisik: 40_000, real_keuangan: 30_000 })
+  mentahDua.push({ bulan: b, keterangan: 'Item B', uraian_ssk: 'SSK B', program: 'Program 2', kegiatan: 'Kegiatan 2', subkegiatan: 'Sub 2', ssk_canonical_id: 'B', ssk_versi_tipe: 'MURNI', ssk_versi_seq: 0, real_fisik: 150_000, real_keuangan: 100_000 })
+}
+const petaDua = new Map(ITEM_DUA.map(i => [i.canonical_id, { pagu: i.pagu, months: i.months }]))
+const barisDua = recalcAllRealisasiServer(mentahDua, { sskByCanonical: petaDua }) as unknown as RealRow[]
+const ambilDua = ambilTiruan(s => s === 'GAJI'
+  ? { ok: true, rows: barisDua, itemSsk: ITEM_DUA, versi: { tipe: 'MURNI', seq: 0, dinolkan: false } }
+  : undefined)
+const sKinFokus = setelanKinerjaRekap({ tahun: 2099, kedalaman: 'kegiatan', fKegiatan: ['Kegiatan 1'] }, 2099)
+const tKinFokus = await tarikKinerjaRekap(sKinFokus, ambilDua)
+const labelKinFokus = tKinFokus.baris.map(b => b.label)
+ok('H13 saring kegiatan: hanya Kegiatan 1 + induknya yang tampil',
+  labelKinFokus.includes('Program 1') && labelKinFokus.includes('Kegiatan 1') && !labelKinFokus.includes('Kegiatan 1B') && !labelKinFokus.includes('Program 2'),
+  labelKinFokus.join(' | '))
+ok('H14 angka program tetap jumlah KEDUA kegiatan (1.800.000 / 1.320.000)',
+  tKinFokus.baris.find(b => b.label === 'Program 1')?.sel.pagu === 1_800_000
+  && tKinFokus.baris.find(b => b.label === 'Program 1')?.sel.realKeu === 1_320_000,
+  JSON.stringify(tKinFokus.baris.find(b => b.label === 'Program 1')?.sel))
+ok('H15 baris kegiatan terpilih tetap angka miliknya (1.200.000 / 960.000)',
+  tKinFokus.baris.find(b => b.label === 'Kegiatan 1')?.sel.pagu === 1_200_000
+  && tKinFokus.baris.find(b => b.label === 'Kegiatan 1')?.sel.realKeu === 960_000)
+ok('H16 pilihan fokus (program/kegiatan/sub) dikembalikan untuk layar',
+  tKinFokus.pilihan?.program?.join() === 'Program 1,Program 2' && tKinFokus.pilihan?.kegiatan?.includes('Kegiatan 1B')
+  && tKinFokus.pilihan?.subKegiatan?.includes('Sub 1B'), JSON.stringify(tKinFokus.pilihan))
+ok('H17 tanpa fokus: semua baris tetap tampil (tidak ada yang terpotong)',
+  (await tarikKinerjaRekap({ ...setelanKinerjaRekap({ tahun: 2099, kedalaman: 'kegiatan' }, 2099) }, ambilDua)).baris.length
+    === (await tarikKinerjaRekap({ ...setelanKinerjaRekap({ tahun: 2099, kedalaman: 'kegiatan', fProgram: [] }, 2099) }, ambilDua)).baris.length)
+ok('H18 setelan fokus lama berbentuk teks tunggal tetap terbaca sebagai daftar',
+  JSON.stringify(setelanKinerjaRekap({ fKegiatan: 'Kegiatan 1' }, 2099).fKegiatan) === JSON.stringify(['Kegiatan 1']))
 const tolak = (status: number) => ambilTiruan(() => ({ ok: false, status, message: 'x' }))
 let pesan403 = ''
 try { await tarikKinerjaRekap(sKin, tolak(403)) } catch (e) { pesan403 = (e as Error).message }
