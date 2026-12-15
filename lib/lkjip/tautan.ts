@@ -11,6 +11,7 @@
 import { nilaiRumus, colLabel, sanitizeRows, hapusKolom, angkaKetikanId, FUNCS, RUJUKAN_HILANG, BATAS_KOLOM_TABEL, BATAS_BARIS_TABEL, type TabelCell, type TabelNumFmt, type TabelAlign } from './tabel';
 import { bulatkanDesimal, tulisDesimal } from '@/lib/shared/desimal';
 import { rapikanNamaEntitas } from '@/lib/shared/nama-resmi';
+import { hitungAngka } from '@/lib/kinerja/rekap';
 
 export const BATAS_KOLOM = BATAS_KOLOM_TABEL;
 export const BATAS_BARIS = BATAS_BARIS_TABEL;
@@ -36,6 +37,12 @@ export interface BarisSumber {
   sel:    Record<string, string | number | null>;
   indent?: number;
   tebal?:  boolean;
+  /**
+   * Nama program yang dicakup baris ini untuk pencocokan sumber kedua mode "nama program":
+   * baris program = dirinya; baris Tujuan/Sasaran = program di bawahnya; baris Kegiatan/Sub Kegiatan
+   * = kosong (Rekap S/D Program tidak punya angka tingkat itu). `undefined` = sumber tidak punya pohon.
+   */
+  programCocok?: string[];
 }
 export interface HasilTarik {
   kolom:   KolomSumber[];
@@ -137,6 +144,27 @@ export function cocokSetelahGantiSumber(cocok: CocokKedua, k1: KolomSumber[], k2
   const bawaan = pasanganCocokBawaan(k1, k2);
   return { jenis: 'kolom', kunci1: k1.some(k => k.kunci === cocok.kunci1) ? cocok.kunci1 : bawaan.kunci1,
     kunci2: k2.some(k => k.kunci === cocok.kunci2) ? cocok.kunci2 : bawaan.kunci2 };
+}
+
+/** Kolom persen E-Anggaran Rekap yang diturunkan dari kolom mentah — dijumlah ulang saat barisnya banyak. */
+const TURUNAN_REKAP = new Set(['targetPct', 'pctFisik', 'devFisik', 'capaianFisik', 'pctKeu', 'devKeu']);
+
+/**
+ * Nilai satu kolom sumber kedua untuk satu baris utama. Satu baris cocok = nilainya apa adanya;
+ * beberapa baris cocok (baris Tujuan/Sasaran mencakup beberapa program) = rupiah/angka DIJUMLAH,
+ * persen diturunkan ulang dari jumlah mentahnya; kolom teks tidak bisa dijumlah → null ("—").
+ */
+export function nilaiKedua(ks: KolomSumber, cocok: BarisSumber[]): string | number | null {
+  if (!cocok.length) return null;
+  if (cocok.length === 1) return cocok[0].sel[ks.kunci] ?? null;
+  const jumlah = (k: string) => cocok.reduce((n, b) => n + (typeof b.sel[k] === 'number' ? b.sel[k] as number : 0), 0);
+  if (ks.jenis === 'rp' || ks.jenis === 'angka') return jumlah(ks.kunci);
+  if (ks.jenis === 'persen' && TURUNAN_REKAP.has(ks.kunci) && cocok.every(b => typeof b.sel.pagu === 'number')) {
+    const h = hitungAngka(jumlah('pagu'), jumlah('targetRp'), jumlah('realFisik'), jumlah('realKeu'), jumlah('realKeuBulanIni'));
+    const v = (h as unknown as Record<string, number | null>)[ks.kunci];
+    return v ?? null;
+  }
+  return null;
 }
 
 export interface Tautan {
@@ -404,13 +432,32 @@ export function bangunBadan(
   const ncol = resep.kolom.length;
   const sumber = new Map(hasil.kolom.map(k => [k.kunci, k]));
   const sumber2 = new Map((kedua?.hasil.kolom ?? []).map(k => [k.kunci, k]));
-  // Satu kunci bisa dimiliki beberapa baris (mis. satu program punya beberapa indikator) — yang dipakai
-  // yang PERTAMA, sama seperti kolom gabungan memakai nilai pertama yang terisi.
-  const peta2 = new Map<string, BarisSumber>();
+  // Satu kunci bisa dimiliki beberapa baris (mis. satu program punya beberapa indikator) — untuk mode
+  // kolom yang dipakai yang PERTAMA; untuk mode nama program semuanya, sebab baris Tujuan/Sasaran
+  // menjumlahkan seluruh program di bawahnya (dilaporkan 2026-12-15: realisasi kosong di pohon).
+  const peta2 = new Map<string, BarisSumber[]>();
   for (const b of kedua?.hasil.baris ?? []) {
     const k = kunciCocokBaris(b, kedua!.cocok, 'kunci2');
-    if (k && !peta2.has(k)) peta2.set(k, b);
+    if (!k) continue;
+    const daftar = peta2.get(k);
+    if (daftar) daftar.push(b); else peta2.set(k, [b]);
   }
+  const cocokUntuk = (b: BarisSumber): BarisSumber[] => {
+    if (!kedua) return [];
+    if (kedua.cocok.jenis === 'program' && b.programCocok) {
+      const lihat = new Set<string>();
+      const keluar: BarisSumber[] = [];
+      for (const nama of b.programCocok) {
+        for (const c of peta2.get(normalCocok(nama)) ?? []) {
+          if (lihat.has(c.kunci)) continue;
+          lihat.add(c.kunci); keluar.push(c);
+        }
+      }
+      return keluar;
+    }
+    const satu = peta2.get(kunciCocokBaris(b, kedua.cocok, 'kunci1'));
+    return satu ? [satu[0]] : [];
+  };
   const sembunyi = new Set(resep.sembunyi);
   const { urut: tampil, pindah } = urutanBadan(hasil, sembunyi, resep.barisTangan ?? []);
   const kolomHilang: number[] = [];
@@ -440,9 +487,10 @@ export function bangunBadan(
       if (k.isi.jenis === 'tangan') return { v: k.isi.nilai[b.kunci] ?? '' };
       if (k.isi.jenis === 'sumber2') {
         const ks2 = sumber2.get(k.isi.kunci);
-        const cocok = kedua && peta2.get(kunciCocokBaris(b, kedua.cocok, 'kunci1'));
-        if (!ks2 || !cocok) return { v: KOSONG };
-        return selDariNilai(cocok.sel[ks2.kunci], ks2.jenis, k.format ?? formatBawaan(ks2.jenis), k.desimal);
+        if (!ks2) return { v: KOSONG };
+        const nilai = nilaiKedua(ks2, cocokUntuk(b));
+        if (nilai === null) return { v: KOSONG };
+        return selDariNilai(nilai, ks2.jenis, k.format ?? formatBawaan(ks2.jenis), k.desimal);
       }
       const ks = sumber.get(k.isi.kunci);
       if (!ks) return { v: '' };

@@ -147,6 +147,19 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
     capaianKosong > 0 ? `${capaianKosong} indikator Progres Negatif belum diisi realisasinya — Capaian-nya ditulis "—".` : null,
   ].filter((c): c is string => c !== null);
 
+  // Program yang dicakup tiap baris pohon — dipakai sumber kedua mode "nama program": baris
+  // Tujuan/Sasaran tidak menyimpan nama program sendiri, jadi tanpa ini semua nilainya "—".
+  const programDi = (r: RaRow): string[] => {
+    const progs = rollup.filter(x => x.level === 'program');
+    if (r.level === 'program') return [r.program];
+    if (r.level === 'sasaran') return [...new Set(progs.filter(p => p.sasaran === r.program).map(p => p.program))];
+    if (r.level === 'tujuan') {
+      const sas = new Set(rollup.filter(x => x.level === 'sasaran' && x.tujuan === r.program).map(x => x.program));
+      return [...new Set(progs.filter(p => sas.has(p.sasaran ?? '')).map(p => p.program))];
+    }
+    return [];
+  };
+
   const dipilih = ALL_LEVELS.filter(l => s.levels[l]);
   const bentuk = s.mode === 'flat' ? 'daftar' : s.mode === 'gabung' ? 'pohon, program digabung' : 'pohon';
   const levelTampil = `${bentuk} ${dipilih.length === ALL_LEVELS.length
@@ -161,6 +174,7 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
       kunci: `ra:${h.source.id}`,
       label: h.source.indikator,
       indent: s.mode === 'flat' ? 0 : KEDALAMAN[h.source.level],
+      programCocok: programDi(h.source),
       sel: Object.fromEntries(spekKolom.map(c => {
         const v = c.value(h, rollup);
         return [c.key, c.realisasi && v == null ? KOSONG : v];

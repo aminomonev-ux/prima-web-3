@@ -188,6 +188,13 @@ tidak menambah atau membuang baris; baris tetap milik sumber utama.
   barunya (`cocokSetelahGantiSumber`); kunci basi yang lolos tetap dilaporkan lewat
   `kunciCocokHilang` dan **menahan tombol Masukkan** — pola yang sama dengan `kolomHilang`, sebab
   tanpa itu semua nilainya "—" tanpa sebab yang terbaca.
+- Mode "nama program" **mengikuti pohon Renaksi** (2026-12-15, dilaporkan: realisasi kosong di tabel
+  Tujuan/Sasaran). Baris Tujuan/Sasaran tidak menyimpan nama program, jadi tiap baris Renaksi membawa
+  `BarisSumber.programCocok` — program yang dicakup baris itu (program = dirinya; Tujuan/Sasaran =
+  program di bawahnya dalam fokus aktif; Kegiatan/Sub Kegiatan = kosong). Satu baris cocok = nilainya
+  apa adanya; beberapa baris cocok = rupiah/angka DIJUMLAH, persen diturunkan ulang dari jumlah
+  mentahnya (`nilaiKedua` + `hitungAngka`, kolom `TURUNAN_REKAP`), kolom teks "—". Baris Kegiatan/Sub
+  Kegiatan sengaja **tidak** mewarisi angka program: Rekap S/D Program tidak punya angka tingkat itu.
 - Kolomnya ber-jenis isi `sumber2` + `kunci`; nilainya diambil dari baris yang cocok. Tidak ketemu →
   `—` (bukan 0). Kunci yang tidak ada di katalog sumber kedua masuk `kolomHilang`, jadi Masukkan
   ditahan sampai kolomnya dipilih lagi.
@@ -195,9 +202,9 @@ tidak menambah atau membuang baris; baris tetap milik sumber utama.
   tanpa itu kolom sumber kedua akan dilaporkan berubah terus atau tampak `—`. Dialog Perbarui juga
   menyebut kedua sumbernya (`hasil.ringkas · hasil2.ringkas`), sebab sebagian sel yang berubah bisa
   datang dari sumber kedua.
-- Regresi: `npx tsx scripts/test-lkjip-dua-sumber.mts` (18 — semula 13, ditambah A6 yang mengunci
-  aturan bintang `***` di atas dan F1–F4 untuk pasangan bawaan mode kolom, kunci basi, serta kunci
-  yang diganti saat sumber berganti; angka 12/14 di catatan lama sudah usang).
+- Regresi: `npx tsx scripts/test-lkjip-dua-sumber.mts` (23 — semula 13, ditambah A6 bintang `***`,
+  F1–F4 pasangan bawaan mode kolom/kunci basi, dan G1–G5 penjumlahan cabang pohon Tujuan/Sasaran;
+  angka 12/14/18 di catatan lama sudah usang).
 - Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14) dan `scripts/test-lkjip-nomor-urut.mts` (24).
 
 ## 7. Perbarui

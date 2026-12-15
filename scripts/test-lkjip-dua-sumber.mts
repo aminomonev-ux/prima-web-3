@@ -4,7 +4,7 @@
 // program atau lewat kolom yang dipilih orangnya (dilaporkan 2026-12-15).
 // Jalankan: npx tsx scripts/test-lkjip-dua-sumber.mts
 import {
-  bangunBadan, nilaiPerbarui, KOSONG, pasanganCocokBawaan, kunciCocokHilang, cocokSetelahGantiSumber,
+  bangunBadan, nilaiPerbarui, KOSONG, pasanganCocokBawaan, kunciCocokHilang, cocokSetelahGantiSumber, nilaiKedua,
   type HasilTarik, type KolomTaut, type KolomSumber, type TarikanKedua,
 } from '../lib/lkjip/tautan'
 import { TabelPayloadSchema } from '../lib/lkjip/schemas'
@@ -130,6 +130,42 @@ ok('F3 kunci yang masih ada dibiarkan, yang hilang diganti bawaannya', (() => {
 })())
 ok('F4 mode nama program tidak tersentuh penggantian katalog',
   JSON.stringify(cocokSetelahGantiSumber({ jenis: 'program' }, katRenaksi, katRekap)) === '{"jenis":"program"}')
+
+console.log('\nG. Baris pohon (Tujuan/Sasaran) menjumlahkan program di bawahnya')
+const rekapProgram: HasilTarik = {
+  kolom: [
+    { kunci: 'label', label: 'Uraian', jenis: 'teks' }, { kunci: 'pagu', label: 'Anggaran', jenis: 'rp' },
+    { kunci: 'realKeu', label: 'Realisasi Keu', jenis: 'rp' }, { kunci: 'pctKeu', label: '% Keu', jenis: 'persen' },
+    { kunci: 'targetRp', label: 'Target Rp', jenis: 'rp' }, { kunci: 'realFisik', label: 'Real Fisik', jenis: 'rp' },
+  ],
+  baris: [
+    { kunci: 'p1', label: 'PROGRAM A', sel: { label: 'PROGRAM A', pagu: 1000, realKeu: 250, pctKeu: 25, targetRp: 800, realFisik: 600 } },
+    { kunci: 'p2', label: 'PROGRAM B', sel: { label: 'PROGRAM B', pagu: 3000, realKeu: 1500, pctKeu: 50, targetRp: 2000, realFisik: 1000 } },
+  ],
+  catatan: [], ringkas: 'rekap',
+}
+const kolomReal: KolomTaut = { isi: { jenis: 'sumber2', kunci: 'realKeu' } }
+const kolomPct: KolomTaut = { isi: { jenis: 'sumber2', kunci: 'pctKeu' } }
+const utamaPohon: HasilTarik = {
+  ...utama,
+  baris: [
+    { kunci: 's1', label: 'Sasaran S', sel: { sasaran: 'SASARAN S' }, programCocok: ['PROGRAM A ***', 'PROGRAM B'] },
+    { kunci: 'g1', label: 'ik program', sel: { program: 'PROGRAM A' }, programCocok: ['PROGRAM A'] },
+    { kunci: 'k1', label: 'ik kegiatan', sel: { kegiatan: 'Kegiatan A1' }, programCocok: [] },
+  ],
+}
+const kRekap: TarikanKedua = { hasil: rekapProgram, cocok: { jenis: 'program' } }
+const bPohon = bangunBadan(utamaPohon, resep([kolomPagu, kolomReal, kolomPct]), kRekap)
+ok('G1 baris Sasaran = jumlah rupiah program di bawahnya', bPohon.rows[0][0].v === '4000' && bPohon.rows[0][1].v === '1750',
+  tampil(bPohon.rows, 0) + ' / ' + tampil(bPohon.rows, 1))
+ok('G2 persen dihitung ulang dari jumlah mentah (bukan dijumlah persennya)',
+  nilaiKedua(rekapProgram.kolom[3], rekapProgram.baris) === 43.75, String(nilaiKedua(rekapProgram.kolom[3], rekapProgram.baris)))
+ok('G3 baris Program tetap satu nilai apa adanya (bukan dijumlah)', bPohon.rows[1][0].v === '1000' && bPohon.rows[1][1].v === '250',
+  tampil(bPohon.rows, 0) + ' / ' + tampil(bPohon.rows, 1))
+ok('G4 baris Kegiatan/Sub Kegiatan tidak mewarisi angka program (Rekap S/D Program tak punya tingkat itu)',
+  bPohon.rows[2][0].v === KOSONG && bPohon.rows[2][1].v === KOSONG, tampil(bPohon.rows, 0))
+ok('G5 sumber tanpa pohon (programCocok undefined) tetap cocok satu baris seperti sebelumnya',
+  bangunBadan(utama, resep([kolomPagu]), kProgram).rows[0][0].v === '1000')
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
 process.exit(gagal.length ? 1 : 0)
