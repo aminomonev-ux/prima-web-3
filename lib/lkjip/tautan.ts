@@ -10,6 +10,7 @@
 
 import { nilaiRumus, colLabel, sanitizeRows, hapusKolom, angkaKetikanId, FUNCS, RUJUKAN_HILANG, BATAS_KOLOM_TABEL, BATAS_BARIS_TABEL, type TabelCell, type TabelNumFmt, type TabelAlign } from './tabel';
 import { bulatkanDesimal, tulisDesimal } from '@/lib/shared/desimal';
+import { rapikanNamaEntitas } from '@/lib/shared/nama-resmi';
 
 export const BATAS_KOLOM = BATAS_KOLOM_TABEL;
 export const BATAS_BARIS = BATAS_BARIS_TABEL;
@@ -102,7 +103,9 @@ export type CocokKedua =
 export interface SumberKedua { sumber: SumberTaut; setelan: Record<string, unknown>; cocok: CocokKedua }
 
 /** Kunci pencocokan baris: nama program, atau isi kolom yang dipilih — dibandingkan tanpa beda huruf besar/spasi ganda. */
-const normalCocok = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+// Bintang penanda matriks ("PROGRAM X ***") dibuang seperti di layar — tanpa itu baris Renaksi
+// tidak pernah cocok dengan baris E-Anggaran yang namanya tanpa bintang.
+const normalCocok = (v: unknown) => rapikanNamaEntitas(String(v ?? '')).trim().replace(/\s+/g, ' ').toUpperCase();
 /** Nama program sumber, atau `label` bila sumbernya menyebut program di uraian (E-Anggaran Rekap). */
 const namaProgram = (b: BarisSumber) => normalCocok(b.sel.program) || normalCocok(b.sel.label);
 export const kunciCocokBaris = (b: BarisSumber, cocok: CocokKedua, sisi: 'kunci1' | 'kunci2'): string =>

@@ -58,6 +58,12 @@ ok('A4 spasi ganda & huruf kecil tetap cocok', bProgram.rows[0][1].v === '1000',
 const bLabel = bangunBadan({ ...utama, baris: [{ kunci: 'x', label: 'PROGRAM B', sel: { program: 'PROGRAM B' } }] }, resep([kolomPagu]),
   { hasil: { ...kedua, baris: [{ kunci: 'e9', label: 'program  b', sel: { label: 'PROGRAM  B', pagu: 700 } }] }, cocok: { jenis: 'program' } })
 ok('A5 nama program boleh datang dari kolom label (Rekap E-Anggaran)', bLabel.rows[0][0].v === '700', bLabel.rows[0][0].v)
+// Renaksi menyimpan penanda matriks "***", E-Anggaran tidak — tanpa dibuang, tidak ada yang cocok.
+const bBintang = bangunBadan(
+  { ...utama, baris: [{ kunci: 'x', label: 'PROGRAM B ***', sel: { program: 'PROGRAM B ***' } }] },
+  resep([kolomPagu]), { hasil: kedua, cocok: { jenis: 'program' } },
+)
+ok('A6 bintang penanda matriks (***) tidak menghalangi pencocokan', bBintang.rows[0][0].v === '2500', bBintang.rows[0][0].v)
 
 console.log('\nB. Cocok lewat kolom pilihan')
 const utamaKode: HasilTarik = { ...utama, baris: utama.baris.map((b, i) => ({ ...b, sel: { ...b.sel, kode: ['1.01', '1.02', '2.02'][i] } })) }

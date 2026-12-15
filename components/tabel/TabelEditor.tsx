@@ -1025,7 +1025,8 @@ export default function TabelEditor({
         + (badan.barisTanganPindah.length ? `\n\n${kalimatBarisTanganPindah(badan.barisTanganPindah.length)}.` : '');
       const ok = await confirmDialog({
         title: `Perbarui dari ${sumber.modul}?`,
-        message: `${kalimatPerbarui(ringkas, tautan.sumber)}\n\nSumber: ${hasil.ringkas}${peringatan}\n\nKepala tabel, pilihan kolom, dan baris yang disembunyikan tetap seperti sekarang.`,
+        // Sumber kedua ikut disebut: sebagian sel yang berubah bisa datang dari sana, bukan dari sumber utama.
+        message: `${kalimatPerbarui(ringkas, tautan.sumber)}\n\nSumber: ${hasil.ringkas}${hasil2 ? ` · ${hasil2.ringkas}` : ''}${peringatan}\n\nKepala tabel, pilihan kolom, dan baris yang disembunyikan tetap seperti sekarang.`,
         confirmLabel: 'Terapkan',
         variant: 'warning',
       });
