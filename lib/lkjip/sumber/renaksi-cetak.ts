@@ -4,7 +4,7 @@
 // Cetak Renaksi. Sakelar Target / Realisasi / Keduanya di menu Cetak berubah wujud jadi
 // pengelompokan pilihan "Isi dari…" — semua kolom ditawarkan, orangnya yang memilih.
 
-import type { RaLevel, RaRow } from '@/app/(dashboard)/rencana-aksi/_lib/types';
+import type { HierarchyRow, RaLevel, RaRow } from '@/app/(dashboard)/rencana-aksi/_lib/types';
 import {
   ALL_LEVELS, DEFAULT_CETAK_FILTER, buildCetakRows, cetakHeader, cetakRollupBase, type CetakFilter,
 } from '@/app/(dashboard)/rencana-aksi/_lib/cetak-filter';
@@ -12,9 +12,18 @@ import { KOSONG, type HasilTarik, type JenisKolomSumber, type KolomSumber } from
 import { GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
 import type { KelompokSalinan, SalinanModul } from '../salinan-modul';
 
+export type ModeRenaksi = 'hirarki' | 'flat' | 'gabung';
+
+/** Pilihan Tampilan di modal. `gabung` = pohon dengan baris indikator satu program dirapatkan. */
+export const LABEL_MODE_RENAKSI: Record<ModeRenaksi, string> = {
+  hirarki: 'Pohon (bertingkat)',
+  flat:    'Daftar per level',
+  gabung:  'Pohon, indikator program digabung',
+};
+
 export interface SetelanRenaksiCetak {
   tahun:    number;
-  mode:     'hirarki' | 'flat';
+  mode:     ModeRenaksi;
   levels:   Record<RaLevel, boolean>;
   showRpjmd: boolean;
   fTujuan:  string[];
@@ -53,7 +62,7 @@ export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): Setelan
       .slice(0, 100).map(x => x.slice(0, 255));
   return {
     tahun:    angkaDalam(o.tahun, 2000, 2100, tahunDokumen),
-    mode:     o.mode === 'flat' ? 'flat' : 'hirarki',
+    mode:     o.mode === 'flat' ? 'flat' : o.mode === 'gabung' ? 'gabung' : 'hirarki',
     levels,
     showRpjmd: o.showRpjmd !== false,
     fTujuan:  daftar(o.fTujuan),
@@ -82,6 +91,27 @@ export const PESAN_TAHUN_RENAKSI = (tahun: number) =>
   `Renaksi belum punya data untuk tahun ${tahun} — tahun yang didukung ${TAHUN_RENAKSI_MIN} sampai ${TAHUN_RENAKSI_MAKS}.`
   + ` Ubah isian Tahun di sini, atau buka dokumen LKJIP bertahun ${TAHUN_RENAKSI_MIN}–${TAHUN_RENAKSI_MAKS}.`;
 
+/**
+ * Tampilan "program digabung": pohon Renaksi menaruh kegiatan tepat di bawah indikator program yang
+ * dijabarkannya, jadi baris indikator SATU program terselang-seling dengan kegiatannya dan namanya
+ * tampil berulang (dilaporkan 2026-12-14: dua baris program sama, hanya kegiatannya beda). Di sini
+ * baris indikator program dikumpulkan di atas kegiatannya, sehingga kolom gabungan Program/Kegiatan
+ * bisa menutup semua indikator program itu dalam satu sel seperti bentuk LKJIP biasa.
+ */
+export function rapatkanProgram(hier: HierarchyRow[]): HierarchyRow[] {
+  const keluar: HierarchyRow[] = [];
+  let i = 0;
+  while (i < hier.length) {
+    const program = hier[i].source.program;
+    let j = i + 1;
+    while (j < hier.length && hier[j].source.program === program) j++;
+    const potong = hier.slice(i, j);
+    keluar.push(...potong.filter(h => h.source.level === 'program'), ...potong.filter(h => h.source.level !== 'program'));
+    i = j;
+  }
+  return keluar.map((h, n) => ({ ...h, no: n + 1 }));
+}
+
 export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson): Promise<HasilTarik & { fokus: PilihanFokus }> {
   const jawaban = await Promise.all(ALL_LEVELS.map(l => ambil(`/api/rencana-aksi?tahun=${s.tahun}&level=${l}`)));
   const gagal = jawaban.find(d => !d.ok);
@@ -93,10 +123,12 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
 
   const filter: CetakFilter = {
     ...DEFAULT_CETAK_FILTER, ...FILTER_KOLOM,
-    mode: s.mode, levels: s.levels, showRpjmd: s.showRpjmd,
+    // Cetak Renaksi hanya kenal pohon/daftar — "gabung" adalah pohon yang dirapikan sesudahnya.
+    mode: s.mode === 'flat' ? 'flat' : 'hirarki', levels: s.levels, showRpjmd: s.showRpjmd,
     fTujuan: s.fTujuan, fSasaran: s.fSasaran, fProgram: s.fProgram,
   };
-  const hier = buildCetakRows(semua, filter);
+  const hierPohon = buildCetakRows(semua, filter);
+  const hier = s.mode === 'gabung' ? rapatkanProgram(hierPohon) : hierPohon;
   const rollup = cetakRollupBase(semua, filter);
   // Katalog kolom LKJIP sengaja tetap memuat SEMUA tingkat: kunci kolom yang pernah dipilih orang
   // tidak boleh lenyap saat LEVEL dimatikan (sel tingkat tersembunyi memang sudah kosong).
@@ -111,7 +143,8 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
   ].filter((c): c is string => c !== null);
 
   const dipilih = ALL_LEVELS.filter(l => s.levels[l]);
-  const levelTampil = `${s.mode === 'flat' ? 'daftar' : 'pohon'} ${dipilih.length === ALL_LEVELS.length
+  const bentuk = s.mode === 'flat' ? 'daftar' : s.mode === 'gabung' ? 'pohon, program digabung' : 'pohon';
+  const levelTampil = `${bentuk} ${dipilih.length === ALL_LEVELS.length
     ? 'semua level' : dipilih.map(l => LABEL_LEVEL[l]).join(', ')}`;
   const fokus = [...s.fProgram, ...s.fSasaran, ...s.fTujuan].join(', ');
   const nama = (lvl: RaLevel) => [...new Set(semua.filter(r => r.level === lvl).map(r => r.program))].sort((a, b) => a.localeCompare(b));
@@ -120,7 +153,7 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
     baris: hier.map(h => ({
       kunci: `ra:${h.source.id}`,
       label: h.source.indikator,
-      indent: s.mode === 'hirarki' ? KEDALAMAN[h.source.level] : 0,
+      indent: s.mode === 'flat' ? 0 : KEDALAMAN[h.source.level],
       sel: Object.fromEntries(spekKolom.map(c => {
         const v = c.value(h, rollup);
         return [c.key, c.realisasi && v == null ? KOSONG : v];

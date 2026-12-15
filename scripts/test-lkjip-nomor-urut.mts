@@ -5,6 +5,9 @@
 // Jalankan: npx tsx scripts/test-lkjip-nomor-urut.mts
 import { bangunBadan, bandingPerbarui, nilaiPerbarui, kolomNomorUrutSumber, type HasilTarik, type KolomTaut } from '../lib/lkjip/tautan'
 import { DAFTAR_TEMPLAT } from '../lib/lkjip/sumber/templat'
+import { LABEL_MODE_RENAKSI, setelanRenaksiCetak, tarikRenaksiCetak } from '../lib/lkjip/sumber/renaksi-cetak'
+import type { AmbilJson } from '../lib/lkjip/sumber/umum'
+import type { RaLevel, RaRow } from '../app/(dashboard)/rencana-aksi/_lib/types'
 import { TabelPayloadSchema } from '../lib/lkjip/schemas'
 
 let lulus = 0
@@ -79,8 +82,8 @@ const tautProgram = t?.kolom[1].taut
 ok('C3 kolom kedua = gabungan Program + Kegiatan dengan Gabung sama',
   !!tautProgram && tautProgram.isi.jenis === 'sumber' && tautProgram.isi.kunci === 'program'
   && tautProgram.isi.kunciLain?.join(',') === 'kegiatan' && tautProgram.gabungSama === true, JSON.stringify(tautProgram))
-ok('C4 sumber Renaksi, pohon, hanya level Program & Kegiatan',
-  t?.sumber === 'renaksi-cetak' && t?.setelan.mode === 'hirarki'
+ok('C4 sumber Renaksi, tampilan program digabung, hanya level Program & Kegiatan',
+  t?.sumber === 'renaksi-cetak' && t?.setelan.mode === 'gabung'
   && JSON.stringify(t?.setelan.levels) === JSON.stringify({ tujuan: false, sasaran: false, program: true, kegiatan: true, 'sub-kegiatan': false }))
 const badanT = t ? bangunBadan(hasil, { kolom: t.kolom.map(k => k.taut), sembunyi: [], tebalInduk: false }) : null
 ok('C5 hasilnya: program & kegiatan satu kolom, nama sama digabung jadi satu sel',
@@ -93,6 +96,45 @@ ok('C6 payload templat lolos skema (kunciLain ikut tersimpan)',
     tautan: { sumber: t.sumber, setelan: t.setelan, kolom: t.kolom.map(k => k.taut), kunciBaris: badanT?.kunciBaris ?? [],
       sembunyi: [], tebalInduk: false, ditarikPada: '2026-12-14 10:00', ringkas: 'uji', catatan: [] },
   }).success)
+
+console.log('\nD. Tampilan "Pohon, indikator program digabung" (dilaporkan 2026-12-14: dua baris program sama)')
+// Satu program dengan DUA baris indikator, tiap indikator punya kegiatan sendiri — bentuk yang dulu
+// tampil sebagai "PROGRAM … | kegiatan | PROGRAM … | kegiatan".
+const raDasar = {
+  tahun: 2099, kode: null, tujuan: null, outcome_program: null, outcome_kegiatan: null, outcome_sub_kegiatan: null,
+  kegiatan: null, sub_kegiatan: null, satuan: '%', target_rpjmd: 0, version: 1,
+  q1_target: 0, q1_realisasi: null, q2_target: 0, q2_realisasi: null, q3_target: 0, q3_realisasi: null, q4_target: 0, q4_realisasi: null,
+  anggaran_nominal: null, bulan_target: null, bulan_realisasi: null,
+}
+const RA: RaRow[] = [
+  { ...raDasar, id: 11, level: 'sasaran', program: 'SASARAN A', sasaran: null, indikator: 'ik sasaran', jenis: 'Akumulatif', target_tahunan: 1, induk_indikator_id: null },
+  { ...raDasar, id: 21, level: 'program', program: 'PROGRAM A', sasaran: 'SASARAN A', indikator: 'ik program 1', jenis: 'Akumulatif', target_tahunan: 10, induk_indikator_id: 11 },
+  { ...raDasar, id: 22, level: 'program', program: 'PROGRAM A', sasaran: 'SASARAN A', indikator: 'ik program 2', jenis: 'Akumulatif', target_tahunan: 20, induk_indikator_id: 11 },
+  { ...raDasar, id: 31, level: 'kegiatan', program: 'PROGRAM A', kegiatan: 'KEGIATAN 1', sasaran: 'SASARAN A', indikator: 'ik kegiatan 1', jenis: 'Akumulatif', target_tahunan: 765, induk_indikator_id: 21 },
+  { ...raDasar, id: 32, level: 'kegiatan', program: 'PROGRAM A', kegiatan: 'KEGIATAN 2', sasaran: 'SASARAN A', indikator: 'ik kegiatan 2', jenis: 'Akumulatif', target_tahunan: 100, induk_indikator_id: 22 },
+]
+const ambilRa: AmbilJson = async url => {
+  const lv = /level=([a-z-]+)/.exec(url)?.[1] as RaLevel
+  return { ok: true, data: structuredClone(RA.filter(r => r.level === lv)) }
+}
+const setelanGabung = setelanRenaksiCetak({ tahun: 2099, mode: 'gabung',
+  levels: { tujuan: false, sasaran: false, program: true, kegiatan: true, 'sub-kegiatan': false } }, 2099)
+ok('D1 pilihan Tampilan memuat tiga bentuk, gabung terbaca dari setelan',
+  Object.keys(LABEL_MODE_RENAKSI).join(',') === 'hirarki,flat,gabung' && setelanGabung.mode === 'gabung')
+const tPohon = await tarikRenaksiCetak({ ...setelanGabung, mode: 'hirarki' }, ambilRa)
+ok('D2 pohon biasa: baris PROGRAM A terselang kegiatan (dua baris program sama)',
+  tPohon.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|') === 'PROGRAM A|KEGIATAN 1|PROGRAM A|KEGIATAN 2',
+  tPohon.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|'))
+const tGabung = await tarikRenaksiCetak(setelanGabung, ambilRa)
+ok('D3 gabung: indikator program dirapatkan di atas kegiatannya',
+  tGabung.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|') === 'PROGRAM A|PROGRAM A|KEGIATAN 1|KEGIATAN 2',
+  tGabung.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|'))
+ok('D4 ringkas menyebut program digabung', tGabung.ringkas.includes('program digabung'), tGabung.ringkas)
+const badanGabung = t ? bangunBadan(tGabung, { kolom: t.kolom.map(k => k.taut), sembunyi: [], tebalInduk: false }) : null
+ok('D5 sel Program/Kegiatan menutup dua baris indikator program dalam satu sel',
+  !!badanGabung && badanGabung.rows[0][1].rs === 2 && badanGabung.rows[0][1].v === 'PROGRAM A' && badanGabung.rows[1][1].h === true
+  && badanGabung.rows.map(r => r[1].v).join('|') === 'PROGRAM A||KEGIATAN 1|KEGIATAN 2',
+  badanGabung?.rows.map(r => `${r[1].v}/${r[1].rs ?? 1}${r[1].h ? 'h' : ''}`).join('|'))
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
 process.exit(gagal.length ? 1 : 0)

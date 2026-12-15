@@ -26,9 +26,10 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
   {
     id: 'program-kegiatan-indikator',
     label: 'Program/Kegiatan · Indikator Kinerja · Target',
-    keterangan: 'Program dan kegiatan dalam SATU kolom (nama yang sama digabung jadi satu sel) · indikator · target tahunan (Renaksi)',
+    keterangan: 'Program dan kegiatan dalam SATU kolom — indikator satu program digabung jadi satu sel, kegiatannya di bawah · target tahunan (Renaksi)',
     sumber: 'renaksi-cetak',
-    setelan: { mode: 'hirarki', levels: { tujuan: false, sasaran: false, program: true, kegiatan: true, 'sub-kegiatan': false } },
+    // `gabung`: indikator satu program dirapatkan dulu, jadi sel program menutup semuanya (bentuk LKJIP biasa).
+    setelan: { mode: 'gabung', levels: { tujuan: false, sasaran: false, program: true, kegiatan: true, 'sub-kegiatan': false } },
     kolom: [
       { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomor' } } },
       // Satu kolom dari dua kolom sumber: tiap baris Renaksi hanya mengisi kolom tingkatnya sendiri.

@@ -150,13 +150,21 @@ Karena itu "Isi dari…" boleh ditambah lewat tombol **Gabung kolom** (maksimal 
 - Berganti sumber membuang kunci tambahan yang tidak ada di katalog barunya (kunci utama yang
   hilang melepas tautan kolom itu, seperti sebelumnya). Kolom yang salah satu kuncinya hilang
   dilaporkan sebagai kolom hilang (§9.2), jadi Masukkan ditahan sampai dipilih lagi.
-- Templat satu-klik **Program/Kegiatan · Indikator Kinerja · Target**: Renaksi Cetak, mode pohon, level
-  hanya Program + Kegiatan, kolom Program + Kegiatan (Gabung sama) · Indikator Kinerja · Target.
+- Templat satu-klik **Program/Kegiatan · Indikator Kinerja · Target**: Renaksi Cetak, tampilan
+  **Pohon, indikator program digabung** (lihat di bawah), level hanya Program + Kegiatan, kolom
+  Program + Kegiatan (Gabung sama) · Indikator Kinerja · Target.
+- **Tampilan "Pohon, indikator program digabung"** (dilaporkan 2026-12-14: dua baris PROGRAM yang sama
+  hanya beda kegiatan). Pohon Renaksi menaruh kegiatan tepat di bawah indikator program yang
+  dijabarkannya, jadi indikator kedua satu program terselang kegiatannya — nama program tampil dua
+  kali dan Gabung sama tidak bisa menutupnya. Di tampilan ini `rapatkanProgram`
+  (`lib/lkjip/sumber/renaksi-cetak.ts`) mengumpulkan baris indikator satu program di atas kegiatannya,
+  jadi sel Program/Kegiatan menutup semua indikator program itu seperti contoh LKJIP.
+  Urutan baris memang bergeser — tampilan ini untuk bentuk laporan, bukan cermin layar Cetak.
 - **Nomor urut.** Kolom sumber `no` (ada di semua sumber) hanya penanda "baris ini bernomor": nomornya
   dihitung ULANG dari baris yang tampil, jadi menyembunyikan satu baris tidak membuat lompatan
   (dulu 6 lalu 8). Baris yang `no`-nya memang kosong (baris JUMLAH, kepala RAB) tetap kosong, dan
   Perbarui tidak menghitung kolom nomor sebagai "sel berubah".
-- Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14) dan `scripts/test-lkjip-nomor-urut.mts` (14).
+- Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14) dan `scripts/test-lkjip-nomor-urut.mts` (19).
 
 ## 7. Perbarui
 

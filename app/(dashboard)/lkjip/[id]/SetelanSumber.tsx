@@ -5,7 +5,7 @@
 import { DAFTAR_SUMBER, URUTAN_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
 import { LABEL_KEDALAMAN } from '@/lib/lkjip/sumber/kinerja-rekap';
 import {
-  LABEL_LEVEL, TAHUN_RENAKSI_MIN, TAHUN_RENAKSI_MAKS, type PilihanFokus,
+  LABEL_LEVEL, LABEL_MODE_RENAKSI, TAHUN_RENAKSI_MIN, TAHUN_RENAKSI_MAKS, type PilihanFokus,
 } from '@/lib/lkjip/sumber/renaksi-cetak';
 import { KEDALAMAN_BLUD_MAKS } from '@/lib/lkjip/sumber/blud-realisasi';
 import { labelPilihanVersiDetail } from '@/lib/lkjip/sumber/kinerja-detail';
@@ -163,8 +163,7 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
         <>
           <label>Tampilan
             <select value={String(setelan.mode)} onChange={e => onUbah('mode', e.target.value)}>
-              <option value="hirarki">Pohon (bertingkat)</option>
-              <option value="flat">Daftar per level</option>
+              {Object.entries(LABEL_MODE_RENAKSI).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           </label>
           <div className="lk-taut-cek">Level
