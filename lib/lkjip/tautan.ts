@@ -111,6 +111,34 @@ const namaProgram = (b: BarisSumber) => normalCocok(b.sel.program) || normalCoco
 export const kunciCocokBaris = (b: BarisSumber, cocok: CocokKedua, sisi: 'kunci1' | 'kunci2'): string =>
   cocok.jenis === 'program' ? namaProgram(b) : normalCocok(b.sel[cocok[sisi]]);
 
+const kolomTeksPertama = (ks: KolomSumber[]): string => (ks.find(k => k.jenis === 'teks') ?? ks[0])?.kunci ?? '';
+
+/**
+ * Pasangan kolom bawaan untuk mode "kolom pilihan". Nomor baris sengaja tidak pernah dipilih: mencocokkan
+ * "no" 1 dengan "no" 1 menaruh rupiah milik baris lain tanpa satu pun tanda di layar (2026-12-15).
+ */
+export function pasanganCocokBawaan(k1: KolomSumber[], k2: KolomSumber[]): { kunci1: string; kunci2: string } {
+  const ambil = (ks: KolomSumber[], pilihan: string[]) => pilihan.find(x => ks.some(k => k.kunci === x)) ?? kolomTeksPertama(ks);
+  return { kunci1: ambil(k1, ['program', 'label']), kunci2: ambil(k2, ['label', 'program']) };
+}
+
+/** Sisi pencocok yang kuncinya tidak ada lagi di katalog sumbernya (katalog berganti, mis. ganti sumber). */
+export function kunciCocokHilang(cocok: CocokKedua, k1: KolomSumber[], k2: KolomSumber[]): ('kunci1' | 'kunci2')[] {
+  if (cocok.jenis !== 'kolom') return [];
+  const hilang: ('kunci1' | 'kunci2')[] = [];
+  if (!k1.some(k => k.kunci === cocok.kunci1)) hilang.push('kunci1');
+  if (!k2.some(k => k.kunci === cocok.kunci2)) hilang.push('kunci2');
+  return hilang;
+}
+
+/** Ganti sumber = katalog baru; kunci pencocok yang hilang diganti pasangan bawaannya, bukan dibiarkan kosong. */
+export function cocokSetelahGantiSumber(cocok: CocokKedua, k1: KolomSumber[], k2: KolomSumber[]): CocokKedua {
+  if (cocok.jenis !== 'kolom') return cocok;
+  const bawaan = pasanganCocokBawaan(k1, k2);
+  return { jenis: 'kolom', kunci1: k1.some(k => k.kunci === cocok.kunci1) ? cocok.kunci1 : bawaan.kunci1,
+    kunci2: k2.some(k => k.kunci === cocok.kunci2) ? cocok.kunci2 : bawaan.kunci2 };
+}
+
 export interface Tautan {
   sumber:      SumberTaut;
   setelan:     Record<string, unknown>;

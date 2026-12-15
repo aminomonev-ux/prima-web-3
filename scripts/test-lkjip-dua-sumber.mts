@@ -3,7 +3,10 @@
 // Baris tetap milik sumber utama; kolom sumber kedua diambil dari baris yang cocok — lewat nama
 // program atau lewat kolom yang dipilih orangnya (dilaporkan 2026-12-15).
 // Jalankan: npx tsx scripts/test-lkjip-dua-sumber.mts
-import { bangunBadan, nilaiPerbarui, KOSONG, type HasilTarik, type KolomTaut, type TarikanKedua } from '../lib/lkjip/tautan'
+import {
+  bangunBadan, nilaiPerbarui, KOSONG, pasanganCocokBawaan, kunciCocokHilang, cocokSetelahGantiSumber,
+  type HasilTarik, type KolomTaut, type KolomSumber, type TarikanKedua,
+} from '../lib/lkjip/tautan'
 import { TabelPayloadSchema } from '../lib/lkjip/schemas'
 
 let lulus = 0
@@ -106,6 +109,27 @@ ok('E1 lolos skema dan sumber kedua tidak dibuang', parse.success && parse.data.
   parse.success ? JSON.stringify(parse.data.tautan?.sumberKedua) : parse.error.issues[0]?.message)
 const parseKolom = TabelPayloadSchema.safeParse({ ...payload, tautan: { ...payload.tautan, sumberKedua: { ...p.tautan.sumberKedua, cocok: { jenis: 'kolom', kunci1: 'kode', kunci2: 'kode' } } } })
 ok('E2 aturan cocok "kolom pilihan" juga tersimpan', parseKolom.success && parseKolom.data.tautan?.sumberKedua?.cocok.jenis === 'kolom')
+
+console.log('\nF. Mode "kolom pilihan": bawaan & kunci yang hilang sesudah katalog berganti')
+const katRenaksi: KolomSumber[] = [
+  { kunci: 'no', label: 'No', jenis: 'angka' }, { kunci: 'program', label: 'Program', jenis: 'teks' },
+]
+const katRekap: KolomSumber[] = [
+  { kunci: 'no', label: 'No', jenis: 'angka' }, { kunci: 'label', label: 'Uraian', jenis: 'teks' },
+]
+// Mencocokkan "no" 1 dengan "no" 1 menaruh rupiah baris lain tanpa satu pun tanda di layar.
+const bawaan = pasanganCocokBawaan(katRenaksi, katRekap)
+ok('F1 bawaan kolom pilihan memakai kolom teks, bukan nomor baris',
+  bawaan.kunci1 === 'program' && bawaan.kunci2 === 'label', JSON.stringify(bawaan))
+ok('F2 kunci pencocok yang tidak ada di katalog dilaporkan',
+  JSON.stringify(kunciCocokHilang({ jenis: 'kolom', kunci1: 'kode', kunci2: 'label' }, katRenaksi, katRekap)) === '["kunci1"]',
+  JSON.stringify(kunciCocokHilang({ jenis: 'kolom', kunci1: 'kode', kunci2: 'label' }, katRenaksi, katRekap)))
+ok('F3 kunci yang masih ada dibiarkan, yang hilang diganti bawaannya', (() => {
+  const c = cocokSetelahGantiSumber({ jenis: 'kolom', kunci1: 'program', kunci2: 'kode' }, katRenaksi, katRekap)
+  return c.jenis === 'kolom' && c.kunci1 === 'program' && c.kunci2 === 'label'
+})())
+ok('F4 mode nama program tidak tersentuh penggantian katalog',
+  JSON.stringify(cocokSetelahGantiSumber({ jenis: 'program' }, katRenaksi, katRekap)) === '{"jenis":"program"}')
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
 process.exit(gagal.length ? 1 : 0)

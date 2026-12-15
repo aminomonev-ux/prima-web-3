@@ -181,6 +181,13 @@ tidak menambah atau membuang baris; baris tetap milik sumber utama.
   menyimpan `PROGRAM PENUNJANG URUSAN PEMERINTAHAN DAERAH PROVINSI ***`, E-Anggaran menyimpan nama
   yang sama **tanpa** bintang, jadi pencocokan per nama program tidak pernah ketemu dan semua nilai
   sumber kedua tampil `—` pada data nyata.
+- Mode "kolom pilihan" memakai pasangan bawaan dari `pasanganCocokBawaan`: kolom teks pertama yang
+  ada di kedua katalog (Program ↔ Uraian), **bukan nomor baris**. Dulu bawaannya `no` di kedua sisi,
+  jadi mencocokkan "no" 1 dengan "no" 1 menaruh rupiah milik baris lain tanpa satu pun tanda di layar
+  (ditemukan 2026-12-15 saat uji). Ganti sumber membuang kunci pencocok yang tidak ada di katalog
+  barunya (`cocokSetelahGantiSumber`); kunci basi yang lolos tetap dilaporkan lewat
+  `kunciCocokHilang` dan **menahan tombol Masukkan** — pola yang sama dengan `kolomHilang`, sebab
+  tanpa itu semua nilainya "—" tanpa sebab yang terbaca.
 - Kolomnya ber-jenis isi `sumber2` + `kunci`; nilainya diambil dari baris yang cocok. Tidak ketemu →
   `—` (bukan 0). Kunci yang tidak ada di katalog sumber kedua masuk `kolomHilang`, jadi Masukkan
   ditahan sampai kolomnya dipilih lagi.
@@ -188,8 +195,9 @@ tidak menambah atau membuang baris; baris tetap milik sumber utama.
   tanpa itu kolom sumber kedua akan dilaporkan berubah terus atau tampak `—`. Dialog Perbarui juga
   menyebut kedua sumbernya (`hasil.ringkas · hasil2.ringkas`), sebab sebagian sel yang berubah bisa
   datang dari sumber kedua.
-- Regresi: `npx tsx scripts/test-lkjip-dua-sumber.mts` (14 — 13 semula, ditambah A6 yang mengunci
-  aturan bintang `***` di atas; angka 12 di catatan lama sudah usang sebelum perubahan ini).
+- Regresi: `npx tsx scripts/test-lkjip-dua-sumber.mts` (18 — semula 13, ditambah A6 yang mengunci
+  aturan bintang `***` di atas dan F1–F4 untuk pasangan bawaan mode kolom, kunci basi, serta kunci
+  yang diganti saat sumber berganti; angka 12/14 di catatan lama sudah usang).
 - Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14) dan `scripts/test-lkjip-nomor-urut.mts` (24).
 
 ## 7. Perbarui

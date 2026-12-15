@@ -17,6 +17,7 @@ import { templatDariSalinan, centangAwalSalinan, LEWAT_BATAS_KOLOM, type Salinan
 import { BATAS_KOLOM_TABEL } from '@/lib/lkjip/tabel';
 import {
   bangunBadan, pasangBadan, periksaRumusKolom, petakanRumusKolom, formatBawaan, jumlahBarisKepala, pesanLewatBatas, jumlahIsianTangan, judulIkutSetelan, kunciSumberIsi, BATAS_KOLOM,
+  pasanganCocokBawaan, kunciCocokHilang, cocokSetelahGantiSumber,
   type IsiKolom, type KolomTaut, type KolomSumber, type PayloadTabel, type Tautan, type FormatKolom, type SumberKedua,
 } from '@/lib/lkjip/tautan';
 import {
@@ -219,7 +220,10 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   function gantiSumber(id: IdSumber) {
     if (id === sumberId) return;
     const setelanBaru = DAFTAR_SUMBER[id].setelan(undefined, tahunDokumen);
-    const katalogBaru = new Set(DAFTAR_SUMBER[id].kolom(setelanBaru).map(k => k.kunci));
+    const kolomBaru = DAFTAR_SUMBER[id].kolom(setelanBaru);
+    const katalogBaru = new Set(kolomBaru.map(k => k.kunci));
+    // Kunci pencocok milik sumber lama tidak ada di katalog baru — diganti pasangan bawaannya.
+    setKedua(k => (k ? { ...k, cocok: cocokSetelahGantiSumber(k.cocok, kolomBaru, DAFTAR_SUMBER[k.sumber].kolom(k.setelan)) } : k));
     setSumberId(id);
     setSetelan(setelanBaru);
     setHasil(null); setGalat(''); setSembunyi([]);
@@ -361,6 +365,10 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   if (!lengkap) masalah.push(`Kolom ${kolom.map((k, i) => (k.taut ? null : colLabel(i))).filter(Boolean).join(', ')} belum diberi isi.`);
   if (badan?.galatRumus.length) masalah.push(...badan.galatRumus.map(g => `Kolom ${colLabel(g.kolom)}: ${g.pesan}`));
   if (badan?.kolomHilang.length) masalah.push(`Kolom ${badan.kolomHilang.map(colLabel).join(', ')} menunjuk kolom sumber yang tidak ada lagi — pilih isinya lagi.`);
+  if (kedua && hasil2) {
+    const hilang = kunciCocokHilang(kedua.cocok, katalog, katalog2);
+    if (hilang.length) masalah.push(`Kolom pencocok baris (${hilang.map(s => s === 'kunci1' ? `di ${DAFTAR_SUMBER[sumberId].label}` : `di ${DAFTAR_SUMBER[kedua.sumber].label}`).join(' dan ')}) tidak ada di sumbernya — pilih lagi di bagian “Cocokkan barisnya lewat”.`);
+  }
   if (badan && !rowsBaru) masalah.push(pesanLewatBatas(badan.rows.length, hr));
 
   // Isian tangan yang kolomnya dihapus atau diganti isinya — ketikan orang, jadi ditanyakan dulu.
@@ -401,11 +409,14 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     if (!id) { setKedua(null); setHasil2(null); return; }
     const s = id as IdSumber;
     setHasil2(null);
-    setKedua(prev => ({
-      sumber: s,
-      setelan: DAFTAR_SUMBER[s].setelan(prev?.sumber === s ? prev.setelan : undefined, tahunDokumen),
-      cocok: prev?.cocok ?? { jenis: 'program' },
-    }));
+    setKedua(prev => {
+      const setelanBaru = DAFTAR_SUMBER[s].setelan(prev?.sumber === s ? prev.setelan : undefined, tahunDokumen);
+      return {
+        sumber: s,
+        setelan: setelanBaru,
+        cocok: cocokSetelahGantiSumber(prev?.cocok ?? { jenis: 'program' }, katalog, DAFTAR_SUMBER[s].kolom(setelanBaru)),
+      };
+    });
   }
   function gantiTampilan(v: string) {
     const s = { ...setelan, tampilan: v };
@@ -493,7 +504,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                   <select value={kedua.cocok.jenis} onChange={e => setKedua(k => (k ? {
                     ...k,
                     cocok: e.target.value === 'program' ? { jenis: 'program' }
-                      : { jenis: 'kolom', kunci1: katalog[0]?.kunci ?? '', kunci2: katalog2[0]?.kunci ?? '' },
+                      : { jenis: 'kolom', ...pasanganCocokBawaan(katalog, katalog2) },
                   } : k))}>
                     <option value="program">Nama program (kolom Program kedua sumber)</option>
                     <option value="kolom">Kolom yang saya pilih (mis. Kode)</option>
