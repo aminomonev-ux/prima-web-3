@@ -16,9 +16,9 @@ import { DAFTAR_TEMPLAT, type TemplatTabel } from '@/lib/lkjip/sumber/templat';
 import { templatDariSalinan, centangAwalSalinan, LEWAT_BATAS_KOLOM, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 import { BATAS_KOLOM_TABEL } from '@/lib/lkjip/tabel';
 import {
-  bangunBadan, pasangBadan, periksaRumusKolom, petakanRumusKolom, formatBawaan, jumlahBarisKepala, pesanLewatBatas, jumlahIsianTangan, judulIkutSetelan, kunciSumberIsi, BATAS_KOLOM,
+  bangunBadan, pasangBadan, periksaRumusKolom, petakanRumusKolom, formatBawaan, jumlahBarisKepala, pesanLewatBatas, jumlahIsianTangan, judulIkutSetelan, kunciSumberIsi, BATAS_KOLOM, petakanTimpaan,
   pasanganCocokBawaan, kunciCocokHilang, cocokSetelahGantiSumber,
-  type IsiKolom, type KolomTaut, type KolomSumber, type PayloadTabel, type Tautan, type FormatKolom, type SumberKedua,
+  type IsiKolom, type KolomTaut, type KolomSumber, type PayloadTabel, type Tautan, type FormatKolom, type SumberKedua, type Timpaan, type GayaBarisTaut,
 } from '@/lib/lkjip/tautan';
 import {
   displayValue, buildTableMeta, colLabel, pastikanKepalaSel, namaKolomDariKepala, letakAwal, rapikanLetak, selMilikKolom,
@@ -155,6 +155,8 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const { kolom, kepala, letak } = bentuk;
   const [sembunyi, setSembunyi] = useState<string[]>(payload.tautan?.sembunyi ?? []);
   const [tebalInduk, setTebalInduk] = useState(payload.tautan?.tebalInduk ?? true);
+  const [timpaan, setTimpaan] = useState<Timpaan | undefined>(payload.tautan?.timpaan);
+  const [gayaBaris, setGayaBaris] = useState<GayaBarisTaut | undefined>(payload.tautan?.gayaBaris);
   const [hasil, setHasil] = useState<HasilModal | null>(null);
   // Sumber kedua: kolom dari modul lain yang barisnya dicocokkan (nama program atau kolom pilihan).
   const [kedua, setKedua] = useState<SumberKedua | null>(payload.tautan?.sumberKedua ?? null);
@@ -235,12 +237,14 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   /** Templat dan tempelan dari modul mengisi form lewat satu jalan — berhenti di form, yang menulis tetap Masukkan (L78). */
   function terapkanTemplat(t: TemplatTabel, s: Record<string, unknown>, judul: string, tarikUlang: boolean) {
     setSumberId(t.sumber); setSetelan(s); setSembunyi([]); setTebalInduk(true);
+    setTimpaan(undefined); setGayaBaris(undefined);
     const k2 = t.sumberKedua
       ? { ...t.sumberKedua, setelan: DAFTAR_SUMBER[t.sumberKedua.sumber].setelan({ ...t.sumberKedua.setelan, tahun: tahunDokumen }, tahunDokumen) }
       : null;
     setKedua(k2); setHasil2(null);
     // Templat berkepala bertingkat (Tahap B): judul kelompok di baris 1, judul kolom di baris 2.
-    const { kepala: kp, letak: lt } = kepalaBertingkat(t.kolom.map(k => k.judul), t.kelompok);
+    const kelompok = t.kelompokUntuk ? t.kelompokUntuk(s, tahunDokumen) : t.kelompok;
+    const { kepala: kp, letak: lt } = kepalaBertingkat(t.kolom.map(k => k.judul), kelompok);
     setBentuk({
       kolom: t.kolom.map(k => ({ nama: k.judul, taut: k.taut, align: k.align, asal: null })),
       kepala: kp, letak: lt,
@@ -277,6 +281,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
       };
       if (nilai === '') return pasang(null);
       if (nilai === 'nomor') return judulBawaan(judul) ? pasang({ isi: { jenis: 'nomor' } }, 'No', 'center') : pasang({ isi: { jenis: 'nomor' } });
+      if (nilai === 'nomorTingkat') return judulBawaan(judul) ? pasang({ isi: { jenis: 'nomorTingkat' } }, 'No', 'center') : pasang({ isi: { jenis: 'nomorTingkat' } });
       if (nilai === 'rumus') return pasang({ isi: { jenis: 'rumus', ekspresi: k.taut?.isi.jenis === 'rumus' ? k.taut.isi.ekspresi : '' } });
       if (nilai === 'tangan') {
         const taut: KolomTaut = { isi: { jenis: 'tangan', nilai: k.tanganAsal ?? {} } };
@@ -320,33 +325,39 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     return denganJudul({ kolom: [...b.kolom, { nama: judul, taut: null, align: 'left', asal: null }], kepala: t.rows, letak: [...b.letak, selMilikKolom(t.rows, t.rows.length, n)] }, n, judul);
   });
   // Gabungan judul yang terpotong terlihat langsung di kisi; rumus kolom lain ikut huruf barunya (T4).
-  const hapusKolom = (i: number) => setBentuk(b => {
-    if (b.kolom.length <= 1) return b;
-    const t = hapusKolomTabel(bentukKepala(b), i, i);
-    const peta = b.kolom.map((_, c) => (c < i ? c : c === i ? null : c - 1));
-    return { kolom: petakanRumus(b.kolom.filter((_, j) => j !== i), peta), kepala: t.rows, letak: rapikanLetak(t.rows, b.letak.filter((_, j) => j !== i)) };
-  });
-  const geser = (i: number, arah: -1 | 1) => setBentuk(b => {
+  const hapusKolom = (i: number) => {
+    if (kolom.length <= 1) return;
+    const peta = kolom.map((_, c) => (c < i ? c : c === i ? null : c - 1));
+    setTimpaan(tp => petakanTimpaan(tp, peta));
+    setBentuk(b => {
+      const t = hapusKolomTabel(bentukKepala(b), i, i);
+      return { kolom: petakanRumus(b.kolom.filter((_, j) => j !== i), peta), kepala: t.rows, letak: rapikanLetak(t.rows, b.letak.filter((_, j) => j !== i)) };
+    });
+  };
+  const geser = (i: number, arah: -1 | 1) => {
     const j = i + arah;
-    if (j < 0 || j >= b.kolom.length) return b;
-    const ks = [...b.kolom]; [ks[i], ks[j]] = [ks[j], ks[i]];
-    const lt = [...b.letak]; [lt[i], lt[j]] = [lt[j], lt[i]];
-    const kp = tukarKolomSel(b.kepala, i, j, b.kolom.length);
-    const peta = b.kolom.map((_, c) => (c === i ? j : c === j ? i : c));
-    return { kolom: petakanRumus(ks, peta), kepala: kp, letak: rapikanLetak(kp, lt) };
-  });
+    if (j < 0 || j >= kolom.length) return;
+    const peta = kolom.map((_, c) => (c === i ? j : c === j ? i : c));
+    setTimpaan(tp => petakanTimpaan(tp, peta));
+    setBentuk(b => {
+      const ks = [...b.kolom]; [ks[i], ks[j]] = [ks[j], ks[i]];
+      const lt = [...b.letak]; [lt[i], lt[j]] = [lt[j], lt[i]];
+      const kp = tukarKolomSel(b.kepala, i, j, b.kolom.length);
+      return { kolom: petakanRumus(ks, peta), kepala: kp, letak: rapikanLetak(kp, lt) };
+    });
+  };
 
   const lengkap = kolom.every(k => k.taut !== null);
   // Baris tangan ikut Atur Bentuk: isinya mengikuti kolom asalnya (kolom baru → kosong).
   const barisTangan = useMemo(() => (payload.tautan?.barisTangan ?? []).map(b => ({
     ...b, sel: kolom.map(k => (k.asal !== null && k.asal !== undefined ? b.sel[k.asal] ?? '' : '')),
   })), [payload.tautan?.barisTangan, kolom]);
-  const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, barisTangan } : null;
+  const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, barisTangan, timpaan, gayaBaris } : null;
   const badan = useMemo(() => (hasil && resep
     ? bangunBadan(hasil, resep, hasil2 && kedua ? { hasil: hasil2, cocok: kedua.cocok } : null)
     : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `resep` lahir baru tiap render; isinya = kolom/sembunyi/tebalInduk/barisTangan
-    [hasil, hasil2, kedua, kolom, sembunyi, tebalInduk, barisTangan]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `resep` lahir baru tiap render; isinya = kolom/sembunyi/tebalInduk/barisTangan/timpaan/gayaBaris
+    [hasil, hasil2, kedua, kolom, sembunyi, tebalInduk, barisTangan, timpaan, gayaBaris]);
 
   const hr = kepala.length;
   // E2: nama kolom = judul di sel miliknya (grafik memilih seri lewat nama kolom).
@@ -392,6 +403,8 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
       sumber: sumberId, setelan, ...(kedua ? { sumberKedua: kedua } : {}), kolom: resep.kolom, kunciBaris: badan.kunciBaris,
       sembunyi, tebalInduk, ditarikPada: waktuSekarangWIB().slice(0, 16), ringkas: hasil.ringkas, catatan: hasil.catatan,
       ...(barisTangan.length ? { barisTangan } : {}),
+      ...(timpaan && Object.keys(timpaan).length ? { timpaan } : {}),
+      ...(gayaBaris && Object.keys(gayaBaris).length ? { gayaBaris } : {}),
     };
     onTerapkan({ ...dasar, rows: rowsBaru, tautan });
   }
@@ -574,6 +587,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                       ))}
                       <optgroup label="Lainnya">
                         <option value="nomor">Nomor urut</option>
+                        <option value="nomorTingkat">Nomor bertingkat (1, 1.1, …)</option>
                         <option value="rumus">Rumus (dari kolom lain)…</option>
                         <option value="tangan">Isian tangan (diketik sendiri)</option>
                       </optgroup>
@@ -615,7 +629,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                         {jumlahIsianTangan(k.taut) > 0 ? ` · ${jumlahIsianTangan(k.taut)} terisi` : ''}.
                       </span>
                     )}
-                    {isi && isi.jenis !== 'nomor' && isi.jenis !== 'tangan' && (
+                    {isi && isi.jenis !== 'nomor' && isi.jenis !== 'nomorTingkat' && isi.jenis !== 'tangan' && (
                       <>
                         <select value={formatEfektif} aria-label="Format angka" onChange={e => ubahTaut(i, { format: e.target.value as FormatKolom })}>
                           <option value="teks">Teks</option><option value="angka">Angka</option>
@@ -628,7 +642,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                         </select>
                       </>
                     )}
-                    {isi && isi.jenis !== 'tangan' && (
+                    {isi && isi.jenis !== 'tangan' && isi.jenis !== 'nomor' && isi.jenis !== 'nomorTingkat' && (
                       <label className="lk-taut-inline" data-tooltip="Baris berurutan yang isinya sama digabung jadi satu sel (mis. Sasaran yang punya beberapa indikator)" data-tooltip-pos="below">
                         <input type="checkbox" checked={!!k.taut?.gabungSama} onChange={e => ubahTaut(i, { gabungSama: e.target.checked })} />Gabung sama
                       </label>

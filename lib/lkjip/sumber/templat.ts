@@ -15,6 +15,8 @@ export interface TemplatTabel {
   kolom:      KolomTemplat[];
   /** Kepala bertingkat (konsep tabel-excel Tahap B): judul kelompok di atas kolom `dari..sampai`. */
   kelompok?:  { judul: string; dari: number; sampai: number }[];
+  /** Kepala kelompok yang bergantung setelan (mis. nama tahun pada Tabel 16). */
+  kelompokUntuk?: (setelan: Record<string, unknown>, tahunDokumen: number) => { judul: string; dari: number; sampai: number }[];
   /** Sumber kedua untuk kolom `sumber2` — templat mengisi bagian 1b sekaligus (mis. rupiah E-Anggaran). */
   sumberKedua?: SumberKedua;
 }
@@ -56,6 +58,143 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
       { judul: 'Anggaran (Rp)', align: 'right', taut: { isi: { jenis: 'sumber2', kunci: 'pagu' } } },
       { judul: 'Realisasi (Rp)', align: 'right', taut: { isi: { jenis: 'sumber2', kunci: 'realKeu' } } },
       { judul: '% Capaian', align: 'right', taut: { isi: { jenis: 'sumber2', kunci: 'pctKeu' } } },
+    ],
+  },
+  {
+    id: 'tabel-14-capaian-tahunan',
+    label: 'Tabel 14 · Capaian Kinerja Tahun X',
+    keterangan: 'Tujuan/Sasaran · indikator · satuan · target · realisasi · persentase · target akhir RPD (Renaksi)',
+    sumber: 'renaksi-cetak',
+    setelan: { mode: 'flat', levels: { tujuan: true, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } },
+    kolom: [
+      { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomorTingkat' } } },
+      { judul: 'Tujuan/Sasaran Strategis', align: 'left', taut: sumber('sasaran', { gabungSama: true, isiLain: ['tujuan'] }) },
+      { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+      { judul: 'Satuan', align: 'center', taut: sumber('satuan') },
+      { judul: 'Target', align: 'right', taut: sumber('tahunan') },
+      { judul: 'Realisasi', align: 'right', taut: sumber('akhir') },
+      { judul: 'Persentase', align: 'right', taut: sumber('capaian') },
+      { judul: 'Target Akhir RPD', align: 'right', taut: sumber('rpjmd') },
+    ],
+  },
+  {
+    id: 'tabel-15-perbandingan-target',
+    label: 'Tabel 15 · Perbandingan Target & Realisasi',
+    keterangan: 'Tujuan/Sasaran · indikator · target · realisasi · capaian · kategori & sumber data (isian tangan)',
+    sumber: 'renaksi-cetak',
+    setelan: { mode: 'flat', levels: { tujuan: true, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } },
+    kolom: [
+      { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomorTingkat' } } },
+      { judul: 'Tujuan/Sasaran', align: 'left', taut: sumber('sasaran', { gabungSama: true, isiLain: ['tujuan'] }) },
+      { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+      { judul: 'Target', align: 'right', taut: sumber('tahunan') },
+      { judul: 'Realisasi', align: 'right', taut: sumber('akhir') },
+      { judul: 'Capaian (%)', align: 'right', taut: sumber('capaian') },
+      { judul: 'Kategori', align: 'left', taut: { isi: { jenis: 'tangan', nilai: {} } } },
+      { judul: 'Sumber Data', align: 'left', taut: { isi: { jenis: 'tangan', nilai: {} } } },
+    ],
+  },
+  {
+    id: 'tabel-16-realisasi-tiga-tahun',
+    label: 'Tabel 16 · Realisasi Kinerja 3 Tahun',
+    keterangan: 'Tujuan/Sasaran · indikator · target, realisasi, capaian per tahun (pilih tahun di setelan)',
+    sumber: 'renaksi-cetak',
+    setelan: { mode: 'flat', multiTahun: 3, levels: { tujuan: false, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } },
+    kolom: [
+      { judul: 'Tujuan/Sasaran', align: 'left', taut: sumber('sasaran', { gabungSama: true }) },
+      { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+      { judul: 'Target', align: 'right', taut: sumber('y0:tahunan') },
+      { judul: 'Realisasi', align: 'right', taut: sumber('y0:akhir') },
+      { judul: 'Capaian (%)', align: 'right', taut: sumber('y0:capaian') },
+      { judul: 'Target', align: 'right', taut: sumber('y1:tahunan') },
+      { judul: 'Realisasi', align: 'right', taut: sumber('y1:akhir') },
+      { judul: 'Capaian (%)', align: 'right', taut: sumber('y1:capaian') },
+      { judul: 'Target', align: 'right', taut: sumber('y2:tahunan') },
+      { judul: 'Realisasi', align: 'right', taut: sumber('y2:akhir') },
+      { judul: 'Capaian (%)', align: 'right', taut: sumber('y2:capaian') },
+    ],
+    kelompokUntuk: s => {
+      const daftar = Array.isArray(s.tahunList) ? (s.tahunList as number[]) : [];
+      return daftar.slice(0, 3).map((y, i) => ({ judul: `Tahun ${y}`, dari: 2 + i * 3, sampai: 4 + i * 3 }));
+    },
+  },
+  {
+    id: 'tabel-17-tingkat-kemajuan',
+    label: 'Tabel 17 · Tingkat Kemajuan',
+    keterangan: 'Tujuan/Sasaran · indikator · capaian · target akhir · tingkat kemajuan (isian tangan)',
+    sumber: 'renaksi-cetak',
+    setelan: { mode: 'flat', levels: { tujuan: false, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } },
+    kolom: [
+      { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomorTingkat' } } },
+      { judul: 'Tujuan/Sasaran', align: 'left', taut: sumber('sasaran', { gabungSama: true }) },
+      { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+      { judul: 'Capaian (%)', align: 'right', taut: sumber('capaian') },
+      { judul: 'Target Akhir', align: 'right', taut: sumber('rpjmd') },
+      { judul: 'Tingkat Kemajuan', align: 'left', taut: { isi: { jenis: 'tangan', nilai: {} } } },
+    ],
+  },
+  {
+    id: 'tabel-19-analisis-penyebab',
+    label: 'Tabel 19 · Analisis Penyebab',
+    keterangan: 'Tujuan/Sasaran · indikator · target · realisasi · capaian · kategori, analisis, solusi (isian tangan)',
+    sumber: 'renaksi-cetak',
+    setelan: { mode: 'flat', levels: { tujuan: true, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } },
+    kolom: [
+      { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomorTingkat' } } },
+      { judul: 'Tujuan/Sasaran', align: 'left', taut: sumber('sasaran', { gabungSama: true, isiLain: ['tujuan'] }) },
+      { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+      { judul: 'Target', align: 'right', taut: sumber('tahunan') },
+      { judul: 'Realisasi', align: 'right', taut: sumber('akhir') },
+      { judul: '% Capaian', align: 'right', taut: sumber('capaian') },
+      { judul: 'Kategori', align: 'left', taut: { isi: { jenis: 'tangan', nilai: {} } } },
+      { judul: 'Analisis', align: 'left', taut: { isi: { jenis: 'tangan', nilai: {} } } },
+      { judul: 'Solusi', align: 'left', taut: { isi: { jenis: 'tangan', nilai: {} } } },
+    ],
+  },
+  {
+    id: 'tabel-20-efisiensi-sumber-daya',
+    label: 'Tabel 20 · Efisiensi Sumber Daya',
+    keterangan: 'Tujuan/Sasaran · indikator (target, realisasi, capaian) · anggaran & realisasi E-Anggaran Rekap · tingkat efisiensi = 100 − % capaian keuangan',
+    sumber: 'renaksi-cetak',
+    setelan: { mode: 'flat', levels: { tujuan: true, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } },
+    sumberKedua: { sumber: 'kinerja-rekap', setelan: { sdBulan: 12, versi: 'berlaku', kedalaman: 'program' }, cocok: { jenis: 'program' } },
+    kolom: [
+      { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomorTingkat' } } },
+      { judul: 'Tujuan/Sasaran', align: 'left', taut: sumber('sasaran', { gabungSama: true, isiLain: ['tujuan'] }) },
+      { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+      { judul: 'Target', align: 'right', taut: sumber('tahunan') },
+      { judul: 'Realisasi', align: 'right', taut: sumber('akhir') },
+      { judul: '% Capaian', align: 'right', taut: sumber('capaian') },
+      { judul: 'Anggaran (Rp)', align: 'right', taut: { isi: { jenis: 'sumber2', kunci: 'pagu' } } },
+      { judul: 'Realisasi (Rp)', align: 'right', taut: { isi: { jenis: 'sumber2', kunci: 'realKeu' } } },
+      { judul: '% Capaian Keuangan', align: 'right', taut: { isi: { jenis: 'sumber2', kunci: 'pctKeu' } } },
+      { judul: 'Tingkat Efisiensi', align: 'right', taut: { isi: { jenis: 'rumus', ekspresi: '=(1-I)*100' }, format: 'angka', desimal: 2 } },
+    ],
+  },
+  {
+    id: 'anggaran-kegiatan',
+    label: 'Program/Kegiatan dengan Anggaran',
+    keterangan: 'Pagu · realisasi · persen per kegiatan, s/d Desember (E-Anggaran Rekap)',
+    sumber: 'kinerja-rekap',
+    setelan: { sdBulan: 12, versi: 'berlaku', kedalaman: 'kegiatan' },
+    kolom: [
+      { judul: 'Program/Kegiatan', align: 'left', taut: sumber('label', { bertingkat: true }) },
+      { judul: 'Anggaran (Rp)', align: 'right', taut: sumber('pagu') },
+      { judul: 'Realisasi (Rp)', align: 'right', taut: sumber('realKeu') },
+      { judul: 'Realisasi (%)', align: 'right', taut: sumber('pctKeu') },
+    ],
+  },
+  {
+    id: 'anggaran-sub-kegiatan',
+    label: 'Program/Kegiatan/Sub Kegiatan dengan Anggaran',
+    keterangan: 'Pagu · realisasi · persen sampai sub kegiatan, s/d Desember (E-Anggaran Rekap)',
+    sumber: 'kinerja-rekap',
+    setelan: { sdBulan: 12, versi: 'berlaku', kedalaman: 'subkegiatan' },
+    kolom: [
+      { judul: 'Program/Kegiatan/Sub Kegiatan', align: 'left', taut: sumber('label', { bertingkat: true }) },
+      { judul: 'Anggaran (Rp)', align: 'right', taut: sumber('pagu') },
+      { judul: 'Realisasi (Rp)', align: 'right', taut: sumber('realKeu') },
+      { judul: 'Realisasi (%)', align: 'right', taut: sumber('pctKeu') },
     ],
   },
   {

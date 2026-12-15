@@ -284,7 +284,7 @@ ok('E6 tempel tertaut = membuka modal tautan berisi salinan (berhenti di form, y
   te.includes('setSalinanModal(salinan);\n    setModalTaut(true);') && te.includes('salinan={salinanModal ?? undefined}') && !/tawarkanTempelTertaut[\s\S]{0,900}pasangDanSimpan/.test(te.slice(te.indexOf('async function tawarkanTempelTertaut'), te.indexOf('async function tawarkanTempelTertaut') + 900)))
 ok('E7 modal: pemilih kolom maksimal 12; angka ditarik ulang dari modul', tm.includes('disabled={memuat || (!centang[i] && jumlahCentang >= BATAS_KOLOM_TABEL)}')
   && tm.includes("if (centang && jumlahCentang === 0) masalah.push(") && tm.includes('pasangSalinan(salinan, centangAwalSalinan(salinan), true)'))
-ok('E8 modal: baris tangan ikut Atur Bentuk (pratinjau & resep)', tm.includes('const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, barisTangan } : null;')
+ok('E8 modal: baris tangan, timpaan & gaya baris ikut Atur Bentuk (pratinjau & resep)', tm.includes('const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, barisTangan, timpaan, gayaBaris } : null;')
   && tm.includes('...(barisTangan.length ? { barisTangan } : {}),'))
 ok('E9 Tempel dari Modul: kotak tangkap Ctrl+V → blok TABEL baru → modal langsung terbuka', ed.includes('onPaste={e => void tempelDariModul(e)}')
   && ed.includes("setSalinanBaru({ blockId: Number(r.id), salinan });") && ed.includes('salinanAwal={salinanBaru?.blockId === b.id ? salinanBaru.salinan : undefined}')
@@ -292,8 +292,8 @@ ok('E9 Tempel dari Modul: kotak tangkap Ctrl+V → blok TABEL baru → modal lan
 ok('E10 klik kanan tabel tertaut: sisip baris tangan, sembunyikan/hapus baris, hapus kolom lewat jalur tertaut',
   te.includes("kunci: 'sisip-tangan'") && te.includes("kunci: 'buang-tertaut'") && te.includes("case 'sisip-tangan': sisipBarisTanganPilihan(); break;")
   && te.includes("case 'buang-tertaut': void buangBarisTertautPilihan(); break;") && te.includes('if (terkait) { void hapusKolomTertautPilihan(); return; }'))
-ok('E11 sel baris tangan bisa diketik (kecuali Nomor & rumus); sel sumber tetap terkunci',
-  te.includes('const terkunci = (r: number, c: number) => diBadan(r) && !kolomTangan.has(c) && !selBarisTangan(r, c);')
+ok('E11 sel baris tangan & sel sumber/sumber2 bisa diketik; Nomor, nomor bertingkat & rumus tetap terkunci',
+  te.includes('const terkunci = (r: number, c: number) => diBadan(r) && !kolomTangan.has(c) && !selBarisTangan(r, c) && !kolomSumber.has(c);')
   && te.includes("return barisTanganDi.has(r) && (j === 'sumber' || j === 'tangan');"))
 ok('E12 isi baris tangan / kolom isian tangan yang akan hilang ditanyakan dulu', te.includes("title: 'Hapus baris tangan?'") && te.includes("title: 'Hapus kolom isian tangan?'"))
 ok('E13 baris yang tampil (= yang disimpan) menghitung kolom rumus baris tangan', te.includes('nomorUlang(tautan ? hitungRumusTangan(rows, jumlahBarisKepala({ headerRows, rows }), tautan) : rows,'))

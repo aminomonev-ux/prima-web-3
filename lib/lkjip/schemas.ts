@@ -265,6 +265,7 @@ const IsiKolomSchema = z.discriminatedUnion('jenis', [
   // Kolom dari sumber kedua (modul lain) — dicocokkan per baris lewat `sumberKedua.cocok`.
   z.object({ jenis: z.literal('sumber2'), kunci: z.string().min(1).max(64) }),
   z.object({ jenis: z.literal('nomor') }),
+  z.object({ jenis: z.literal('nomorTingkat') }),
   z.object({ jenis: z.literal('rumus'), ekspresi: z.string().trim().min(1).max(200) }),
   // Isian tangan per kunci baris — termasuk baris yang sedang disembunyikan.
   z.object({
@@ -306,6 +307,19 @@ export const TautanSchema = z.object({
     setelah: KunciBarisSchema.nullable(),
     sel:     z.array(z.string().max(2000)).max(12),
   })).max(BATAS_BARIS_TANGAN).optional(),
+  // Suntingan sel & gaya baris tertaut — WAJIB terdaftar, alasan sama dgn `barisTangan`.
+  timpaan: z.record(KunciBarisSchema, z.record(
+    z.string().regex(/^\d{1,2}$/),
+    z.object({
+      v: z.string().max(2000).optional(),
+      nf: z.enum(['num', 'rp', 'pct']).optional(),
+      dec: z.coerce.number().int().min(0).max(6).optional(),
+    }),
+  )).refine(t => Object.keys(t).length <= 500, 'Timpaan terlalu banyak').optional(),
+  gayaBaris: z.record(KunciBarisSchema, z.object({
+    b: z.literal(true).optional(),
+    bg: z.string().regex(/^[0-9a-fA-F]{6}$/).optional(),
+  })).refine(g => Object.keys(g).length <= 500, 'Gaya baris terlalu banyak').optional(),
 });
 
 export const TabelPayloadSchema = z.object({

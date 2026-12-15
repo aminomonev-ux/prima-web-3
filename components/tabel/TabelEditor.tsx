@@ -33,8 +33,8 @@ import {
 import {
   kalimatPerbarui, pasangBadan, pesanLewatBatas, jumlahBarisKepala, lepasTautan, tulisWaktuTarik, ambilIsianTangan, nilaiPerbarui, kalimatIsianYatim,
   kalimatBarisTanganPindah, adalahBarisTangan, sisipBarisTangan, buangBarisTertaut, hapusKolomTertaut, jumlahIsianTangan, hitungRumusTangan,
-  alasanTakBisaSisipTangan,
-  type Tautan, type PayloadTabel, type PayloadTertaut,
+  alasanTakBisaSisipTangan, timpaSel, gayaBarisSatu,
+  type Tautan, type PayloadTabel, type PayloadTertaut, type GayaBaris, type TimpaanSel,
 } from '@/lib/lkjip/tautan';
 import { bacaSalinan, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 import { fetchJson } from '@/lib/shared/api';
@@ -74,7 +74,7 @@ export type TabelEditorHandle = { ubahBentuk: (ubah: (b: BentukEditor) => Bentuk
 type TabelP = { judul: string; kolom: string[]; align: TabelAlign[]; colWidths?: number[]; headerRows?: number; rows: TabelCell[][]; tautan?: Tautan; peran?: unknown };
 type Snap = { kolom: string[]; align: TabelAlign[]; colWidths: number[]; headerRows: number; rows: TabelCell[][]; atur: AturTabel; peran: Record<string, number> };
 type Titik = { x: number; y: number };
-type Sunting = { r: number; c: number; awal: string; ganti: boolean; titik?: Titik };
+type Sunting = { r: number; c: number; awal: string; ganti: boolean; titik?: Titik; timpaAwal?: TimpaanSel | null };
 
 /** Tinggi textarea ikut isinya. `rows` hanya menghitung baris baru, jadi sel bertakik panjang tampil terpotong
  *  dan barisnya MENYUSUT selama menyunting (dilaporkan 2026-12-14: dobel-klik membuat tabel terlihat mengecil). */
@@ -251,13 +251,27 @@ export default function TabelEditor({
   const rectBadan = terkait && !!rect && rect.r2 >= headerRows;
   // Kolom isian tangan (Tahap 2) tetap bisa diketik di badan — isinya diingat per kunci baris.
   const kolomTangan = new Set(tautan?.kolom.flatMap((k, i) => (k.isi.jenis === 'tangan' ? [i] : [])) ?? []);
+  // Kolom dari modul (bukan nomor/rumus): suntingan di badan disimpan sebagai `timpaan`, bertahan saat Perbarui.
+  const kolomSumber = new Set(tautan?.kolom.flatMap((k, i) => (k.isi.jenis === 'sumber' || k.isi.jenis === 'sumber2' ? [i] : [])) ?? []);
   // Baris tangan (klik kanan → Sisip baris tangan): diketik sendiri, kecuali kolom Nomor & rumus yang dihitung.
   const barisTanganDi = new Set(tautan?.kunciBaris.flatMap((k, i) => (adalahBarisTangan(k) ? [i + headerRows] : [])) ?? []);
   const selBarisTangan = (r: number, c: number) => {
     const j = tautan?.kolom[c]?.isi.jenis;
     return barisTanganDi.has(r) && (j === 'sumber' || j === 'tangan');
   };
-  const terkunci = (r: number, c: number) => diBadan(r) && !kolomTangan.has(c) && !selBarisTangan(r, c);
+  const terkunci = (r: number, c: number) => diBadan(r) && !kolomTangan.has(c) && !selBarisTangan(r, c) && !kolomSumber.has(c);
+  const kunciBarisDi = (r: number) => (tautan && r >= headerRows ? tautan.kunciBaris[r - headerRows] : undefined);
+  const catatTimpaanSel = (r: number, c: number, v: string, hapus = false) => {
+    if (!tautan || !diBadan(r) || !kolomSumber.has(c)) return;
+    const kunci = kunciBarisDi(r);
+    if (!kunci || adalahBarisTangan(kunci)) return;
+    setTautan(t => (t ? timpaSel(t, kunci, c, hapus ? null : { ...(t.timpaan?.[kunci]?.[c] ?? {}), v }) : t));
+  };
+  const ditimpa = (r: number, c: number) => {
+    if (!tautan || !diBadan(r) || !kolomSumber.has(c)) return false;
+    const kunci = kunciBarisDi(r);
+    return !!kunci && tautan.timpaan?.[kunci]?.[c] !== undefined;
+  };
   // Kolom No. otomatis (§12.3): nomornya diturunkan dari bentuk tabel tiap kali digambar, jadi selalu
   // urut sesudah sisip/hapus/tempel; yang disimpan dan dicetak hasil turunan yang sama.
   const kolomNo = terkait || atur.kolomNomor === null || atur.kolomNomor >= ncol ? null : atur.kolomNomor;
@@ -273,13 +287,17 @@ export default function TabelEditor({
       return false;
     }
     setCell(r, c, v);
+    catatTimpaanSel(r, c, v);
     return true;
   };
   const setCell = (ri: number, ci: number, v: string) =>
     setRows(r => r.map((row, i) => i === ri ? row.map((c, j) => j === ci ? { ...c, v } : c) : row));
   /** Ketikan di sel berformat angka disimpan sebagai angka mesin — dibaca dari keadaan TERKINI. */
-  const rapikanKetikan = (ri: number, ci: number) =>
+  const rapikanKetikan = (ri: number, ci: number) => {
+    const cell = rows[ri]?.[ci];
+    if (cell) catatTimpaanSel(ri, ci, nilaiKetikan(cell, cell.v));
     setRows(r => r.map((row, i) => i === ri ? row.map((c, j) => (j === ci ? { ...c, v: nilaiKetikan(c, c.v) } : c)) : row));
+  };
 
   // ── Menyunting (F2 / dobel-klik / langsung mengetik) ──────────────────────────
   const mulaiSunting = (r: number, c: number, ketikan?: string, titik?: Titik) => {
@@ -287,8 +305,10 @@ export default function TabelEditor({
     if (terkunci(r, c)) { toast.info(PESAN_BADAN, { id: 'badan-terkunci' }); return; }
     if (diNomor(r, c)) { toast.info(PESAN_NOMOR, { id: 'kolom-nomor' }); return; }
     pushHist();
+    const kunci = kunciBarisDi(r);
+    const timpaAwal = kunci ? tautan?.timpaan?.[kunci]?.[c] ?? null : null;
     if (ketikan !== undefined && !ubahSel(r, c, ketikan)) return;
-    pakaiSunting({ r, c, awal: rows[r][c].v, ganti: ketikan !== undefined, titik });
+    pakaiSunting({ r, c, awal: rows[r][c].v, ganti: ketikan !== undefined, titik, timpaAwal });
   };
   const selesaiSunting = (arah?: { dr: number; dc: number }) => {
     const s = suntingRef.current;
@@ -304,6 +324,10 @@ export default function TabelEditor({
     if (!s) return;
     pakaiSunting(null);
     setCell(s.r, s.c, s.awal);
+    const kunci = kunciBarisDi(s.r);
+    if (kunci && kolomSumber.has(s.c) && !adalahBarisTangan(kunci)) {
+      setTautan(t => (t ? timpaSel(t, kunci, s.c, s.timpaAwal ?? null) : t));
+    }
     setPast(p => p.slice(0, -1));
     fokusGrid();
   };
@@ -392,6 +416,17 @@ export default function TabelEditor({
     // Kolom No. tidak pernah aktif di tabel tertaut, jadi yang menahan cukup dibedakan dari `terkait`.
     if (!ada) { if (ditahan) toast.info(terkait ? PESAN_BADAN : PESAN_NOMOR, { id: 'badan-terkunci' }); return; }
     pushHist();
+    if (terkait && tautan) {
+      let tBaru = tautan;
+      for (let r = Math.max(rect.r1, headerRows); r <= rect.r2; r++) {
+        const k = kunciBarisDi(r);
+        if (!k || adalahBarisTangan(k)) continue;
+        for (let c = rect.c1; c <= rect.c2; c++) {
+          if (kolomSumber.has(c) && rows[r]?.[c]?.v) tBaru = timpaSel(tBaru, k, c, { ...(tBaru.timpaan?.[k]?.[c] ?? {}), v: '' });
+        }
+      }
+      if (tBaru !== tautan) setTautan(tBaru);
+    }
     setRows(kosongkanBlok(rows, rect, boleh));
   };
   const hapusFormatBlok = () => {
@@ -405,6 +440,83 @@ export default function TabelEditor({
     if (rectBadan) { toast.info(PESAN_BADAN, { id: 'badan-terkunci' }); return; }
     const nyala = !(sel && rows[sel.ar]?.[sel.ac]?.[k]);
     editCells(c => { if (nyala) c[k] = true; else delete c[k]; });
+  };
+  /** Tebal & warna latar baris tertaut disimpan di `gayaBaris` — tak hilang saat Perbarui. */
+  const ubahGayaBarisTertaut = (ubah: (g: GayaBaris) => GayaBaris | null) => {
+    if (!tautan || !rect) return;
+    const target = new Map<string, GayaBaris | null>();
+    for (let r = Math.max(rect.r1, headerRows); r <= rect.r2; r++) {
+      const k = kunciBarisDi(r);
+      if (k && !adalahBarisTangan(k)) target.set(k, ubah({ ...(tautan.gayaBaris?.[k] ?? {}) }));
+    }
+    if (!target.size) { toast.info(PESAN_BADAN, { id: 'badan-terkunci' }); return; }
+    pushHist();
+    let tBaru = tautan;
+    for (const [k, g] of target) tBaru = gayaBarisSatu(tBaru, k, g);
+    setTautan(tBaru);
+    setRows(prev => prev.map((row, r) => {
+      const k = kunciBarisDi(r);
+      if (!k || !target.has(k)) return row;
+      const g = target.get(k);
+      return row.map(cell => {
+        const n = { ...cell };
+        if (g?.b) n.b = true; else delete n.b;
+        if (g?.bg) n.bg = g.bg; else delete n.bg;
+        return n;
+      });
+    }));
+  };
+  const tebalTertaut = () => {
+    const nyala = !(sel && rows[sel.ar]?.[sel.ac]?.b);
+    ubahGayaBarisTertaut(g => {
+      const n = { ...g };
+      if (nyala) n.b = true; else delete n.b;
+      return n;
+    });
+  };
+  const latarTertaut = (hex: string | null) => ubahGayaBarisTertaut(g => {
+    const n = { ...g };
+    if (hex) n.bg = hex; else delete n.bg;
+    return n;
+  });
+  /** Format angka & desimal sel tertaut disimpan di `timpaan` (bertahan saat Perbarui). */
+  const formatTertaut = (nilai: TabelNumFmt | null) => {
+    if (!tautan || !rect) return;
+    pushHist();
+    let tBaru = tautan;
+    const rowsBaru = rows.map((row, r) => {
+      if (r < Math.max(rect.r1, headerRows) || r > rect.r2) return row;
+      const k = kunciBarisDi(r);
+      if (!k || adalahBarisTangan(k)) return row;
+      return row.map((cell, c) => {
+        if (c < rect.c1 || c > rect.c2 || !kolomSumber.has(c)) return cell;
+        const n = { ...cell };
+        const ns: TimpaanSel = { ...(tBaru.timpaan?.[k]?.[c] ?? {}) };
+        if (nilai) { n.nf = nilai; delete n.dec; ns.nf = nilai; delete ns.dec; }
+        else { delete n.nf; delete n.dec; delete ns.nf; delete ns.dec; }
+        tBaru = timpaSel(tBaru, k, c, Object.keys(ns).length ? ns : null);
+        return n;
+      });
+    });
+    setTautan(tBaru); setRows(rowsBaru);
+  };
+  const desimalTertaut = (d: number) => {
+    if (!tautan || !rect) return;
+    pushHist();
+    let tBaru = tautan;
+    const rowsBaru = rows.map((row, r) => {
+      if (r < Math.max(rect.r1, headerRows) || r > rect.r2) return row;
+      const k = kunciBarisDi(r);
+      if (!k || adalahBarisTangan(k)) return row;
+      return row.map((cell, c) => {
+        if (c < rect.c1 || c > rect.c2 || !kolomSumber.has(c)) return cell;
+        const n = { ...cell, dec: d };
+        const ns: TimpaanSel = { ...(tBaru.timpaan?.[k]?.[c] ?? {}), dec: d };
+        tBaru = timpaSel(tBaru, k, c, ns);
+        return n;
+      });
+    });
+    setTautan(tBaru); setRows(rowsBaru);
   };
 
   // ── Kuas format (§5.8): salin format blok, lalu blok berikutnya yang dipilih menerimanya ─────
@@ -998,20 +1110,24 @@ export default function TabelEditor({
     setPast([]); setFuture([]); pil.setSel(null); pakaiSunting(null);
     onSave?.(p);
   };
-  async function perbarui() {
+  async function perbarui(timpaanBaru?: Tautan, tanpaTanya = false) {
     if (!tautan || !lkjip) return;
     setMenarik(true);
     try {
       const { DAFTAR_SUMBER } = await import('@/lib/lkjip/sumber');
-      const sumber = DAFTAR_SUMBER[tautan.sumber];
-      const hasil = await sumber.tarik(tautan.setelan, url => fetchJson<unknown>(url), lkjip.tahunDokumen);
+      const tAktif = timpaanBaru ?? tautan;
+      const sumber = DAFTAR_SUMBER[tAktif.sumber];
+      const hasil = await sumber.tarik(tAktif.setelan, url => fetchJson<unknown>(url), lkjip.tahunDokumen);
       // Sumber kedua (kolom dari modul lain) ikut ditarik — tanpa itu kolomnya jadi "—" palsu.
-      const k2 = tautan.sumberKedua;
+      const k2 = tAktif.sumberKedua;
       const hasil2 = k2 ? await DAFTAR_SUMBER[k2.sumber].tarik(k2.setelan, url => fetchJson<unknown>(url), lkjip.tahunDokumen) : null;
-      const sekarang = payloadSekarang() as PayloadTabel & { tautan: Tautan };
+      const sekarangMentah = payloadSekarang() as PayloadTabel & { tautan: Tautan };
+      const sekarang = timpaanBaru
+        ? { ...sekarangMentah, tautan: ambilIsianTangan(tAktif, sekarangMentah.rows.slice(jumlahBarisKepala(sekarangMentah))) }
+        : sekarangMentah;
       const nilai = nilaiPerbarui(sekarang, hasil, hasil2 && k2 ? { hasil: hasil2, cocok: k2.cocok } : null);
       const hr = jumlahBarisKepala({ headerRows, rows });
-      if (nilai.sama) {
+      if (nilai.sama && !timpaanBaru) {
         toast.success(`Sudah sama dengan ${sumber.modul} saat ini — tidak ada yang perlu diperbarui.`);
         return;
       }
@@ -1023,15 +1139,17 @@ export default function TabelEditor({
         ? `\n\nKolom ${badan.kolomHilang.map(colLabel).join(', ')} menunjuk kolom sumber yang tidak ada lagi dan akan kosong — atur lewat Atur Bentuk.`
         : '') + (yatim ? `\n\n${yatim}` : '')
         + (badan.barisTanganPindah.length ? `\n\n${kalimatBarisTanganPindah(badan.barisTanganPindah.length)}.` : '');
-      const ok = await confirmDialog({
+      const catatanSunting = nilai.disunting ? ` · ${nilai.disunting} sel disunting tangan, tetap` : '';
+      const ok = tanpaTanya ? true : await confirmDialog({
         title: `Perbarui dari ${sumber.modul}?`,
         // Sumber kedua ikut disebut: sebagian sel yang berubah bisa datang dari sana, bukan dari sumber utama.
-        message: `${kalimatPerbarui(ringkas, tautan.sumber)}\n\nSumber: ${hasil.ringkas}${hasil2 ? ` · ${hasil2.ringkas}` : ''}${peringatan}\n\nKepala tabel, pilihan kolom, dan baris yang disembunyikan tetap seperti sekarang.`,
+        message: `${kalimatPerbarui(ringkas, tautan.sumber)}${catatanSunting}\n\nSumber: ${hasil.ringkas}${hasil2 ? ` · ${hasil2.ringkas}` : ''}${peringatan}\n\nKepala tabel, pilihan kolom, dan baris yang disembunyikan tetap seperti sekarang.`,
         confirmLabel: 'Terapkan',
         variant: 'warning',
       });
       if (!ok) return;
       pasangDanSimpan({ ...sekarang, rows: rowsBaru, tautan: { ...nilai.tautanBaru, ditarikPada: waktuSekarangWIB().slice(0, 16) } });
+      if (timpaanBaru) toast.success('Sel dikembalikan ke angka sumber.');
     } catch (e) {
       toast.error(e instanceof Error && e.name === 'GagalTarik' ? e.message : 'Gagal menarik data. Coba lagi.');
     } finally { setMenarik(false); }
@@ -1115,6 +1233,29 @@ export default function TabelEditor({
   const vAlignCss = (va?: TabelCell['va']) => va === 'middle' ? 'middle' : va === 'bottom' ? 'bottom' : 'top';
   const diPilih = (r: number, c: number) => !!rect && r >= rect.r1 && r <= rect.r2 && c >= rect.c1 && c <= rect.c2;
   const kunciBlok = !rect || rectBadan;
+  const bolehGayaBarisTertaut = terkait && !!rect && rect.r2 >= headerRows;
+  const adaTimpaanPilihan = (() => {
+    if (!terkait || !rect || !tautan) return false;
+    for (let r = Math.max(rect.r1, headerRows); r <= rect.r2; r++) {
+      const k = kunciBarisDi(r);
+      if (!k || adalahBarisTangan(k)) continue;
+      for (let c = rect.c1; c <= rect.c2; c++) if (tautan.timpaan?.[k]?.[c] !== undefined) return true;
+    }
+    return false;
+  })();
+  const kembalikanKeSumber = () => {
+    if (!tautan || !rect) return;
+    let tBaru = tautan;
+    for (let r = Math.max(rect.r1, headerRows); r <= rect.r2; r++) {
+      const k = kunciBarisDi(r);
+      if (!k || adalahBarisTangan(k)) continue;
+      for (let c = rect.c1; c <= rect.c2; c++) {
+        if (kolomSumber.has(c) && tBaru.timpaan?.[k]?.[c] !== undefined) tBaru = timpaSel(tBaru, k, c, null);
+      }
+    }
+    if (tBaru === tautan) { toast.info('Tidak ada suntingan di sel ini — angkanya memang angka sumber.'); return; }
+    void perbarui(tBaru, true);
+  };
   const pilihanSel = <T extends string>(v: string, fn: (v: T) => void) => { if (v) fn(v as T); };
 
   /** Aksi menu klik-kanan: tutup menu, jalankan, kembalikan fokus ke kisi (papan ketik tetap jalan). */
@@ -1140,6 +1281,7 @@ export default function TabelEditor({
       case 'hapus-kolom': hapusKolomPilihan(); break;
       case 'sisip-tangan': sisipBarisTanganPilihan(); break;
       case 'buang-tertaut': void buangBarisTertautPilihan(); break;
+      case 'kembalikan-sumber': kembalikanKeSumber(); break;
     }
     fokusGrid();
   };
@@ -1185,13 +1327,13 @@ export default function TabelEditor({
           <button aria-label="Rata vertikal tengah" data-tooltip="Vertikal tengah" data-tooltip-pos="below" disabled={kunciBlok} onClick={() => editCells(c => { c.va = 'middle'; })}>⇕</button>
           <button aria-label="Rata vertikal bawah" data-tooltip="Vertikal bawah" data-tooltip-pos="below" disabled={kunciBlok} onClick={() => editCells(c => { c.va = 'bottom'; })}>⤓</button>
           <span className="lk-tt-sep" />
-          <button aria-label="Tebal" data-tooltip="Tebal (Ctrl+B)" data-tooltip-pos="below" disabled={kunciBlok} className={origin?.b ? 'on' : undefined} onClick={() => ubahGayaHuruf('b')}><Bold size={14} /></button>
+          <button aria-label="Tebal" data-tooltip="Tebal (Ctrl+B)" data-tooltip-pos="below" disabled={kunciBlok && !bolehGayaBarisTertaut} className={origin?.b ? 'on' : undefined} onClick={() => (rectBadan ? tebalTertaut() : ubahGayaHuruf('b'))}><Bold size={14} /></button>
           <button aria-label="Miring" data-tooltip="Miring (Ctrl+I)" data-tooltip-pos="below" disabled={kunciBlok} className={origin?.i ? 'on' : undefined} onClick={() => ubahGayaHuruf('i')}><Italic size={14} /></button>
           <button aria-label="Garis bawah" data-tooltip="Garis bawah (Ctrl+U)" data-tooltip-pos="below" disabled={kunciBlok} className={origin?.u ? 'on' : undefined} onClick={() => ubahGayaHuruf('u')}><Underline size={14} /></button>
           <PilihWarna jenis="huruf" tooltip="Warna huruf" nilai={origin?.fc ?? null} disabled={kunciBlok}
             onPilih={hex => editCells(c => { if (hex) c.fc = hex; else delete c.fc; })} />
-          <PilihWarna jenis="latar" tooltip="Warna latar sel" nilai={origin?.bg ?? null} disabled={kunciBlok}
-            onPilih={hex => editCells(c => { if (hex) c.bg = hex; else delete c.bg; })} />
+          <PilihWarna jenis="latar" tooltip="Warna latar sel" nilai={origin?.bg ?? null} disabled={kunciBlok && !bolehGayaBarisTertaut}
+            onPilih={hex => (rectBadan ? latarTertaut(hex) : editCells(c => { if (hex) c.bg = hex; else delete c.bg; }))} />
           <button aria-label="Kuas format" data-tooltip={kuas ? 'Kuas aktif — pilih blok tujuan (Esc membatalkan)' : 'Kuas format: salin format blok ini ke blok lain'} data-tooltip-pos="below"
             disabled={!rect && !kuas} className={kuas ? 'on' : undefined} onClick={mulaiKuas}><Paintbrush size={14} /></button>
           <button aria-label="Teks tegak" data-tooltip="Teks tegak (dibaca dari bawah ke atas) — untuk kepala kolom sempit" data-tooltip-pos="below" disabled={kunciBlok}
@@ -1219,13 +1361,13 @@ export default function TabelEditor({
             <option value="t">+ Atas</option><option value="b">+ Bawah</option>
             <option value="l">+ Kiri</option><option value="r">+ Kanan</option>
           </select></span>
-          <span className="lk-tt-tip" data-tooltip="Format angka" data-tooltip-pos="below"><select className="lk-tt-sel" aria-label="Format angka" disabled={kunciBlok} value=""
-            onChange={e => { const v = e.target.value; if (!v) return; if (v === 'plain') editCells(c => { delete c.nf; delete c.dec; }); else editCells(c => { c.nf = v as TabelNumFmt; }); e.currentTarget.value = ''; }}>
+          <span className="lk-tt-tip" data-tooltip="Format angka" data-tooltip-pos="below"><select className="lk-tt-sel" aria-label="Format angka" disabled={kunciBlok && !bolehGayaBarisTertaut} value=""
+            onChange={e => { const v = e.target.value; if (!v) return; if (rectBadan) formatTertaut(v === 'plain' ? null : v as TabelNumFmt); else { if (v === 'plain') editCells(c => { delete c.nf; delete c.dec; }); else editCells(c => { c.nf = v as TabelNumFmt; }); } e.currentTarget.value = ''; }}>
             <option value="">123</option>
             <option value="num">Angka</option><option value="rp">Rupiah</option><option value="pct">Persen</option><option value="plain">Teks</option>
           </select></span>
-          <span className="lk-tt-tip" data-tooltip="Desimal" data-tooltip-pos="below"><select className="lk-tt-sel" aria-label="Desimal" disabled={kunciBlok} value=""
-            onChange={e => { const v = e.target.value; if (v === '') return; editCells(c => { c.dec = +v; }); e.currentTarget.value = ''; }}>
+          <span className="lk-tt-tip" data-tooltip="Desimal" data-tooltip-pos="below"><select className="lk-tt-sel" aria-label="Desimal" disabled={kunciBlok && !bolehGayaBarisTertaut} value=""
+            onChange={e => { const v = e.target.value; if (v === '') return; if (rectBadan) desimalTertaut(+v); else editCells(c => { c.dec = +v; }); e.currentTarget.value = ''; }}>
             <option value="">0,0</option>
             {[0, 1, 2, 3].map(d => <option key={d} value={d}>{d} des</option>)}
           </select></span>
@@ -1351,9 +1493,10 @@ export default function TabelEditor({
                         className={[
                           diPilih(ri, ci) ? 'lk-cell-sel' : '', sel?.ar === ri && sel?.ac === ci ? 'lk-cell-aktif' : '',
                           diBadan(ri) && (kolomTangan.has(ci) || selBarisTangan(ri, ci)) ? 'lk-cell-tangan' : '', !sedang && selGalat(tampil) ? 'lk-cell-galat' : '',
-                          diNomor(ri, ci) ? 'lk-cell-nomor' : '', diIsi(ri, ci) ? 'lk-cell-isi' : '', pojok?.r === ri && pojok?.c === ci ? 'lk-pojok' : '',
+                          diNomor(ri, ci) ? 'lk-cell-nomor' : '', diIsi(ri, ci) ? 'lk-cell-isi' : '', ditimpa(ri, ci) ? 'lk-cell-timpaan' : '', pojok?.r === ri && pojok?.c === ci ? 'lk-pojok' : '',
                         ].filter(Boolean).join(' ') || undefined}
                         style={{ verticalAlign: vAlignCss(ef.va), background: ef.bg ? `#${ef.bg}` : undefined, ...garisCss(ef.bd) }}
+                        data-tooltip={ditimpa(ri, ci) ? 'Disunting tangan — klik kanan → Kembalikan ke angka sumber' : undefined}
                         onMouseDown={e => onSelDown(ri, ci, e)}
                         onContextMenu={e => bukaMenu(e, () => pil.keSel(ri, ci), diPilih(ri, ci))}
                         onMouseEnter={() => (isi ? seretIsi(ri, ci) : pil.seretSel(ri, ci))}
@@ -1561,6 +1704,8 @@ export default function TabelEditor({
               alasan: readOnly ? 'Dokumen terkunci' : alasanSisipTangan ?? 'Pilih baris kepala terakhir atau baris badan' },
             { icon: <EyeOff size={14} />, label: adalahBarisTangan(tautan?.kunciBaris[rect.r1 - headerRows]) ? 'Hapus baris tangan' : 'Sembunyikan baris', kunci: 'buang-tertaut',
               disabled: readOnly || rect.r1 !== rect.r2 || rect.r1 < headerRows, alasan: readOnly ? 'Dokumen terkunci' : 'Pilih satu baris badan' },
+            { icon: <RotateCcw size={14} />, label: 'Kembalikan ke angka sumber', kunci: 'kembalikan-sumber',
+              disabled: readOnly || !adaTimpaanPilihan, alasan: readOnly ? 'Dokumen terkunci' : 'Tidak ada sel tersunting di pilihan ini' },
           ] : []),
           { icon: <DeleteIcon size={14} />, label: `Hapus ${rect.r2 - rect.r1 + 1} baris`, pintasan: 'Ctrl+−', kunci: 'hapus-baris', danger: true, disabled: readOnly || (terkait && rect.r2 >= headerRows), alasan: readOnly ? 'Dokumen terkunci' : alasanBadan },
           { icon: <DeleteIcon size={14} />, label: `Hapus ${rect.c2 - rect.c1 + 1} kolom`, kunci: 'hapus-kolom', danger: true,

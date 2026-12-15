@@ -315,6 +315,13 @@ dari kedua kegiatan** (contoh gambar: PROGRAM PENUNJANG URUSAN PEMERINTAHAN DAER
 - **Pilihan "jumlahkan hanya baris yang tampil"** (opsional, mati secara bawaan): kalau suatu saat
   memang ingin angka induk = jumlah baris yang tampil, sediakan sakelar terpisah yang dinyatakan di
   modal (`Hitung hanya baris yang tampil`) — jangan dijadikan perilaku tersembunyi.
-- Regresi: tambah uji "fokus 1 dari 2 kegiatan → baris program tetap total keduanya, % dari jumlah
-  mentah"; uji `test-renaksi-cetak-kolom`/`test-lkjip-tabel-tertaut` disesuaikan bila ada yang
-  mengunci perilaku fokus lama.
+- Regresi: tambah uji "fokus 1 dari 2 kegiatan → baris program tetap total keduanya, % dari jumlah mentah"; uji `test-renaksi-cetak-kolom`/`test-lkjip-tabel-tertaut` disesuaikan bila ada yang mengunci perilaku fokus lama.
+
+## 12. Status pelaksanaan (2026-12-15)
+
+- **Tahap 1 selesai**: aturan satu pemilik digeneralisasi ke semua level lewat `kunciEntitasIndikator` (tingkat + jalur induk; entitas tanpa anggaran → semua sel angka "—"; kolom teks sumber kedua tidak ikut disembunyikan). Templat Tabel 20 `tabel-20-efisiensi-sumber-daya` ditambah; Tabel 14–17/19, anggaran kegiatan/sub kegiatan ikut ditambahkan.
+- **Tahap 2 selesai**: `timpaan` dan `gayaBaris` ada di `Tautan` dan `TautanSchema`; `bangunBadan` menerapkannya sesudah nilai sumber; `nilaiPerbarui` mempertahankannya, membuang yang yatim, dan menghitung `disunting`; editor membuka isi sel sumber/sumber2 (nomor, nomor bertingkat, rumus tetap terkunci), format/desimal masuk timpaan, tebal & latar baris lewat `gayaBaris`, menu "Kembalikan ke angka sumber"; modal memetakan timpaan saat kolom digeser/dihapus.
+- **Tahap 3 selesai sebagian**: `nomorTingkat` ditambahkan sebagai jenis isi kolom (otomatis dari `indent`); Renaksi multi-tahun memakai `setelan.tahunList`/`multiTahun` (maks 3 tahun, jendela tahun berurutan), kolom ber-prefix `y<n>:`, `Tabel 16` berkepala kelompok tahun (`kelompokUntuk`), header Word berulang sudah ada di `docgen.ts`. Tabel 18 tetap manual (templat tertaut selalu punya sumber; tabel manual dibuat lewat tabel biasa).
+- **Keputusan yang diambil agen** (menunggu pemilik bila ingin lain): nomor bertingkat otomatis dipakai templat (bukan manual); suntingan sel diingat (`timpaan`) dan user tetap bisa mengembalikannya; tahun multi dipilih sebagai satu jendela 3 tahun berurutan (termasuk tahun dokumen) alih-alih pilihan bebas per tahun.
+- **Belum (Tahap 4–5)**: mode dua lajur induk–anak Tabel 21 dan penanda indikator E-Anggaran.
+- Regresi Tahap 1–3: `npx tsx scripts/test-lkjip-tahap123.mts`.

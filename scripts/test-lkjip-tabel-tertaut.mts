@@ -487,19 +487,20 @@ const tabelEd = kode('components/tabel/TabelEditor.tsx')
 ok('K1 Simpan Tabel menyimpan resep juga — dengan isian tangan terbaru (payloadSekarang)',
   tabelEd.includes('onClick={() => onSave(payloadSekarang())}')
   && tabelEd.includes('...(tautan ? { tautan: ambilIsianTangan(tautan, rows.slice(jumlahBarisKepala({ headerRows, rows }))) } : {})'))
-ok('K2 sunting/format/gabung/tempel dikunci di badan tertaut (kecuali kolom isian tangan untuk mengetik)',
+ok('K2 sunting/format/gabung/tempel dikunci di badan tertaut (kecuali kolom isian tangan & sel sumber/sumber2 untuk mengetik)',
   tabelEd.includes('const rectBadan = terkait && !!rect && rect.r2 >= headerRows;')
   && tabelEd.includes('if (!rect || rectBadan) return;')
   && tabelEd.includes('const canMerge = !!rect && !rectBadan')
-  && tabelEd.includes('const terkunci = (r: number, c: number) => diBadan(r) && !kolomTangan.has(c) && !selBarisTangan(r, c);')
+  && tabelEd.includes('const terkunci = (r: number, c: number) => diBadan(r) && !kolomTangan.has(c) && !selBarisTangan(r, c) && !kolomSumber.has(c);')
   && badan(tabelEd, 'const mulaiSunting =').includes('if (terkunci(r, c)) {')
   && badan(tabelEd, 'const kosongkan =').includes('const boleh = (r: number, c: number) => !terkunci(r, c) && !diNomor(r, c);')
   && badan(tabelEd, 'async function tempel(').includes('if (rectBadan) {')
   && tabelEd.includes('disabled={!sel || terkunci(sel.ar, sel.ac) || diNomor(sel.ar, sel.ac)}'))
 // 18 = 14 tombol format Tahap A + "Teks tegak" (Tahap W) + miring, garis bawah, warna huruf (Tahap B)
 // — format sel, jadi ikut terkunci di badan tertaut.
-ok('K3 tombol format memakai kunci badan (Salin tetap boleh)',
-  tabelEd.includes('const kunciBlok = !rect || rectBadan;') && (tabelEd.match(/disabled=\{kunciBlok\}/g) ?? []).length === 18
+ok('K3 tombol format memakai kunci badan (kecuali tebal, latar & format angka untuk baris tertaut; Salin tetap boleh)',
+  tabelEd.includes('const kunciBlok = !rect || rectBadan;') && (tabelEd.match(/disabled=\{kunciBlok\}/g) ?? []).length === 14
+  && (tabelEd.match(/disabled=\{kunciBlok && !bolehGayaBarisTertaut\}/g) ?? []).length === 4
   && tabelEd.includes('data-tooltip="Salin (Ctrl+C)" data-tooltip-pos="below" disabled={!rect}'))
 // Sejak tabel-dari-modul (2026-11-03): baris badan & kolom tabel tertaut diubah lewat klik kanan
 // (baris tangan, sembunyikan, hapus kolom — `hapusKolomTertaut`), bukan lewat sisip/hapus biasa.
@@ -515,7 +516,7 @@ ok('K5 jumlah baris kepala diubah tanpa memakan baris badan', tabelEd.includes('
 ok('K6 riwayat urungkan dikosongkan saat resep berganti', badan(tabelEd, 'const pasangDanSimpan =').includes('setPast([]); setFuture([]);'))
 const perb = badan(tabelEd, 'async function perbarui(')
 ok('K7 Perbarui: bandingkan dulu, tidak menulis kalau sama, tanya sebelum menulis',
-  perb.indexOf('if (nilai.sama) {') > 0 && perb.indexOf('if (nilai.sama) {') < perb.indexOf('await confirmDialog(')
+  perb.indexOf('if (nilai.sama && !timpaanBaru) {') > 0 && perb.indexOf('if (nilai.sama && !timpaanBaru) {') < perb.indexOf('await confirmDialog(')
   && perb.indexOf('await confirmDialog(') < perb.indexOf('pasangDanSimpan(') && /if \(!ok\) return;\s*pasangDanSimpan\(/.test(perb))
 ok('K8 Perbarui memakai penilaian BERSAMA (nilaiPerbarui) & resep sesudahnya',
   perb.includes('const nilai = nilaiPerbarui(sekarang, hasil, hasil2 && k2 ? { hasil: hasil2, cocok: k2.cocok } : null);')

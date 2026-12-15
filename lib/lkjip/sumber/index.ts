@@ -61,7 +61,7 @@ export const DAFTAR_SUMBER: Record<IdSumber, SumberTabel> = {
     modul: 'Rencana Aksi',
     setelan: (raw, tahun) => ({ ...setelanRenaksiCetak(raw, tahun) }),
     tarik: (s, ambil, tahun) => tarikRenaksiCetak(setelanRenaksiCetak(s, tahun), ambil),
-    kolom: () => kolomRenaksi(),
+    kolom: s => kolomRenaksi(s),
     kolomBawaan: () => KOLOM_BAWAAN_RENAKSI,
   },
   'renaksi-rab': {

@@ -74,6 +74,8 @@ export type IsiKolom =
   /** Kolom dari SUMBER KEDUA (modul lain) — nilainya diambil dari baris yang cocok menurut `sumberKedua.cocok`. */
   | { jenis: 'sumber2'; kunci: string }
   | { jenis: 'nomor' }
+  /** Nomor bertingkat otomatis dari `indent` baris sumber (1, 1.1, 2, 2.1, …). */
+  | { jenis: 'nomorTingkat' }
   | { jenis: 'rumus'; ekspresi: string }
   /** Diketik orangnya, diingat per KUNCI baris — ikut barisnya saat Perbarui mengubah urutan. */
   | { jenis: 'tangan'; nilai: Record<string, string> };
@@ -173,6 +175,16 @@ export function nilaiKedua(ks: KolomSumber, cocok: BarisSumber[]): string | numb
   return null;
 }
 
+export interface TimpaanSel {
+  v?:     string;
+  nf?:    TabelNumFmt;
+  dec?:   number;
+}
+/** Suntingan sel badan tertaut per kunci baris & indeks kolom — bertahan saat Perbarui. */
+export type Timpaan = Record<string, Record<number, TimpaanSel>>;
+export interface GayaBaris { b?: true; bg?: string }
+export type GayaBarisTaut = Record<string, GayaBaris>;
+
 export interface Tautan {
   sumber:      SumberTaut;
   setelan:     Record<string, unknown>;
@@ -188,6 +200,44 @@ export interface Tautan {
   ringkas:     string;
   catatan:     string[];
   barisTangan?: BarisTangan[];
+  /** Suntingan sel badan tertaut (kecuali kolom nomor & rumus). */
+  timpaan?:    Timpaan;
+  /** Tebal & warna baris tertaut, per kunci baris. */
+  gayaBaris?:  GayaBarisTaut;
+}
+
+/** Catat/timpa/hapus suntingan satu sel badan tertaut. */
+export function timpaSel(t: Tautan, kunci: string, c: number, ubah: TimpaanSel | null): Tautan {
+  const timpaan: Timpaan = { ...(t.timpaan ?? {}) };
+  const baris = { ...(timpaan[kunci] ?? {}) };
+  if (ubah === null) delete baris[c]; else baris[c] = ubah;
+  if (Object.keys(baris).length) timpaan[kunci] = baris; else delete timpaan[kunci];
+  const hasil = { ...t };
+  if (Object.keys(timpaan).length) hasil.timpaan = timpaan; else delete hasil.timpaan;
+  return hasil;
+}
+
+/** Atur tebal/latar satu baris tertaut; null = kembalikan ke gaya bawaan. */
+export function gayaBarisSatu(t: Tautan, kunci: string, ubah: GayaBaris | null): Tautan {
+  const gayaBaris: GayaBarisTaut = { ...(t.gayaBaris ?? {}) };
+  if (ubah === null || (!ubah.b && !ubah.bg)) delete gayaBaris[kunci]; else gayaBaris[kunci] = ubah;
+  const hasil = { ...t };
+  if (Object.keys(gayaBaris).length) hasil.gayaBaris = gayaBaris; else delete hasil.gayaBaris;
+  return hasil;
+}
+
+export function petakanTimpaan(t: Timpaan | undefined, peta: (number | null)[]): Timpaan | undefined {
+  if (!t) return undefined;
+  const keluar: Timpaan = {};
+  for (const [kunci, kolom] of Object.entries(t)) {
+    const baru: Record<number, TimpaanSel> = {};
+    for (const [c, sel] of Object.entries(kolom)) {
+      const tujuan = peta[Number(c)];
+      if (tujuan !== null && tujuan !== undefined) baru[tujuan] = sel;
+    }
+    if (Object.keys(baru).length) keluar[kunci] = baru;
+  }
+  return Object.keys(keluar).length ? keluar : undefined;
 }
 
 export function formatBawaan(jenis: JenisKolomSumber): FormatKolom {
@@ -430,9 +480,28 @@ function pasangFormatTangan(rows: TabelCell[][], kunciBaris: readonly string[], 
 /** Hasil tarikan SUMBER KEDUA + cara mencocokkan barisnya. null/absen = tabel hanya satu sumber. */
 export interface TarikanKedua { hasil: HasilTarik; cocok: CocokKedua }
 
+/** Kunci kelompok indikator seentitas: tingkat (kolom identitas terdalam) + jalur induk. */
+function kunciEntitasIndikator(b: BarisSumber): string | null {
+  const tingkat = ['sub_kegiatan', 'kegiatan', 'program', 'sasaran', 'tujuan']
+    .find(k => typeof b.sel[k] === 'string' && String(b.sel[k]).trim() !== '');
+  const jalur = b.cocokPath?.length ? b.cocokPath.map(normalCocok).join('\u0000') : '';
+  if (tingkat) {
+    if (jalur) return `${tingkat}|${jalur}`;
+    const rantai = tingkat === 'sub_kegiatan' ? [b.sel.program, b.sel.kegiatan, b.sel.sub_kegiatan]
+      : tingkat === 'kegiatan' ? [b.sel.program, b.sel.kegiatan]
+      : tingkat === 'program' ? [b.sel.program]
+      : tingkat === 'sasaran' ? [b.sel.tujuan, b.sel.sasaran]
+      : [b.sel.tujuan];
+    return `${tingkat}|${rantai.map(normalCocok).join('\u0000')}`;
+  }
+  if (jalur) return `jalur${b.cocokPath!.length}|${jalur}`;
+  const prog = normalCocok(b.sel.program);
+  return prog ? `program|${prog}` : null;
+}
+
 export function bangunBadan(
   hasil: HasilTarik,
-  resep: Pick<Tautan, 'kolom' | 'sembunyi' | 'tebalInduk' | 'barisTangan'>,
+  resep: Pick<Tautan, 'kolom' | 'sembunyi' | 'tebalInduk' | 'barisTangan' | 'timpaan' | 'gayaBaris'>,
   kedua?: TarikanKedua | null,
 ): HasilBadan {
   const ncol = resep.kolom.length;
@@ -508,62 +577,94 @@ export function bangunBadan(
     return Number.isFinite(n) && n > 0;
   };
   if (kedua && hasil.kolom.some(k => k.kunci === 'anggaran')) {
-    const perProgram = new Map<string, BarisSumber[]>();
+    const perEntitas = new Map<string, BarisSumber[]>();
     for (const x of tampil) {
       if (x.jenis !== 'sumber') continue;
-      const nama = normalCocok(x.b.sel.program);
-      if (!nama) continue;
-      const d = perProgram.get(nama);
-      if (d) d.push(x.b); else perProgram.set(nama, [x.b]);
+      const kunci = kunciEntitasIndikator(x.b);
+      if (!kunci) continue;
+      const d = perEntitas.get(kunci);
+      if (d) d.push(x.b); else perEntitas.set(kunci, [x.b]);
     }
-    for (const isi of perProgram.values()) {
-      if (isi.length < 2) continue;
+    for (const isi of perEntitas.values()) {
       const pemilik = isi.filter(beranggaranSendiri);
-      if (pemilik.length !== 1) continue;
+      if (pemilik.length === 0) {
+        // Entitas tanpa anggaran: jangan menampilkan angka sumber kedua yang bukan miliknya.
+        for (const b of isi) tanpaRupiah.add(b.kunci);
+        continue;
+      }
+      if (isi.length < 2 || pemilik.length !== 1) continue;
       for (const b of isi) if (b !== pemilik[0]) tanpaRupiah.add(b.kunci);
     }
   }
+  const timpaan = resep.timpaan ?? {};
+  const gayaBaris = resep.gayaBaris ?? {};
   let nomorBerjalan = 0;
+  const hitungNomorTingkat = new Map<number, string>();
+  const penghitung: number[] = [];
+  tampil.forEach((x, urut) => {
+    if (x.jenis === 'tangan') { hitungNomorTingkat.set(urut, ''); return; }
+    const d = Math.max(0, x.b.indent ?? 0);
+    penghitung.length = Math.max(penghitung.length, d + 1);
+    penghitung[d] = (penghitung[d] ?? 0) + 1;
+    for (let i = d + 1; i < penghitung.length; i++) penghitung[i] = 0;
+    hitungNomorTingkat.set(urut, penghitung.slice(0, d + 1).join('.'));
+  });
   const rows = tampil.map((x, urut) => {
     if (x.jenis === 'tangan') {
       return resep.kolom.map((k, c): TabelCell => (
         k.isi.jenis === 'nomor' ? { v: String(urut + 1) }
+          : k.isi.jenis === 'nomorTingkat' ? { v: '' }
           : nomorSumber[c] ? { v: String(++nomorBerjalan) }
             : k.isi.jenis === 'rumus' ? { v: '' } : { v: x.t.sel[c] ?? '' }));
     }
     const b = x.b;
-    const baris: TabelCell[] = resep.kolom.map(k => {
+    const baris: TabelCell[] = resep.kolom.map((k, c) => {
       if (k.isi.jenis === 'nomor') return { v: String(urut + 1) };
+      if (k.isi.jenis === 'nomorTingkat') return { v: hitungNomorTingkat.get(urut) ?? '' };
       if (k.isi.jenis === 'rumus') return { v: '' };
       if (k.isi.jenis === 'tangan') return { v: k.isi.nilai[b.kunci] ?? '' };
+      let sel: TabelCell;
       if (k.isi.jenis === 'sumber2') {
         const ks2 = sumber2.get(k.isi.kunci);
-        if (!ks2) return { v: KOSONG };
-        if (tanpaRupiah.has(b.kunci) && ks2.jenis !== 'teks') return { v: KOSONG };
-        const nilai = nilaiKedua(ks2, cocokUntuk(b));
-        if (nilai === null) return { v: KOSONG };
-        return selDariNilai(nilai, ks2.jenis, k.format ?? formatBawaan(ks2.jenis), k.desimal);
+        if (!ks2) sel = { v: KOSONG };
+        else if (tanpaRupiah.has(b.kunci) && ks2.jenis !== 'teks') sel = { v: KOSONG };
+        else {
+          const nilai = nilaiKedua(ks2, cocokUntuk(b));
+          sel = nilai === null ? { v: KOSONG } : selDariNilai(nilai, ks2.jenis, k.format ?? formatBawaan(ks2.jenis), k.desimal);
+        }
+      } else {
+        const ks = sumber.get(k.isi.kunci);
+        if (!ks) sel = { v: '' };
+        else if (kolomNomorUrutSumber(ks.kunci)) {
+          // Nomor sumber hanya penanda "baris ini bernomor" — angkanya milik urutan baris yang tampil.
+          sel = String(b.sel[ks.kunci] ?? '').trim() === '' ? { v: '' } : { v: String(++nomorBerjalan) };
+        } else {
+          sel = selDariNilai(b.sel[ks.kunci], ks.jenis, k.format ?? formatBawaan(ks.jenis), k.desimal);
+          // Kolom gabungan (Program/Kegiatan): nilai pertama yang terisi yang dipakai, urut sesuai resep.
+          for (const lain of k.isi.kunciLain ?? []) {
+            if (sel.v !== '' && sel.v !== KOSONG) break;
+            const kl = sumber.get(lain);
+            if (!kl) continue;
+            const s2 = selDariNilai(b.sel[kl.kunci], kl.jenis, k.format ?? formatBawaan(kl.jenis), k.desimal);
+            if (s2.v !== '' && s2.v !== KOSONG) sel = s2;
+          }
+          if (k.bertingkat && b.indent && !sel.nf && sel.v) sel.v = INDENT.repeat(b.indent) + sel.v;
+        }
       }
-      const ks = sumber.get(k.isi.kunci);
-      if (!ks) return { v: '' };
-      if (kolomNomorUrutSumber(ks.kunci)) {
-        // Nomor sumber hanya penanda "baris ini bernomor" — angkanya milik urutan baris yang tampil.
-        return String(b.sel[ks.kunci] ?? '').trim() === '' ? { v: '' } : { v: String(++nomorBerjalan) };
+      const tp = timpaan[b.kunci]?.[c];
+      if (tp) {
+        sel = { ...sel };
+        if (tp.v !== undefined) sel.v = tp.v;
+        if (tp.nf !== undefined) sel.nf = tp.nf;
+        if (tp.dec !== undefined) sel.dec = tp.dec;
+        else if (tp.nf !== undefined) delete sel.dec;
       }
-      let sel = selDariNilai(b.sel[ks.kunci], ks.jenis, k.format ?? formatBawaan(ks.jenis), k.desimal);
-      // Kolom gabungan (Program/Kegiatan): nilai pertama yang terisi yang dipakai, urut sesuai resep.
-      for (const lain of k.isi.kunciLain ?? []) {
-        if (sel.v !== '' && sel.v !== KOSONG) break;
-        const kl = sumber.get(lain);
-        if (!kl) continue;
-        const s2 = selDariNilai(b.sel[kl.kunci], kl.jenis, k.format ?? formatBawaan(kl.jenis), k.desimal);
-        if (s2.v !== '' && s2.v !== KOSONG) sel = s2;
-      }
-      if (k.bertingkat && b.indent && !sel.nf && sel.v) sel.v = INDENT.repeat(b.indent) + sel.v;
       return sel;
     });
     hitungRumusBaris(baris, resep.kolom);
     if (resep.tebalInduk && b.tebal) baris.forEach(s => { s.b = true; });
+    const gaya = gayaBaris[b.kunci];
+    if (gaya) baris.forEach(s => { if (gaya.b) s.b = true; if (gaya.bg) s.bg = gaya.bg; });
     return baris;
   });
   pasangFormatTangan(rows, kunciBaris, resep.kolom);
@@ -649,7 +750,7 @@ export function bandingPerbarui(
   // Kolom Nomor urut (jenis `nomor` maupun kolom sumber `no`) tidak dihitung: ia bergeser sendiri
   // begitu ada baris hilang/disembunyikan, dan "9 sel berubah" untuk itu menyesatkan pembacanya.
   const nomor = new Set(kolom.flatMap((k, i) => (
-    k.isi.jenis === 'nomor' || (k.isi.jenis === 'sumber' && kolomNomorUrutSumber(k.isi.kunci)) ? [i] : [])));
+    k.isi.jenis === 'nomor' || k.isi.jenis === 'nomorTingkat' || (k.isi.jenis === 'sumber' && kolomNomorUrutSumber(k.isi.kunci)) ? [i] : [])));
   const posLama = new Map(lama.kunciBaris.map((k, i) => [k, i]));
   const posBaru = new Map(baru.kunciBaris.map((k, i) => [k, i]));
   let angkaBerubah = 0;
@@ -785,6 +886,8 @@ export interface PenilaianPerbarui {
   /** Keterangan & catatan sumber sama dengan tarikan terakhir. */
   metaSama:  boolean;
   yatim:     IsianYatim[];
+  /** Sel tertaut yang disunting tangan — nilainya tetap saat Perbarui. */
+  disunting: number;
   /** Tidak ada apa pun yang perlu ditulis. */
   sama:      boolean;
   /** Resep sesudah Perbarui (tanpa `ditarikPada` baru — jamnya milik pemanggil). */
@@ -809,11 +912,18 @@ export function nilaiPerbarui(payload: PayloadTabel & { tautan: Tautan }, hasil:
   const pindah = new Set(badan.barisTanganPindah);
   const jangkarAkhir = hasil.baris.at(-1)?.kunci ?? null;
   const barisTangan = t.barisTangan?.map(bt => (pindah.has(bt.id) ? { ...bt, setelah: jangkarAkhir } : bt));
+  const petaKunci = new Set([...kunciSumber, ...(t.barisTangan ?? []).map(bt => kunciBarisTangan(bt.id))]);
+  const timpaan = t.timpaan ? Object.fromEntries(Object.entries(t.timpaan).filter(([k]) => petaKunci.has(k))) : undefined;
+  const gayaBaris = t.gayaBaris ? Object.fromEntries(Object.entries(t.gayaBaris).filter(([k]) => petaKunci.has(k))) : undefined;
+  const timpaanHilang = t.timpaan ? Object.keys(t.timpaan).filter(k => !petaKunci.has(k)).length : 0;
+  const disunting = Object.entries(t.timpaan ?? {}).reduce((n, [k, sel]) => n + (petaKunci.has(k) ? Object.keys(sel).length : 0), 0);
   return {
-    badan, ringkas, metaSama, yatim,
-    sama: ringkas.sama && metaSama && !badan.kolomHilang.length && !yatim.length && !pindah.size,
+    badan, ringkas, metaSama, yatim, disunting,
+    sama: ringkas.sama && metaSama && !badan.kolomHilang.length && !yatim.length && !pindah.size && timpaanHilang === 0,
     tautanBaru: {
       ...buangIsianYatim(t, kunciSumber), ...(barisTangan ? { barisTangan } : {}),
+      ...(timpaan && Object.keys(timpaan).length ? { timpaan } : {}),
+      ...(gayaBaris && Object.keys(gayaBaris).length ? { gayaBaris } : {}),
       kunciBaris: badan.kunciBaris, ringkas: hasil.ringkas, catatan: hasil.catatan,
     },
   };
@@ -945,8 +1055,13 @@ export function hapusKolomTertaut(p: PayloadTertaut, c: number): PayloadTertaut 
   const bentuk = hapusKolom({
     rows: p.rows, kolom: p.kolom, align: p.align as TabelAlign[], colWidths: p.colWidths ?? [], headerRows: jumlahBarisKepala(p),
   }, c, c);
+  const timpaan = petakanTimpaan(isi.timpaan, peta);
   return {
     ...p, rows: bentuk.rows, kolom: bentuk.kolom, align: bentuk.align, colWidths: bentuk.colWidths,
-    tautan: { ...isi, kolom, ...(isi.barisTangan ? { barisTangan: isi.barisTangan.map(b => ({ ...b, sel: b.sel.filter((_, j) => j !== c) })) } : {}) },
+    tautan: {
+      ...isi, kolom,
+      ...(timpaan && Object.keys(timpaan).length ? { timpaan } : {}),
+      ...(isi.barisTangan ? { barisTangan: isi.barisTangan.map(b => ({ ...b, sel: b.sel.filter((_, j) => j !== c) })) } : {}),
+    },
   };
 }
