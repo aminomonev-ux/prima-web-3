@@ -142,7 +142,8 @@ export const GALERI_CSS = `
   .lk-gl-mulai input { width: 56px; height: 26px; background: #020F1C; border: 1px solid #0C447C; border-radius: 6px; color: #E6F1FB; font-size: 12px; padding: 0 6px; font-family: 'JetBrains Mono', monospace; }
   .lk-gl-mulai input:focus { outline: none; border-color: #7C5CFC; }
   .lk-gl-mulai-ok { flex: 1; padding: 5px 0; text-align: center; background: #7C5CFC; color: #fff; font-weight: 700; font-size: 11.5px; }
-  .lk-gl-mulai-ok:hover { background: #6D4BF0; color: #fff; }
+  /* Tanpa hex baru: Gate E menolak warna di luar DESIGN-SYSTEM.md. */
+  .lk-gl-mulai-ok:hover { filter: brightness(0.92); }
   .lk-gl-mulai-ok:disabled { background: none; color: rgba(133,183,235,.45); cursor: default; }
   [data-theme="light"] .lk-gl-mulai-label { color: #4B5563; }
   [data-theme="light"] .lk-gl-mulai input { background: #FFFFFF; border-color: rgba(0,0,0,.16); color: #0F0F12; }
