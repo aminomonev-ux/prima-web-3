@@ -38,9 +38,11 @@ interface Props {
   onUbah:     (kunci: string, nilai: unknown) => void;
   /** Tampilan yang mengganti daftar kolom sumber — pemanggil bisa ikut menyusun ulang kolomnya. */
   onTampilan: (nilai: string) => void;
+  /** Sumber kedua sudah dipilih di atasnya — pilihan Sumber di sini jadi kembar. */
+  tanpaSumber?: boolean;
 }
 
-export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUbah, onTampilan }: Props) {
+export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUbah, onTampilan, tanpaSumber }: Props) {
   const bulan = (
     <label>S/D bulan
       <select value={Number(setelan.sdBulan)} onChange={e => onUbah('sdBulan', Number(e.target.value))}>
@@ -54,11 +56,13 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
   const tahunSetelan = Number(setelan.tahun);
   return (
     <div className="lk-taut-grid">
-      <label>Sumber
-        <select value={sumberId} onChange={e => onSumber(e.target.value as IdSumber)}>
-          {URUTAN_SUMBER.map(id => <option key={id} value={id}>{DAFTAR_SUMBER[id].label}</option>)}
-        </select>
-      </label>
+      {!tanpaSumber && (
+        <label>Sumber
+          <select value={sumberId} onChange={e => onSumber(e.target.value as IdSumber)}>
+            {URUTAN_SUMBER.map(id => <option key={id} value={id}>{DAFTAR_SUMBER[id].label}</option>)}
+          </select>
+        </label>
+      )}
       <label>Tahun
         <input type="number" min={renaksi ? TAHUN_RENAKSI_MIN : 2000} max={renaksi ? TAHUN_RENAKSI_MAKS : 2100}
           value={tahunSetelan} onChange={e => onUbah('tahun', Number(e.target.value))} />

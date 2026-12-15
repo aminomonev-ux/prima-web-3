@@ -488,43 +488,48 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
 
           <section className="lk-taut-sec">
             <div className="lk-taut-judul">1b. Sumber kedua (opsional) — kolom dari modul lain</div>
-            <label>Sumber kedua
-              <select value={kedua?.sumber ?? ''} onChange={e => pilihSumberKedua(e.target.value)}>
-                <option value="">— Tanpa sumber kedua —</option>
-                {URUTAN_SUMBER.filter(id => id !== sumberId).map(id => <option key={id} value={id}>{DAFTAR_SUMBER[id].label}</option>)}
-              </select>
-            </label>
+            <div className="lk-taut-grid">
+              <label>Sumber kedua
+                <select value={kedua?.sumber ?? ''} onChange={e => pilihSumberKedua(e.target.value)}>
+                  <option value="">— Tanpa sumber kedua —</option>
+                  {URUTAN_SUMBER.filter(id => id !== sumberId).map(id => <option key={id} value={id}>{DAFTAR_SUMBER[id].label}</option>)}
+                </select>
+              </label>
+            </div>
             {kedua && (
               <>
                 <SetelanSumber sumberId={kedua.sumber} setelan={kedua.setelan} hasil={hasil2}
+                  tanpaSumber
                   onSumber={pilihSumberKedua}
                   onUbah={(kunci, nilai) => setKedua(k => (k ? { ...k, setelan: { ...k.setelan, [kunci]: nilai } } : k))}
                   onTampilan={v => setKedua(k => (k ? { ...k, setelan: { ...k.setelan, tampilan: v } } : k))} />
-                <label>Cocokkan barisnya lewat
-                  <select value={kedua.cocok.jenis} onChange={e => setKedua(k => (k ? {
-                    ...k,
-                    cocok: e.target.value === 'program' ? { jenis: 'program' }
-                      : { jenis: 'kolom', ...pasanganCocokBawaan(katalog, katalog2) },
-                  } : k))}>
-                    <option value="program">Nama program (kolom Program kedua sumber)</option>
-                    <option value="kolom">Kolom yang saya pilih (mis. Kode)</option>
-                  </select>
-                </label>
-                {kedua.cocok.jenis === 'kolom' && (
-                  <>
-                    <label>Kolom di {DAFTAR_SUMBER[sumberId].label}
-                      <select value={kedua.cocok.kunci1} onChange={e => setKedua(k => (k && k.cocok.jenis === 'kolom' ? { ...k, cocok: { ...k.cocok, kunci1: e.target.value } } : k))}>
-                        {katalog.map(d => <option key={d.kunci} value={d.kunci}>{d.label}</option>)}
-                      </select>
-                    </label>
-                    <label>Kolom di {DAFTAR_SUMBER[kedua.sumber].label}
-                      <select value={kedua.cocok.kunci2} onChange={e => setKedua(k => (k && k.cocok.jenis === 'kolom' ? { ...k, cocok: { ...k.cocok, kunci2: e.target.value } } : k))}>
-                        {katalog2.map(d => <option key={d.kunci} value={d.kunci}>{d.label}</option>)}
-                      </select>
-                    </label>
-                  </>
-                )}
-                <p className="lk-hint">
+                <div className="lk-taut-grid">
+                  <label>Cocokkan barisnya lewat
+                    <select value={kedua.cocok.jenis} onChange={e => setKedua(k => (k ? {
+                      ...k,
+                      cocok: e.target.value === 'program' ? { jenis: 'program' }
+                        : { jenis: 'kolom', ...pasanganCocokBawaan(katalog, katalog2) },
+                    } : k))}>
+                      <option value="program">Nama program (kolom Program kedua sumber)</option>
+                      <option value="kolom">Kolom yang saya pilih (mis. Kode)</option>
+                    </select>
+                  </label>
+                  {kedua.cocok.jenis === 'kolom' && (
+                    <>
+                      <label>Kolom di {DAFTAR_SUMBER[sumberId].label}
+                        <select value={kedua.cocok.kunci1} onChange={e => setKedua(k => (k && k.cocok.jenis === 'kolom' ? { ...k, cocok: { ...k.cocok, kunci1: e.target.value } } : k))}>
+                          {katalog.map(d => <option key={d.kunci} value={d.kunci}>{d.label}</option>)}
+                        </select>
+                      </label>
+                      <label>Kolom di {DAFTAR_SUMBER[kedua.sumber].label}
+                        <select value={kedua.cocok.kunci2} onChange={e => setKedua(k => (k && k.cocok.jenis === 'kolom' ? { ...k, cocok: { ...k.cocok, kunci2: e.target.value } } : k))}>
+                          {katalog2.map(d => <option key={d.kunci} value={d.kunci}>{d.label}</option>)}
+                        </select>
+                      </label>
+                    </>
+                  )}
+                </div>
+                <p className="lk-hint lk-taut-ket">
                   Baris dicocokkan tanpa beda huruf besar/kecil &amp; spasi ganda; yang tidak ketemu ditulis “—”.
                   Sumber kedua tidak menambah atau membuang baris. Sesudah mengubah ini, tekan <b>Tarik Ulang</b> di atas.
                   {' '}Kolomnya muncul di pilihan “Isi dari…” tiap kolom.

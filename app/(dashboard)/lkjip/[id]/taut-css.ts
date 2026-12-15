@@ -10,7 +10,8 @@ export const TAUT_CSS = `
   .lk-taut-sec { border: 1px solid #0C447C; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
   .lk-taut-judul { font-size: 12px; font-weight: 800; letter-spacing: .03em; color: #85B7EB; margin-bottom: 10px; }
   .lk-taut-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-  .lk-taut-grid > label, .lk-taut-cek { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: #B5D4F4; }
+  .lk-taut-grid > label, .lk-taut-cek { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; font-size: 11.5px; font-weight: 600; color: #B5D4F4; }
+  .lk-taut-grid + .lk-taut-grid, .lk-taut-grid + .lk-hint { margin-top: 10px; }
   .lk-taut-cek > span { display: flex; flex-wrap: wrap; gap: 8px; }
   .lk-taut select, .lk-taut .lk-taut-grid input, .lk-taut input.lk-taut-nama, .lk-taut input.lk-taut-rumus { background: #020F1C; border: 1px solid #0C447C; border-radius: 6px; color: #E6F1FB; padding: 6px 8px; font-size: 12.5px; margin: 0; width: auto; }
   .lk-taut .lk-taut-grid input { width: 100%; }
