@@ -9,7 +9,7 @@ import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
-import { DAFTAR_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
+import { DAFTAR_SUMBER, URUTAN_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
 import { tahunRenaksiSah, PESAN_TAHUN_RENAKSI } from '@/lib/lkjip/sumber/renaksi-cetak';
 import { GagalTarik } from '@/lib/lkjip/sumber/umum';
 import { DAFTAR_TEMPLAT, type TemplatTabel } from '@/lib/lkjip/sumber/templat';
@@ -17,7 +17,7 @@ import { templatDariSalinan, centangAwalSalinan, LEWAT_BATAS_KOLOM, type Salinan
 import { BATAS_KOLOM_TABEL } from '@/lib/lkjip/tabel';
 import {
   bangunBadan, pasangBadan, periksaRumusKolom, petakanRumusKolom, formatBawaan, jumlahBarisKepala, pesanLewatBatas, jumlahIsianTangan, judulIkutSetelan, kunciSumberIsi, BATAS_KOLOM,
-  type IsiKolom, type KolomTaut, type KolomSumber, type PayloadTabel, type Tautan, type FormatKolom,
+  type IsiKolom, type KolomTaut, type KolomSumber, type PayloadTabel, type Tautan, type FormatKolom, type SumberKedua,
 } from '@/lib/lkjip/tautan';
 import {
   displayValue, buildTableMeta, colLabel, pastikanKepalaSel, namaKolomDariKepala, letakAwal, rapikanLetak, selMilikKolom,
@@ -124,7 +124,7 @@ function bentukAwal(p: PayloadTabel, sumberId: IdSumber, setelan: Record<string,
 }
 
 const nilaiIsi = (t: KolomTaut | null): string =>
-  !t ? '' : t.isi.jenis === 'sumber' ? `s:${t.isi.kunci}` : t.isi.jenis;
+  !t ? '' : t.isi.jenis === 'sumber' ? `s:${t.isi.kunci}` : t.isi.jenis === 'sumber2' ? `d:${t.isi.kunci}` : t.isi.jenis;
 /** Satu kolom boleh diisi maksimal 4 kolom sumber (kunci utama + 3 tambahan). */
 const BATAS_GABUNG_KOLOM = 4;
 
@@ -155,6 +155,9 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const [sembunyi, setSembunyi] = useState<string[]>(payload.tautan?.sembunyi ?? []);
   const [tebalInduk, setTebalInduk] = useState(payload.tautan?.tebalInduk ?? true);
   const [hasil, setHasil] = useState<HasilModal | null>(null);
+  // Sumber kedua: kolom dari modul lain yang barisnya dicocokkan (nama program atau kolom pilihan).
+  const [kedua, setKedua] = useState<SumberKedua | null>(payload.tautan?.sumberKedua ?? null);
+  const [hasil2, setHasil2] = useState<HasilModal | null>(null);
   const [ditarikDengan, setDitarikDengan] = useState('');
   const [memuat, setMemuat] = useState(false);
   const [galat, setGalat] = useState('');
@@ -172,17 +175,30 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     return [...g.entries()];
   }, [katalog]);
 
-  const sidikSetelan = JSON.stringify([sumberId, setelan]);
+  const katalog2 = useMemo(
+    () => hasil2?.kolom ?? (kedua ? DAFTAR_SUMBER[kedua.sumber].kolom(kedua.setelan) : []),
+    [hasil2, kedua],
+  );
+  const grupKatalog2 = useMemo(() => {
+    const g = new Map<string, KolomSumber[]>();
+    for (const k of katalog2) { const n = k.grup ?? 'Kolom'; g.set(n, [...(g.get(n) ?? []), k]); }
+    return [...g.entries()];
+  }, [katalog2]);
+
+  const sidikSetelan = JSON.stringify([sumberId, setelan, kedua]);
   const basi = hasil !== null && ditarikDengan !== sidikSetelan;
 
   // Argumen eksplisit untuk templat: state sumber/setelan yang baru disetel belum berlaku di klik yang sama.
-  async function tarik(id: IdSumber = sumberId, s: Record<string, unknown> = setelan) {
+  async function tarik(id: IdSumber = sumberId, s: Record<string, unknown> = setelan, k2: SumberKedua | null = kedua) {
     setMemuat(true); setGalat('');
     try {
       const h = await DAFTAR_SUMBER[id].tarik(s, url => fetchJson<unknown>(url), tahunDokumen);
       setHasil(h);
-      setDitarikDengan(JSON.stringify([id, s]));
+      // Sumber kedua ikut ditarik: kolomnya harus bernilai baru sebelum Perbarui/Masukkan.
+      setHasil2(k2 ? await DAFTAR_SUMBER[k2.sumber].tarik(k2.setelan, url => fetchJson<unknown>(url), tahunDokumen) : null);
+      setDitarikDengan(JSON.stringify([id, s, k2]));
     } catch (e) {
+      setHasil2(null);
       setHasil(null);
       setGalat(e instanceof GagalTarik ? e.message : 'Gagal menarik data. Coba lagi.');
     } finally { setMemuat(false); }
@@ -259,6 +275,11 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
         return judulBawaan(judul) ? pasang(taut, 'Keterangan', 'left') : pasang(taut);
       }
       const kunci = nilai.slice(2);
+      if (nilai.startsWith('d:')) {
+        const ks2 = katalog2.find(d => d.kunci === kunci);
+        const taut: KolomTaut = { isi: { jenis: 'sumber2', kunci }, gabungSama: k.taut?.gabungSama };
+        return judulBawaan(judul) || k.asal === null ? pasang(taut, ks2?.label ?? kunci, alignJenis(ks2)) : pasang(taut);
+      }
       const ks = perKunci.get(kunci);
       // Gabungan kolom sumber tetap terbawa saat kolom utamanya diganti (mis. Program → Kegiatan).
       const kunciLain = k.taut?.isi.jenis === 'sumber' ? k.taut.isi.kunciLain : undefined;
@@ -313,9 +334,11 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     ...b, sel: kolom.map(k => (k.asal !== null && k.asal !== undefined ? b.sel[k.asal] ?? '' : '')),
   })), [payload.tautan?.barisTangan, kolom]);
   const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, barisTangan } : null;
-  const badan = useMemo(() => (hasil && resep ? bangunBadan(hasil, resep) : null),
+  const badan = useMemo(() => (hasil && resep
+    ? bangunBadan(hasil, resep, hasil2 && kedua ? { hasil: hasil2, cocok: kedua.cocok } : null)
+    : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `resep` lahir baru tiap render; isinya = kolom/sembunyi/tebalInduk/barisTangan
-    [hasil, kolom, sembunyi, tebalInduk, barisTangan]);
+    [hasil, hasil2, kedua, kolom, sembunyi, tebalInduk, barisTangan]);
 
   const hr = kepala.length;
   // E2: nama kolom = judul di sel miliknya (grafik memilih seri lewat nama kolom).
@@ -334,6 +357,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   if (centang && jumlahCentang === 0) masalah.push('Centang minimal satu kolom dari tabel modul.');
   if (!hasil) masalah.push('Tarik datanya dulu.');
   else if (basi) masalah.push('Setelan sumber berubah — tarik ulang dulu.');
+  else if (kedua && !hasil2) masalah.push('Sumber kedua belum ditarik — tekan Tarik Ulang.');
   if (!lengkap) masalah.push(`Kolom ${kolom.map((k, i) => (k.taut ? null : colLabel(i))).filter(Boolean).join(', ')} belum diberi isi.`);
   if (badan?.galatRumus.length) masalah.push(...badan.galatRumus.map(g => `Kolom ${colLabel(g.kolom)}: ${g.pesan}`));
   if (badan?.kolomHilang.length) masalah.push(`Kolom ${badan.kolomHilang.map(colLabel).join(', ')} menunjuk kolom sumber yang tidak ada lagi — pilih isinya lagi.`);
@@ -353,7 +377,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
       confirmLabel: 'Buang & masukkan', variant: 'warning',
     }))) return;
     const tautan: Tautan = {
-      sumber: sumberId, setelan, kolom: resep.kolom, kunciBaris: badan.kunciBaris,
+      sumber: sumberId, setelan, ...(kedua ? { sumberKedua: kedua } : {}), kolom: resep.kolom, kunciBaris: badan.kunciBaris,
       sembunyi, tebalInduk, ditarikPada: waktuSekarangWIB().slice(0, 16), ringkas: hasil.ringkas, catatan: hasil.catatan,
       ...(barisTangan.length ? { barisTangan } : {}),
     };
@@ -369,6 +393,20 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     setBentuk(b => ikutSetelan(b, sumber.kolom(setelan), sumber.kolom(s)));
   }
   // Tampilan yang punya kolom berbeda (Laporan, BLUD, PK) — tabel baru ikut kolom bawaannya.
+  /**
+   * Sumber kedua: sumbernya sendiri + setelan sendiri. Ganti sumber = setelan bawaannya, kolomnya dibiarkan
+   * dan dilaporkan sebagai kolom hilang kalau kuncinya tidak ada lagi (pola yang sama dengan ganti sumber utama).
+   */
+  function pilihSumberKedua(id: string) {
+    if (!id) { setKedua(null); setHasil2(null); return; }
+    const s = id as IdSumber;
+    setHasil2(null);
+    setKedua(prev => ({
+      sumber: s,
+      setelan: DAFTAR_SUMBER[s].setelan(prev?.sumber === s ? prev.setelan : undefined, tahunDokumen),
+      cocok: prev?.cocok ?? { jenis: 'program' },
+    }));
+  }
   function gantiTampilan(v: string) {
     const s = { ...setelan, tampilan: v };
     setSetelan(s); setSembunyi([]);
@@ -438,13 +476,61 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
           </section>
 
           <section className="lk-taut-sec">
+            <div className="lk-taut-judul">1b. Sumber kedua (opsional) — kolom dari modul lain</div>
+            <label>Sumber kedua
+              <select value={kedua?.sumber ?? ''} onChange={e => pilihSumberKedua(e.target.value)}>
+                <option value="">— Tanpa sumber kedua —</option>
+                {URUTAN_SUMBER.filter(id => id !== sumberId).map(id => <option key={id} value={id}>{DAFTAR_SUMBER[id].label}</option>)}
+              </select>
+            </label>
+            {kedua && (
+              <>
+                <SetelanSumber sumberId={kedua.sumber} setelan={kedua.setelan} hasil={hasil2}
+                  onSumber={pilihSumberKedua}
+                  onUbah={(kunci, nilai) => setKedua(k => (k ? { ...k, setelan: { ...k.setelan, [kunci]: nilai } } : k))}
+                  onTampilan={v => setKedua(k => (k ? { ...k, setelan: { ...k.setelan, tampilan: v } } : k))} />
+                <label>Cocokkan barisnya lewat
+                  <select value={kedua.cocok.jenis} onChange={e => setKedua(k => (k ? {
+                    ...k,
+                    cocok: e.target.value === 'program' ? { jenis: 'program' }
+                      : { jenis: 'kolom', kunci1: katalog[0]?.kunci ?? '', kunci2: katalog2[0]?.kunci ?? '' },
+                  } : k))}>
+                    <option value="program">Nama program (kolom Program kedua sumber)</option>
+                    <option value="kolom">Kolom yang saya pilih (mis. Kode)</option>
+                  </select>
+                </label>
+                {kedua.cocok.jenis === 'kolom' && (
+                  <>
+                    <label>Kolom di {DAFTAR_SUMBER[sumberId].label}
+                      <select value={kedua.cocok.kunci1} onChange={e => setKedua(k => (k && k.cocok.jenis === 'kolom' ? { ...k, cocok: { ...k.cocok, kunci1: e.target.value } } : k))}>
+                        {katalog.map(d => <option key={d.kunci} value={d.kunci}>{d.label}</option>)}
+                      </select>
+                    </label>
+                    <label>Kolom di {DAFTAR_SUMBER[kedua.sumber].label}
+                      <select value={kedua.cocok.kunci2} onChange={e => setKedua(k => (k && k.cocok.jenis === 'kolom' ? { ...k, cocok: { ...k.cocok, kunci2: e.target.value } } : k))}>
+                        {katalog2.map(d => <option key={d.kunci} value={d.kunci}>{d.label}</option>)}
+                      </select>
+                    </label>
+                  </>
+                )}
+                <p className="lk-hint">
+                  Baris dicocokkan tanpa beda huruf besar/kecil &amp; spasi ganda; yang tidak ketemu ditulis “—”.
+                  Sumber kedua tidak menambah atau membuang baris. Sesudah mengubah ini, tekan <b>Tarik Ulang</b> di atas.
+                  {' '}Kolomnya muncul di pilihan “Isi dari…” tiap kolom.
+                </p>
+              </>
+            )}
+          </section>
+
+          <section className="lk-taut-sec">
             <div className="lk-taut-judul">2. Kolom tabel ({kolom.length}/{BATAS_KOLOM})</div>
             <KisiKepala kepala={kepala} letak={letak} lebar={kolom.map(k => k.lebar ?? LEBAR_BAWAAN)}
               onUbah={(kp, lt) => setBentuk(b => ({ ...b, kepala: kp, letak: lt }))} />
             <div className="lk-taut-kolom">
               {kolom.map((k, i) => {
                 const isi = k.taut?.isi;
-                const ks = isi?.jenis === 'sumber' ? perKunci.get(isi.kunci) : undefined;
+                const ks = isi?.jenis === 'sumber' ? perKunci.get(isi.kunci)
+                  : isi?.jenis === 'sumber2' ? katalog2.find(d => d.kunci === isi.kunci) : undefined;
                 const galatRumus = isi?.jenis === 'rumus' ? periksaRumusKolom(isi.ekspresi, kolom.length, i) : null;
                 const formatEfektif: FormatKolom = k.taut?.format ?? (ks ? formatBawaan(ks.jenis) : 'angka');
                 return (
@@ -459,6 +545,11 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                       {grupKatalog.map(([grup, daftar]) => (
                         <optgroup key={grup} label={grup}>
                           {daftar.map(d => <option key={d.kunci} value={`s:${d.kunci}`}>{d.label}</option>)}
+                        </optgroup>
+                      ))}
+                      {kedua && grupKatalog2.map(([grup, daftar]) => (
+                        <optgroup key={`d-${grup}`} label={`${DAFTAR_SUMBER[kedua.sumber].label} — ${grup}`}>
+                          {daftar.map(d => <option key={`d-${d.kunci}`} value={`d:${d.kunci}`}>{d.label}</option>)}
                         </optgroup>
                       ))}
                       <optgroup label="Lainnya">

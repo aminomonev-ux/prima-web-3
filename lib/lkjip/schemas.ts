@@ -262,6 +262,8 @@ const KunciBarisSchema = z.string().min(1).max(2000);
 const IsiKolomSchema = z.discriminatedUnion('jenis', [
   // `kunciLain` = kolom gabungan (Program/Kegiatan): nilai pertama yang terisi yang dipakai.
   z.object({ jenis: z.literal('sumber'), kunci: z.string().min(1).max(64), kunciLain: z.array(z.string().min(1).max(64)).max(3).optional() }),
+  // Kolom dari sumber kedua (modul lain) — dicocokkan per baris lewat `sumberKedua.cocok`.
+  z.object({ jenis: z.literal('sumber2'), kunci: z.string().min(1).max(64) }),
   z.object({ jenis: z.literal('nomor') }),
   z.object({ jenis: z.literal('rumus'), ekspresi: z.string().trim().min(1).max(200) }),
   // Isian tangan per kunci baris — termasuk baris yang sedang disembunyikan.
@@ -285,6 +287,16 @@ export const TautanSchema = z.object({
   kunciBaris:  z.array(KunciBarisSchema).max(500),
   sembunyi:    z.array(KunciBarisSchema).max(2000).default([]),
   tebalInduk:  z.boolean().default(true),
+  // Sumber kedua WAJIB terdaftar di sini — kunci yang tidak dikenal Zod dibuang, dan kolom sumber kedua
+  // akan berubah jadi "—" diam-diam sesudah halaman dimuat ulang.
+  sumberKedua: z.object({
+    sumber:  z.enum(SUMBER_TAUTAN),
+    setelan: SetelanTautanSchema,
+    cocok:   z.discriminatedUnion('jenis', [
+      z.object({ jenis: z.literal('program') }),
+      z.object({ jenis: z.literal('kolom'), kunci1: z.string().min(1).max(64), kunci2: z.string().min(1).max(64) }),
+    ]),
+  }).optional(),
   ditarikPada: z.string().max(32),
   ringkas:     z.string().max(500),
   catatan:     z.array(z.string().max(1000)).max(20).default([]),

@@ -134,7 +134,10 @@ export async function periksaKesegaran(daftar: TabelTertaut[], tarik: Penarik): 
   for (const t of daftar) {
     try {
       const tarikan = await bersama(t.payload.tautan.sumber, t.payload.tautan.setelan);
-      const nilai = nilaiPerbarui(t.payload, tarikan);
+      // Sumber kedua ikut diperiksa: kolomnya juga bisa basi, dan tanpa tarikan itu semuanya tampak "—".
+      const k2 = t.payload.tautan.sumberKedua;
+      const tarikan2 = k2 ? await bersama(k2.sumber, k2.setelan) : null;
+      const nilai = nilaiPerbarui(t.payload, tarikan, tarikan2 && k2 ? { hasil: tarikan2, cocok: k2.cocok } : null);
       const info = tarikan.info?.length ? { info: tarikan.info } : {};
       hasil.push(nilai.sama ? { blockId: t.blockId, status: 'sama', ...info } : { blockId: t.blockId, status: 'berubah', ringkas: kalimatKesegaran(nilai, t.payload.tautan.sumber), ...info });
     } catch (e) {

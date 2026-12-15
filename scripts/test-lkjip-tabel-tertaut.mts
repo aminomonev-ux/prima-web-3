@@ -480,7 +480,8 @@ ok('K7 Perbarui: bandingkan dulu, tidak menulis kalau sama, tanya sebelum menuli
   perb.indexOf('if (nilai.sama) {') > 0 && perb.indexOf('if (nilai.sama) {') < perb.indexOf('await confirmDialog(')
   && perb.indexOf('await confirmDialog(') < perb.indexOf('pasangDanSimpan(') && /if \(!ok\) return;\s*pasangDanSimpan\(/.test(perb))
 ok('K8 Perbarui memakai penilaian BERSAMA (nilaiPerbarui) & resep sesudahnya',
-  perb.includes('const nilai = nilaiPerbarui(sekarang, hasil);') && perb.includes('tautan: { ...nilai.tautanBaru, ditarikPada:')
+  perb.includes('const nilai = nilaiPerbarui(sekarang, hasil, hasil2 && k2 ? { hasil: hasil2, cocok: k2.cocok } : null);')
+  && perb.includes('tautan: { ...nilai.tautanBaru, ditarikPada:')
   && perb.includes('kalimatIsianYatim(nilai.yatim,') && !perb.includes('bangunBadan('))
 // Editor tabel pindah ke components/tabel (konsep iki-custom §3): modalnya dioper editor LKJIP lewat prop `lkjip`.
 ok('K9 modal dimuat saat dibuka saja', /const TautanModal = dynamic\(\(\) => import\('\.\/TautanModal'\), \{ ssr: false \}\)/.test(ed)
@@ -651,7 +652,7 @@ ok('O5 Finalisasi memeriksa tabel tertaut DULU & menawarkan memperbaruinya',
 ok('O6 panel Periksa hanya membaca (tak ada simpan blok di jalurnya)',
   !badan(ed, 'async function bukaPeriksa(').includes('saveBlock') && !badan(ed, 'async function jalankanPeriksa(').includes('saveBlock') && !kode('lib/lkjip/kesegaran.ts').includes('fetch('))
 ok('O7 Periksa & tombol Perbarui memakai penilaian yang SAMA', kode('lib/lkjip/kesegaran.ts').includes('const tarikan = await bersama(t.payload.tautan.sumber, t.payload.tautan.setelan);')
-  && kode('lib/lkjip/kesegaran.ts').includes('const nilai = nilaiPerbarui(t.payload, tarikan);'))
+  && kode('lib/lkjip/kesegaran.ts').includes('const nilai = nilaiPerbarui(t.payload, tarikan, tarikan2 && k2 ? { hasil: tarikan2, cocok: k2.cocok } : null);'))
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`)
 if (gagal.length) { console.log('GAGAL: ' + gagal.join(' | ')); process.exit(1) }

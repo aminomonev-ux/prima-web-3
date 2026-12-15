@@ -1005,8 +1005,11 @@ export default function TabelEditor({
       const { DAFTAR_SUMBER } = await import('@/lib/lkjip/sumber');
       const sumber = DAFTAR_SUMBER[tautan.sumber];
       const hasil = await sumber.tarik(tautan.setelan, url => fetchJson<unknown>(url), lkjip.tahunDokumen);
+      // Sumber kedua (kolom dari modul lain) ikut ditarik — tanpa itu kolomnya jadi "—" palsu.
+      const k2 = tautan.sumberKedua;
+      const hasil2 = k2 ? await DAFTAR_SUMBER[k2.sumber].tarik(k2.setelan, url => fetchJson<unknown>(url), lkjip.tahunDokumen) : null;
       const sekarang = payloadSekarang() as PayloadTabel & { tautan: Tautan };
-      const nilai = nilaiPerbarui(sekarang, hasil);
+      const nilai = nilaiPerbarui(sekarang, hasil, hasil2 && k2 ? { hasil: hasil2, cocok: k2.cocok } : null);
       const hr = jumlahBarisKepala({ headerRows, rows });
       if (nilai.sama) {
         toast.success(`Sudah sama dengan ${sumber.modul} saat ini — tidak ada yang perlu diperbarui.`);

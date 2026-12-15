@@ -1,0 +1,105 @@
+#!/usr/bin/env npx tsx
+// scripts/test-lkjip-dua-sumber.mts — tabel LKJIP yang memuat kolom dari modul LAIN (sumber kedua).
+// Baris tetap milik sumber utama; kolom sumber kedua diambil dari baris yang cocok — lewat nama
+// program atau lewat kolom yang dipilih orangnya (dilaporkan 2026-12-15).
+// Jalankan: npx tsx scripts/test-lkjip-dua-sumber.mts
+import { bangunBadan, nilaiPerbarui, KOSONG, type HasilTarik, type KolomTaut, type TarikanKedua } from '../lib/lkjip/tautan'
+import { TabelPayloadSchema } from '../lib/lkjip/schemas'
+
+let lulus = 0
+const gagal: string[] = []
+function ok(nama: string, syarat: unknown, ket = '') {
+  if (syarat) { lulus++; console.log(`  ok  ${nama}`) }
+  else { gagal.push(nama); console.log(`FAIL  ${nama}${ket ? ' — ' + ket : ''}`) }
+}
+
+const utama: HasilTarik = {
+  kolom: [
+    { kunci: 'program', label: 'Program', jenis: 'teks' },
+    { kunci: 'kegiatan', label: 'Kegiatan', jenis: 'teks' },
+    { kunci: 'indikator', label: 'Indikator', jenis: 'teks' },
+  ],
+  baris: [
+    { kunci: 'a1', label: 'ik a1', sel: { program: 'PROGRAM A', kegiatan: '', indikator: 'ik a1' } },
+    { kunci: 'a2', label: 'ik a2', sel: { program: '', kegiatan: 'Kegiatan A1', indikator: 'ik a2' } },
+    { kunci: 'b1', label: 'ik b1', sel: { program: 'PROGRAM B', kegiatan: '', indikator: 'ik b1' } },
+  ],
+  catatan: [], ringkas: 'utama',
+}
+const kedua: HasilTarik = {
+  kolom: [
+    { kunci: 'program', label: 'Program', jenis: 'teks' },
+    { kunci: 'kode', label: 'Kode', jenis: 'teks' },
+    { kunci: 'pagu', label: 'Pagu', jenis: 'rp' },
+  ],
+  baris: [
+    // Nama program sengaja ditulis dengan spasi ganda & huruf kecil: pencocokan harus tetap ketemu.
+    { kunci: 'e1', label: 'PROGRAM  a', sel: { program: 'program  a', kode: '1.01', pagu: 1000 } },
+    { kunci: 'e2', label: 'PROGRAM B', sel: { program: 'PROGRAM B', kode: '2.02', pagu: 2500 } },
+  ],
+  catatan: [], ringkas: 'kedua',
+}
+const kolomPagu: KolomTaut = { isi: { jenis: 'sumber2', kunci: 'pagu' } }
+const kolomProgram: KolomTaut = { isi: { jenis: 'sumber', kunci: 'program' } }
+const resep = (k: KolomTaut[]) => ({ kolom: k, sembunyi: [], tebalInduk: false })
+const tampil = (rows: ReturnType<typeof bangunBadan>['rows'], c: number) => rows.map(r => r[c].v).join('|')
+
+console.log('A. Cocok lewat nama program')
+const kProgram: TarikanKedua = { hasil: kedua, cocok: { jenis: 'program' } }
+const bProgram = bangunBadan(utama, resep([kolomProgram, kolomPagu]), kProgram)
+ok('A1 pagu program A terisi sebagai angka', bProgram.rows[0][1].v === '1000' && bProgram.rows[0][1].nf === 'num',
+  JSON.stringify(bProgram.rows[0][1]))
+ok('A2 baris kegiatan tanpa nama program sendiri ikut program induknya? (tidak: cocok per baris)', bProgram.rows[1][1].v === KOSONG,
+  bProgram.rows[1][1].v)
+ok('A3 program yang tidak ada di sumber kedua ditulis "—", bukan 0', bProgram.rows[2][1].v === '2500'
+  && bangunBadan({ ...utama, baris: [{ kunci: 'x', label: 'x', sel: { program: 'PROGRAM Z' } }] }, resep([kolomPagu]), kProgram).rows[0][0].v === KOSONG)
+ok('A4 spasi ganda & huruf kecil tetap cocok', bProgram.rows[0][1].v === '1000', bProgram.rows[0][1].v)
+// E-Anggaran Rekap menyebut program di kolom `label`, bukan `program` — pencocokan nama harus ikut.
+const bLabel = bangunBadan({ ...utama, baris: [{ kunci: 'x', label: 'PROGRAM B', sel: { program: 'PROGRAM B' } }] }, resep([kolomPagu]),
+  { hasil: { ...kedua, baris: [{ kunci: 'e9', label: 'program  b', sel: { label: 'PROGRAM  B', pagu: 700 } }] }, cocok: { jenis: 'program' } })
+ok('A5 nama program boleh datang dari kolom label (Rekap E-Anggaran)', bLabel.rows[0][0].v === '700', bLabel.rows[0][0].v)
+
+console.log('\nB. Cocok lewat kolom pilihan')
+const utamaKode: HasilTarik = { ...utama, baris: utama.baris.map((b, i) => ({ ...b, sel: { ...b.sel, kode: ['1.01', '1.02', '2.02'][i] } })) }
+const kKode: TarikanKedua = { hasil: kedua, cocok: { jenis: 'kolom', kunci1: 'kode', kunci2: 'kode' } }
+const bKode = bangunBadan(utamaKode, resep([kolomPagu]), kKode)
+ok('B1 nilai diambil dari baris yang kodenya sama', tampil(bKode.rows, 0) === '1000|—|2500', tampil(bKode.rows, 0))
+ok('B2 kolom kode yang tidak ada di sumber kedua → "—"', bKode.rows[1][0].v === KOSONG, bKode.rows[1][0].v)
+
+console.log('\nC. Tanpa sumber kedua / kunci hilang')
+const bTanpa = bangunBadan(utama, resep([kolomProgram, kolomPagu]))
+ok('C1 kolom sumber kedua tanpa tarikannya dilaporkan kolom hilang (Masukkan ditahan)', bTanpa.kolomHilang.join(',') === '1', bTanpa.kolomHilang.join(','))
+const bSalah = bangunBadan(utama, resep([{ isi: { jenis: 'sumber2', kunci: 'tidak-ada' } }]), kProgram)
+ok('C2 kunci yang tidak ada di katalog sumber kedua juga dianggap hilang', bSalah.kolomHilang.join(',') === '0')
+
+console.log('\nD. Perbarui ikut membaca sumber kedua')
+const badanLama = bangunBadan(utama, resep([kolomProgram, kolomPagu]), kProgram)
+const p = {
+  judul: 'U', kolom: ['Program', 'Pagu'], align: ['left', 'right'], headerRows: 0 as const, rows: badanLama.rows,
+  tautan: {
+    sumber: 'renaksi-cetak' as const, setelan: { tahun: 2026 }, sumberKedua: { sumber: 'kinerja-rekap' as const, setelan: {}, cocok: { jenis: 'program' as const } },
+    kolom: [kolomProgram, kolomPagu], kunciBaris: badanLama.kunciBaris, sembunyi: [], tebalInduk: false,
+    ditarikPada: '2026-12-15 09:00', ringkas: 'utama', catatan: [],
+  },
+}
+ok('D1 angka sumber kedua yang berubah dihitung sebagai perubahan', (() => {
+  const keduaBaru: HasilTarik = { ...kedua, baris: kedua.baris.map(b => (b.kunci === 'e1' ? { ...b, sel: { ...b.sel, pagu: 1100 } } : b)) }
+  return nilaiPerbarui(p, utama, { hasil: keduaBaru, cocok: { jenis: 'program' } }).ringkas.angkaBerubah === 1
+})())
+ok('D2 angka yang sama → Perbarui tidak perlu menulis apa pun', nilaiPerbarui(p, utama, kProgram).sama === true,
+  JSON.stringify(nilaiPerbarui(p, utama, kProgram).ringkas))
+
+console.log('\nE. Skema menyimpan sumber kedua')
+const payload = {
+  judul: 'x', kolom: ['Program', 'Pagu'], align: ['left', 'right'], headerRows: 0,
+  rows: badanLama.rows,
+  tautan: { ...p.tautan, ditarikPada: '2026-12-15 09:00' },
+}
+const parse = TabelPayloadSchema.safeParse(payload)
+ok('E1 lolos skema dan sumber kedua tidak dibuang', parse.success && parse.data.tautan?.sumberKedua?.cocok.jenis === 'program',
+  parse.success ? JSON.stringify(parse.data.tautan?.sumberKedua) : parse.error.issues[0]?.message)
+const parseKolom = TabelPayloadSchema.safeParse({ ...payload, tautan: { ...payload.tautan, sumberKedua: { ...p.tautan.sumberKedua, cocok: { jenis: 'kolom', kunci1: 'kode', kunci2: 'kode' } } } })
+ok('E2 aturan cocok "kolom pilihan" juga tersimpan', parseKolom.success && parseKolom.data.tautan?.sumberKedua?.cocok.jenis === 'kolom')
+
+console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
+process.exit(gagal.length ? 1 : 0)

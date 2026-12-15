@@ -165,6 +165,23 @@ Karena itu "Isi dari…" boleh ditambah lewat tombol **Gabung kolom** (maksimal 
   (dulu 6 lalu 8). Baris yang `no`-nya memang kosong (baris JUMLAH, kepala RAB) tetap kosong, dan
   Perbarui tidak menghitung kolom nomor sebagai "sel berubah".
 - Fokus Renaksi di modal kini sampai **Sub Kegiatan** (`fKegiatan`/`fSubKegiatan`, lihat konsep cetak-filter §Fokus).
+
+### 6.6 Sumber kedua (kolom dari modul lain)
+
+Laporan LKJIP sering butuh satu tabel yang memuat indikator dari Renaksi DAN rupiah dari
+E-Anggaran. Sampai 2026-12-15 satu tabel hanya boleh satu sumber.
+
+- `Tautan.sumberKedua` = `{ sumber, setelan, cocok }`. Sumber kedua **hanya menyumbang kolom** — ia
+tidak menambah atau membuang baris; baris tetap milik sumber utama.
+- `cocok` dua pilihan: `{ jenis: 'program' }` (nama program kedua sumber) atau
+  `{ jenis: 'kolom', kunci1, kunci2 }` (kolom yang dipilih orangnya, mis. Kode). Perbandingan
+  mengabaikan huruf besar/kecil & spasi ganda (`kunciCocokBaris`).
+- Kolomnya ber-jenis isi `sumber2` + `kunci`; nilainya diambil dari baris yang cocok. Tidak ketemu →
+  `—` (bukan 0). Kunci yang tidak ada di katalog sumber kedua masuk `kolomHilang`, jadi Masukkan
+  ditahan sampai kolomnya dipilih lagi.
+- Perbarui DAN Periksa menarik kedua sumber (`nilaiPerbarui(payload, hasil, { hasil, cocok })`);
+  tanpa itu kolom sumber kedua akan dilaporkan berubah terus atau tampak `—`.
+- Regresi: `npx tsx scripts/test-lkjip-dua-sumber.mts` (12).
 - Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14) dan `scripts/test-lkjip-nomor-urut.mts` (24).
 
 ## 7. Perbarui

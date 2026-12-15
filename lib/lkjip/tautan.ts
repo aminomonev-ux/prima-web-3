@@ -57,6 +57,8 @@ export type IsiKolom =
    * sumber hanya mengisi kolom tingkatnya sendiri (dilaporkan 2026-12-14).
    */
   | { jenis: 'sumber'; kunci: string; kunciLain?: string[] }
+  /** Kolom dari SUMBER KEDUA (modul lain) — nilainya diambil dari baris yang cocok menurut `sumberKedua.cocok`. */
+  | { jenis: 'sumber2'; kunci: string }
   | { jenis: 'nomor' }
   | { jenis: 'rumus'; ekspresi: string }
   /** Diketik orangnya, diingat per KUNCI baris — ikut barisnya saat Perbarui mengubah urutan. */
@@ -87,9 +89,30 @@ export const AWALAN_BARIS_TANGAN = 'tangan:';
 export const kunciBarisTangan = (id: string) => AWALAN_BARIS_TANGAN + id;
 export const adalahBarisTangan = (kunci: string | undefined): boolean => !!kunci && kunci.startsWith(AWALAN_BARIS_TANGAN);
 
+export type SumberTaut = 'kinerja-rekap' | 'renaksi-cetak' | 'kinerja-laporan' | 'blud-realisasi' | 'pk' | 'kinerja-detail' | 'renaksi-rab';
+
+/**
+ * Sumber kedua: tabel boleh memuat kolom dari modul lain (mis. indikator Renaksi + anggaran E-Anggaran).
+ * `cocok` menentukan cara mencocokkan baris: lewat nama program atau lewat sepasang kolom pilihan orangnya.
+ * Nilainya hanya dibaca — sumber kedua tidak menambah atau membuang baris.
+ */
+export type CocokKedua =
+  | { jenis: 'program' }
+  | { jenis: 'kolom'; kunci1: string; kunci2: string };
+export interface SumberKedua { sumber: SumberTaut; setelan: Record<string, unknown>; cocok: CocokKedua }
+
+/** Kunci pencocokan baris: nama program, atau isi kolom yang dipilih — dibandingkan tanpa beda huruf besar/spasi ganda. */
+const normalCocok = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+/** Nama program sumber, atau `label` bila sumbernya menyebut program di uraian (E-Anggaran Rekap). */
+const namaProgram = (b: BarisSumber) => normalCocok(b.sel.program) || normalCocok(b.sel.label);
+export const kunciCocokBaris = (b: BarisSumber, cocok: CocokKedua, sisi: 'kunci1' | 'kunci2'): string =>
+  cocok.jenis === 'program' ? namaProgram(b) : normalCocok(b.sel[cocok[sisi]]);
+
 export interface Tautan {
-  sumber:      'kinerja-rekap' | 'renaksi-cetak' | 'kinerja-laporan' | 'blud-realisasi' | 'pk' | 'kinerja-detail' | 'renaksi-rab';
+  sumber:      SumberTaut;
   setelan:     Record<string, unknown>;
+  /** Kolom tambahan dari modul lain (opsional). */
+  sumberKedua?: SumberKedua;
   /** Sejajar dengan `kolom` tabel — pemetaan menempel pada KOLOM, bukan posisi. */
   kolom:       KolomTaut[];
   /** Sejajar dengan baris badan (sesudah `headerRows`). */
@@ -339,15 +362,31 @@ function pasangFormatTangan(rows: TabelCell[][], kunciBaris: readonly string[], 
   });
 }
 
-export function bangunBadan(hasil: HasilTarik, resep: Pick<Tautan, 'kolom' | 'sembunyi' | 'tebalInduk' | 'barisTangan'>): HasilBadan {
+/** Hasil tarikan SUMBER KEDUA + cara mencocokkan barisnya. null/absen = tabel hanya satu sumber. */
+export interface TarikanKedua { hasil: HasilTarik; cocok: CocokKedua }
+
+export function bangunBadan(
+  hasil: HasilTarik,
+  resep: Pick<Tautan, 'kolom' | 'sembunyi' | 'tebalInduk' | 'barisTangan'>,
+  kedua?: TarikanKedua | null,
+): HasilBadan {
   const ncol = resep.kolom.length;
   const sumber = new Map(hasil.kolom.map(k => [k.kunci, k]));
+  const sumber2 = new Map((kedua?.hasil.kolom ?? []).map(k => [k.kunci, k]));
+  // Satu kunci bisa dimiliki beberapa baris (mis. satu program punya beberapa indikator) — yang dipakai
+  // yang PERTAMA, sama seperti kolom gabungan memakai nilai pertama yang terisi.
+  const peta2 = new Map<string, BarisSumber>();
+  for (const b of kedua?.hasil.baris ?? []) {
+    const k = kunciCocokBaris(b, kedua!.cocok, 'kunci2');
+    if (k && !peta2.has(k)) peta2.set(k, b);
+  }
   const sembunyi = new Set(resep.sembunyi);
   const { urut: tampil, pindah } = urutanBadan(hasil, sembunyi, resep.barisTangan ?? []);
   const kolomHilang: number[] = [];
   const galatRumus: HasilBadan['galatRumus'] = [];
   resep.kolom.forEach((k, i) => {
     if (k.isi.jenis === 'sumber' && kunciSumberIsi(k.isi).some(kunci => !sumber.has(kunci))) kolomHilang.push(i);
+    if (k.isi.jenis === 'sumber2' && !sumber2.has(k.isi.kunci)) kolomHilang.push(i);
     if (k.isi.jenis === 'rumus') {
       const p = periksaRumusKolom(k.isi.ekspresi, ncol, i);
       if ('galat' in p) galatRumus.push({ kolom: i, pesan: p.galat });
@@ -368,6 +407,12 @@ export function bangunBadan(hasil: HasilTarik, resep: Pick<Tautan, 'kolom' | 'se
       if (k.isi.jenis === 'nomor') return { v: String(urut + 1) };
       if (k.isi.jenis === 'rumus') return { v: '' };
       if (k.isi.jenis === 'tangan') return { v: k.isi.nilai[b.kunci] ?? '' };
+      if (k.isi.jenis === 'sumber2') {
+        const ks2 = sumber2.get(k.isi.kunci);
+        const cocok = kedua && peta2.get(kunciCocokBaris(b, kedua.cocok, 'kunci1'));
+        if (!ks2 || !cocok) return { v: KOSONG };
+        return selDariNilai(cocok.sel[ks2.kunci], ks2.jenis, k.format ?? formatBawaan(ks2.jenis), k.desimal);
+      }
       const ks = sumber.get(k.isi.kunci);
       if (!ks) return { v: '' };
       if (kolomNomorUrutSumber(ks.kunci)) {
@@ -619,11 +664,11 @@ export interface PenilaianPerbarui {
  * Satu penilaian untuk tombol Perbarui di tabel DAN Periksa Kesegaran se-dokumen — dua salinan
  * aturan "apa yang dianggap berubah" pasti berbeda pendapat suatu hari (L78).
  */
-export function nilaiPerbarui(payload: PayloadTabel & { tautan: Tautan }, hasil: HasilTarik): PenilaianPerbarui {
+export function nilaiPerbarui(payload: PayloadTabel & { tautan: Tautan }, hasil: HasilTarik, kedua?: TarikanKedua | null): PenilaianPerbarui {
   const hr = jumlahBarisKepala(payload);
   const badanLama = payload.rows.slice(hr);
   const t = ambilIsianTangan(payload.tautan, badanLama);
-  const badan = bangunBadan(hasil, t);
+  const badan = bangunBadan(hasil, t, kedua);
   const ringkas = bandingPerbarui({ rows: badanLama, kunciBaris: t.kunciBaris }, badan, t.kolom);
   const metaSama = hasil.ringkas === t.ringkas && JSON.stringify(hasil.catatan) === JSON.stringify(t.catatan);
   const kunciSumber = new Set(hasil.baris.map(b => b.kunci));
