@@ -3,6 +3,7 @@
 // Galeri format daftar — satu komponen untuk popover bilah alat dan sub-menu klik kanan. Konsep `docs/konsep/lkjip/CONCEPT-lkjip-daftar-word.md`.
 // Aksi di onMouseDown: fokus & pilihan teks harus tetap di editor, dan menu klik kanan menutup diri saat mouse ditekan di luar kotaknya.
 
+import { useState } from 'react';
 import { Ban } from 'lucide-react';
 import { SUSUNAN, URUTAN_SUSUNAN, GAYA_BULLET, teksNomor, type KodeBullet, type KodeGaya, type KodeNomor, type KodeSusunan } from '@/lib/lkjip/gaya-daftar';
 import { MODE_HURUF, STABILO, type KodeStabilo, type ModeHuruf } from '@/lib/lkjip/format-teks';
@@ -40,16 +41,36 @@ export function GaleriBullet({ aktif, onPilih, onTanpa }: { aktif: KodeGaya | nu
   );
 }
 
-export function GaleriNomor({ aktif, onPilih, onTanpa }: { aktif: KodeGaya | null; onPilih: (k: KodeNomor) => void; onTanpa?: () => void }) {
+/**
+ * `mulai`/`onMulai` menaruh isian "Mulai dari" di bawah galeri — pilihan nomor awal seperti Word, tanpa
+ * harus membuka menu klik kanan dulu. Tanpa `onMulai` (kursor di luar daftar), barisnya tidak tampil.
+ */
+export function GaleriNomor({ aktif, onPilih, onTanpa, mulai, onMulai }: {
+  aktif: KodeGaya | null; onPilih: (k: KodeNomor) => void; onTanpa?: () => void;
+  mulai?: number; onMulai?: (n: number) => void;
+}) {
+  const [isi, setIsi] = useState(String(mulai ?? 1));
+  const n = Number(isi.trim());
+  const sah = Number.isInteger(n) && n >= 1 && n <= 9999;
   return (
-    <div className="lk-gl" role="group" aria-label="Pilih penomoran">
-      {onTanpa && <TanpaTile onTanpa={onTanpa} label="Tanpa nomor" />}
-      {GALERI_NOMOR.map(k => (
-        <button key={k} type="button" className={`lk-gl-tile${aktif === k ? ' on' : ''}`} aria-pressed={aktif === k} aria-label={`Penomoran ${teksNomor(k, 1)} ${teksNomor(k, 2)} ${teksNomor(k, 3)}`} onMouseDown={tekan(() => onPilih(k))}>
-          {[1, 2, 3].map(n => <span key={n} className="lk-gl-baris">{teksNomor(k, n)}<i /></span>)}
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="lk-gl" role="group" aria-label="Pilih penomoran">
+        {onTanpa && <TanpaTile onTanpa={onTanpa} label="Tanpa nomor" />}
+        {GALERI_NOMOR.map(k => (
+          <button key={k} type="button" className={`lk-gl-tile${aktif === k ? ' on' : ''}`} aria-pressed={aktif === k} aria-label={`Penomoran ${teksNomor(k, 1)} ${teksNomor(k, 2)} ${teksNomor(k, 3)}`} onMouseDown={tekan(() => onPilih(k))}>
+            {[1, 2, 3].map(i => <span key={i} className="lk-gl-baris">{teksNomor(k, i)}<i /></span>)}
+          </button>
+        ))}
+      </div>
+      {onMulai && (
+        <div className="lk-gl-mulai">
+          <span className="lk-gl-mulai-label">Mulai dari</span>
+          <input type="number" min={1} max={9999} value={isi} aria-label="Nomor awal daftar"
+            onChange={e => setIsi(e.target.value)} onMouseDown={e => e.stopPropagation()} />
+          <button type="button" className="lk-gl-opsi lk-gl-mulai-ok" disabled={!sah} onMouseDown={tekan(() => { if (sah) onMulai(n); })}>Terapkan</button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -116,4 +137,14 @@ export const GALERI_CSS = `
   [data-theme="light"] .lk-gl-opsi { color: #374151; }
   [data-theme="light"] .lk-gl-opsi:hover { background: rgba(124,92,252,0.12); color: #111827; }
   [data-theme="light"] .lk-gl-swatch { border-color: rgba(0,0,0,.2); }
+  .lk-gl-mulai { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(133,183,235,.22); width: 228px; }
+  .lk-gl-mulai-label { font-size: 11px; color: #B5D4F4; white-space: nowrap; }
+  .lk-gl-mulai input { width: 56px; height: 26px; background: #020F1C; border: 1px solid #0C447C; border-radius: 6px; color: #E6F1FB; font-size: 12px; padding: 0 6px; font-family: 'JetBrains Mono', monospace; }
+  .lk-gl-mulai input:focus { outline: none; border-color: #7C5CFC; }
+  .lk-gl-mulai-ok { flex: 1; padding: 5px 0; text-align: center; background: #7C5CFC; color: #fff; font-weight: 700; font-size: 11.5px; }
+  .lk-gl-mulai-ok:hover { background: #6D4BF0; color: #fff; }
+  .lk-gl-mulai-ok:disabled { background: none; color: rgba(133,183,235,.45); cursor: default; }
+  [data-theme="light"] .lk-gl-mulai-label { color: #4B5563; }
+  [data-theme="light"] .lk-gl-mulai input { background: #FFFFFF; border-color: rgba(0,0,0,.16); color: #0F0F12; }
+  [data-theme="light"] .lk-gl-mulai-ok:disabled { color: rgba(75,85,99,.45); }
 `;

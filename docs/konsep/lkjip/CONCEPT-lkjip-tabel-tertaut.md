@@ -164,7 +164,8 @@ Karena itu "Isi dari…" boleh ditambah lewat tombol **Gabung kolom** (maksimal 
   dihitung ULANG dari baris yang tampil, jadi menyembunyikan satu baris tidak membuat lompatan
   (dulu 6 lalu 8). Baris yang `no`-nya memang kosong (baris JUMLAH, kepala RAB) tetap kosong, dan
   Perbarui tidak menghitung kolom nomor sebagai "sel berubah".
-- Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14) dan `scripts/test-lkjip-nomor-urut.mts` (19).
+- Fokus Renaksi di modal kini sampai **Sub Kegiatan** (`fKegiatan`/`fSubKegiatan`, lihat konsep cetak-filter §Fokus).
+- Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14) dan `scripts/test-lkjip-nomor-urut.mts` (24).
 
 ## 7. Perbarui
 

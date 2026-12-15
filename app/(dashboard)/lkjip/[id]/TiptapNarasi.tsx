@@ -616,15 +616,18 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
       toast.error('Peramban tidak mengizinkan menu ini membaca papan klip. Tekan Ctrl+V.');
     }
   }
+  /** Nomor awal daftar — dipakai isian "Mulai dari" di popover penomoran DAN menu klik kanan. */
+  function terapkanNomorAwal(n: number) {
+    if (!Number.isInteger(n) || n < 1 || n > 9999) { toast.error('Nomor awal harus angka 1 sampai 9999.'); return; }
+    jalankan(aturNomorAwal(n));
+    if (posDaftar && posDaftar.kedalaman === 1 && continueList && indeksAkar(ed.state.doc, posDaftar.akarPos) === 0) onLanjutDaftar?.(false);
+  }
   async function mintaNomorAwal() {
     setMenu(null);
     const awal = Number(posDaftar?.daftar.attrs.start) || 1;
     const isian = await promptDialog({ title: 'Atur nomor awal', message: 'Daftar ini mulai dari nomor berapa?', label: 'Nomor awal', petunjuk: 'Angka 1 sampai 9999.', nilaiAwal: String(awal), minLength: 1, maxLength: 4, confirmLabel: 'Terapkan' });
     if (isian === null) { ed.view.focus(); return; }
-    const n = Number(String(isian).trim());
-    if (!Number.isInteger(n) || n < 1 || n > 9999) { toast.error('Nomor awal harus angka 1 sampai 9999.'); return; }
-    jalankan(aturNomorAwal(n));
-    if (posDaftar && posDaftar.kedalaman === 1 && continueList && indeksAkar(ed.state.doc, posDaftar.akarPos) === 0) onLanjutDaftar?.(false);
+    terapkanNomorAwal(Number(String(isian).trim()));
   }
   const akarPertama = posDaftar ? indeksAkar(ed.state.doc, posDaftar.akarPos) === 0 : false;
   const sudahLanjut = posDaftar ? (akarPertama && continueList) || !!posDaftar.akar.attrs.lanjut : false;
@@ -655,7 +658,8 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
       { icon: <CaseSensitive size={14} />, label: 'Ubah huruf', sub: <PilihanHuruf onPilih={pilihHuruf} /> },
       { icon: <Pilcrow size={14} />, label: 'Paragraf…', onClick: () => { setMenu(null); setModalParagraf(true); } },
       { icon: <SeparatorHorizontal size={14} />, label: 'Pemisah halaman', pintasan: 'Ctrl+Enter', onClick: pilihPemisah },
-      { icon: <ListOrdered size={14} />, label: 'Penomoran', pisah: true, sub: <GaleriNomor aktif={gayaKini} onPilih={pilihGaya} onTanpa={posDaftar ? lepasDaftar : undefined} /> },
+      { icon: <ListOrdered size={14} />, label: 'Penomoran', pisah: true, sub: <GaleriNomor aktif={gayaKini} onPilih={pilihGaya} onTanpa={posDaftar ? lepasDaftar : undefined}
+        mulai={Number(posDaftar?.daftar.attrs.start) || 1} onMulai={posDaftar ? terapkanNomorAwal : undefined} /> },
       { icon: <List size={14} />, label: 'Bullet', sub: <GaleriBullet aktif={gayaKini} onPilih={pilihGaya} onTanpa={posDaftar ? lepasDaftar : undefined} /> },
       { icon: <ListTree size={14} />, label: 'Daftar bertingkat', sub: <GaleriTingkat aktif={susunanKini} onPilih={pilihSusunan} /> },
       ...(posDaftar ? [
@@ -767,7 +771,8 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
           onUbah={u => terapkanInden(() => u)} onBawaan={() => terapkanInden(() => null)} />
       )}
       {/* Hanya menangkap klik kanan pengguna; papan ketik sudah ditangani ProseMirror di dalamnya. */}
-      <div className={kuas && !readOnly ? 'lk-tt-kuas' : undefined} onContextMenu={readOnly ? undefined : bukaMenu} onMouseUp={readOnly ? undefined : sapuKuas}>
+      {/* Gulir sendiri seperti blok tabel: narasi panjang tidak lagi mendorong bilah alat & penggaris keluar layar. */}
+      <div className={`lk-tt-gulir${kuas && !readOnly ? ' lk-tt-kuas' : ''}`} onContextMenu={readOnly ? undefined : bukaMenu} onMouseUp={readOnly ? undefined : sapuKuas}>
         <EditorContent editor={editor} className="lk-tt-content" />
       </div>
       {!readOnly && (dirty || jumlahAngka > 0) && (
@@ -785,7 +790,8 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
       {pop && createPortal(
         <div className="lk-tt-pop" role="dialog" aria-label="Pilihan format" style={{ left: kiriPop, top: pop.y }}>
           {pop.jenis === 'bullet' && <GaleriBullet aktif={gayaKini} onPilih={pilihGaya} onTanpa={posDaftar ? lepasDaftar : undefined} />}
-          {pop.jenis === 'nomor' && <GaleriNomor aktif={gayaKini} onPilih={pilihGaya} onTanpa={posDaftar ? lepasDaftar : undefined} />}
+          {pop.jenis === 'nomor' && <GaleriNomor aktif={gayaKini} onPilih={pilihGaya} onTanpa={posDaftar ? lepasDaftar : undefined}
+            mulai={Number(posDaftar?.daftar.attrs.start) || 1} onMulai={posDaftar ? (n) => { terapkanNomorAwal(n); setPop(null); } : undefined} />}
           {pop.jenis === 'tingkat' && <GaleriTingkat aktif={susunanKini} onPilih={pilihSusunan} />}
           {pop.jenis === 'huruf' && <PilihanHuruf onPilih={pilihHuruf} />}
           {pop.jenis === 'stabilo' && <PilihanStabilo aktif={stabiloKini} onPilih={pilihStabilo} onTanpa={() => pilihStabilo(null)} />}
@@ -810,6 +816,12 @@ const TT_CSS = `
   /* Zoom (lib/lkjip/zoom-narasi.ts): kotak teks diperbesar UTUH — huruf pt, indent, spasi ikut — jadi patah baris = Word.
      Penggaris tidak di-zoom (tulisannya tetap kecil); pitanya dilebarkan dengan faktor yang sama. */
   .lk-tt-content { zoom: var(--lk-zoom, 1); }
+  .lk-tt-gulir { max-height: 60vh; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+  .lk-tt-gulir::-webkit-scrollbar { width: 10px; }
+  .lk-tt-gulir::-webkit-scrollbar-thumb { background: rgba(133,183,235,.35); border-radius: 6px; }
+  .lk-tt-gulir::-webkit-scrollbar-thumb:hover { background: rgba(133,183,235,.55); }
+  .lk-tt-gulir::-webkit-scrollbar-track { background: transparent; }
+  [data-theme="light"] .lk-tt-gulir::-webkit-scrollbar-thumb { background: rgba(0,0,0,.22); }
   .lk-tt-zoom { max-width: 132px; }
   .lk-tt-loading { color: #85B7EB; font-size: 12.5px; padding: 10px; }
   .lk-tt-tip { display: inline-flex; }

@@ -27,6 +27,8 @@ export interface CetakFilter {
   fTujuan: string[];
   fSasaran: string[];
   fProgram: string[];
+  fKegiatan: string[];
+  fSubKegiatan: string[];
 }
 
 export const ALL_LEVELS: RaLevel[] = ['tujuan', 'sasaran', 'program', 'kegiatan', 'sub-kegiatan'];
@@ -42,6 +44,8 @@ export const DEFAULT_CETAK_FILTER: CetakFilter = {
   fTujuan: [],
   fSasaran: [],
   fProgram: [],
+  fKegiatan: [],
+  fSubKegiatan: [],
 };
 
 /**
@@ -55,6 +59,46 @@ export function applyFocus(allRows: RaRow[], f: CetakFilter): RaRow[] {
   const fProgram = dipilih(f.fProgram);
   const fSasaran = dipilih(f.fSasaran);
   const fTujuan = dipilih(f.fTujuan);
+  const fKegiatan = dipilih(f.fKegiatan);
+  const fSubKegiatan = dipilih(f.fSubKegiatan);
+  // Nama kegiatan/sub kegiatan bisa kembar di dua program, jadi cabangnya dicocokkan PASANGAN
+  // (program, kegiatan) — bukan namanya saja.
+  const pasangan = (baris: RaRow[]) => new Set(baris.map(r => `${r.program}\u0000${r.kegiatan ?? ''}`));
+  const leluhur = (progNames: Set<string>) => {
+    const sasNames = new Set(allRows.filter(r => r.level === 'program' && progNames.has(r.program))
+      .map(r => r.sasaran).filter((s): s is string => !!s));
+    const tujNames = new Set(allRows.filter(r => r.level === 'sasaran' && sasNames.has(r.program))
+      .map(r => r.tujuan).filter((t): t is string => !!t));
+    return { sasNames, tujNames };
+  };
+  if (fSubKegiatan.length) {
+    const sub = new Set(fSubKegiatan);
+    const subRows = allRows.filter(r => r.level === 'sub-kegiatan' && sub.has(r.sub_kegiatan ?? ''));
+    const keg = pasangan(subRows);
+    const progNames = new Set(subRows.map(r => r.program));
+    const { sasNames, tujNames } = leluhur(progNames);
+    return allRows.filter(r =>
+      (r.level === 'sub-kegiatan' && sub.has(r.sub_kegiatan ?? '')) ||
+      (r.level === 'kegiatan' && keg.has(`${r.program}\u0000${r.kegiatan ?? ''}`)) ||
+      (r.level === 'program' && progNames.has(r.program)) ||
+      (r.level === 'sasaran' && sasNames.has(r.program)) ||
+      (r.level === 'tujuan' && tujNames.has(r.program)),
+    );
+  }
+  if (fKegiatan.length) {
+    const kegNames = new Set(fKegiatan);
+    const kegRows = allRows.filter(r => r.level === 'kegiatan' && kegNames.has(r.kegiatan ?? ''));
+    const keg = pasangan(kegRows);
+    const progNames = new Set(kegRows.map(r => r.program));
+    const { sasNames, tujNames } = leluhur(progNames);
+    return allRows.filter(r =>
+      (r.level === 'kegiatan' && kegNames.has(r.kegiatan ?? '') && progNames.has(r.program)) ||
+      (r.level === 'sub-kegiatan' && keg.has(`${r.program}\u0000${r.kegiatan ?? ''}`)) ||
+      (r.level === 'program' && progNames.has(r.program)) ||
+      (r.level === 'sasaran' && sasNames.has(r.program)) ||
+      (r.level === 'tujuan' && tujNames.has(r.program)),
+    );
+  }
   if (fProgram.length) {
     const prog = new Set(fProgram);
     const progRows = allRows.filter(r => r.level === 'program' && prog.has(r.program));

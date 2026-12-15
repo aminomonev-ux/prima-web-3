@@ -57,6 +57,9 @@ tetap muncul (dengan indentasi) seperti sekarang — menyembunyikan kolom bukan 
 ### 3.2 FOKUS bisa memilih beberapa
 
 - Bentuk data: `fTujuan`, `fSasaran`, `fProgram` menjadi `string[]`. Kosong = "— Semua —"
+- **Sejak 2026-12-15**: `fKegiatan` dan `fSubKegiatan` ikut, jadi fokus bisa sedalam sub kegiatan. Nama kegiatan
+  bisa kembar di dua program, jadi cabangnya dicocokkan **pasangan** (program, kegiatan) — menyaring dengan
+  nama saja akan ikut menarik kegiatan bernama sama dari program lain.
   (perilaku lama). `DEFAULT_CETAK_FILTER` memakai `[]`.
 - `applyFocus`: satu lintasan `some(...)` per daftar. Memilih 2 Program = gabungan kedua subtree;
   Tujuan & Sasaran induknya tetap ikut sebagai konteks (aturan lama, diulang per pilihan).

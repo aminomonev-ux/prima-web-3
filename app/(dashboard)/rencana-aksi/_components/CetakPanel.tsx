@@ -228,8 +228,20 @@ function FilterBar({ allRows, filter, setFilter }: {
     if (filter.fSasaran.length) rows = rows.filter(r => r.sasaran != null && filter.fSasaran.includes(r.sasaran));
     return Array.from(new Set(rows.map(r => r.program).filter(Boolean))).sort();
   }, [allRows, filter.fSasaran]);
+  const kegiatanOpts = useMemo(() => {
+    let rows = allRows.filter(r => r.level === 'kegiatan');
+    if (filter.fProgram.length) rows = rows.filter(r => filter.fProgram.includes(r.program));
+    return Array.from(new Set(rows.map(r => r.kegiatan).filter((k): k is string => !!k))).sort();
+  }, [allRows, filter.fProgram]);
+  const subKegiatanOpts = useMemo(() => {
+    let rows = allRows.filter(r => r.level === 'sub-kegiatan');
+    if (filter.fKegiatan.length) rows = rows.filter(r => r.kegiatan != null && filter.fKegiatan.includes(r.kegiatan));
+    else if (filter.fProgram.length) rows = rows.filter(r => filter.fProgram.includes(r.program));
+    return Array.from(new Set(rows.map(r => r.sub_kegiatan).filter((k): k is string => !!k))).sort();
+  }, [allRows, filter.fProgram, filter.fKegiatan]);
 
-  const focusActive = !!(filter.fTujuan.length || filter.fSasaran.length || filter.fProgram.length);
+  const focusActive = !!(filter.fTujuan.length || filter.fSasaran.length || filter.fProgram.length
+    || filter.fKegiatan.length || filter.fSubKegiatan.length);
   const isDefault =
     filter.mode === 'hirarki' && filter.colMode === 'both' &&
     filter.showAnggaran && filter.showOutcome && filter.showTw && filter.showRpjmd !== false && !filter.penanda &&
@@ -315,7 +327,7 @@ function FilterBar({ allRows, filter, setFilter }: {
             multiple
             values={filter.fTujuan}
             options={tujuanOpts.map(t => ({ value: t, label: rapikanNamaEntitas(t) }))}
-            onChangeValues={(v) => setF({ fTujuan: v, fSasaran: [], fProgram: [] })}
+            onChangeValues={(v) => setF({ fTujuan: v, fSasaran: [], fProgram: [], fKegiatan: [], fSubKegiatan: [] })}
             placeholder="— Semua —"
           />
         </div>
@@ -325,7 +337,7 @@ function FilterBar({ allRows, filter, setFilter }: {
             multiple
             values={filter.fSasaran}
             options={sasaranOpts.map(s => ({ value: s, label: rapikanNamaEntitas(s) }))}
-            onChangeValues={(v) => setF({ fSasaran: v, fProgram: [] })}
+            onChangeValues={(v) => setF({ fSasaran: v, fProgram: [], fKegiatan: [], fSubKegiatan: [] })}
             placeholder="— Semua —"
           />
         </div>
@@ -335,7 +347,27 @@ function FilterBar({ allRows, filter, setFilter }: {
             multiple
             values={filter.fProgram}
             options={programOpts.map(p => ({ value: p, label: rapikanNamaEntitas(p) }))}
-            onChangeValues={(v) => setF({ fProgram: v })}
+            onChangeValues={(v) => setF({ fProgram: v, fKegiatan: [], fSubKegiatan: [] })}
+            placeholder="— Semua —"
+          />
+        </div>
+        <div className="min-w-[180px] ra-cascade-cell">
+          <FieldLabel>Fokus Kegiatan</FieldLabel>
+          <SoftSelect
+            multiple
+            values={filter.fKegiatan}
+            options={kegiatanOpts.map(k => ({ value: k, label: rapikanNamaEntitas(k) }))}
+            onChangeValues={(v) => setF({ fKegiatan: v, fSubKegiatan: [] })}
+            placeholder="— Semua —"
+          />
+        </div>
+        <div className="min-w-[180px] ra-cascade-cell">
+          <FieldLabel>Fokus Sub Kegiatan</FieldLabel>
+          <SoftSelect
+            multiple
+            values={filter.fSubKegiatan}
+            options={subKegiatanOpts.map(k => ({ value: k, label: rapikanNamaEntitas(k) }))}
+            onChangeValues={(v) => setF({ fSubKegiatan: v })}
             placeholder="— Semua —"
           />
         </div>

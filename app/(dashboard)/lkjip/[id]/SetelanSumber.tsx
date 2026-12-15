@@ -17,6 +17,19 @@ import type { RaLevel } from '@/app/(dashboard)/rencana-aksi/_lib/types';
 
 export type HasilSetelan = HasilTarik & { fokus?: PilihanFokus };
 
+/** Lima tingkat fokus Renaksi, urut dari bawah pohon — orang memilih sedalam yang ia butuh. */
+const FOKUS: readonly {
+  kunci: 'fTujuan' | 'fSasaran' | 'fProgram' | 'fKegiatan' | 'fSubKegiatan';
+  level: RaLevel;
+  pilihan: keyof PilihanFokus;
+}[] = [
+  { kunci: 'fTujuan', level: 'tujuan', pilihan: 'tujuan' },
+  { kunci: 'fSasaran', level: 'sasaran', pilihan: 'sasaran' },
+  { kunci: 'fProgram', level: 'program', pilihan: 'program' },
+  { kunci: 'fKegiatan', level: 'kegiatan', pilihan: 'kegiatan' },
+  { kunci: 'fSubKegiatan', level: 'sub-kegiatan', pilihan: 'subKegiatan' },
+];
+
 interface Props {
   sumberId:   IdSumber;
   setelan:    Record<string, unknown>;
@@ -187,15 +200,15 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               </label>
             </span>
           </div>
-          {(['fTujuan', 'fSasaran', 'fProgram'] as const).map(f => {
-            const daftar = hasil?.fokus?.[f === 'fTujuan' ? 'tujuan' : f === 'fSasaran' ? 'sasaran' : 'program'] ?? [];
+          {FOKUS.map(({ kunci: f, level, pilihan }) => {
+            const daftar = hasil?.fokus?.[pilihan] ?? [];
             // Blok lama menyimpan fokus sebagai satu teks — dibaca sebagai daftar berisi satu.
             const dipilih: string[] = Array.isArray(setelan[f])
               ? (setelan[f] as unknown[]).filter((x): x is string => typeof x === 'string')
               : (typeof setelan[f] === 'string' && setelan[f] ? [setelan[f] as string] : []);
             return (
               <div key={f} className="lk-taut-cek">
-                Fokus {LABEL_LEVEL[f === 'fTujuan' ? 'tujuan' : f === 'fSasaran' ? 'sasaran' : 'program']}
+                Fokus {LABEL_LEVEL[level]}
                 <span>
                   {!hasil?.fokus ? <span className="lk-taut-inline">Tarik data dulu</span> : daftar.map(n => (
                     <label key={n} className="lk-taut-inline">

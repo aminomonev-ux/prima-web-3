@@ -29,6 +29,8 @@ export interface SetelanRenaksiCetak {
   fTujuan:  string[];
   fSasaran: string[];
   fProgram: string[];
+  fKegiatan: string[];
+  fSubKegiatan: string[];
 }
 
 export const LABEL_LEVEL: Record<RaLevel, string> = {
@@ -68,6 +70,8 @@ export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): Setelan
     fTujuan:  daftar(o.fTujuan),
     fSasaran: daftar(o.fSasaran),
     fProgram: daftar(o.fProgram),
+    fKegiatan: daftar(o.fKegiatan),
+    fSubKegiatan: daftar(o.fSubKegiatan),
   };
 }
 
@@ -80,7 +84,7 @@ export function kolomRenaksi(): KolomSumber[] {
   }));
 }
 
-export interface PilihanFokus { tujuan: string[]; sasaran: string[]; program: string[] }
+export interface PilihanFokus { tujuan: string[]; sasaran: string[]; program: string[]; kegiatan: string[]; subKegiatan: string[] }
 
 /** Rentang tahun yang diterima API Renaksi (`TahunSchema` di `rencana-aksi-schemas.ts`). */
 export const TAHUN_RENAKSI_MIN = 2026;
@@ -126,6 +130,7 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
     // Cetak Renaksi hanya kenal pohon/daftar — "gabung" adalah pohon yang dirapikan sesudahnya.
     mode: s.mode === 'flat' ? 'flat' : 'hirarki', levels: s.levels, showRpjmd: s.showRpjmd,
     fTujuan: s.fTujuan, fSasaran: s.fSasaran, fProgram: s.fProgram,
+    fKegiatan: s.fKegiatan, fSubKegiatan: s.fSubKegiatan,
   };
   const hierPohon = buildCetakRows(semua, filter);
   const hier = s.mode === 'gabung' ? rapatkanProgram(hierPohon) : hierPohon;
@@ -146,8 +151,10 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
   const bentuk = s.mode === 'flat' ? 'daftar' : s.mode === 'gabung' ? 'pohon, program digabung' : 'pohon';
   const levelTampil = `${bentuk} ${dipilih.length === ALL_LEVELS.length
     ? 'semua level' : dipilih.map(l => LABEL_LEVEL[l]).join(', ')}`;
-  const fokus = [...s.fProgram, ...s.fSasaran, ...s.fTujuan].join(', ');
+  const fokus = [...s.fSubKegiatan, ...s.fKegiatan, ...s.fProgram, ...s.fSasaran, ...s.fTujuan].join(', ');
   const nama = (lvl: RaLevel) => [...new Set(semua.filter(r => r.level === lvl).map(r => r.program))].sort((a, b) => a.localeCompare(b));
+  const namaIsi = (lvl: RaLevel, ambil: (r: RaRow) => string | null | undefined) =>
+    [...new Set(semua.filter(r => r.level === lvl).map(ambil).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b));
   return {
     kolom: kolomRenaksi(),
     baris: hier.map(h => ({
@@ -161,7 +168,10 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
     })),
     catatan,
     ringkas: `Renaksi · Cetak ${s.tahun} · ${levelTampil}${fokus ? ` · fokus "${fokus}"` : ''}`,
-    fokus: { tujuan: nama('tujuan'), sasaran: nama('sasaran'), program: nama('program') },
+    fokus: {
+      tujuan: nama('tujuan'), sasaran: nama('sasaran'), program: nama('program'),
+      kegiatan: namaIsi('kegiatan', r => r.kegiatan), subKegiatan: namaIsi('sub-kegiatan', r => r.sub_kegiatan),
+    },
   };
 }
 
@@ -179,7 +189,8 @@ export function salinanRenaksiCetak(tahun: number, f: CetakFilter): SalinanModul
   }
   return {
     v: 1, sumber: 'renaksi-cetak',
-    setelan: { tahun, mode: f.mode, levels: f.levels, showRpjmd: f.showRpjmd !== false, fTujuan: f.fTujuan, fSasaran: f.fSasaran, fProgram: f.fProgram },
+    setelan: { tahun, mode: f.mode, levels: f.levels, showRpjmd: f.showRpjmd !== false,
+      fTujuan: f.fTujuan, fSasaran: f.fSasaran, fProgram: f.fProgram, fKegiatan: f.fKegiatan, fSubKegiatan: f.fSubKegiatan },
     kolom: h.flat.map(c => c.key), judulKolom: h.flat.map(c => c.header),
     ...(kelompok.length ? { kelompok } : {}),
     judul: `Rencana Aksi dan Capaian Kinerja Tahun ${tahun}`,

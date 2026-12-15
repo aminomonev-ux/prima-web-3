@@ -112,6 +112,9 @@ const RA: RaRow[] = [
   { ...raDasar, id: 22, level: 'program', program: 'PROGRAM A', sasaran: 'SASARAN A', indikator: 'ik program 2', jenis: 'Akumulatif', target_tahunan: 20, induk_indikator_id: 11 },
   { ...raDasar, id: 31, level: 'kegiatan', program: 'PROGRAM A', kegiatan: 'KEGIATAN 1', sasaran: 'SASARAN A', indikator: 'ik kegiatan 1', jenis: 'Akumulatif', target_tahunan: 765, induk_indikator_id: 21 },
   { ...raDasar, id: 32, level: 'kegiatan', program: 'PROGRAM A', kegiatan: 'KEGIATAN 2', sasaran: 'SASARAN A', indikator: 'ik kegiatan 2', jenis: 'Akumulatif', target_tahunan: 100, induk_indikator_id: 22 },
+  { ...raDasar, id: 33, level: 'kegiatan', program: 'PROGRAM A', kegiatan: 'KEGIATAN 3', sasaran: 'SASARAN A', indikator: 'ik kegiatan 3', jenis: 'Akumulatif', target_tahunan: 300, induk_indikator_id: 21 },
+  { ...raDasar, id: 41, level: 'sub-kegiatan', program: 'PROGRAM A', kegiatan: 'KEGIATAN 1', sub_kegiatan: 'SUB 1', sasaran: 'SASARAN A', indikator: 'ik sub 1', jenis: 'Akumulatif', target_tahunan: 5, induk_indikator_id: 31 },
+  { ...raDasar, id: 42, level: 'sub-kegiatan', program: 'PROGRAM A', kegiatan: 'KEGIATAN 2', sub_kegiatan: 'SUB 2', sasaran: 'SASARAN A', indikator: 'ik sub 2', jenis: 'Akumulatif', target_tahunan: 6, induk_indikator_id: 32 },
 ]
 const ambilRa: AmbilJson = async url => {
   const lv = /level=([a-z-]+)/.exec(url)?.[1] as RaLevel
@@ -123,18 +126,40 @@ ok('D1 pilihan Tampilan memuat tiga bentuk, gabung terbaca dari setelan',
   Object.keys(LABEL_MODE_RENAKSI).join(',') === 'hirarki,flat,gabung' && setelanGabung.mode === 'gabung')
 const tPohon = await tarikRenaksiCetak({ ...setelanGabung, mode: 'hirarki' }, ambilRa)
 ok('D2 pohon biasa: baris PROGRAM A terselang kegiatan (dua baris program sama)',
-  tPohon.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|') === 'PROGRAM A|KEGIATAN 1|PROGRAM A|KEGIATAN 2',
+  tPohon.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|') === 'PROGRAM A|KEGIATAN 1|KEGIATAN 3|PROGRAM A|KEGIATAN 2',
   tPohon.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|'))
 const tGabung = await tarikRenaksiCetak(setelanGabung, ambilRa)
 ok('D3 gabung: indikator program dirapatkan di atas kegiatannya',
-  tGabung.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|') === 'PROGRAM A|PROGRAM A|KEGIATAN 1|KEGIATAN 2',
+  tGabung.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|') === 'PROGRAM A|PROGRAM A|KEGIATAN 1|KEGIATAN 3|KEGIATAN 2',
   tGabung.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|'))
 ok('D4 ringkas menyebut program digabung', tGabung.ringkas.includes('program digabung'), tGabung.ringkas)
 const badanGabung = t ? bangunBadan(tGabung, { kolom: t.kolom.map(k => k.taut), sembunyi: [], tebalInduk: false }) : null
 ok('D5 sel Program/Kegiatan menutup dua baris indikator program dalam satu sel',
   !!badanGabung && badanGabung.rows[0][1].rs === 2 && badanGabung.rows[0][1].v === 'PROGRAM A' && badanGabung.rows[1][1].h === true
-  && badanGabung.rows.map(r => r[1].v).join('|') === 'PROGRAM A||KEGIATAN 1|KEGIATAN 2',
+  && badanGabung.rows.map(r => r[1].v).join('|') === 'PROGRAM A||KEGIATAN 1|KEGIATAN 3|KEGIATAN 2',
   badanGabung?.rows.map(r => `${r[1].v}/${r[1].rs ?? 1}${r[1].h ? 'h' : ''}`).join('|'))
+
+console.log('\nE. Fokus sampai kegiatan & sub kegiatan (dilaporkan 2026-12-15)')
+const semuaLevel = { tujuan: true, sasaran: true, program: true, kegiatan: true, 'sub-kegiatan': true }
+const kunci = async (fokus: { fKegiatan?: string[]; fSubKegiatan?: string[] }) => {
+  const h = await tarikRenaksiCetak(setelanRenaksiCetak({ tahun: 2099, ...fokus, levels: semuaLevel }, 2099), ambilRa)
+  return h.baris.map(b => b.kunci).join(',')
+}
+const fKeg = await kunci({ fKegiatan: ['KEGIATAN 1'] })
+ok('E1 fokus kegiatan menyaring cabangnya + sub kegiatannya',
+  fKeg.includes('ra:31,') && fKeg.includes('ra:41') && !fKeg.includes('ra:32') && !fKeg.includes('ra:33'), fKeg)
+const fSub = await kunci({ fSubKegiatan: ['SUB 1'] })
+ok('E2 fokus sub kegiatan menyaring turunannya, leluhurnya tetap sebagai konteks',
+  fSub.includes('ra:41') && fSub.includes('ra:31') && !fSub.includes('ra:32') && !fSub.includes('ra:42'), fSub)
+const tFokusKeg = await tarikRenaksiCetak(setelanRenaksiCetak({ tahun: 2099, levels: semuaLevel }, 2099), ambilRa)
+ok('E3 pilihan fokus memuat kegiatan & sub kegiatan',
+  tFokusKeg.fokus.kegiatan.join() === 'KEGIATAN 1,KEGIATAN 2,KEGIATAN 3' && tFokusKeg.fokus.subKegiatan.join() === 'SUB 1,SUB 2',
+  `${tFokusKeg.fokus.kegiatan.join()} / ${tFokusKeg.fokus.subKegiatan.join()}`)
+const sKeg = setelanRenaksiCetak({ tahun: 2099, fKegiatan: ['KEGIATAN 1'], fSubKegiatan: ['SUB 1'], levels: semuaLevel }, 2099)
+ok('E4 setelan LKJIP menyimpan fokus kegiatan & sub kegiatan',
+  sKeg.fKegiatan.join() === 'KEGIATAN 1' && sKeg.fSubKegiatan.join() === 'SUB 1')
+ok('E5 ringkas menyebut fokus terdalam', (await tarikRenaksiCetak(sKeg, ambilRa)).ringkas.includes('SUB 1'),
+  (await tarikRenaksiCetak(sKeg, ambilRa)).ringkas)
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
 process.exit(gagal.length ? 1 : 0)
