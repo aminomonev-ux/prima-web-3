@@ -176,12 +176,20 @@ tidak menambah atau membuang baris; baris tetap milik sumber utama.
 - `cocok` dua pilihan: `{ jenis: 'program' }` (nama program kedua sumber) atau
   `{ jenis: 'kolom', kunci1, kunci2 }` (kolom yang dipilih orangnya, mis. Kode). Perbandingan
   mengabaikan huruf besar/kecil & spasi ganda (`kunciCocokBaris`).
+- Nama entitas dibandingkan lewat `rapikanNamaEntitas` (`lib/shared/nama-resmi.ts`), jadi **bintang
+  penanda matriks `***` dibuang**. Sebabnya ditemukan saat uji di aplikasi 2026-12-15: Renaksi
+  menyimpan `PROGRAM PENUNJANG URUSAN PEMERINTAHAN DAERAH PROVINSI ***`, E-Anggaran menyimpan nama
+  yang sama **tanpa** bintang, jadi pencocokan per nama program tidak pernah ketemu dan semua nilai
+  sumber kedua tampil `—` pada data nyata.
 - Kolomnya ber-jenis isi `sumber2` + `kunci`; nilainya diambil dari baris yang cocok. Tidak ketemu →
   `—` (bukan 0). Kunci yang tidak ada di katalog sumber kedua masuk `kolomHilang`, jadi Masukkan
   ditahan sampai kolomnya dipilih lagi.
 - Perbarui DAN Periksa menarik kedua sumber (`nilaiPerbarui(payload, hasil, { hasil, cocok })`);
-  tanpa itu kolom sumber kedua akan dilaporkan berubah terus atau tampak `—`.
-- Regresi: `npx tsx scripts/test-lkjip-dua-sumber.mts` (12).
+  tanpa itu kolom sumber kedua akan dilaporkan berubah terus atau tampak `—`. Dialog Perbarui juga
+  menyebut kedua sumbernya (`hasil.ringkas · hasil2.ringkas`), sebab sebagian sel yang berubah bisa
+  datang dari sumber kedua.
+- Regresi: `npx tsx scripts/test-lkjip-dua-sumber.mts` (14 — 13 semula, ditambah A6 yang mengunci
+  aturan bintang `***` di atas; angka 12 di catatan lama sudah usang sebelum perubahan ini).
 - Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14) dan `scripts/test-lkjip-nomor-urut.mts` (24).
 
 ## 7. Perbarui
