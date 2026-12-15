@@ -510,7 +510,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                       cocok: e.target.value === 'program' ? { jenis: 'program' }
                         : { jenis: 'kolom', ...pasanganCocokBawaan(katalog, katalog2) },
                     } : k))}>
-                      <option value="program">Nama program (kolom Program kedua sumber)</option>
+                      <option value="program">Nama program/kegiatan sesuai tingkat baris</option>
                       <option value="kolom">Kolom yang saya pilih (mis. Kode)</option>
                     </select>
                   </label>

@@ -175,6 +175,10 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
       label: h.source.indikator,
       indent: s.mode === 'flat' ? 0 : KEDALAMAN[h.source.level],
       programCocok: programDi(h.source),
+      cocokPath: h.source.level === 'program' ? [h.source.program]
+        : h.source.level === 'kegiatan' ? [h.source.program, h.source.kegiatan ?? '']
+        : h.source.level === 'sub-kegiatan' ? [h.source.program, h.source.kegiatan ?? '', h.source.sub_kegiatan ?? '']
+        : undefined,
       sel: Object.fromEntries(spekKolom.map(c => {
         const v = c.value(h, rollup);
         return [c.key, c.realisasi && v == null ? KOSONG : v];

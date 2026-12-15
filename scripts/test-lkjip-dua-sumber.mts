@@ -167,5 +167,47 @@ ok('G4 baris Kegiatan/Sub Kegiatan tidak mewarisi angka program (Rekap S/D Progr
 ok('G5 sumber tanpa pohon (programCocok undefined) tetap cocok satu baris seperti sebelumnya',
   bangunBadan(utama, resep([kolomPagu]), kProgram).rows[0][0].v === '1000')
 
+console.log('\nH. Rekap lebih dalam (S/D Kegiatan/Subkegiatan): cocok ikut tingkat baris')
+const rekapDalam: HasilTarik = {
+  kolom: [
+    { kunci: 'label', label: 'Uraian', jenis: 'teks' }, { kunci: 'pagu', label: 'Anggaran', jenis: 'rp' },
+  ],
+  // Bentuk asli Rekap: baris JUMLAH di indent 0, program di 1, kegiatan di 2, sub kegiatan di 3
+  // (berawalan "** "), jadi jalur dicocokkan sebagai AKHIRAN.
+  baris: [
+    { kunci: 'tot', label: 'JUMLAH', indent: 0, sel: { label: 'JUMLAH', pagu: 5000 } },
+    { kunci: 'pA', label: 'PROGRAM A', indent: 1, sel: { label: 'PROGRAM A', pagu: 1000 } },
+    { kunci: 'kA', label: 'KEGIATAN A1', indent: 2, sel: { label: 'KEGIATAN A1', pagu: 400 } },
+    { kunci: 'sA', label: '** SUB A1', indent: 3, sel: { label: '** SUB A1', pagu: 100 } },
+    { kunci: 'pB', label: 'PROGRAM B', indent: 1, sel: { label: 'PROGRAM B', pagu: 3000 } },
+    // Nama kegiatan kembar di program lain — jalur (program, kegiatan) yang memisahkannya.
+    { kunci: 'kB', label: 'KEGIATAN A1', indent: 2, sel: { label: 'KEGIATAN A1', pagu: 900 } },
+  ],
+  catatan: [], ringkas: 'rekap dalam',
+}
+const utamaDalam: HasilTarik = {
+  ...utama,
+  baris: [
+    { kunci: 's1', label: 'Sasaran', sel: { sasaran: 'S' }, programCocok: ['PROGRAM A', 'PROGRAM B'] },
+    { kunci: 'p1', label: 'ik prog', sel: { program: 'PROGRAM A' }, programCocok: ['PROGRAM A'], cocokPath: ['PROGRAM A'] },
+    { kunci: 'k1', label: 'ik keg A', sel: { kegiatan: 'KEGIATAN A1' }, programCocok: [], cocokPath: ['PROGRAM A', 'KEGIATAN A1'] },
+    { kunci: 'k2', label: 'ik keg B', sel: { kegiatan: 'KEGIATAN A1' }, programCocok: [], cocokPath: ['PROGRAM B', 'KEGIATAN A1'] },
+    { kunci: 'b1', label: 'ik sub A', sel: { subkegiatan: 'SUB A1' }, programCocok: [], cocokPath: ['PROGRAM A', 'KEGIATAN A1', 'SUB A1'] },
+  ],
+}
+const kDalam: TarikanKedua = { hasil: rekapDalam, cocok: { jenis: 'program' } }
+const bDalam = bangunBadan(utamaDalam, resep([kolomPagu]), kDalam)
+ok('H1 baris Program = total programnya di Rekap', bDalam.rows[1][0].v === '1000', tampil(bDalam.rows, 0))
+ok('H2 baris Kegiatan = baris kegiatan bernama sama di program yang sama (bukan total program)',
+  bDalam.rows[2][0].v === '400' && bDalam.rows[3][0].v === '900', tampil(bDalam.rows, 0))
+ok('H3 baris Sub Kegiatan = baris sub kegiatannya', bDalam.rows[4][0].v === '100', tampil(bDalam.rows, 0))
+ok('H4 baris Sasaran menjumlah baris PROGRAM saja (tidak dobel dengan kegiatan)',
+  bDalam.rows[0][0].v === '4000', bDalam.rows[0][0].v)
+ok('H5 baris keg/sub yang tingkatnya tidak ada di Rekap tetap "—"', (() => {
+  const rekapProgramSaja: HasilTarik = { ...rekapDalam, baris: rekapDalam.baris.filter(b => (b.indent ?? 0) <= 1) }
+  const r = bangunBadan(utamaDalam, resep([kolomPagu]), { hasil: rekapProgramSaja, cocok: { jenis: 'program' } })
+  return r.rows[2][0].v === KOSONG && r.rows[0][0].v === '4000'
+})())
+
 console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
 process.exit(gagal.length ? 1 : 0)

@@ -43,6 +43,12 @@ export interface BarisSumber {
    * = kosong (Rekap S/D Program tidak punya angka tingkat itu). `undefined` = sumber tidak punya pohon.
    */
   programCocok?: string[];
+  /**
+   * Jalur nama dari akar sampai tingkat baris ini (Renaksi: [program, kegiatan, sub kegiatan]) — pencocokan
+   * sumber kedua mode "nama" mengikuti tingkat: baris kegiatan dicocokkan dengan baris kegiatan Rekap
+   * (kedalaman S/D Kegiatan/Subkegiatan), bukan dengan total programnya.
+   */
+  cocokPath?: string[];
 }
 export interface HasilTarik {
   kolom:   KolomSumber[];
@@ -110,9 +116,9 @@ export type CocokKedua =
 export interface SumberKedua { sumber: SumberTaut; setelan: Record<string, unknown>; cocok: CocokKedua }
 
 /** Kunci pencocokan baris: nama program, atau isi kolom yang dipilih — dibandingkan tanpa beda huruf besar/spasi ganda. */
-// Bintang penanda matriks ("PROGRAM X ***") dibuang seperti di layar — tanpa itu baris Renaksi
-// tidak pernah cocok dengan baris E-Anggaran yang namanya tanpa bintang.
-const normalCocok = (v: unknown) => rapikanNamaEntitas(String(v ?? '')).trim().replace(/\s+/g, ' ').toUpperCase();
+// Bintang penanda matriks ("PROGRAM X ***" di Renaksi, "** Sub kegiatan" di Rekap) dibuang seperti di
+// layar — tanpa itu baris Renaksi tidak pernah cocok dengan baris E-Anggaran yang namanya tanpa bintang.
+const normalCocok = (v: unknown) => rapikanNamaEntitas(String(v ?? '')).replace(/\*/g, ' ').trim().replace(/\s+/g, ' ').toUpperCase();
 /** Nama program sumber, atau `label` bila sumbernya menyebut program di uraian (E-Anggaran Rekap). */
 const namaProgram = (b: BarisSumber) => normalCocok(b.sel.program) || normalCocok(b.sel.label);
 export const kunciCocokBaris = (b: BarisSumber, cocok: CocokKedua, sisi: 'kunci1' | 'kunci2'): string =>
@@ -433,27 +439,47 @@ export function bangunBadan(
   const sumber = new Map(hasil.kolom.map(k => [k.kunci, k]));
   const sumber2 = new Map((kedua?.hasil.kolom ?? []).map(k => [k.kunci, k]));
   // Satu kunci bisa dimiliki beberapa baris (mis. satu program punya beberapa indikator) — untuk mode
-  // kolom yang dipakai yang PERTAMA; untuk mode nama program semuanya, sebab baris Tujuan/Sasaran
-  // menjumlahkan seluruh program di bawahnya (dilaporkan 2026-12-15: realisasi kosong di pohon).
+  // kolom yang dipakai yang PERTAMA; untuk mode nama semuanya, sebab baris Tujuan/Sasaran menjumlahkan
+  // seluruh program di bawahnya (dilaporkan 2026-12-15: realisasi kosong di pohon).
   const peta2 = new Map<string, BarisSumber[]>();
+  const petaJalur2 = new Map<string, BarisSumber[]>();
+  const dorong = (peta: Map<string, BarisSumber[]>, k: string, b: BarisSumber) => {
+    const d = peta.get(k);
+    if (d) d.push(b); else peta.set(k, [b]);
+  };
+  let tumpuk: string[] = [];
   for (const b of kedua?.hasil.baris ?? []) {
     const k = kunciCocokBaris(b, kedua!.cocok, 'kunci2');
-    if (!k) continue;
-    const daftar = peta2.get(k);
-    if (daftar) daftar.push(b); else peta2.set(k, [b]);
+    if (k) dorong(peta2, k, b);
+    // Jalur nama menurut indentasi sumber berhierarki (mis. Rekap): baris kegiatan dicocokkan dengan
+    // kegiatan bernama sama di bawah program yang sama, bukan total programnya. Didaftarkan sebagai
+    // AKHIRAN jalur supaya baris akar sumber (mis. baris JUMLAH Rekap) tidak menggeser kedalamannya.
+    if (typeof b.indent === 'number') {
+      tumpuk = tumpuk.slice(0, b.indent);
+      tumpuk[b.indent] = normalCocok(b.label);
+      for (let i = 0; i <= b.indent; i++) {
+        const potong = tumpuk.slice(i);
+        if (potong.every(Boolean)) dorong(petaJalur2, potong.join('\u0000'), b);
+      }
+    }
   }
   const cocokUntuk = (b: BarisSumber): BarisSumber[] => {
     if (!kedua) return [];
-    if (kedua.cocok.jenis === 'program' && b.programCocok) {
-      const lihat = new Set<string>();
-      const keluar: BarisSumber[] = [];
-      for (const nama of b.programCocok) {
-        for (const c of peta2.get(normalCocok(nama)) ?? []) {
-          if (lihat.has(c.kunci)) continue;
-          lihat.add(c.kunci); keluar.push(c);
-        }
+    if (kedua.cocok.jenis === 'program') {
+      if (b.cocokPath?.length && petaJalur2.size) {
+        return petaJalur2.get(b.cocokPath.map(normalCocok).join('\u0000')) ?? [];
       }
-      return keluar;
+      if (b.programCocok) {
+        const lihat = new Set<string>();
+        const keluar: BarisSumber[] = [];
+        for (const nama of b.programCocok) {
+          for (const c of peta2.get(normalCocok(nama)) ?? []) {
+            if (lihat.has(c.kunci)) continue;
+            lihat.add(c.kunci); keluar.push(c);
+          }
+        }
+        return keluar;
+      }
     }
     const satu = peta2.get(kunciCocokBaris(b, kedua.cocok, 'kunci1'));
     return satu ? [satu[0]] : [];
