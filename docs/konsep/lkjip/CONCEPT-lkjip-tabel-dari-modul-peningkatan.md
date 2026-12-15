@@ -275,3 +275,46 @@ diam-diam pindah. Semua jalur tulis lama (Init, import Master, edit massal, pind
    Salin ke LKJIP?
 3. Apakah perlu peringatan bila pagu Renaksi per indikator ≠ pagu E-Anggaran bertanda indikator
    yang sama?
+
+## 11. Tampilkan sebagian anak, jumlah induk tetap utuh
+
+Permintaan pemilik (2026-12-15): program aslinya punya **2 kegiatan**, tetapi di tabel ingin
+**salah satunya saja** yang tampil. Anggaran/Realisasi/% pada baris program **harus tetap jumlah
+dari kedua kegiatan** (contoh gambar: PROGRAM PENUNJANG URUSAN PEMERINTAHAN DAERAH PROVINSI = Rp
+136.272.272.000 · Rp 114.985.508.169 · 84,38% walau hanya Administrasi Keuangan Perangkat Daerah
+= Rp 59.126.735.000 · Rp 58.708.413.457 · 99,29% yang ditampilkan).
+
+### 11.1 Aturan
+
+- **Pilihan baris TAMPIL dan lingkup HITUNG dipisah.** Menyembunyikan/menyaring baris hanya
+  mengubah baris yang tampil; angka induk (program/sasaran/kegiatan) selalu dihitung dari
+  **SELURUH anaknya** pada tahun itu, termasuk anak yang disembunyikan atau tidak dicentang.
+- Menyembunyikan satu kegiatan tidak mengurangi angka program; baris program tetap tampil walau
+  semua kegiatan di bawahnya disembunyikan (kalau programnya juga mau hilang, sembunyikan
+  programnya sendiri).
+- Baris anak yang tidak ditampilkan tidak ikut dijumlah dua kali dan tidak mengubah % induk: %
+  induk tetap diturunkan dari jumlah mentah seluruh anak (pola `nilaiKedua`/`hitungAngka`, L89).
+- Berlaku sama di semua sumber dan templat: E-Anggaran Rekap, Renaksi Cetak, Tabel 20 (sasaran =
+  jumlah semua program di bawahnya), Tabel 21 dua lajur (pilih 1 kegiatan dari 2 → baris kiri dan
+  % induk tetap dari keduanya; lihat §4), dan Tabel 22–24 (program/kegiatan dengan anggaran).
+
+### 11.2 Yang perlu diubah
+
+- **Renaksi Cetak**: `cetakRollupBase(allRows, f)` sekarang memakai `applyFocus(allRows, f)` — fokus
+  memotong baris tampil sekaligus dasar rollup, jadi memilih satu kegiatan membuat anggaran
+  program hanya kegiatan itu. Perbaiki: `buildCetakRows` memakai `applyFocus` untuk **baris tampil**;
+  rollup memakai **semua baris tahun itu** (tanpa fokus baris), atau hanya disaring level anggaran
+  yang dipilih pemilik bila nanti ada opsi "fokus anggaran".
+- **E-Anggaran Rekap**: `hitungRekap` sudah menjumlah semua data; penyaring entitas (program /
+  kegiatan / sub kegiatan, centang semua/beberapa/satu — sama seperti fokus Renaksi §4/§6) hanya
+  diterapkan pada **daftar baris hasil** sesudah rekap dihitung, bukan pada bahan sebelum dihitung.
+  `muatBahanRekap`/`hitungRekap` tidak boleh menerima daftar saring sebagai pengurang total.
+- **Tabel tertaut**: `sembunyi` (klik kanan → Sembunyikan baris) sudah hanya menyembunyikan baris
+  tanpa mengubah angka sumber. Yang perlu dijaga: saringan setelan sumber (fokus/centang) juga hanya
+  memengaruhi baris; dan `Perbarui`/`Periksa` membandingkan angka induk dari dasar penuh yang sama.
+- **Pilihan "jumlahkan hanya baris yang tampil"** (opsional, mati secara bawaan): kalau suatu saat
+  memang ingin angka induk = jumlah baris yang tampil, sediakan sakelar terpisah yang dinyatakan di
+  modal (`Hitung hanya baris yang tampil`) — jangan dijadikan perilaku tersembunyi.
+- Regresi: tambah uji "fokus 1 dari 2 kegiatan → baris program tetap total keduanya, % dari jumlah
+  mentah"; uji `test-renaksi-cetak-kolom`/`test-lkjip-tabel-tertaut` disesuaikan bila ada yang
+  mengunci perilaku fokus lama.
