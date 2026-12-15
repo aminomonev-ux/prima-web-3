@@ -199,9 +199,13 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
         </>
       ) : (
         <>
-          <label className="lk-taut-inline">
-            <input type="checkbox" checked={typeof setelan.multiTahun === 'number' && setelan.multiTahun >= 2}
-              onChange={e => onUbah('multiTahun', e.target.checked ? 3 : 0)} />Beberapa tahun (maks. 3)
+          <label>Jumlah tahun tabel
+            <select value={typeof setelan.multiTahun === 'number' && setelan.multiTahun >= 2 ? String(setelan.multiTahun) : '1'}
+              onChange={e => onUbah('multiTahun', Number(e.target.value) >= 2 ? Number(e.target.value) : 0)}>
+              <option value="1">1 tahun</option>
+              <option value="2">2 tahun</option>
+              <option value="3">3 tahun</option>
+            </select>
           </label>
           <label>Tampilan
             <select value={String(setelan.mode)} onChange={e => onUbah('mode', e.target.value)}>

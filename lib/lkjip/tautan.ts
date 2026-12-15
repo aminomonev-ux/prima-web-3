@@ -49,6 +49,8 @@ export interface BarisSumber {
    * (kedalaman S/D Kegiatan/Subkegiatan), bukan dengan total programnya.
    */
   cocokPath?: string[];
+  /** Jalur Tujuan→Sasaran→Program→Kegiatan→Sub Kegiatan untuk nomor bertingkat, termasuk saat mode flat. */
+  jejak?: string[];
 }
 export interface HasilTarik {
   kolom:   KolomSumber[];
@@ -74,7 +76,7 @@ export type IsiKolom =
   /** Kolom dari SUMBER KEDUA (modul lain) — nilainya diambil dari baris yang cocok menurut `sumberKedua.cocok`. */
   | { jenis: 'sumber2'; kunci: string }
   | { jenis: 'nomor' }
-  /** Nomor bertingkat otomatis dari `indent` baris sumber (1, 1.1, 2, 2.1, …). */
+  /** Nomor bertingkat otomatis dari jalur entitas baris sumber atau `indent` (1, 1.1, 2, 2.1, …). */
   | { jenis: 'nomorTingkat' }
   | { jenis: 'rumus'; ekspresi: string }
   /** Diketik orangnya, diingat per KUNCI baris — ikut barisnya saat Perbarui mengubah urutan. */
@@ -600,15 +602,45 @@ export function bangunBadan(
   const gayaBaris = resep.gayaBaris ?? {};
   let nomorBerjalan = 0;
   const hitungNomorTingkat = new Map<number, string>();
-  const penghitung: number[] = [];
-  tampil.forEach((x, urut) => {
-    if (x.jenis === 'tangan') { hitungNomorTingkat.set(urut, ''); return; }
-    const d = Math.max(0, x.b.indent ?? 0);
-    penghitung.length = Math.max(penghitung.length, d + 1);
-    penghitung[d] = (penghitung[d] ?? 0) + 1;
-    for (let i = d + 1; i < penghitung.length; i++) penghitung[i] = 0;
-    hitungNomorTingkat.set(urut, penghitung.slice(0, d + 1).join('.'));
-  });
+  const jejakBaris = (b: BarisSumber): string[] => {
+    if (b.jejak?.length) return b.jejak;
+    const hasil: string[] = [];
+    for (const k of ['tujuan', 'sasaran', 'program', 'kegiatan', 'sub_kegiatan']) {
+      const v = b.sel[k];
+      if (typeof v === 'string' && v.trim()) hasil.push(v.trim());
+    }
+    return hasil;
+  };
+  if (tampil.some(x => x.jenis === 'sumber' && jejakBaris(x.b).length > 0)) {
+    const nomorJalur = new Map<string, string>();
+    const hitungJalur = new Map<string, number>();
+    tampil.forEach((x, urut) => {
+      if (x.jenis === 'tangan') { hitungNomorTingkat.set(urut, ''); return; }
+      const jalur = jejakBaris(x.b);
+      if (!jalur.length) { hitungNomorTingkat.set(urut, ''); return; }
+      const kunciJalur = JSON.stringify(jalur);
+      let nomor = nomorJalur.get(kunciJalur);
+      if (!nomor) {
+        const kunciInduk = JSON.stringify(jalur.slice(0, -1));
+        const n = (hitungJalur.get(kunciInduk) ?? 0) + 1;
+        hitungJalur.set(kunciInduk, n);
+        const nomorInduk = jalur.length > 1 ? nomorJalur.get(kunciInduk) ?? '' : '';
+        nomor = nomorInduk ? `${nomorInduk}.${n}` : String(n);
+        nomorJalur.set(kunciJalur, nomor);
+      }
+      hitungNomorTingkat.set(urut, nomor);
+    });
+  } else {
+    const penghitung: number[] = [];
+    tampil.forEach((x, urut) => {
+      if (x.jenis === 'tangan') { hitungNomorTingkat.set(urut, ''); return; }
+      const d = Math.max(0, x.b.indent ?? 0);
+      penghitung.length = Math.max(penghitung.length, d + 1);
+      penghitung[d] = (penghitung[d] ?? 0) + 1;
+      for (let i = d + 1; i < penghitung.length; i++) penghitung[i] = 0;
+      hitungNomorTingkat.set(urut, penghitung.slice(0, d + 1).join('.'));
+    });
+  }
   const rows = tampil.map((x, urut) => {
     if (x.jenis === 'tangan') {
       return resep.kolom.map((k, c): TabelCell => (

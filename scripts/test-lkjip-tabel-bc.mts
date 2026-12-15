@@ -520,7 +520,9 @@ ok('P13 kepala & huruf kolom sticky dgn latar PEKAT; wadah bergulir sendiri; jar
 ok('P14 teks panjang terbungkus seperti Word (dulu "…"); teks tegak tetap satu baris',
   css.includes('white-space: pre-wrap; overflow-wrap: break-word;') && !/\.lk-sel-isi \{[^}]*text-overflow: ellipsis/.test(css) && css.includes('.lk-sel-isi.tegak { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap;'))
 ok('P15 bilah status tampil untuk ≥ 2 sel berisi', te.includes('{ringkas && ringkas.banyak >= 2 && (') && te.includes('const ringkas = useMemo(() => (rect ? ringkasBlok(rowsTampil, rect) : null), [rowsTampil, rect]);'))
-ok('P16 templat bertingkat dipasang lewat kepalaBertingkat (kelompok dinamis bila ada)', badan(tm, 'function terapkanTemplat(t: TemplatTabel').includes('kepalaBertingkat(t.kolom.map(k => k.judul), kelompok)'))
+ok('P16 templat bertingkat dipasang lewat kepalaBertingkat (kolom & kelompok dinamis bila ada)',
+  badan(tm, 'function bentukTemplat(').includes('kepalaBertingkat(kolomT.map(k => k.judul), kelompok)')
+  && badan(tm, 'function terapkanTemplat(t: TemplatTabel').includes('setBentuk(bentukTemplat(t, s))'))
 ok('P17 narasi: node rujukan terdaftar; penyegaran nomor tidak memunculkan Simpan; sisipan menyimpan id blok',
   /name: 'rujukTaut'[\s\S]*inline: true,[\s\S]*atom: true/.test(tt) && tt.includes("tag: 'span[data-rujuk]'") && tt.includes('AngkaTaut, RujukTaut, ')
   && tt.includes('onUpdate: ({ transaction }) => { if (!transaction.getMeta(META_SEGAR)) setDirty(true); },')

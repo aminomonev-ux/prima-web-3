@@ -227,6 +227,38 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
     return [];
   };
 
+  const olehSasaran = new Map(rollup.filter(x => x.level === 'sasaran').map(x => [x.program, x]));
+  const olehProgram = new Map(rollup.filter(x => x.level === 'program').map(x => [x.program, x]));
+  const jejakDi = (r: RaRow): string[] => {
+    if (r.level === 'tujuan') return [r.program];
+    if (r.level === 'sasaran') return [r.tujuan ?? '', r.program].filter(Boolean);
+    if (r.level === 'program') {
+      const sas = r.sasaran ? olehSasaran.get(r.sasaran) : undefined;
+      return [sas?.tujuan ?? '', r.sasaran ?? '', r.program].filter(Boolean);
+    }
+    const prog = olehProgram.get(r.program);
+    const sasaran = prog?.sasaran ?? r.sasaran ?? '';
+    const sas = sasaran ? olehSasaran.get(sasaran) : undefined;
+    if (r.level === 'kegiatan') return [sas?.tujuan ?? '', sasaran, r.program, r.kegiatan ?? ''].filter(Boolean);
+    if (r.level === 'sub-kegiatan') {
+      return [sas?.tujuan ?? '', sasaran, r.program, r.kegiatan ?? '', r.sub_kegiatan ?? ''].filter(Boolean);
+    }
+    return [];
+  };
+
+  // Mode flat: baris dikelompokkan mengikuti pohon (Tujuan lalu sasarannya, baru Tujuan berikutnya)
+  // supaya nomor bertingkat berurutan 1, 1.1, 2, 2.1 seperti §7.
+  if (s.mode === 'flat') {
+    const bandingJejak = (a: string[], b: string[]): number => {
+      for (let i = 0; i < Math.min(a.length, b.length); i++) {
+        if (a[i] !== b[i]) return a[i].localeCompare(b[i]);
+      }
+      return a.length - b.length;
+    };
+    const jalur = new Map(hier.map(h => [h, jejakDi(h.source)]));
+    hier.sort((a, b) => bandingJejak(jalur.get(a) ?? [], jalur.get(b) ?? []));
+  }
+
   const dipilih = ALL_LEVELS.filter(l => s.levels[l]);
   const bentuk = s.mode === 'flat' ? 'daftar' : s.mode === 'gabung' ? 'pohon, program digabung' : 'pohon';
   const levelTampil = `${bentuk} ${dipilih.length === ALL_LEVELS.length
@@ -248,6 +280,7 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
           kunci: `ra:${h.source.id}`,
           label: h.source.indikator,
           indent: s.mode === 'flat' ? 0 : KEDALAMAN[h.source.level],
+          jejak: jejakDi(h.source),
           programCocok: programDi(h.source),
           cocokPath: h.source.level === 'program' ? [h.source.program]
             : h.source.level === 'kegiatan' ? [h.source.program, h.source.kegiatan ?? '']
@@ -274,6 +307,7 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
         kunci: `ra:${h.source.id}`,
         label: h.source.indikator,
         indent: s.mode === 'flat' ? 0 : KEDALAMAN[h.source.level],
+        jejak: jejakDi(h.source),
         programCocok: programDi(h.source),
         cocokPath: h.source.level === 'program' ? [h.source.program]
           : h.source.level === 'kegiatan' ? [h.source.program, h.source.kegiatan ?? '']

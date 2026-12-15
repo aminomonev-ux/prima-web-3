@@ -12,7 +12,7 @@ import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import { DAFTAR_SUMBER, URUTAN_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
 import { tahunRenaksiSah, PESAN_TAHUN_RENAKSI } from '@/lib/lkjip/sumber/renaksi-cetak';
 import { GagalTarik } from '@/lib/lkjip/sumber/umum';
-import { DAFTAR_TEMPLAT, type TemplatTabel } from '@/lib/lkjip/sumber/templat';
+import { DAFTAR_TEMPLAT, type KolomTemplat, type TemplatTabel } from '@/lib/lkjip/sumber/templat';
 import { templatDariSalinan, centangAwalSalinan, LEWAT_BATAS_KOLOM, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 import { BATAS_KOLOM_TABEL } from '@/lib/lkjip/tabel';
 import {
@@ -165,6 +165,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const [memuat, setMemuat] = useState(false);
   const [galat, setGalat] = useState('');
   const [judulTemplat, setJudulTemplat] = useState('');
+  const [templatAktif, setTemplatAktif] = useState<TemplatTabel | null>(null);
   // Keadaan saat modal DIBUKA — tidak ikut berubah selama modal terbuka.
   const [kosongAwal] = useState(() => tabelKosong(payload) && !payload.tautan);
 
@@ -225,6 +226,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     const kolomBaru = DAFTAR_SUMBER[id].kolom(setelanBaru);
     const katalogBaru = new Set(kolomBaru.map(k => k.kunci));
     // Kunci pencocok milik sumber lama tidak ada di katalog baru — diganti pasangan bawaannya.
+    setTemplatAktif(null);
     setKedua(k => (k ? { ...k, cocok: cocokSetelahGantiSumber(k.cocok, kolomBaru, DAFTAR_SUMBER[k.sumber].kolom(k.setelan)) } : k));
     setSumberId(id);
     setSetelan(setelanBaru);
@@ -235,20 +237,24 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   }
 
   /** Templat dan tempelan dari modul mengisi form lewat satu jalan — berhenti di form, yang menulis tetap Masukkan (L78). */
+  function bentukTemplat(t: TemplatTabel, s: Record<string, unknown>): BentukModal {
+    const kolomT: KolomTemplat[] = t.kolomUntuk ? t.kolomUntuk(s, tahunDokumen) : t.kolom;
+    const kelompok = t.kelompokUntuk ? t.kelompokUntuk(s, tahunDokumen) : t.kelompok;
+    const { kepala: kp, letak: lt } = kepalaBertingkat(kolomT.map(k => k.judul), kelompok);
+    return {
+      kolom: kolomT.map(k => ({ nama: k.judul, taut: k.taut, align: k.align, asal: null })),
+      kepala: kp, letak: lt,
+    };
+  }
   function terapkanTemplat(t: TemplatTabel, s: Record<string, unknown>, judul: string, tarikUlang: boolean) {
     setSumberId(t.sumber); setSetelan(s); setSembunyi([]); setTebalInduk(true);
-    setTimpaan(undefined); setGayaBaris(undefined);
+    setTimpaan(undefined); setGayaBaris(undefined); setTemplatAktif(t);
     const k2 = t.sumberKedua
       ? { ...t.sumberKedua, setelan: DAFTAR_SUMBER[t.sumberKedua.sumber].setelan({ ...t.sumberKedua.setelan, tahun: tahunDokumen }, tahunDokumen) }
       : null;
     setKedua(k2); setHasil2(null);
     // Templat berkepala bertingkat (Tahap B): judul kelompok di baris 1, judul kolom di baris 2.
-    const kelompok = t.kelompokUntuk ? t.kelompokUntuk(s, tahunDokumen) : t.kelompok;
-    const { kepala: kp, letak: lt } = kepalaBertingkat(t.kolom.map(k => k.judul), kelompok);
-    setBentuk({
-      kolom: t.kolom.map(k => ({ nama: k.judul, taut: k.taut, align: k.align, asal: null })),
-      kepala: kp, letak: lt,
-    });
+    setBentuk(bentukTemplat(t, s));
     setJudulTemplat(judul);
     if (tarikUlang) void tarik(t.sumber, s, k2);
   }
@@ -272,6 +278,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
 
   const ubahKolom = (i: number, f: (k: KolomForm) => KolomForm) => setBentuk(b => ({ ...b, kolom: b.kolom.map((k, j) => (j === i ? f(k) : k)) }));
   function pilihIsi(i: number, nilai: string) {
+    setTemplatAktif(null);
     setBentuk(b => {
       const k = b.kolom[i];
       const judul = judulKolom(b, i);
@@ -414,6 +421,13 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const sembunyiSet = new Set(sembunyi);
   function setS(kunci: string, nilai: unknown) {
     const s = { ...setelan, [kunci]: nilai };
+    if (templatAktif?.kolomUntuk && (kunci === 'multiTahun' || kunci === 'tahun')) {
+      const sBaru = DAFTAR_SUMBER[sumberId].setelan(s, tahunDokumen);
+      setSetelan(sBaru);
+      setBentuk(bentukTemplat(templatAktif, sBaru));
+      setSembunyi([]); setTimpaan(undefined); setGayaBaris(undefined);
+      return;
+    }
     setSetelan(s);
     setBentuk(b => ikutSetelan(b, sumber.kolom(setelan), sumber.kolom(s)));
   }

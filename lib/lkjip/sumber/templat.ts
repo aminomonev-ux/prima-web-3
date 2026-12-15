@@ -13,6 +13,8 @@ export interface TemplatTabel {
   sumber:     IdSumber;
   setelan:    Record<string, unknown>;
   kolom:      KolomTemplat[];
+  /** Kolom yang mengikuti setelan (mis. jumlah tahun Tabel 16). */
+  kolomUntuk?: (setelan: Record<string, unknown>, tahunDokumen: number) => KolomTemplat[];
   /** Kepala bertingkat (konsep tabel-excel Tahap B): judul kelompok di atas kolom `dari..sampai`. */
   kelompok?:  { judul: string; dari: number; sampai: number }[];
   /** Kepala kelompok yang bergantung setelan (mis. nama tahun pada Tabel 16). */
@@ -113,6 +115,19 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
       { judul: 'Realisasi', align: 'right', taut: sumber('y2:akhir') },
       { judul: 'Capaian (%)', align: 'right', taut: sumber('y2:capaian') },
     ],
+    kolomUntuk: s => {
+      const daftar = Array.isArray(s.tahunList) ? (s.tahunList as number[]).slice(0, 3) : [];
+      const jumlah = Math.max(2, Math.min(3, daftar.length || 3));
+      return [
+        { judul: 'Tujuan/Sasaran', align: 'left', taut: sumber('sasaran', { gabungSama: true }) },
+        { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+        ...Array.from({ length: jumlah }, (_, i) => [
+          { judul: 'Target', align: 'right' as const, taut: sumber(`y${i}:tahunan`) },
+          { judul: 'Realisasi', align: 'right' as const, taut: sumber(`y${i}:akhir`) },
+          { judul: 'Capaian (%)', align: 'right' as const, taut: sumber(`y${i}:capaian`) },
+        ]).flat(),
+      ];
+    },
     kelompokUntuk: s => {
       const daftar = Array.isArray(s.tahunList) ? (s.tahunList as number[]) : [];
       return daftar.slice(0, 3).map((y, i) => ({ judul: `Tahun ${y}`, dari: 2 + i * 3, sampai: 4 + i * 3 }));
@@ -123,7 +138,7 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
     label: 'Tabel 17 · Tingkat Kemajuan',
     keterangan: 'Tujuan/Sasaran · indikator · capaian · target akhir · tingkat kemajuan (isian tangan)',
     sumber: 'renaksi-cetak',
-    setelan: { mode: 'flat', levels: { tujuan: false, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } },
+    setelan: { mode: 'flat', levels: { tujuan: true, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } },
     kolom: [
       { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomorTingkat' } } },
       { judul: 'Tujuan/Sasaran', align: 'left', taut: sumber('sasaran', { gabungSama: true }) },

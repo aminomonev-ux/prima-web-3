@@ -139,6 +139,20 @@ console.log('\nD. Tahap 3 — nomor bertingkat & multi-tahun')
   const b = bangunBadan(sumber, resep([{ isi: { jenis: 'nomorTingkat' } }, { isi: { jenis: 'sumber', kunci: 'uraian' } }]))
   ok('D1 nomor bertingkat mengikuti indent (1, 1.1, 1.2, 2, 2.1)',
     b.rows.map(r => r[0].v).join(',') === '1,1.1,1.2,2,2.1', b.rows.map(r => r[0].v).join(','))
+  const flatJejak: HasilTarik = {
+    kolom: [{ kunci: 'uraian', label: 'Uraian', jenis: 'teks' }],
+    baris: [
+      { kunci: 't1', label: 'Tujuan A', jejak: ['Tujuan A'], sel: { uraian: 'Tujuan A' } },
+      { kunci: 's1', label: 'Sasaran A1', jejak: ['Tujuan A', 'Sasaran A1'], sel: { uraian: 'Sasaran A1' } },
+      { kunci: 's2', label: 'Sasaran A2', jejak: ['Tujuan A', 'Sasaran A2'], sel: { uraian: 'Sasaran A2' } },
+      { kunci: 't2', label: 'Tujuan B', jejak: ['Tujuan B'], sel: { uraian: 'Tujuan B' } },
+      { kunci: 's3', label: 'Sasaran B1', jejak: ['Tujuan B', 'Sasaran B1'], sel: { uraian: 'Sasaran B1' } },
+    ],
+    catatan: [], ringkas: 'flat uji',
+  }
+  const bFlat = bangunBadan(flatJejak, resep([{ isi: { jenis: 'nomorTingkat' } }, { isi: { jenis: 'sumber', kunci: 'uraian' } }]))
+  ok('D1b nomor bertingkat flat memakai jalur entitas (1, 1.1, 1.2, 2, 2.1)',
+    bFlat.rows.map(r => r[0].v).join(',') === '1,1.1,1.2,2,2.1', bFlat.rows.map(r => r[0].v).join(','))
 
   const s3 = setelanRenaksiCetak({ tahun: 2027, multiTahun: 3 }, 2027)
   ok('D2 setelan multi-tahun menghasilkan 3 tahun berurutan', JSON.stringify(s3.tahunList) === JSON.stringify([2026, 2027, 2028]), JSON.stringify(s3.tahunList))
@@ -154,6 +168,19 @@ console.log('\nD. Tahap 3 — nomor bertingkat & multi-tahun')
   ok('D5 templat Tabel 16 tiga tahun + kepala kelompok dinamis', t16.kolom.length === 11
     && t16.kolom.some(k => k.taut.isi.jenis === 'sumber' && k.taut.isi.kunci === 'y2:capaian')
     && t16.kelompokUntuk?.(s3 as unknown as Record<string, unknown>, 2027).map(g => g.judul).join('|') === 'Tahun 2026|Tahun 2027|Tahun 2028')
+  const s2 = setelanRenaksiCetak({ tahun: 2027, multiTahun: 2 }, 2027)
+  const kolom2 = t16.kolomUntuk?.(s2 as unknown as Record<string, unknown>, 2027) ?? []
+  ok('D5b templat Tabel 16 mengikuti 2 tahun (8 kolom, tanpa y2)', kolom2.length === 8
+    && !kolom2.some(k => k.taut.isi.jenis === 'sumber' && k.taut.isi.kunci.startsWith('y2:'))
+    && t16.kelompokUntuk?.(s2 as unknown as Record<string, unknown>, 2027).map(g => g.judul).join('|') === 'Tahun 2026|Tahun 2027',
+    kolom2.map(k => k.judul).join('|'))
+  const setelanUi = kode('app/(dashboard)/lkjip/[id]/SetelanSumber.tsx')
+  const modalUi = kode('app/(dashboard)/lkjip/[id]/TautanModal.tsx')
+  ok('D5c Setelan Sumber Renaksi menyediakan pilihan 2 atau 3 tahun',
+    setelanUi.includes("onUbah('multiTahun'") && setelanUi.includes('<option value="2">2 tahun</option>')
+    && setelanUi.includes('<option value="3">3 tahun</option>') && setelanUi.includes('Jumlah tahun tabel'))
+  ok('D5d modal membangun ulang kolom templat dinamis saat jumlah tahun berubah',
+    modalUi.includes('templatAktif?.kolomUntuk') && modalUi.includes('setBentuk(bentukTemplat(templatAktif, sBaru))'))
 
   // Tarikan multi-tahun: nilai tiap tahun dicocokkan per identitas baris.
   const dasar: Omit<RaRow, 'id' | 'tahun' | 'level' | 'program' | 'indikator'> = {
@@ -179,6 +206,36 @@ console.log('\nD. Tahap 3 — nomor bertingkat & multi-tahun')
     && sel['y2:tahunan'] === 300 && sel['y0:akhir'] === 50 && sel['y2:akhir'] === 120, JSON.stringify(sel))
   ok('D7 capaian tiap tahun ikut tahunnya masing-masing', sel['y0:capaian'] === 50 && sel['y1:capaian'] === 50 && sel['y2:capaian'] === 40,
     [sel['y0:capaian'], sel['y1:capaian'], sel['y2:capaian']].join('/'))
+
+  // Templat flat Tabel 15/20: satu Tujuan, dua Sasaran → nomor 1, 1.1, 1.2 lewat jalur Renaksi.
+  const tujuanRa: RaRow = { ...dasar, id: 1, tahun: 2027, level: 'tujuan', program: 'Tujuan Uji', sasaran: null, indikator: 'Indeks Tujuan', target_tahunan: 100, q4_realisasi: 100 }
+  const sasaranA: RaRow = { ...dasar, id: 2, tahun: 2027, level: 'sasaran', program: 'Sasaran A', tujuan: 'Tujuan Uji', indikator: 'IK A', target_tahunan: 100, q4_realisasi: 80 }
+  const sasaranB: RaRow = { ...dasar, id: 3, tahun: 2027, level: 'sasaran', program: 'Sasaran B', tujuan: 'Tujuan Uji', indikator: 'IK B', target_tahunan: 100, q4_realisasi: 70 }
+  const flatRa = await tarikRenaksiCetak(setelanRenaksiCetak({ tahun: 2027, mode: 'flat', levels: { tujuan: true, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } }, 2027),
+    async url => {
+      const lv = /level=([a-z-]+)/.exec(url)?.[1]
+      return { ok: true as const, data: lv === 'tujuan' ? [tujuanRa] : lv === 'sasaran' ? [sasaranA, sasaranB] : [] }
+    })
+  const t15 = DAFTAR_TEMPLAT.find(t => t.id === 'tabel-15-perbandingan-target')!
+  const bFlatRa = bangunBadan(flatRa, resep(t15.kolom.map(k => k.taut)))
+  ok('D8 tarik Renaksi flat memberi jejak & nomor bertingkat Tujuan/Sasaran (1, 1.1, 1.2)',
+    flatRa.baris.every(b => (b.jejak?.length ?? 0) > 0) && bFlatRa.rows.map(r => r[0].v).join(',') === '1,1.1,1.2',
+    bFlatRa.rows.map(r => r[0].v).join(','))
+  const tujuanRa2: RaRow = { ...dasar, id: 4, tahun: 2027, level: 'tujuan', program: 'Tujuan Z', sasaran: null, indikator: 'Indeks Tujuan 2', target_tahunan: 100, q4_realisasi: 90 }
+  const sasaranA2: RaRow = { ...dasar, id: 5, tahun: 2027, level: 'sasaran', program: 'Sasaran A2', tujuan: 'Tujuan Z', indikator: 'IK A2', target_tahunan: 100, q4_realisasi: 60 }
+  const flatRa2 = await tarikRenaksiCetak(setelanRenaksiCetak({ tahun: 2027, mode: 'flat', levels: { tujuan: true, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } }, 2027),
+    async url => {
+      const lv = /level=([a-z-]+)/.exec(url)?.[1]
+      return { ok: true as const, data: lv === 'tujuan' ? [tujuanRa2, tujuanRa] : lv === 'sasaran' ? [sasaranA2, sasaranB, sasaranA] : [] }
+    })
+  const bFlatRa2 = bangunBadan(flatRa2, resep(t15.kolom.map(k => k.taut)))
+  ok('D8b flat mengelompokkan anak di bawah induknya (urutan 1, 1.1, 2, 2.1)',
+    flatRa2.baris.map(b => b.jejak?.join('/')).join('|') === 'Tujuan Uji|Tujuan Uji/Sasaran A|Tujuan Uji/Sasaran B|Tujuan Z|Tujuan Z/Sasaran A2'
+    && bFlatRa2.rows.map(r => r[0].v).join(',') === '1,1.1,1.2,2,2.1',
+    bFlatRa2.rows.map(r => r[0].v).join(','))
+  ok('D9 Tabel 17 memakai Tujuan+Sasaran agar nomor bertingkat punya induk',
+    DAFTAR_TEMPLAT.find(t => t.id === 'tabel-17-tingkat-kemajuan')!.setelan.levels !== undefined
+    && (DAFTAR_TEMPLAT.find(t => t.id === 'tabel-17-tingkat-kemajuan')!.setelan.levels as Record<string, boolean>).tujuan === true)
 }
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
