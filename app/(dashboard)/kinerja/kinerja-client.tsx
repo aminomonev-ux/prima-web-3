@@ -321,7 +321,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=subkegiatan`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=sumber_anggaran`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=uraian_ssk`),
-      fetchJson<unknown>(`/api/kinerja/master/indikator-renaksi?tahun=${tahun}`),
+      fetchJson<unknown>(`/api/kinerja/master/indikator-renaksi?tahun=${tahun}&semua=1`),
     ]);
     const progRows = pickRows<MasterRow>(prog);
     const kegRows  = pickRows<MasterRow>(keg);

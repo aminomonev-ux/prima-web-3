@@ -101,6 +101,16 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               </select>
             </label>
           )}
+          {(setelan.kelompok ?? 'hierarki') === 'indikator' && (
+            <div className="lk-taut-cek">Rollup angka
+              <span>
+                <label className="lk-taut-inline">
+                  <input type="checkbox" checked={setelan.gulung === true} onChange={e => onUbah('gulung', e.target.checked)} />
+                  Gulung ke indikator induk (semua level, angka inklusif)
+                </label>
+              </span>
+            </div>
+          )}
           {([['fProgram', 'Program', 'program'], ['fKegiatan', 'Kegiatan', 'kegiatan'], ['fSubKegiatan', 'Sub Kegiatan', 'subKegiatan']] as const).map(([f, label, pilihan]) => {
             const daftar = hasil?.pilihan?.[pilihan] ?? [];
             const dipilih: string[] = Array.isArray(setelan[f])

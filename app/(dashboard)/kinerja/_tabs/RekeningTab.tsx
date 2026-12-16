@@ -27,7 +27,7 @@ import LencanaRenaksi from '@/components/renaksi/LencanaRenaksi';
 import { namaBertanda, tandaRantai } from '@/lib/kinerja/asal-renaksi';
 import type { BarisRekening } from '@/lib/kinerja/gabung-rekening';
 import { cocokInduk, namaUnik } from '@/lib/kinerja/master-nama';
-import { penandaUntukUraianSsk, indikatorUntukJalur } from '@/lib/kinerja/indikator-renaksi';
+import { penandaUntukUraianSsk, opsiIndikatorMaster, labelOpsiIndikator } from '@/lib/kinerja/indikator-renaksi';
 import type { MasterRow } from '../_types';
 import { kalimatJalarRekening, type RingkasJalarRekening } from '@/lib/kinerja/rekening-menjalar';
 import { adaJalaran, jumlahJalaran } from '@/lib/kinerja/master-ubah';
@@ -104,9 +104,12 @@ export default function RekeningTab({
   const opsiKegiatan  = namaUnik(barisKegiatan);
   const opsiSub       = namaUnik(barisSub);
   const opsiUraianSsk = namaUnik(masterOpts.sskRows.filter(r => cocokInduk(r, induk)));
-  const opsiIndikatorUbah = ubahInd
-    ? indikatorUntukJalur(daftarIndikator, { program: ubahInd.program_ref, kegiatan: ubahInd.kegiatan_ref, subkegiatan: ubahInd.subkegiatan_ref })
-    : [];
+  const pilihanIndikatorUbah = ubahInd
+    ? opsiIndikatorMaster(daftarIndikator,
+        { program: ubahInd.program_ref, kegiatan: ubahInd.kegiatan_ref, subkegiatan: ubahInd.subkegiatan_ref },
+        ubahInd.renaksi_indikator_id ?? null)
+    : { opsi: [], pesan: null };
+  const opsiIndikatorUbah = pilihanIndikatorUbah.opsi;
   // Tanda "Renaksi" diturunkan dari Master, tidak disimpan di rekening (konsep renaksi-terhubung §5.2).
   const bertandaProgram  = namaBertanda(masterOpts.programRows);
   const bertandaKegiatan = namaBertanda(barisKegiatan);
@@ -443,9 +446,12 @@ export default function RekeningTab({
             <label style={lblStyle}>Indikator</label>
             <select value={indikatorPilih} onChange={e => setIndikatorPilih(e.target.value)} style={{ ...selStyle, marginBottom:'14px' }}>
               <option value="">— Tanpa indikator —</option>
-              {opsiIndikatorUbah.map(x => <option key={x.id} value={x.id}>{x.indikator}</option>)}
+              {opsiIndikatorUbah.map(x => <option key={x.id} value={x.id}>{labelOpsiIndikator(x)}</option>)}
             </select>
             {opsiIndikatorUbah.length === 0 && <div style={{ fontSize:'11px', color:cTextSub, marginBottom:'10px' }}>Belum ada indikator Renaksi di bawah jalur uraian SSK ini.</div>}
+            {opsiIndikatorUbah.length > 0 && pilihanIndikatorUbah.pesan && (
+              <div style={{ fontSize:'11px', color:cTextSub, marginBottom:'10px' }}>{pilihanIndikatorUbah.pesan}</div>
+            )}
             <div style={{ display:'flex', justifyContent:'flex-end', gap:'8px' }}>
               <PrimaButton variant="ghost" onClick={() => setUbahInd(null)} disabled={simpanInd}>Batal</PrimaButton>
               <PrimaButton menulis variant="success" onClick={simpanUbahIndikator} disabled={simpanInd}>{simpanInd ? 'Menyimpan…' : 'Simpan'}</PrimaButton>

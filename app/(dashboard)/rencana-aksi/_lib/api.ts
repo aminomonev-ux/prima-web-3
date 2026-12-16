@@ -337,6 +337,25 @@ export async function apiRabSaranRekening(cari: string, signal?: AbortSignal): P
 // T4: kode 4-digit acaknya diperiksa di browser dan berhenti di sana — dulu ikut
 // dikirim BESERTA kunci jawabannya, jadi server cuma membandingkan dua nilai dari
 // pengirim yang sama. Yang naik ke server sekarang konstanta yang dikenali skema.
+// ─── Tautan Induk (Tahap 1 rollup indikator) ─────────────────────────────────
+
+export async function apiTautanInduk(tahun: number, signal?: AbortSignal): Promise<import('@/lib/renaksi/tautan-induk').BarisTautanInduk[]> {
+  const r = await fetch(`/api/rencana-aksi/tautan-induk?tahun=${tahun}`, { cache: 'no-store', signal });
+  const body = await jsonOrThrow<{ ok: true; rows: import('@/lib/renaksi/tautan-induk').BarisTautanInduk[] }>(r);
+  return body.rows;
+}
+
+export async function apiSimpanTautanInduk(
+  tahun: number, items: { id: number; induk_indikator_id: number | null }[],
+): Promise<{ diubah: number; dilewati: number }> {
+  const r = await fetch('/api/rencana-aksi/tautan-induk', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tahun, items }),
+  });
+  const body = await jsonOrThrow<{ ok: true; diubah: number; dilewati: number }>(r);
+  return { diubah: body.diubah, dilewati: body.dilewati };
+}
+
 export async function apiResetRealisasi(id: number): Promise<void> {
   const r = await fetch('/api/rencana-aksi', {
     method: 'PATCH',

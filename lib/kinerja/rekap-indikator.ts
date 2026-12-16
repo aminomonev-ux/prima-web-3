@@ -1,5 +1,6 @@
 // lib/kinerja/rekap-indikator.ts — kelompok Rekap/Laporan E-Anggaran per indikator Renaksi (§10.3).
 // PURE: tidak menyentuh DB; memakai bahan Rekap yang sama dengan layar.
+// Tahap 3 rollup: baris indikator inklusif (induk = langsung + anak tertaut), total = Rekap Semua.
 
 import type { RealRow } from '@/app/(dashboard)/kinerja/_types';
 import type { ItemSskAktif, LaporanYatim } from './rekap';
@@ -7,6 +8,9 @@ import { kumpulkanItem } from './rekap';
 import {
   penandaUntukUraianSsk, type IndikatorRenaksi, type MasterSskRingkas,
 } from './indikator-renaksi';
+import {
+  rollupIndikator, type BarisIndikatorRollup, type BelumTertautRollup, type TautanTidakSahRollup,
+} from '@/lib/renaksi/rollup-indikator';
 
 export interface BarisRekapIndikator {
   id: number;
@@ -19,6 +23,8 @@ export interface BarisRekapIndikator {
   realKeu: number;
   pctKeu: number;
   sisa: number;
+  /** Angka langsung yang menempel di indikator ini (tanpa anak) — untuk audit, tidak dijumlahkan ke total. */
+  langsung?: { pagu: number; realKeu: number };
 }
 
 export interface HasilRekapIndikator {
@@ -26,6 +32,10 @@ export interface HasilRekapIndikator {
   total: { pagu: number; realKeu: number; pctKeu: number; sisa: number };
   /** Item SSK yang uraian SSK-nya belum bertanda indikator / indikatornya tidak ditemukan. */
   tanpaPenanda: { jumlahItem: number; pagu: number; realKeu: number };
+  /** Anak belum tertaut di entitas berindikator banyak (tidak dibagi, tetap masuk total entitas). */
+  belumTertaut: BelumTertautRollup[];
+  /** Tautan `induk_indikator_id` yang beda level/entitas — diabaikan rollup. */
+  tautanTidakSah: TautanTidakSahRollup[];
   /** Sama dengan `HitungRekap.tanpaRealisasi`: belum ada realisasi di semua item, bukan hanya yang bertanda. */
   tanpaRealisasi: boolean;
   /** Realisasi tanpa jangkar SSK — dibawa agar catatan sumber LKJIP tetap sama dengan Rekap biasa. */
@@ -34,17 +44,37 @@ export interface HasilRekapIndikator {
 
 const bulat2 = (n: number) => Math.round(n * 100) / 100;
 
+function barisHasil(
+  id: number, indikator: string, level: string,
+  program: string | null, kegiatan: string | null, subKegiatan: string | null,
+  pagu: number, realKeu: number, langsung?: { pagu: number; realKeu: number },
+): BarisRekapIndikator {
+  return {
+    id, indikator, level, program, kegiatan, subKegiatan,
+    pagu, realKeu,
+    pctKeu: pagu > 0 ? bulat2((realKeu / pagu) * 100) : 0,
+    sisa: pagu - realKeu,
+    ...(langsung ? { langsung } : {}),
+  };
+}
+
 export function hitungRekapIndikator(params: {
   items: readonly ItemSskAktif[];
   rows: readonly RealRow[];
   sdBulan: number;
   sskRows: readonly MasterSskRingkas[];
   daftarIndikator: readonly IndikatorRenaksi[];
+  /**
+   * true (bawaan) = rollup semua level & angka inklusif, total = Rekap Semua.
+   * false = perilaku lama hanya indikator bertanda langsung (dokumen LKJIP lama).
+   */
+  gulung?: boolean;
 }): HasilRekapIndikator {
-  const { items, rows, sdBulan, sskRows, daftarIndikator } = params;
+  const { items, rows, sdBulan, sskRows, daftarIndikator, gulung = true } = params;
   const hasil = kumpulkanItem([...rows], [...items], sdBulan);
-  const peta = new Map<number, { indikator: string; level: string; program: string | null; kegiatan: string | null; subKegiatan: string | null; pagu: number; realKeu: number }>();
   const tanpaPenanda = { jumlahItem: 0, pagu: 0, realKeu: 0 };
+  const langsung = new Map<number, { pagu: number; realKeu: number }>();
+  const labelLangsung = new Map<number, string>();
 
   for (const it of hasil.items) {
     const penanda = penandaUntukUraianSsk(sskRows, daftarIndikator, {
@@ -56,45 +86,71 @@ export function hitungRekapIndikator(params: {
       tanpaPenanda.realKeu += it.realKeu;
       continue;
     }
-    const ind = daftarIndikator.find(x => x.id === penanda.id);
-    const a = peta.get(penanda.id) ?? {
-      indikator: ind?.indikator ?? penanda.label,
-      level: ind?.level ?? '-',
-      program: ind?.program ?? null,
-      kegiatan: ind?.kegiatan ?? null,
-      subKegiatan: ind?.sub_kegiatan ?? null,
-      pagu: 0,
-      realKeu: 0,
-    };
+    const a = langsung.get(penanda.id) ?? { pagu: 0, realKeu: 0 };
     a.pagu += it.pagu;
     a.realKeu += it.realKeu;
-    peta.set(penanda.id, a);
+    langsung.set(penanda.id, a);
+    labelLangsung.set(penanda.id, penanda.label);
   }
 
   const urutDaftar = new Map(daftarIndikator.map((x, i) => [x.id, i]));
-  const baris: BarisRekapIndikator[] = [...peta.entries()]
-    .sort(([a], [b]) => (urutDaftar.get(a) ?? Number.MAX_SAFE_INTEGER) - (urutDaftar.get(b) ?? Number.MAX_SAFE_INTEGER) || a - b)
-    .map(([id, a]) => ({
-      id,
-      indikator: a.indikator,
-      level: a.level,
-      program: a.program,
-      kegiatan: a.kegiatan,
-      subKegiatan: a.subKegiatan,
-      pagu: a.pagu,
-      realKeu: a.realKeu,
-      pctKeu: a.pagu > 0 ? bulat2((a.realKeu / a.pagu) * 100) : 0,
-      sisa: a.pagu - a.realKeu,
-    }));
-
-  const total = {
-    pagu: baris.reduce((n, b) => n + b.pagu, 0),
-    realKeu: baris.reduce((n, b) => n + b.realKeu, 0),
-    pctKeu: 0,
-    sisa: 0,
+  const olehId = new Map(daftarIndikator.map(x => [x.id, x]));
+  const totalSemua = {
+    pagu: hasil.items.reduce((n, it) => n + it.pagu, 0),
+    realKeu: hasil.items.reduce((n, it) => n + it.realKeu, 0),
   };
-  total.pctKeu = total.pagu > 0 ? bulat2((total.realKeu / total.pagu) * 100) : 0;
-  total.sisa = total.pagu - total.realKeu;
+  const totalDari = (pagu: number, realKeu: number) => ({
+    pagu, realKeu,
+    pctKeu: pagu > 0 ? bulat2((realKeu / pagu) * 100) : 0,
+    sisa: pagu - realKeu,
+  });
 
-  return { baris, total, tanpaPenanda, tanpaRealisasi: hasil.items.every(i => i.realKeu === 0), yatim: hasil.yatim };
+  if (!gulung) {
+    const baris = [...langsung.entries()]
+      .sort(([a], [b]) => (urutDaftar.get(a) ?? Number.MAX_SAFE_INTEGER) - (urutDaftar.get(b) ?? Number.MAX_SAFE_INTEGER) || a - b)
+      .map(([id, a]) => {
+        const ind = olehId.get(id);
+        return barisHasil(id, ind?.indikator ?? labelLangsung.get(id) ?? 'Indikator tidak ditemukan',
+          ind?.level ?? '-', ind?.program ?? null, ind?.kegiatan ?? null, ind?.sub_kegiatan ?? null,
+          a.pagu, a.realKeu);
+      });
+    const jumlah = baris.reduce((n, b) => ({ pagu: n.pagu + b.pagu, realKeu: n.realKeu + b.realKeu }), { pagu: 0, realKeu: 0 });
+    return {
+      baris, total: totalDari(jumlah.pagu, jumlah.realKeu), tanpaPenanda,
+      belumTertaut: [], tautanTidakSah: [], tanpaRealisasi: hasil.items.every(i => i.realKeu === 0), yatim: hasil.yatim,
+    };
+  }
+
+  const rowsRollup: BarisIndikatorRollup[] = daftarIndikator.map(x => ({
+    id: x.id,
+    level: x.level,
+    program: x.program ?? '',
+    kegiatan: x.kegiatan ?? null,
+    sub_kegiatan: x.sub_kegiatan ?? null,
+    tujuan: x.tujuan ?? null,
+    sasaran: x.sasaran ?? null,
+    indikator: x.indikator,
+    induk_indikator_id: x.induk_indikator_id ?? null,
+  }));
+  const roll = rollupIndikator(rowsRollup, langsung);
+
+  const baris: BarisRekapIndikator[] = [...roll.baris.entries()]
+    .filter(([id, a]) => langsung.has(id) || a.pagu !== 0 || a.realKeu !== 0)
+    .sort(([a], [b]) => (urutDaftar.get(a) ?? Number.MAX_SAFE_INTEGER) - (urutDaftar.get(b) ?? Number.MAX_SAFE_INTEGER) || a - b)
+    .map(([id, a]) => {
+      const ind = olehId.get(id);
+      return barisHasil(id, ind?.indikator ?? labelLangsung.get(id) ?? 'Indikator tidak ditemukan',
+        ind?.level ?? '-', ind?.program ?? null, ind?.kegiatan ?? null, ind?.sub_kegiatan ?? null,
+        a.pagu, a.realKeu, langsung.get(id) ?? { pagu: 0, realKeu: 0 });
+    });
+
+  return {
+    baris,
+    total: totalDari(totalSemua.pagu, totalSemua.realKeu),
+    tanpaPenanda,
+    belumTertaut: roll.belumTertaut,
+    tautanTidakSah: roll.tautanTidakSah,
+    tanpaRealisasi: hasil.items.every(i => i.realKeu === 0),
+    yatim: hasil.yatim,
+  };
 }

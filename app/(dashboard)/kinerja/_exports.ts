@@ -364,11 +364,20 @@ function catatanIndikator(params: IndikatorExportParams,
   const belumBertanda = hasil.tanpaPenanda.jumlahItem > 0
     ? `Catatan: ${hasil.tanpaPenanda.jumlahItem} item SSK (pagu ${fmtRp(hasil.tanpaPenanda.pagu)}, realisasi ${fmtRp(hasil.tanpaPenanda.realKeu)}) belum bertanda indikator Renaksi dan tidak ikut dikelompokkan.`
     : null;
+  const belumTertaut = hasil.belumTertaut.length > 0
+    ? `Catatan: ${hasil.belumTertaut.length} entitas menahan angka belum tertaut ke indikator induk (pagu ${fmtRp(hasil.belumTertaut.reduce((n, b) => n + b.pagu, 0))}, realisasi ${fmtRp(hasil.belumTertaut.reduce((n, b) => n + b.realKeu, 0))}) — tidak dibagi ke indikator berindikator banyak, tetapi tetap masuk total entitas.`
+    : null;
+  const tautanSalah = hasil.tautanTidakSah.length > 0
+    ? `Catatan: ${hasil.tautanTidakSah.length} tautan induk indikator tidak sah (beda level/entitas) dan diabaikan saat rollup.`
+    : null;
   return [
     catatanDinolkan(sumberDinolkan),
     versi ? catatanTanpaVersi(versi.versiRekap, versi.pilihanVersi) : null,
     catatanTanpaRealisasi(hasil.tanpaRealisasi, namaBulan, tahun),
     belumBertanda,
+    belumTertaut,
+    tautanSalah,
+    'Angka indikator induk sudah termasuk indikator anak; JUMLAH diambil dari total Rekap Semua, bukan penjumlahan baris tampil.',
   ].filter((c): c is string => c !== null);
 }
 

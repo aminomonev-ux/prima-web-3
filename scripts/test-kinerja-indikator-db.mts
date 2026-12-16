@@ -28,6 +28,7 @@ if (c) {
     await k.query('DELETE FROM kinerja_master WHERE tahun = ?', [TAHUN]);
     await k.query('DELETE FROM rencana_aksi WHERE tahun = ?', [Number(TAHUN)]);
     await k.query('DELETE FROM blud_locks WHERE entity = ? AND key_id = ?', ['kinerja_master', TAHUN]);
+    await k.query('DELETE FROM blud_locks WHERE entity = ? AND key_id = ?', ['RA_TAHUN', TAHUN]);
   };
   await bersih();
   try {
@@ -43,7 +44,7 @@ if (c) {
       ) as [{ insertId: number }, unknown];
       return r.insertId;
     };
-    await insRenaksi('program', 'Program A', null, null, 'Indikator Program A');
+    const indProgA = await insRenaksi('program', 'Program A', null, null, 'Indikator Program A');
     const indKegA1 = await insRenaksi('kegiatan', 'Program A', 'Kegiatan A1', null, 'Indikator Kegiatan A1');
     const indSubA1 = await insRenaksi('sub-kegiatan', 'Program A', 'Kegiatan A1', 'Sub A1', 'Indikator Sub A1');
     const indProgB = await insRenaksi('program', 'Program B', null, null, 'Indikator Program B');
@@ -83,10 +84,19 @@ if (c) {
     ok('D5 penanda valid tersimpan: indikator_ke = id, dari = null, tidak dibersihkan',
       h1.indikator_ke === indSubA1 && h1.indikator_dari === null && h1.indikator_dibersihkan === false, JSON.stringify(h1));
     ok('D6 DB menyimpan renaksi_indikator_id', await n('SELECT COUNT(*) AS n FROM kinerja_master WHERE id = ? AND renaksi_indikator_id = ?', [uraianA1, indSubA1]) === 1);
-    const hDry = await MU.ubahMasterMenjalar(uraianA1, { ...jalurA, renaksi_indikator_id: indKegA1 }, { userId, dry: true, gabung: false });
-    ok('D7 pratinjau ganti ke indikator kegiatan: dari=subA1, ke=kegA1, tidak menulis',
-      hDry.indikator_dari === indSubA1 && hDry.indikator_ke === indKegA1
-      && await n('SELECT COUNT(*) AS n FROM kinerja_master WHERE id = ? AND renaksi_indikator_id = ?', [uraianA1, indSubA1]) === 1);
+    // Tahap 2 rollup: tanda baru non-sub-kegiatan ditolak bila sub kegiatan punya indikator.
+    const e7 = await tolak(() => MU.ubahMasterMenjalar(uraianA1, { ...jalurA, renaksi_indikator_id: indKegA1 }, { userId, dry: true, gabung: false }));
+    ok('D7 ubah tag ke indikator kegiatan ditolak saat sub kegiatan punya indikator',
+      e7 instanceof MU.KinerjaMasterTolakError && await n('SELECT COUNT(*) AS n FROM kinerja_master WHERE id = ? AND renaksi_indikator_id = ?', [uraianA1, indSubA1]) === 1);
+    // Tag lama level atas yang tidak diubah tetap diterima saat edit kolom lain.
+    await k.query('UPDATE kinerja_master SET renaksi_indikator_id = ? WHERE id = ?', [indProgA, uraianA1]);
+    const hLama = await MU.ubahMasterMenjalar(uraianA1, {
+      ...jalurA, nama: 'Uraian A1 (lama)', renaksi_indikator_id: indProgA,
+    }, { userId, dry: true, gabung: false });
+    ok('D7b tag lama level Program tetap diterima selama tidak diubah & jalurnya sama',
+      hLama.indikator_ke === indProgA && hLama.indikator_dari === indProgA && hLama.indikator_dibersihkan === false,
+      JSON.stringify(hLama));
+    await k.query('UPDATE kinerja_master SET renaksi_indikator_id = ? WHERE id = ?', [indSubA1, uraianA1]);
 
     // 4) Pindah induk ke Program B: penanda lama (Sub A1) tidak cocok → dikosongkan + dilaporkan.
     const h2 = await MU.ubahMasterMenjalar(uraianA1, {
@@ -102,7 +112,7 @@ if (c) {
     await insMaster('kegiatan', 'Kegiatan C1', 'Program C', null, null);
     await insMaster('subkegiatan', 'Sub C1', 'Program C', 'Kegiatan C1', null);
     const uraianC1 = await insMaster('uraian_ssk', 'Uraian C1', 'Program C', 'Kegiatan C1', 'Sub C1');
-    const indProgC = await insRenaksi('program', 'Program C', null, null, 'Indikator Tunggal C');
+    const indSubC1 = await insRenaksi('sub-kegiatan', 'Program C', 'Kegiatan C1', 'Sub C1', 'Indikator Sub Tunggal C');
     // Program D punya dua indikator → barisnya TIDAK boleh diisi default (orang memilih sendiri).
     await insMaster('program', 'Program D', null, null, null);
     await insMaster('kegiatan', 'Kegiatan D1', 'Program D', null, null);
@@ -112,14 +122,23 @@ if (c) {
     await insRenaksi('kegiatan', 'Program D', 'Kegiatan D1', null, 'Indikator Kegiatan D1');
     const DB = await import('../lib/data/db');
     const diisi = await DK.isiDefaultIndikatorRenaksi(DB.sql, TAHUN);
-    ok('D10 default mengisi baris berindikator tunggal (Program C)',
-      diisi >= 1 && await n('SELECT COUNT(*) AS n FROM kinerja_master WHERE id = ? AND renaksi_indikator_id = ?', [uraianC1, indProgC]) === 1, String(diisi));
+    ok('D10 default mengisi baris berindikator sub kegiatan tunggal (Sub C1)',
+      diisi >= 1 && await n('SELECT COUNT(*) AS n FROM kinerja_master WHERE id = ? AND renaksi_indikator_id = ?', [uraianC1, indSubC1]) === 1, String(diisi));
     ok('D11 baris bercabang (Program D, 2 indikator) dibiarkan kosong',
       await n('SELECT COUNT(*) AS n FROM kinerja_master WHERE id = ? AND renaksi_indikator_id IS NULL', [uraianD1]) === 1);
+
+    // Tahap 1 rollup: simpan borongan Tautan Induk memakai validasi & gembok tahun yang sama.
+    const RA = await import('../lib/data/rencana-aksi');
+    const tTautan = await RA.simpanTautanInduk(Number(TAHUN), [{ id: indSubA1, induk_indikator_id: indKegA1 }], userId);
+    ok('D13 simpanTautanInduk menautkan sub kegiatan ke indikator kegiatan',
+      tTautan.diubah === 1 && await n('SELECT COUNT(*) AS n FROM rencana_aksi WHERE id = ? AND induk_indikator_id = ?', [indSubA1, indKegA1]) === 1);
+    const e13 = await tolak(() => RA.simpanTautanInduk(Number(TAHUN), [{ id: indSubA1, induk_indikator_id: indProgB }], userId));
+    ok('D14 tautan induk beda entitas ditolak & tidak menulis',
+      e13 instanceof RA.RaIndukIndikatorError && await n('SELECT COUNT(*) AS n FROM rencana_aksi WHERE id = ? AND induk_indikator_id = ?', [indSubA1, indKegA1]) === 1);
   } finally {
     await bersih();
     const sisa = await n(`SELECT (SELECT COUNT(*) FROM kinerja_master WHERE tahun = ?) + (SELECT COUNT(*) FROM rencana_aksi WHERE tahun = ?)
-      + (SELECT COUNT(*) FROM blud_locks WHERE entity = 'kinerja_master' AND key_id = ?) AS n`, [TAHUN, Number(TAHUN), TAHUN]);
+      + (SELECT COUNT(*) FROM blud_locks WHERE entity IN ('kinerja_master','RA_TAHUN') AND key_id = ?) AS n`, [TAHUN, Number(TAHUN), TAHUN]);
     ok('D12 kotak pasir 2098 bersih kembali', sisa === 0, String(sisa));
     await k.end();
   }

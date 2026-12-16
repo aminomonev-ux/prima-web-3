@@ -113,17 +113,27 @@ const ANAK: Record<string, BarisPagu['level']> = {
   kegiatan: 'sub-kegiatan', program: 'kegiatan', sasaran: 'program', tujuan: 'sasaran',
 };
 
+/** Kolom minimum untuk kunci entitas/induk — dipakai pagu Renaksi & rollup E-Anggaran. */
+export interface BarisKunciRenaksi {
+  level: BarisPagu['level'];
+  program: string;
+  kegiatan: string | null;
+  sub_kegiatan: string | null;
+  tujuan?: string | null;
+  sasaran?: string | null;
+}
+
 /** Kunci entitas baris ini & kunci entitas induknya — pencocokan nama persis, sama dengan pohon Cetak. */
-function kunciEntitas(r: BarisPagu): string {
+export function kunciEntitasRenaksi(r: BarisKunciRenaksi): string {
   if (r.level === 'kegiatan') return `${r.program}\u0000${r.kegiatan ?? ''}`;
   if (r.level === 'sub-kegiatan') return `${r.program}\u0000${r.kegiatan ?? ''}\u0000${r.sub_kegiatan ?? ''}`;
   return r.program;
 }
-function kunciInduk(r: BarisPagu): string | null {
+export function kunciIndukRenaksi(r: BarisKunciRenaksi): string | null {
   if (r.level === 'sub-kegiatan') return `${r.program}\u0000${r.kegiatan ?? ''}`;
   if (r.level === 'kegiatan') return r.program;
-  if (r.level === 'program') return r.sasaran;
-  if (r.level === 'sasaran') return r.tujuan;
+  if (r.level === 'program') return r.sasaran ?? null;
+  if (r.level === 'sasaran') return r.tujuan ?? null;
   return null;
 }
 
@@ -173,7 +183,7 @@ export function susunPaguRenaksi(rows: readonly BarisPagu[]): SusunanPagu {
   for (const r of rows) {
     const m = perLevel.get(r.level) ?? new Map<string, BarisPagu[]>();
     perLevel.set(r.level, m);
-    const k = kunciEntitas(r);
+    const k = kunciEntitasRenaksi(r);
     m.set(k, [...(m.get(k) ?? []), r]);
   }
 
@@ -192,7 +202,7 @@ export function susunPaguRenaksi(rows: readonly BarisPagu[]): SusunanPagu {
     const anakPerInduk = new Map<string, BarisPagu[]>();
     for (const rs of (perLevel.get(anakLevel) ?? new Map()).values()) {
       for (const r of rs) {
-        const ki = kunciInduk(r);
+        const ki = kunciIndukRenaksi(r);
         if (ki != null) anakPerInduk.set(ki, [...(anakPerInduk.get(ki) ?? []), r]);
       }
     }
@@ -215,7 +225,7 @@ export function susunPaguRenaksi(rows: readonly BarisPagu[]): SusunanPagu {
         milik.set(pemilik, kt);
         if (p) kt.tambahPagu(p);
       }
-      const entitasAnak = new Set(anak.map(c => `${anakLevel}|${kunciEntitas(c)}`));
+      const entitasAnak = new Set(anak.map(c => `${anakLevel}|${kunciEntitasRenaksi(c)}`));
       for (const ke of entitasAnak) { const t = totalEntitas.get(ke); if (t) total.tambahPagu(t.hasil()); }
       totalEntitas.set(`${level}|${k}`, total);
 
@@ -242,7 +252,7 @@ export function paguBaris(r: BarisPagu, rows: readonly BarisPagu[]): Pagu | null
 
 /** Total entitas baris ini & bagian yang belum tertaut ke salah satu indikatornya. */
 export function paguEntitas(r: BarisPagu, rows: readonly BarisPagu[]): { total: Pagu; belumTertaut: Pagu } | null {
-  return susunPaguRenaksi(rows).entitas.get(`${r.level}|${kunciEntitas(r)}`) ?? null;
+  return susunPaguRenaksi(rows).entitas.get(`${r.level}|${kunciEntitasRenaksi(r)}`) ?? null;
 }
 
 export interface PaguBelumTertaut { level: BarisPagu['level']; nama: string; induk: string | null; pagu: Pagu }
@@ -253,7 +263,7 @@ export function daftarBelumTertaut(rows: readonly BarisPagu[]): PaguBelumTertaut
   const keluar: PaguBelumTertaut[] = [];
   const dilihat = new Set<string>();
   for (const r of rows) {
-    const k = `${r.level}|${kunciEntitas(r)}`;
+    const k = `${r.level}|${kunciEntitasRenaksi(r)}`;
     if (dilihat.has(k)) continue;
     dilihat.add(k);
     const e = s.entitas.get(k);
@@ -280,7 +290,7 @@ export function paguSubKegiatan(rows: readonly BarisPagu[], jenis: JenisPagu = '
   const peta = new Map<string, { r: BarisPagu; k: Kantong; ada: boolean }>();
   for (const r of rows) {
     if (r.level !== 'sub-kegiatan') continue;
-    const kunci = kunciEntitas(r);
+    const kunci = kunciEntitasRenaksi(r);
     const e = peta.get(kunci) ?? { r, k: new Kantong(), ada: false };
     peta.set(kunci, e);
     const p = paguSendiri(r, jenis);

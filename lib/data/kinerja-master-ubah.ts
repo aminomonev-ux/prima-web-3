@@ -12,7 +12,7 @@ import { jalurAdaDiRenaksi, tandaWarisan, type AsalMaster, type EntriBerasal } f
 import { barisRenaksiPembanding } from './renaksi-pagu';
 import { acquireBludLock, bumpBludVersion } from './locks';
 import { daftarIndikatorRenaksi } from './kinerja-indikator';
-import { idIndikatorTunggal, indikatorUntukJalur } from '@/lib/kinerja/indikator-renaksi';
+import { idIndikatorTunggal, indikatorSubKegiatanUntukJalur, indikatorSahUntukJalur } from '@/lib/kinerja/indikator-renaksi';
 import { SUMBER_LIST, kunciVersiSsk, KinerjaMasterTidakAdaError, type MasterTipe, type SumberSSK } from './kinerja';
 import { REALISASI_LOCK_ENTITY, realisasiLockKey } from '@/lib/kinerja/tutup-bulan';
 import {
@@ -245,15 +245,18 @@ export async function ubahMasterMenjalar(
     r.indikatorDari = r.diri.tipe === 'uraian_ssk' ? tandaLama : null;
     r.indikatorKe = r.indikatorDari;
     if (r.diri.tipe === 'uraian_ssk') {
-      const daftar = await daftarIndikatorRenaksi(tahun, undefined, {
+      const jalurBaru = {
         program: r.baru.program_ref ?? null,
         kegiatan: r.baru.kegiatan_ref ?? null,
         subkegiatan: r.baru.subkegiatan_ref ?? null,
-      });
+      };
+      const daftar = await daftarIndikatorRenaksi(tahun, undefined, jalurBaru);
       const diminta = masukan.renaksi_indikator_id;
       if (diminta !== undefined) {
-        if (diminta !== null && !daftar.some(x => x.id === diminta)) {
-          throw new KinerjaMasterTolakError('Indikator Renaksi tidak ditemukan atau tidak sesuai jalur baris ini.');
+        // Tag lama yang tidak diubah boleh tetap level atas selama jalurnya masih cocok;
+        // tanda baru harus sub-kegiatan (atau cadangan level atas bila sub belum punya indikator).
+        if (diminta !== null && !indikatorSahUntukJalur(daftar, jalurBaru, diminta, tandaLama)) {
+          throw new KinerjaMasterTolakError('Indikator Renaksi tidak sesuai jalur: pilih indikator Sub Kegiatan di bawah sub kegiatan ini (cadangan level atas hanya bila sub kegiatan belum punya indikator).');
         }
         r.indikatorKe = diminta;
       } else if (tandaLama != null && !daftar.some(x => x.id === tandaLama)) {
@@ -371,7 +374,7 @@ export async function lengkapiMasterDariData(tahun: string, opsi: { userId: numb
       const n = (urut.get(e.tipe) ?? 0) + 1;
       urut.set(e.tipe, n);
       const indikatorId = e.tipe === 'uraian_ssk'
-        ? idIndikatorTunggal(indikatorUntukJalur(daftarIndikator, {
+        ? idIndikatorTunggal(indikatorSubKegiatanUntukJalur(daftarIndikator, {
             program: e.program_ref, kegiatan: e.kegiatan_ref, subkegiatan: e.subkegiatan_ref,
           }))
         : null;

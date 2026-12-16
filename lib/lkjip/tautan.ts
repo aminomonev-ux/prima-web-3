@@ -693,7 +693,9 @@ export function bangunBadan(
   // memakai kolom anggaran katalog tanpa nilainya, jadi aturan ini tak boleh menyembunyikan angka E-Anggaran.
   const barisSumber = barisSumberTampil();
   const adaAnggaranUtama = barisSumber.some(beranggaranSendiri);
-  if (kedua && adaAnggaranUtama) {
+  // Mode rollup per indikator: tiap baris adalah indikator sendiri dengan angka inklusif, jadi
+  // aturan "satu pemilik rupiah" tidak berlaku (angka sasaran/indikator saudara tidak disembunyikan).
+  if (kedua && adaAnggaranUtama && kedua.cocok.jenis !== 'indikator') {
     const perEntitas = new Map<string, BarisSumber[]>();
     for (const b of barisSumber) {
       const kunci = kunciEntitasIndikator(b);

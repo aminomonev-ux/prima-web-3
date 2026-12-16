@@ -268,6 +268,7 @@ export type AuditEventType =
   | 'RA_IMPORT_COMMIT'        // POST /api/rencana-aksi/import?step=commit (tulis hasil preview)
   | 'RA_EXPORT_PDF'           // GET /api/rencana-aksi/export?format=pdf
   | 'RA_EXPORT_XLSX'          // GET /api/rencana-aksi/export?format=excel
+  | 'RA_TAUTAN_INDUK'         // POST /api/rencana-aksi/tautan-induk (isi tautan induk borongan)
   // ─── Role Promotion Ladder (migration 037) ────────────────────────────────
   // Konsep: docs/session/ROLE_PROMOTION_CONCEPT.md §3 (5 layer security)
   | 'PROMOTION_REQUEST_SUBMIT'        // POST /api/auth/promotion/submit (success path)

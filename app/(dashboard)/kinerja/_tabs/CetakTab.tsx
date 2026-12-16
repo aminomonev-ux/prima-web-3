@@ -550,9 +550,22 @@ export default function CetakTab({
                     </tr>
                   </tbody>
                 </table>
+                <div style={{ marginTop:'8px', fontSize:'11px', color:cTextSub }}>
+                  Angka indikator induk sudah termasuk indikator anak. JUMLAH = total Rekap Semua, bukan penjumlahan semua baris.
+                </div>
                 {hasilInd.tanpaPenanda.jumlahItem > 0 && (
-                  <div style={{ marginTop:'10px', fontSize:'11px', color:cTextSub }}>
+                  <div style={{ marginTop:'6px', fontSize:'11px', color:cTextSub }}>
                     {hasilInd.tanpaPenanda.jumlahItem} item SSK (pagu {fmtNum(hasilInd.tanpaPenanda.pagu)}, realisasi {fmtNum(hasilInd.tanpaPenanda.realKeu)}) belum bertanda Indikator Renaksi dan tidak ikut dikelompokkan.
+                  </div>
+                )}
+                {hasilInd.belumTertaut.length > 0 && (
+                  <div style={{ marginTop:'6px', fontSize:'11px', color:'#B45309' }}>
+                    Belum tertaut (tidak dibagi ke indikator berindikator banyak): {hasilInd.belumTertaut.slice(0, 5).map(g => `${g.level} ${g.nama}${g.induk ? ` › ${g.induk}` : ''} — pagu ${fmtNum(g.pagu)}, realisasi ${fmtNum(g.realKeu)}`).join('; ')}{hasilInd.belumTertaut.length > 5 ? '; …' : ''}.
+                  </div>
+                )}
+                {hasilInd.tautanTidakSah.length > 0 && (
+                  <div style={{ marginTop:'6px', fontSize:'11px', color:'#B91C1C' }}>
+                    {hasilInd.tautanTidakSah.length} tautan induk indikator tidak sah (beda level/entitas) dan diabaikan saat rollup.
                   </div>
                 )}
               </div>

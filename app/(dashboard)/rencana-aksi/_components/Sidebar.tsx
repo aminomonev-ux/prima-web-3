@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import {
   ChevronDown, ChevronRight, LayoutDashboard, BarChart3, Layers,
-  ClipboardCheck, X, Database, Menu, Printer, Target, Crosshair, Receipt,
+  ClipboardCheck, X, Database, Menu, Printer, Target, Crosshair, Receipt, Link2,
 } from 'lucide-react';
 import type { RaLevel } from '../_lib/types';
 import { LEVEL_COLORS } from '../_lib/types';
@@ -11,9 +11,10 @@ import Tip from '@/components/ui/Tip';
 
 interface Props {
   currentMenu: RaLevel;
-  viewMode: 'dashboard' | 'data-entry' | 'cetak' | 'rab';
+  viewMode: 'dashboard' | 'data-entry' | 'tautan-induk' | 'cetak' | 'rab';
   onSelectMenu: (m: RaLevel) => void;
   onSelectDataEntry: (m: RaLevel) => void;
+  onSelectTautanInduk: () => void;
   onSelectCetak: () => void;
   onSelectRab: () => void;
   isOpen: boolean;
@@ -47,7 +48,7 @@ const dataEntrySubMenus: SubMenu[] = [
 ];
 
 export default function Sidebar({
-  currentMenu, viewMode, onSelectMenu, onSelectDataEntry, onSelectCetak, onSelectRab,
+  currentMenu, viewMode, onSelectMenu, onSelectDataEntry, onSelectTautanInduk, onSelectCetak, onSelectRab,
   isOpen, onToggle, collapsed, onToggleCollapse, bukaDataEntry, bukaCetak, bukaRab,
 }: Props) {
   const [openGroup, setOpenGroup] = useState<'data-entry' | 'kinerja' | null>(
@@ -186,6 +187,19 @@ export default function Sidebar({
                         </button>
                       );
                     })}
+                    <button
+                      onClick={onSelectTautanInduk}
+                      data-tooltip={collapsed ? 'Tautan Induk Indikator' : ''}
+                      data-tooltip-pos="right"
+                      className={`flex w-full items-center ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'} rounded-lg py-2 text-left text-[13.2px] font-medium transition-all duration-150 cursor-pointer ${
+                        viewMode === 'tautan-induk'
+                          ? 'bg-[#0C447C]/45 border-l-2 border-[#EF9F27] text-white font-semibold'
+                          : 'text-gray-400 hover:bg-[#0C447C]/25 hover:text-gray-100'
+                      }`}
+                    >
+                      <Link2 className="h-[15.4px] w-[15.4px] shrink-0 text-[#7C5CFC]" />
+                      {!collapsed && <span className="truncate">Tautan Induk</span>}
+                    </button>
                   </div>
                 )}
               </div>}

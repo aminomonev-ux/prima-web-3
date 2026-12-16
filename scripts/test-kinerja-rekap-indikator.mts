@@ -50,8 +50,8 @@ const b20 = h.baris.find(b => b.id === 20)!;
 ok('A3 id 20: pagu 2000, real 500, 25%', b20.pagu === 2000 && b20.realKeu === 500 && b20.pctKeu === 25);
 ok('A4 item tanpa penanda dihitung terpisah (1 item, pagu 500, real 100)',
   h.tanpaPenanda.jumlahItem === 1 && h.tanpaPenanda.pagu === 500 && h.tanpaPenanda.realKeu === 100, JSON.stringify(h.tanpaPenanda));
-ok('A5 total hanya dari baris bertanda: pagu 3000, real 1000, 33,33%',
-  h.total.pagu === 3000 && h.total.realKeu === 1000 && h.total.pctKeu === 33.33 && h.total.sisa === 2000, JSON.stringify(h.total));
+ok('A5 total = Rekap Semua (termasuk item belum bertanda): pagu 3500, real 1100, 31,43%',
+  h.total.pagu === 3500 && h.total.realKeu === 1100 && h.total.pctKeu === 31.43 && h.total.sisa === 2400, JSON.stringify(h.total));
 const h0 = hitungRekapIndikator({ items, rows, sdBulan: 2, sskRows: SSK, daftarIndikator: [] });
 ok('A6 daftar indikator kosong: penanda tampil "Indikator tidak ditemukan", tanpa pembagian nol',
   h0.baris.length === 2 && h0.baris.every(b => b.indikator === 'Indikator tidak ditemukan')

@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { sql, queryMany } from '@/lib/data/db';
 import { getMasterRows, getSskRows } from '@/lib/data/kinerja';
 import { ambilKinerjaServer, bacaVersiListSsk } from '@/lib/data/kinerja-baca';
-import { daftarIndikatorRenaksi } from '@/lib/data/kinerja-indikator';
+import { daftarIndikatorRenaksiRollup } from '@/lib/data/kinerja-indikator';
 import { muatBahanRekap, type BahanRekap } from '@/lib/kinerja/muat-rekap';
 import { hitungRekap } from '@/lib/kinerja/rekap';
 import { hitungRekapIndikator } from '@/lib/kinerja/rekap-indikator';
@@ -171,7 +171,7 @@ export const penyediaKinerja: PenyediaLaporan = {
       if (gagal) throw new Error(gagal);
       const [master, daftarIndikator] = await Promise.all([
         getMasterRows(String(tahun), 'uraian_ssk', null),
-        daftarIndikatorRenaksi(String(tahun)),
+        daftarIndikatorRenaksiRollup(String(tahun)),
       ]);
       const hasil = hitungRekapIndikator({ items: bh.items, rows: bh.rows, sdBulan, sskRows: master, daftarIndikator });
       if (hasil.baris.length === 0) return { lewat: 'belum ada item SSK bertanda Indikator Renaksi' };

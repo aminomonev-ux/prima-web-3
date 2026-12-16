@@ -169,10 +169,10 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
   {
     id: 'tabel-20-efisiensi-sumber-daya',
     label: 'Tabel 20 · Efisiensi Sumber Daya',
-    keterangan: 'Tujuan/Sasaran · indikator (target, realisasi, capaian) · anggaran & realisasi E-Anggaran Rekap · tingkat efisiensi = 100 − % capaian keuangan',
+    keterangan: 'Tujuan/Sasaran · indikator (target, realisasi, capaian) · anggaran & realisasi rollup indikator E-Anggaran · tingkat efisiensi = 100 − % capaian keuangan',
     sumber: 'renaksi-cetak',
     setelan: { mode: 'flat', levels: { tujuan: true, sasaran: true, program: false, kegiatan: false, 'sub-kegiatan': false } },
-    sumberKedua: { sumber: 'kinerja-rekap', setelan: { sdBulan: 12, versi: 'berlaku', kedalaman: 'program' }, cocok: { jenis: 'program' } },
+    sumberKedua: { sumber: 'kinerja-rekap', setelan: { sdBulan: 12, versi: 'berlaku', kedalaman: 'program', kelompok: 'indikator', gulung: true }, cocok: { jenis: 'indikator' } },
     kolom: [
       { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomorTingkat' } } },
       { judul: 'Tujuan/Sasaran', align: 'left', taut: sumber('sasaran', { gabungSama: true, isiLain: ['tujuan'] }) },

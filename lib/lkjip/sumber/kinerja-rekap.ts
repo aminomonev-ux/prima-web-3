@@ -22,6 +22,8 @@ export interface SetelanKinerjaRekap {
   kedalaman: KedalamanRekap;
   /** hierarki = Rekap biasa; indikator = baris per indikator Renaksi bertanda (§10.4). */
   kelompok?: 'hierarki' | 'indikator';
+  /** true = rollup semua level & angka inklusif (kunci ra:<id>); false = perilaku lama langsung. */
+  gulung?: boolean;
   /** Penyaring baris tampil sekaligus lingkup hitung — induk = jumlah anak yang tampil (§11). Kosong = semua. */
   fProgram?: string[];
   fKegiatan?: string[];
@@ -74,6 +76,7 @@ export function setelanKinerjaRekap(raw: unknown, tahunDokumen: number): Setelan
     versi:     o.versi === 'murni' ? 'murni' : 'berlaku',
     kedalaman: KEDALAMAN.includes(o.kedalaman as KedalamanRekap) ? o.kedalaman as KedalamanRekap : 'program',
     kelompok:  o.kelompok === 'indikator' ? 'indikator' : 'hierarki',
+    gulung:    o.gulung === true,
     fProgram:  daftar(o.fProgram),
     fKegiatan: daftar(o.fKegiatan),
     fSubKegiatan: daftar(o.fSubKegiatan),
@@ -100,34 +103,46 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
   if (s.kelompok === 'indikator') {
     const [dMaster, dIndikator] = await Promise.all([
       ambil(`/api/kinerja/master?tahun=${tahun}&tipe=uraian_ssk`),
-      ambil(`/api/kinerja/master/indikator-renaksi?tahun=${tahun}`),
+      ambil(`/api/kinerja/master/indikator-renaksi?tahun=${tahun}&semua=1`),
     ]);
     if (!dMaster.ok) throw new GagalTarik(pesanDitolak('E-Anggaran', dMaster.status, dMaster.message));
     if (!dIndikator.ok) throw new GagalTarik(pesanDitolak('E-Anggaran', dIndikator.status, dIndikator.message));
     const masterSsk = ((dMaster as { rows?: MasterSskRingkas[] }).rows ?? []);
     const daftarIndikator = ((dIndikator as { rows?: IndikatorRenaksi[] }).rows ?? []);
-    const hasil = hitungRekapIndikator({ items, rows, sdBulan: s.sdBulan, sskRows: masterSsk, daftarIndikator });
+    const hasil = hitungRekapIndikator({ items, rows, sdBulan: s.sdBulan, sskRows: masterSsk, daftarIndikator, gulung: s.gulung === true });
     const barisIndikator = hasil.baris.map(b => ({
       kunci: kunciIndikatorRenaksi(b.id),
       label: b.indikator,
-      sel: { label: b.indikator, pagu: b.pagu, realKeu: b.realKeu, pctKeu: b.pctKeu, sisa: b.sisa },
+      sel: {
+        label: b.indikator, level: b.level, program: b.program, kegiatan: b.kegiatan, sub_kegiatan: b.subKegiatan,
+        pagu: b.pagu, realKeu: b.realKeu, pctKeu: b.pctKeu, sisa: b.sisa,
+      },
     }));
     const fokusInd = [...(s.fSubKegiatan ?? []), ...(s.fKegiatan ?? []), ...(s.fProgram ?? [])].join(', ');
+    const rpTeks = (n: number) => `Rp ${Math.round(n).toLocaleString('id-ID')}`;
     const catatanInd = [
       catatanDinolkan(bahan.dinolkan),
       catatanTanpaRealisasi(hasil.tanpaRealisasi, namaBulan, tahun),
       catatanYatim(hasil.yatim),
       gagalSumber.size > 0 ? `Sumber ${[...gagalSumber].join(', ')} gagal dimuat, jadi tidak ikut dihitung.` : null,
       hasil.tanpaPenanda.jumlahItem > 0
-        ? `Catatan: ${hasil.tanpaPenanda.jumlahItem} item SSK belum bertanda indikator Renaksi dan tidak ikut dikelompokkan.`
+        ? `Catatan: ${hasil.tanpaPenanda.jumlahItem} item SSK (pagu ${rpTeks(hasil.tanpaPenanda.pagu)}, realisasi ${rpTeks(hasil.tanpaPenanda.realKeu)}) belum bertanda indikator Renaksi dan tidak ikut dikelompokkan.`
         : null,
-      'Baris per indikator Renaksi hanya memuat anggaran yang bertanda indikator (tab Master/Rekening E-Anggaran); indikator tanpa anggaran bertanda tidak punya angka.',
+      s.gulung === true && hasil.belumTertaut.length > 0
+        ? `Catatan: ${hasil.belumTertaut.length} entitas menahan angka belum tertaut ke indikator induk (pagu ${rpTeks(hasil.belumTertaut.reduce((n, x) => n + x.pagu, 0))}, realisasi ${rpTeks(hasil.belumTertaut.reduce((n, x) => n + x.realKeu, 0))}) — tidak dibagi ke indikator berindikator banyak. ${hasil.belumTertaut.slice(0, 3).map(x => `${x.level} ${x.nama}${x.induk ? ` › ${x.induk}` : ''} (${rpTeks(x.pagu)})`).join('; ')}${hasil.belumTertaut.length > 3 ? '; …' : ''}`
+        : null,
+      s.gulung === true && hasil.tautanTidakSah.length > 0
+        ? `Catatan: ${hasil.tautanTidakSah.length} tautan induk indikator tidak sah (beda level/entitas) dan diabaikan saat rollup.`
+        : null,
+      s.gulung === true
+        ? `Angka indikator induk sudah termasuk indikator anak. Total Rekap Semua = ${rpTeks(hasil.total.pagu)} (realisasi ${rpTeks(hasil.total.realKeu)}), bukan penjumlahan semua baris tampil.`
+        : 'Baris per indikator Renaksi hanya memuat anggaran yang bertanda indikator (tab Master/Rekening E-Anggaran); indikator tanpa anggaran bertanda tidak punya angka.',
     ].filter((c): c is string => c !== null);
     return {
       kolom: KOLOM_KINERJA_INDIKATOR,
       baris: barisIndikator,
       catatan: catatanInd,
-      ringkas: `E-Anggaran · Rekap s/d ${namaBulan} ${tahun} · per Indikator Renaksi · ${ringkasVersiRekap(bahan.versiRekap, s.versi)}${fokusInd ? ` · fokus \"${fokusInd}\"` : ''}`,
+      ringkas: `E-Anggaran · Rekap s/d ${namaBulan} ${tahun} · per Indikator Renaksi${s.gulung === true ? ' (gulung ke induk)' : ''} · ${ringkasVersiRekap(bahan.versiRekap, s.versi)}${fokusInd ? ` · fokus \"${fokusInd}\"` : ''}`,
       info: [kalimatVersiLebihBaru(bahan.versiLebihBaru, 'versi Murni')].filter((c): c is string => c !== null),
       pilihan: {
         program: namaUnik(i => i.program), kegiatan: namaUnik(i => i.kegiatan), subKegiatan: namaUnik(i => i.subkegiatan),
@@ -165,7 +180,7 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
 export function salinanKinerjaRekap(s: SetelanKinerjaRekap): SalinanModul {
   const indikator = s.kelompok === 'indikator';
   return {
-    v: 1, sumber: 'kinerja-rekap', setelan: { ...s },
+    v: 1, sumber: 'kinerja-rekap', setelan: { ...s, ...(indikator ? { gulung: true } : {}) },
     kolom: (indikator ? KOLOM_KINERJA_INDIKATOR : KOLOM_KINERJA_REKAP).map(k => k.kunci),
     judul: indikator
       ? `Realisasi Anggaran per Indikator Renaksi s/d ${CRR_BULAN_LABELS[s.sdBulan - 1]} Tahun ${s.tahun}`

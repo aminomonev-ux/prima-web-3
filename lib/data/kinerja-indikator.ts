@@ -3,7 +3,7 @@
 
 import { sql, type Penanya } from './db';
 import {
-  indikatorUntukJalur, idIndikatorTunggal,
+  indikatorUntukJalur, indikatorSubKegiatanUntukJalur, idIndikatorTunggal,
   type IndikatorRenaksi, type JalurIndikator,
 } from '@/lib/kinerja/indikator-renaksi';
 
@@ -30,9 +30,36 @@ export async function daftarIndikatorRenaksi(
 }
 
 /**
+ * Pembaca semua level + `induk_indikator_id` untuk rollup E-Anggaran.
+ * Validasi jalur Master tetap memakai `daftarIndikatorRenaksi` (tiga level di bawah).
+ */
+export async function daftarIndikatorRenaksiRollup(
+  tahun: string,
+  q: Penanya = sql,
+): Promise<IndikatorRenaksi[]> {
+  const rows = await q`
+    SELECT id, level, program, kegiatan, sub_kegiatan, tujuan, sasaran, indikator, induk_indikator_id
+    FROM rencana_aksi
+    WHERE tahun = ${Number(tahun)}
+    ORDER BY FIELD(level, 'tujuan', 'sasaran', 'program', 'kegiatan', 'sub-kegiatan'), id
+  ` as IndikatorRenaksi[];
+  return rows.map(r => ({
+    id: Number(r.id),
+    level: r.level,
+    program: r.program ?? null,
+    kegiatan: r.kegiatan ?? null,
+    sub_kegiatan: r.sub_kegiatan ?? null,
+    tujuan: r.tujuan ?? null,
+    sasaran: r.sasaran ?? null,
+    indikator: r.indikator,
+    induk_indikator_id: r.induk_indikator_id == null ? null : Number(r.induk_indikator_id),
+  }));
+}
+
+/**
  * Isi bawaan penanda untuk baris Master uraian_ssk yang belum bertanda: hanya entitas
- * dengan TEPAT SATU indikator di bawah jalurnya yang diisi; yang punya beberapa dibiarkan
- * kosong supaya orangnya memilih (konsep §10.2).
+ * dengan TEPAT SATU indikator sub-kegiatan di bawah jalurnya yang diisi; yang punya beberapa
+ * dibiarkan kosong supaya orangnya memilih (konsep §10.2 & rollup §2).
  */
 /** Jumlah baris Master uraian_ssk yang masih menandai indikator tertentu (untuk laporan hapus). */
 export async function jumlahPenandaUntukIndikator(q: Penanya, indikatorId: number): Promise<number> {
@@ -50,7 +77,7 @@ export async function isiDefaultIndikatorRenaksi(q: Penanya, tahun: string): Pro
   ` as { id: number; nama: string; program_ref: string | null; kegiatan_ref: string | null; subkegiatan_ref: string | null }[];
   let diisi = 0;
   for (const r of rows) {
-    const id = idIndikatorTunggal(indikatorUntukJalur(daftar, {
+    const id = idIndikatorTunggal(indikatorSubKegiatanUntukJalur(daftar, {
       program: r.program_ref, kegiatan: r.kegiatan_ref, subkegiatan: r.subkegiatan_ref,
     }));
     if (id == null) continue;

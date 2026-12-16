@@ -71,7 +71,7 @@ console.log('\nB. Tahap 1 — templat Tabel 20 efisiensi sumber daya')
   const rekap: HasilTarik = {
     kolom: [{ kunci: 'label', label: 'Program', jenis: 'teks' }, { kunci: 'pagu', label: 'Anggaran', jenis: 'rp' },
       { kunci: 'realKeu', label: 'Realisasi', jenis: 'rp' }, { kunci: 'pctKeu', label: 'Capaian Keu', jenis: 'persen' }],
-    baris: [{ kunci: 'e1', label: 'PROGRAM A', sel: { label: 'PROGRAM A', program: 'PROGRAM A', pagu: 1000, realKeu: 750, pctKeu: 75 } }],
+    baris: [{ kunci: 'ra:1', label: 'PROGRAM A', sel: { label: 'PROGRAM A', program: 'PROGRAM A', pagu: 1000, realKeu: 750, pctKeu: 75 } }],
     catatan: [], ringkas: 'rekap',
   }
   const b = bangunBadan(utama, resep(t20.kolom.map(k => k.taut), { tebalInduk: true }),

@@ -23,7 +23,7 @@ import ImportMasterModal from '@/components/kinerja/ImportMasterModal';
 import OpsiDiLuarMaster from '@/components/kinerja/OpsiDiLuarMaster';
 import LencanaRenaksi from '@/components/renaksi/LencanaRenaksi';
 import { dariRenaksi } from '@/lib/kinerja/asal-renaksi';
-import { indikatorUntukJalur, labelIndikator } from '@/lib/kinerja/indikator-renaksi';
+import { opsiIndikatorMaster, labelOpsiIndikator, labelIndikator } from '@/lib/kinerja/indikator-renaksi';
 import { exportMasterExcel } from '../_exports';
 import { TableSkeleton } from '@/components/ui/table-skeleton';
 import type { MasterTipe, MasterRow, MasterOpts } from '../_types';
@@ -433,7 +433,10 @@ export default function MasterTab({
   const opsiKegiatan = namaUnik(masterOpts.kegiatanRows.filter(r => cocokInduk(r, { program: masterProgramRef })));
   const opsiSub      = namaUnik(masterOpts.subkegiatanRows.filter(r => cocokInduk(r, { program: masterProgramRef, kegiatan: masterKegiatanRef })));
   const daftarIndikator = masterOpts.indikatorRenaksi ?? [];
-  const opsiIndikator = indikatorUntukJalur(daftarIndikator, { program: masterProgramRef, kegiatan: masterKegiatanRef, subkegiatan: masterSubkegiatanRef });
+  const pilihanIndikator = opsiIndikatorMaster(daftarIndikator,
+    { program: masterProgramRef, kegiatan: masterKegiatanRef, subkegiatan: masterSubkegiatanRef },
+    masterIndikatorId ? Number(masterIndikatorId) : null);
+  const opsiIndikator = pilihanIndikator.opsi;
 
   return (
     <div style={{ padding:'20px' }}>
@@ -593,12 +596,14 @@ export default function MasterTab({
                 disabled={!masterSubkegiatanRef}
                 style={{ width:'100%', border:`1.5px solid ${cBorder}`, borderRadius:'9px', padding:'8px 12px', fontSize:'13px', color:cTextPrimary, background:cInputBg, cursor: masterSubkegiatanRef ? 'pointer' : 'not-allowed', opacity: masterSubkegiatanRef ? 1 : 0.5 }}>
                 <option value="">— Tanpa indikator —</option>
-                {opsiIndikator.map(x => <option key={x.id} value={x.id}>{x.indikator}</option>)}
+                {opsiIndikator.map(x => <option key={x.id} value={x.id}>{labelOpsiIndikator(x)}</option>)}
               </select>
               <div style={{ fontSize:'11px', color:cTextSub, marginTop:'3px' }}>
                 {!masterSubkegiatanRef ? 'Pilih sub kegiatan dulu untuk melihat indikator Renaksi.'
                   : opsiIndikator.length === 0 ? 'Belum ada indikator Renaksi di bawah jalur ini.'
-                  : 'Satu indikator untuk semua rekening di bawah uraian SSK ini.'}
+                  : pilihanIndikator.pesan
+                    ? pilihanIndikator.pesan
+                    : 'Satu indikator Sub Kegiatan untuk semua rekening di bawah uraian SSK ini.'}
               </div>
             </div>
           )}

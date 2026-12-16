@@ -40,6 +40,69 @@ export type PenunjukTautan = { level: RaLevel; nama: string; indikator: string }
 export const BATAS_PENUNJUK = 10;
 
 /** Baris masih dipakai sebagai indikator induk baris lain — menghapusnya meninggalkan tautan hantu. */
+export interface ItemTautanInduk { id: number; induk_indikator_id: number | null }
+
+/** Baris Renaksi untuk layar Tautan Induk (semua level, urut level & id). */
+export async function daftarTautanInduk(tahun: number, q: Penanya = sql): Promise<{
+  id: number; level: RaLevel; program: string; kegiatan: string | null; sub_kegiatan: string | null;
+  tujuan: string | null; sasaran: string | null; indikator: string; induk_indikator_id: number | null;
+}[]> {
+  const rows = await q`
+    SELECT id, level, program, kegiatan, sub_kegiatan, tujuan, sasaran, indikator, induk_indikator_id
+    FROM rencana_aksi WHERE tahun = ${Number(tahun)}
+    ORDER BY FIELD(level, 'tujuan', 'sasaran', 'program', 'kegiatan', 'sub-kegiatan'), id
+  ` as {
+    id: number; level: RaLevel; program: string; kegiatan: string | null; sub_kegiatan: string | null;
+    tujuan: string | null; sasaran: string | null; indikator: string; induk_indikator_id: number | null;
+  }[];
+  return rows.map(r => ({
+    ...r,
+    id: Number(r.id),
+    program: r.program ?? '',
+    induk_indikator_id: r.induk_indikator_id == null ? null : Number(r.induk_indikator_id),
+  }));
+}
+
+/**
+ * Simpan tautan induk borongan per tahun: gembok tahun dulu, baca ulang baris dalam transaksi,
+ * validasi tiap baris dengan `assertIndukIndikator`, lalu tulis. Baris yang tidak berubah dilewati.
+ */
+export async function simpanTautanInduk(
+  tahun: number, items: readonly ItemTautanInduk[], userId: number,
+): Promise<{ diubah: number; dilewati: number }> {
+  const diminta = new Map<number, number | null>();
+  for (const it of items) diminta.set(Number(it.id), it.induk_indikator_id == null ? null : Number(it.induk_indikator_id));
+  return await withTransaction(async ({ tx }) => {
+    await kunciTahunRenaksi(tx, tahun);
+    const rows = await tx`
+      SELECT id, level, program, kegiatan, sub_kegiatan, tujuan, sasaran, indikator, induk_indikator_id
+      FROM rencana_aksi WHERE tahun = ${tahun} ORDER BY id FOR UPDATE
+    ` as {
+      id: number; level: RaLevel; program: string; kegiatan: string | null; sub_kegiatan: string | null;
+      tujuan: string | null; sasaran: string | null; indikator: string; induk_indikator_id: number | null;
+    }[];
+    const olehId = new Map(rows.map(r => [Number(r.id), r]));
+    let diubah = 0, dilewati = 0;
+    for (const [id, indukId] of diminta) {
+      const row = olehId.get(id);
+      if (!row) throw new RaIndukIndikatorError('Baris indikator tidak ditemukan di tahun ini — muat ulang daftar.');
+      const lama = row.induk_indikator_id == null ? null : Number(row.induk_indikator_id);
+      if (lama === indukId) { dilewati += 1; continue; }
+      await assertIndukIndikator(tx, {
+        tahun, level: row.level, program: row.program, kegiatan: row.kegiatan, sub_kegiatan: row.sub_kegiatan,
+        tujuan: row.tujuan, sasaran: row.sasaran, indikator: row.indikator, induk_indikator_id: indukId,
+      });
+      await tx`
+        UPDATE rencana_aksi
+        SET induk_indikator_id = ${indukId}, version = version + 1, updated_by = ${userId}
+        WHERE id = ${id}
+      `;
+      diubah += 1;
+    }
+    return { diubah, dilewati };
+  });
+}
+
 export class RaTautanAnakError extends Error {
   constructor(public readonly jumlah: number, public readonly penunjuk: PenunjukTautan[] = []) {
     super(`Tidak bisa dihapus — masih ada ${jumlah} baris yang menjadikan indikator ini induknya. Lepas tautannya lewat "Lepas tautan & hapus", atau pilih ulang indikator induk baris itu di Data Entry.`);
@@ -52,7 +115,10 @@ export class RaTautanAnakError extends Error {
  * dan nama entitasnya cocok dengan kolom induk baris. Tanpa cek ini id sembarang dari klien
  * lolos begitu saja — soft-FK tidak menolak apa pun (L68).
  */
-async function assertIndukIndikator(tx: TxSql, data: UpsertRencanaAksiInput): Promise<void> {
+type DataIndukIndikator = Pick<UpsertRencanaAksiInput,
+  'tahun' | 'level' | 'program' | 'kegiatan' | 'sub_kegiatan' | 'tujuan' | 'sasaran' | 'indikator' | 'induk_indikator_id'>;
+
+async function assertIndukIndikator(tx: TxSql, data: DataIndukIndikator): Promise<void> {
   if (data.induk_indikator_id == null) return;
   const levelInduk = INDUK_LEVEL[data.level];
   if (!levelInduk) throw new RaIndukIndikatorError('Tujuan tidak punya indikator induk.');

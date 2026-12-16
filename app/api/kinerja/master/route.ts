@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/security/auth';
 import { getMasterRows, createMasterRow } from '@/lib/data/kinerja';
 import { daftarIndikatorRenaksi } from '@/lib/data/kinerja-indikator';
+import { idIndikatorTunggal, indikatorSahUntukJalur, indikatorSubKegiatanUntukJalur } from '@/lib/kinerja/indikator-renaksi';
 import { jalurAdaDiRenaksiTahun } from '@/lib/data/kinerja-master-ubah';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { isKinerjaRole, kinerjaRateLimit, KinerjaQuerySchema, MasterCreateBodySchema } from '@/lib/data/kinerja-schemas';
@@ -58,15 +59,18 @@ export async function POST(req: NextRequest) {
   // Penanda indikator hanya untuk uraian_ssk; validasi id + jalur (L68), lalu isi bawaan
   // hanya bila entitas Renaksi di bawah jalurnya punya tepat satu indikator (§10.2).
   if (tipe === 'uraian_ssk') {
-    const daftar = await daftarIndikatorRenaksi(tahun, undefined, {
+    const jalur = {
       program: program_ref ?? null, kegiatan: kegiatan_ref ?? null, subkegiatan: subkegiatan_ref ?? null,
-    });
+    };
+    const daftar = await daftarIndikatorRenaksi(tahun, undefined, jalur);
     if (indikatorId != null) {
-      if (!daftar.some(x => x.id === indikatorId)) {
-        return NextResponse.json({ ok: false, message: 'Indikator Renaksi tidak ditemukan atau tidak sesuai jalur baris ini.' }, { status: 400 });
+      // L68: tanda baru harus indikator sub-kegiatan di jalur ini; cadangan level atas hanya
+      // boleh selama sub kegiatan belum punya indikator sama sekali.
+      if (!indikatorSahUntukJalur(daftar, jalur, indikatorId)) {
+        return NextResponse.json({ ok: false, message: 'Indikator Renaksi tidak sesuai jalur: pilih indikator Sub Kegiatan di bawah sub kegiatan ini (cadangan level atas hanya bila sub kegiatan belum punya indikator).' }, { status: 400 });
       }
-    } else if (parsed.data.renaksi_indikator_id === undefined && daftar.length === 1) {
-      indikatorId = daftar[0].id;
+    } else if (parsed.data.renaksi_indikator_id === undefined) {
+      indikatorId = idIndikatorTunggal(indikatorSubKegiatanUntukJalur(daftar, jalur));
     }
   } else {
     indikatorId = null;
