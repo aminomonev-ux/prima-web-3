@@ -72,6 +72,12 @@ const FILTER_KOLOM: Pick<CetakFilter, 'colMode' | 'showTw' | 'showOutcome' | 'sh
 
 export const KOLOM_BAWAAN_RENAKSI = ['indikator', 'tahunan', 'akhir', 'capaian'];
 
+/** Tahun bawaan sumber Renaksi: tahun dokumen bila sah, kalau tidak dijepit ke rentang Renaksi. */
+export function tahunRenaksiTerdekat(tahun: number): number {
+  if (!Number.isFinite(tahun)) return TAHUN_RENAKSI_MIN;
+  return Math.min(TAHUN_RENAKSI_MAKS, Math.max(TAHUN_RENAKSI_MIN, Math.floor(tahun)));
+}
+
 export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): SetelanRenaksiCetak {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const lv = (o.levels && typeof o.levels === 'object' ? o.levels : {}) as Record<string, unknown>;
@@ -80,7 +86,7 @@ export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): Setelan
   const daftar = (v: unknown): string[] =>
     (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string' && !!x.trim())
       .slice(0, 100).map(x => x.slice(0, 255));
-  const tahun = angkaDalam(o.tahun, 2000, 2100, tahunDokumen);
+  const tahun = angkaDalam(o.tahun, 2000, 2100, tahunRenaksiTerdekat(tahunDokumen));
   const mode: ModeRenaksi = o.mode === 'flat' ? 'flat' : o.mode === 'gabung' ? 'gabung' : o.mode === 'dua-lajur' ? 'dua-lajur' : 'hirarki';
   const multi = mode === 'dua-lajur' ? 0 : typeof o.multiTahun === 'number' && Number.isFinite(o.multiTahun)
     ? Math.min(3, Math.max(0, Math.floor(o.multiTahun))) : 0;

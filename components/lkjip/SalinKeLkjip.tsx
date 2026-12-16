@@ -6,7 +6,7 @@
 import { ClipboardCopy } from 'lucide-react';
 import { toast } from 'sonner';
 import PrimaButton from '@/components/ui/PrimaButton';
-import { htmlSalinan, type SalinanModul } from '@/lib/lkjip/salinan-modul';
+import { htmlSalinan, simpanSalinanLokal, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 
 /**
  * Lewat event `copy` + `execCommand`, bukan `navigator.clipboard`: server kantor http, dan Clipboard
@@ -38,7 +38,10 @@ export default function SalinKeLkjip({ salinan, tabel, alasanMati }: Props) {
   function salin() {
     if (!salinan) return;
     const t = tabel();
-    const ok = salinHtmlKePapanKlip(htmlSalinan(salinan, t?.outerHTML ?? ''), t?.innerText ?? salinan.judul);
+    const html = htmlSalinan(salinan, t?.outerHTML ?? '');
+    const ok = salinHtmlKePapanKlip(html, t?.innerText ?? salinan.judul);
+    // Disimpan juga di peramban ini: LKJIP bisa menawarkan tempelan sekali klik tanpa Ctrl+V.
+    simpanSalinanLokal(html, salinan.judul);
     if (ok) toast.success('Tabel disalin. Di LKJIP: klik sel tabel kosong lalu tekan Ctrl+V, atau pakai "Tempel dari Modul".', { duration: 6000 });
     else toast.error('Peramban menolak menyalin. Coba lagi.');
   }

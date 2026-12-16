@@ -284,7 +284,7 @@ ok('E6 tempel tertaut = membuka modal tautan berisi salinan (berhenti di form, y
   te.includes('setSalinanModal(salinan);\n    setModalTaut(true);') && te.includes('salinan={salinanModal ?? undefined}') && !/tawarkanTempelTertaut[\s\S]{0,900}pasangDanSimpan/.test(te.slice(te.indexOf('async function tawarkanTempelTertaut'), te.indexOf('async function tawarkanTempelTertaut') + 900)))
 ok('E7 modal: pemilih kolom maksimal 12; angka ditarik ulang dari modul', tm.includes('disabled={memuat || (!centang[i] && jumlahCentang >= BATAS_KOLOM_TABEL)}')
   && tm.includes("if (centang && jumlahCentang === 0) masalah.push(") && tm.includes('pasangSalinan(salinan, centangAwalSalinan(salinan), true)'))
-ok('E8 modal: baris tangan, timpaan & gaya baris ikut Atur Bentuk (pratinjau & resep)', tm.includes('const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, barisTangan, timpaan, gayaBaris, setelan } : null;')
+ok('E8 modal: baris tangan, timpaan & gaya baris ikut Atur Bentuk (pratinjau & resep)', tm.includes('const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, tampilkanAngkaTujuan, barisTangan, timpaan, gayaBaris, setelan } : null;')
   && tm.includes('...(barisTangan.length ? { barisTangan } : {}),'))
 ok('E9 Tempel dari Modul: kotak tangkap Ctrl+V → blok TABEL baru → modal langsung terbuka', ed.includes('onPaste={e => void tempelDariModul(e)}')
   && ed.includes("setSalinanBaru({ blockId: Number(r.id), salinan });") && ed.includes('salinanAwal={salinanBaru?.blockId === b.id ? salinanBaru.salinan : undefined}')

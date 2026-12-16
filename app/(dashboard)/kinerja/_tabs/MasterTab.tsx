@@ -13,7 +13,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { fetchJson } from '@/lib/shared/api';
 import { useAbortableEffect } from '@/lib/shared/hooks';
-import { Pencil, Plus, Save, Download, AlertTriangle, X, Upload, Eraser, ListPlus } from 'lucide-react';
+import { Pencil, Plus, Save, Download, AlertTriangle, X, Upload, Eraser, ListPlus, ListChecks } from 'lucide-react';
 import DeleteIcon from '@/components/ui/DeleteIcon';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DownloadButton from '@/components/ui/DownloadButton';
@@ -69,6 +69,7 @@ interface HasilRapikanResp {
   contoh: ContohRapikan[]; data: DampakData; kembar_rekening: number;
 }
 interface HasilLengkapiResp { baru: EntriBaru[]; berbintang: number }
+interface HasilIsiIndikatorResp { jumlah: number; contoh: { nama: string; indikator: string }[] }
 
 const daftarTerbatas = (baris: string[], batas: number) =>
   baris.slice(0, batas).join('\n') + (baris.length > batas ? `\n• … dan ${baris.length - batas} lainnya` : '');
@@ -292,6 +293,38 @@ export default function MasterTab({
     } finally { setSaving(false); }
   }
 
+  // ─── Isi penanda Indikator Renaksi massal (Uraian SSK yang jalurnya punya 1 indikator) ───
+  async function isiPenandaIndikator() {
+    const url = '/api/kinerja/master/isi-indikator';
+    setSaving(true);
+    try {
+      const cek = await fetchJson<unknown>(url, { method: 'POST', body: JSON.stringify({ tahun, dry: true }) });
+      if (!cek.ok) { toast.error(cek.message || 'Gagal memeriksa', { duration: 9000 }); return; }
+      const p = cek as unknown as HasilIsiIndikatorResp;
+      if (p.jumlah === 0) {
+        toast.info(`Tidak ada entri Uraian SSK tanpa penanda yang jalurnya punya tepat satu indikator Renaksi di tahun ${tahun}.`);
+        return;
+      }
+      const ok = await confirmDialog({
+        title: `Isi penanda Indikator Renaksi ${tahun}`,
+        message: `${p.jumlah} entri Uraian SSK di Master diberi penanda Indikator Renaksi sesuai jalur program/kegiatan/sub kegiatannya `
+          + '(hanya yang punya TEPAT SATU indikator).'
+          + (p.contoh.length ? `\n${daftarTerbatas(p.contoh.map(c => `• ${c.nama} → ${c.indikator}`), 8)}` : '')
+          + '\n\nPenanda yang sudah terisi tidak diubah.',
+        variant: 'primary',
+        confirmLabel: 'Isi penanda',
+      });
+      if (!ok) return;
+      const d = await fetchJson<unknown>(url, { method: 'POST', body: JSON.stringify({ tahun }) });
+      if (!d.ok) { toast.error(d.message || 'Gagal mengisi penanda', { duration: 9000 }); return; }
+      const h = d as unknown as HasilIsiIndikatorResp;
+      if (h.jumlah === 0) toast.info('Tidak ada penanda yang perlu diisi — mungkin sudah diubah dari tab lain.');
+      else toast.success(`${h.jumlah} entri Master diberi penanda Indikator Renaksi.`);
+      fetchMaster(masterTipe);
+      onMasterOptsRefresh();
+    } finally { setSaving(false); }
+  }
+
   function addMasterLocal() {
     const nama = masterInput.trim();
     if (!nama) return;
@@ -468,6 +501,10 @@ export default function MasterTab({
               <PrimaButton variant="ghost" iconLeft={<ListPlus size={14} />} onClick={lengkapiMaster} disabled={saving}
                 data-tooltip="Buat entri Master yang belum ada dari nama yang dipakai di Rekening & RKO">
                 Lengkapi Master
+              </PrimaButton>
+              <PrimaButton variant="ghost" iconLeft={<ListChecks size={14} />} onClick={isiPenandaIndikator} disabled={saving}
+                data-tooltip="Isi penanda Indikator Renaksi di Uraian SSK yang belum bertanda — hanya bila jalurnya punya tepat satu indikator">
+                Isi Penanda Indikator
               </PrimaButton>
             </>
           )}

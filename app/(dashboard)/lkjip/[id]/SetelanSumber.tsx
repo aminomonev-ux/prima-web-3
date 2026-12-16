@@ -2,10 +2,10 @@
 // Isian sumber + setelan untuk modal Tabel dari Modul DAN modal Angka dari Modul — satu bentuk
 // setelan per sumber, supaya dua modal tidak bisa berbeda pendapat soal setelan yang sama (L78).
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { DAFTAR_SUMBER, URUTAN_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
-import { LABEL_KEDALAMAN } from '@/lib/lkjip/sumber/kinerja-rekap';
+import { LABEL_KEDALAMAN, TINGKAT_INDIKATOR, LABEL_TINGKAT_INDIKATOR } from '@/lib/lkjip/sumber/kinerja-rekap';
 import {
   LABEL_LEVEL, LABEL_MODE_RENAKSI, TAHUN_RENAKSI_MIN, TAHUN_RENAKSI_MAKS, type PilihanFokus,
 } from '@/lib/lkjip/sumber/renaksi-cetak';
@@ -68,6 +68,9 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
     ? Math.max(1, Math.min(12, Math.floor(dualRaw.batasKolom))) : 4;
   const dualKosong = dualRaw.tampilKosong !== false;
   const ubahDua = (patch: Record<string, unknown>) => onUbah('duaLajur', { ...dualRaw, ...patch });
+  const tingkatRekap: string[] = Array.isArray(setelan.tingkat)
+    ? (setelan.tingkat as unknown[]).filter((x): x is string => typeof x === 'string')
+    : [];
   return (
     <div className="lk-taut-grid">
       {!tanpaSumber && (
@@ -110,6 +113,20 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
                   <input type="checkbox" checked={setelan.gulung === true} onChange={e => onUbah('gulung', e.target.checked)} />
                   Gulung ke indikator induk (semua level, angka inklusif)
                 </label>
+              </span>
+            </div>
+          )}
+          {(setelan.kelompok ?? 'hierarki') === 'indikator' && (
+            <div className="lk-taut-cek">Tingkat tampil
+              <span>
+                {TINGKAT_INDIKATOR.map(l => (
+                  <label key={l} className="lk-taut-inline">
+                    <input type="checkbox" checked={tingkatRekap.includes(l)} onChange={e => onUbah('tingkat', e.target.checked
+                      ? [...tingkatRekap, l]
+                      : tingkatRekap.filter(x => x !== l))} />
+                    {LABEL_TINGKAT_INDIKATOR[l]}
+                  </label>
+                ))}
               </span>
             </div>
           )}
@@ -318,14 +335,32 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
   );
 }
 
+const KUNCI_UI_FOKUS = 'prima:lkjip-fokus-ui-v1';
+type UiFokus = { buka: Record<string, boolean>; cari: Record<string, string> };
+/** Lipatan & kata cari Filter Fokus terakhir — diingat peramban, bukan disimpan ke dokumen. */
+function bacaUiFokus(): UiFokus {
+  const awal: UiFokus = { buka: { fTujuan: true }, cari: {} };
+  if (typeof window === 'undefined') return awal;
+  try {
+    const o = JSON.parse(localStorage.getItem(KUNCI_UI_FOKUS) ?? 'null') as Partial<UiFokus> | null;
+    if (!o || typeof o !== 'object') return awal;
+    const buka = o.buka && typeof o.buka === 'object' && !Array.isArray(o.buka) ? o.buka : {};
+    const cari = o.cari && typeof o.cari === 'object' && !Array.isArray(o.cari) ? o.cari : {};
+    return { buka: { ...awal.buka, ...buka }, cari: { ...cari } };
+  } catch { return awal; }
+}
+
 /** Pilihan fokus Renaksi: cakupan ditinggalkan di atas, tiap tingkat bisa dilipat dan dicari. */
 function FilterFokusRenaksi({ setelan, hasil, onUbah }: {
   setelan: Record<string, unknown>;
   hasil: HasilSetelan | null;
   onUbah: (kunci: string, nilai: unknown) => void;
 }) {
-  const [buka, setBuka] = useState<Record<string, boolean>>({ fTujuan: true });
-  const [cari, setCari] = useState<Record<string, string>>({});
+  const [buka, setBuka] = useState<Record<string, boolean>>(() => bacaUiFokus().buka);
+  const [cari, setCari] = useState<Record<string, string>>(() => bacaUiFokus().cari);
+  useEffect(() => {
+    try { localStorage.setItem(KUNCI_UI_FOKUS, JSON.stringify({ buka, cari })); } catch { /* mode privat / kuota penuh */ }
+  }, [buka, cari]);
 
   const tingkat = FOKUS.map(({ kunci: f, level, pilihan }) => {
     const daftar = hasil?.fokus?.[pilihan] ?? [];

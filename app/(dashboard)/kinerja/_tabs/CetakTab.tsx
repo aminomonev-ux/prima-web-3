@@ -26,7 +26,7 @@ import { ringkasVersiRekap, sumberTanpaVersi, versiCetak, labelVersi,
 import VersiPickerKinerja, { type VersiValue } from '@/components/kinerja/VersiPickerKinerja';
 import { useDaftarVersiSsk } from '@/components/kinerja/useDaftarVersiSsk';
 import SalinKeLkjip from '@/components/lkjip/SalinKeLkjip';
-import { salinanKinerjaRekap } from '@/lib/lkjip/sumber/kinerja-rekap';
+import { salinanKinerjaRekap, TINGKAT_INDIKATOR, LABEL_TINGKAT_INDIKATOR, type TingkatIndikator } from '@/lib/lkjip/sumber/kinerja-rekap';
 import { salinanKinerjaDetail } from '@/lib/lkjip/sumber/kinerja-detail';
 
 interface Props {
@@ -100,6 +100,7 @@ export default function CetakTab({
   const [cetakBulan, setCetakBulan] = useState<number | 'semua'>('semua');
   const [rekapBulan, setRekapBulan] = useState<number>(0);
   const [rekapDepth, setRekapDepth] = useState<'program'|'kegiatan'|'subkegiatan'|'ssk'|'full'>('ssk');
+  const [indikatorTingkat, setIndikatorTingkat] = useState<TingkatIndikator[]>([]);
   // Kolom tanda tangan ikut atau tidak — satu centang untuk Rekap & Detail, layar & berkas (keputusan pemilik 2026-12-02).
   const [pakaiTtd, setPakaiTtd] = useState(true);
   // Bundel: sumber yang ikut diunduh + cakupan bulan bagian detailnya.
@@ -162,6 +163,13 @@ export default function CetakTab({
         }),
     [realisasiAllRows, realisasiAllItems, bulanRekapPilih, masterOpts.sskRows, masterOpts.indikatorRenaksi],
   );
+  // Saring tingkat untuk tampilan, unduhan, dan salinan LKJIP — total & angka induk tetap dari seluruh tingkat.
+  const rekapIndikatorTampil = useMemo(
+    () => rekapIndikator && indikatorTingkat.length
+      ? { ...rekapIndikator, baris: rekapIndikator.baris.filter(b => indikatorTingkat.some(t => t === b.level)) }
+      : rekapIndikator,
+    [rekapIndikator, indikatorTingkat],
+  );
 
   // Sumber yang benar-benar ada datanya — bawaan pilihan, supaya bundel tidak
   // berisi sheet kosong yang membuat berkasnya lebih sulit dibaca, bukan lebih
@@ -194,12 +202,12 @@ export default function CetakTab({
     const d = bagianDetail();
     return d.length ? exportBundelPdf({ ...paramRekap(), detail: d }) : exportRekapPdf(paramRekap()); };
   const paramIndikator = () => ({
-    hasil: rekapIndikator!, tahun, ttd: pakaiTtd,
+    hasil: rekapIndikatorTampil!, tahun, ttd: pakaiTtd,
     namaBulan: CRR_BULAN_LABELS[bulanRekapPilih - 1] ?? '-',
     versiRekap, pilihanVersi, sumberDinolkan,
   });
-  const doExportIndikatorExcel = () => { if (!rekapIndikator) return; return exportRekapIndikatorExcel(paramIndikator()); };
-  const doExportIndikatorPdf   = () => { if (!rekapIndikator) return; return exportRekapIndikatorPdf(paramIndikator()); };
+  const doExportIndikatorExcel = () => { if (!rekapIndikatorTampil) return; return exportRekapIndikatorExcel(paramIndikator()); };
+  const doExportIndikatorPdf   = () => { if (!rekapIndikatorTampil) return; return exportRekapIndikatorPdf(paramIndikator()); };
 
   // Group rows by bulan
   const grouped: Record<number, RealRow[]> = {};
@@ -462,12 +470,12 @@ export default function CetakTab({
 
       {cetakView === 'indikator' ? (() => {
         // ── PER INDIKATOR RENAKSI (§10.3): item SSK bertanda dikelompokkan per indikator ──
-        if (bulanRekapPilih === 0 || !rekapIndikator) return (
+        if (bulanRekapPilih === 0 || !rekapIndikatorTampil) return (
           <div style={{ padding:'40px', textAlign:'center', color:cTextSub, background:cSurface, borderRadius:'12px', border:`1px solid ${cBorder}` }}>
             {loadingData ? 'Memuat data rekap...' : 'Belum ada data untuk tahun ' + tahun + '.'}
           </div>
         );
-        const hasilInd = rekapIndikator;
+        const hasilInd = rekapIndikatorTampil;
         const thI: React.CSSProperties = { padding:'6px 8px', border:`1px solid ${cBorder}`, fontWeight:700, fontSize:'10px', color: isLight?'#5B21B6':'#E6F1FB', background:cTableHeadBg, whiteSpace:'nowrap', textAlign:'center' };
         const tdI = (align: 'left'|'right'|'center' = 'right', extra?: React.CSSProperties): React.CSSProperties => ({ padding:'5px 8px', border:`1px solid ${cBorder}`, fontSize:'11px', color:cTextPrimary, textAlign: align, ...extra });
         const warnaPctI = (v: number) => v >= 100 ? '#16a34a' : v >= 50 ? '#f59e0b' : '#dc2626';
@@ -497,17 +505,26 @@ export default function CetakTab({
                     ...Array.from({ length: 12 }, (_, i) => i + 1).map(b => ({ value: b, label: `S/D ${CRR_BULAN_LABELS[b - 1]}` })),
                   ]}
                 />
+                <span className="no-print" style={{ display:'inline-flex', gap:'6px', flexWrap:'wrap', alignItems:'center' }}>
+                  <span style={{ fontSize:'11px', fontWeight:600, color:cTextSub }}>Tingkat:</span>
+                  {TINGKAT_INDIKATOR.map(l => (
+                    <label key={l} style={{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', fontWeight:600, color:cTextSub, cursor:'pointer', userSelect:'none' }}>
+                      <input type="checkbox" checked={indikatorTingkat.includes(l)} onChange={e => setIndikatorTingkat(p => e.target.checked ? [...p, l] : p.filter(x => x !== l))} />
+                      {LABEL_TINGKAT_INDIKATOR[l]}
+                    </label>
+                  ))}
+                </span>
                 <label className="no-print" data-tooltip="Sertakan kolom tanda tangan di cetakan, Excel, dan PDF"
                   style={{ display:'inline-flex', alignItems:'center', gap:'6px', fontSize:'11px', fontWeight:600, color:cTextSub, cursor:'pointer', userSelect:'none' }}>
                   <input type="checkbox" checked={pakaiTtd} onChange={e => setPakaiTtd(e.target.checked)} />
                   Tanda tangan
                 </label>
                 <PrimaButton variant="purple" iconLeft={<Printer size={14} />} onClick={() => window.print()}>Print</PrimaButton>
-                <DownloadButton variant="excel" label="Excel" onClick={doExportIndikatorExcel} disabled={!rekapIndikator} />
-                <DownloadButton variant="pdf" label="PDF" onClick={doExportIndikatorPdf} disabled={!rekapIndikator} />
-                <BukaDiDrive kunci={rekapIndikator ? `kinerja:${tahun}:rekap-indikator${pilihanVersi === 'murni' ? '-murni' : ''}` : null} />
+                <DownloadButton variant="excel" label="Excel" onClick={doExportIndikatorExcel} disabled={!rekapIndikatorTampil} />
+                <DownloadButton variant="pdf" label="PDF" onClick={doExportIndikatorPdf} disabled={!rekapIndikatorTampil} />
+                <BukaDiDrive kunci={rekapIndikator ? `kinerja:${tahun}:rekap-indikator${pilihanVersi === 'murni' ? '-murni' : ''}${indikatorTingkat.length ? `-${indikatorTingkat.join('_')}` : ''}` : null} />
                 <SalinKeLkjip
-                  salinan={rekapIndikator ? salinanKinerjaRekap({ tahun: Number(tahun), sdBulan: bulanRekapPilih, versi: pilihanVersi, kedalaman: 'ssk', kelompok: 'indikator' }) : null}
+                  salinan={rekapIndikatorTampil ? salinanKinerjaRekap({ tahun: Number(tahun), sdBulan: bulanRekapPilih, versi: pilihanVersi, kedalaman: 'ssk', kelompok: 'indikator', ...(indikatorTingkat.length ? { tingkat: indikatorTingkat } : {}) }) : null}
                   tabel={() => document.querySelector<HTMLTableElement>('table[data-salin-lkjip="kinerja-rekap-indikator"]')}
                   alasanMati="Muat rekapnya dulu." />
               </div>
@@ -520,7 +537,9 @@ export default function CetakTab({
             </div>
             {hasilInd.baris.length === 0 ? (
               <div style={{ padding:'28px', textAlign:'center', color:cTextSub, fontSize:'12px' }}>
-                Belum ada item SSK bertanda Indikator Renaksi untuk tahun {tahun}. Tandai di tab Rekening.
+                {indikatorTingkat.length
+                  ? `Tidak ada indikator untuk tingkat yang dipilih (${indikatorTingkat.map(l => LABEL_TINGKAT_INDIKATOR[l]).join(', ')}) pada tahun ${tahun}.`
+                  : `Belum ada item SSK bertanda Indikator Renaksi untuk tahun ${tahun}. Tandai di tab Rekening.`}
               </div>
             ) : (
               <div style={{ overflowX:'auto' }}>
@@ -553,6 +572,7 @@ export default function CetakTab({
                 </table>
                 <div style={{ marginTop:'8px', fontSize:'11px', color:cTextSub }}>
                   Angka indikator induk sudah termasuk indikator anak. JUMLAH = total Rekap Semua, bukan penjumlahan semua baris.
+                  {indikatorTingkat.length > 0 && ' Filter tingkat aktif — angka induk & JUMLAH tetap dari seluruh tingkat.'}
                 </div>
                 {hasilInd.tanpaPenanda.jumlahItem > 0 && (
                   <div style={{ marginTop:'6px', fontSize:'11px', color:cTextSub }}>

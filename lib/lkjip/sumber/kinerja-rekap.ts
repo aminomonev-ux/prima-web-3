@@ -28,7 +28,15 @@ export interface SetelanKinerjaRekap {
   fProgram?: string[];
   fKegiatan?: string[];
   fSubKegiatan?: string[];
+  /** Penyaring tingkat baris untuk kelompok Per Indikator Renaksi. Kosong = semua tingkat. */
+  tingkat?: TingkatIndikator[];
 }
+
+export const TINGKAT_INDIKATOR = ['tujuan', 'sasaran', 'program', 'kegiatan', 'sub-kegiatan'] as const;
+export type TingkatIndikator = (typeof TINGKAT_INDIKATOR)[number];
+export const LABEL_TINGKAT_INDIKATOR: Record<TingkatIndikator, string> = {
+  tujuan: 'Tujuan', sasaran: 'Sasaran', program: 'Program', kegiatan: 'Kegiatan', 'sub-kegiatan': 'Sub Kegiatan',
+};
 
 const KEDALAMAN: KedalamanRekap[] = ['program', 'kegiatan', 'subkegiatan', 'ssk', 'full'];
 export const LABEL_KEDALAMAN: Record<KedalamanRekap, string> = {
@@ -81,6 +89,7 @@ export function setelanKinerjaRekap(raw: unknown, tahunDokumen: number): Setelan
     fProgram:  daftar(o.fProgram),
     fKegiatan: daftar(o.fKegiatan),
     fSubKegiatan: daftar(o.fSubKegiatan),
+    tingkat:   (Array.isArray(o.tingkat) ? o.tingkat : [o.tingkat]).filter((x): x is TingkatIndikator => typeof x === 'string' && (TINGKAT_INDIKATOR as readonly string[]).includes(x)),
   };
 }
 
@@ -111,7 +120,9 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
     const masterSsk = ((dMaster as { rows?: MasterSskRingkas[] }).rows ?? []);
     const daftarIndikator = ((dIndikator as { rows?: IndikatorRenaksi[] }).rows ?? []);
     const hasil = hitungRekapIndikator({ items, rows, sdBulan: s.sdBulan, sskRows: masterSsk, daftarIndikator, gulung: s.gulung === true });
-    const barisIndikator = hasil.baris.map(b => ({
+    const pilihTingkat = s.tingkat ?? [];
+    const barisTampil = pilihTingkat.length ? hasil.baris.filter(b => pilihTingkat.some(t => t === b.level)) : hasil.baris;
+    const barisIndikator = barisTampil.map(b => ({
       kunci: kunciIndikatorRenaksi(b.id),
       label: b.indikator,
       sel: {
@@ -125,6 +136,7 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
       catatanDinolkan(bahan.dinolkan),
       catatanTanpaRealisasi(hasil.tanpaRealisasi, namaBulan, tahun),
       catatanYatim(hasil.yatim),
+      pilihTingkat.length ? `Filter tingkat: hanya ${pilihTingkat.map(t => LABEL_TINGKAT_INDIKATOR[t]).join(', ')} yang tampil; angka induk dan total tetap dari seluruh tingkat.` : null,
       gagalSumber.size > 0 ? `Sumber ${[...gagalSumber].join(', ')} gagal dimuat, jadi tidak ikut dihitung.` : null,
       hasil.tanpaPenanda.jumlahItem > 0
         ? `Catatan: ${hasil.tanpaPenanda.jumlahItem} item SSK (pagu ${rpTeks(hasil.tanpaPenanda.pagu)}, realisasi ${rpTeks(hasil.tanpaPenanda.realKeu)}) belum bertanda indikator Renaksi dan tidak ikut dikelompokkan.`
@@ -143,7 +155,7 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
       kolom: KOLOM_KINERJA_INDIKATOR,
       baris: barisIndikator,
       catatan: catatanInd,
-      ringkas: `E-Anggaran · Rekap s/d ${namaBulan} ${tahun} · per Indikator Renaksi${s.gulung === true ? ' (gulung ke induk)' : ''} · ${ringkasVersiRekap(bahan.versiRekap, s.versi)}${fokusInd ? ` · fokus \"${fokusInd}\"` : ''}`,
+      ringkas: `E-Anggaran · Rekap s/d ${namaBulan} ${tahun} · per Indikator Renaksi${s.gulung === true ? ' (gulung ke induk)' : ''}${pilihTingkat.length ? ` · tingkat ${pilihTingkat.map(t => LABEL_TINGKAT_INDIKATOR[t]).join(', ')}` : ''} · ${ringkasVersiRekap(bahan.versiRekap, s.versi)}${fokusInd ? ` · fokus \"${fokusInd}\"` : ''}`,
       info: [kalimatVersiLebihBaru(bahan.versiLebihBaru, 'versi Murni')].filter((c): c is string => c !== null),
       pilihan: {
         program: namaUnik(i => i.program), kegiatan: namaUnik(i => i.kegiatan), subKegiatan: namaUnik(i => i.subkegiatan),

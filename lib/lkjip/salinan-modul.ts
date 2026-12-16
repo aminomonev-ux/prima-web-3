@@ -14,6 +14,24 @@ import type { KolomTemplat, TemplatTabel } from './sumber/templat';
 import { BATAS_KOLOM_TABEL } from './tabel';
 
 export const ATRIBUT_SALINAN = 'data-prima-salinan';
+export const KUNCI_SALINAN_LOKAL = 'prima:salinan-lkjip-v1';
+
+/** Salinan terakhir dari layar modul, disimpan di peramban yang sama supaya LKJIP bisa menempel tanpa Ctrl+V. */
+export interface SalinanLokal { html: string; judul: string; waktu: number }
+export function simpanSalinanLokal(html: string, judul: string): void {
+  if (typeof localStorage === 'undefined' || !html) return;
+  try { localStorage.setItem(KUNCI_SALINAN_LOKAL, JSON.stringify({ html, judul, waktu: Date.now() })); } catch { /* kuota penuh / mode privat */ }
+}
+export function bacaSalinanLokal(): SalinanLokal | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(KUNCI_SALINAN_LOKAL);
+    if (!raw) return null;
+    const o = JSON.parse(raw) as Partial<SalinanLokal>;
+    if (typeof o.html !== 'string' || !o.html || typeof o.judul !== 'string') return null;
+    return { html: o.html, judul: o.judul, waktu: typeof o.waktu === 'number' ? o.waktu : 0 };
+  } catch { return null; }
+}
 const SUMBER_SAH: readonly IdSumber[] = ['kinerja-rekap', 'kinerja-laporan', 'kinerja-detail', 'renaksi-cetak', 'blud-realisasi', 'pk'];
 const BATAS_KOLOM_SALINAN = 40;
 

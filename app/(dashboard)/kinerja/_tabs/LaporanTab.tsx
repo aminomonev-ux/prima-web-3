@@ -3,7 +3,7 @@
 // O2: extract dari kinerja-client.tsx renderLaporanPanel (line 2000-2212).
 // View-only tab: state laporan + fetcher hanya dipakai panel ini → dipindah lokal.
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { fetchJson } from '@/lib/shared/api';
 import { useAbortableEffect } from '@/lib/shared/hooks';
@@ -19,7 +19,7 @@ import DownloadButton from '@/components/ui/DownloadButton';
 import SalinKeLkjip from '@/components/lkjip/SalinKeLkjip';
 import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import { salinanKinerjaLaporan } from '@/lib/lkjip/sumber/kinerja-laporan';
-import { salinanKinerjaRekap } from '@/lib/lkjip/sumber/kinerja-rekap';
+import { salinanKinerjaRekap, TINGKAT_INDIKATOR, LABEL_TINGKAT_INDIKATOR, type TingkatIndikator } from '@/lib/lkjip/sumber/kinerja-rekap';
 import { RefreshCw, LineChart, Loader2, Wallet, Coins, Percent, ListChecks, BarChart3, Layers, Table } from 'lucide-react';
 import { uiTheme } from '@/lib/theme';
 
@@ -55,6 +55,7 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
   const [indikatorDinolkan, setIndikatorDinolkan] = useState<string[]>([]);
   const [loadingIndikator, setLoadingIndikator] = useState(false);
   const [indikatorBulan, setIndikatorBulan] = useState<number>(12);
+  const [indikatorTingkat, setIndikatorTingkat] = useState<TingkatIndikator[]>([]);
   const [indikatorReload, setIndikatorReload] = useState(0);
 
   const fetchLaporan = useCallback(async (sumber: SumberSSK) => {
@@ -111,18 +112,25 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
   void fetchLaporan; void fetchLaporanSemua;
 
   const d = laporanData;
+  const indikatorTampil = useMemo(
+    () => indikatorData && indikatorTingkat.length
+      ? { ...indikatorData, baris: indikatorData.baris.filter(b => indikatorTingkat.some(t => t === b.level)) }
+      : indikatorData,
+    [indikatorData, indikatorTingkat],
+  );
 
   const doExportLaporanExcel = () => { if (d) return exportLaporanExcel({ data: d, tahun }); };
   const doExportLaporanPdf   = () => { if (d) return exportLaporanPdf  ({ data: d, tahun }); };
-  const paramIndikatorLaporan = indikatorData ? {
-    hasil: indikatorData, tahun,
+  const paramIndikatorLaporan = indikatorTampil ? {
+    hasil: indikatorTampil, tahun,
     namaBulan: CRR_BULAN_LABELS[indikatorBulan - 1] ?? 'Desember',
     sumberDinolkan: indikatorDinolkan,
   } : null;
   const doExportLaporanIndikatorExcel = () => paramIndikatorLaporan && exportLaporanIndikatorExcel(paramIndikatorLaporan);
   const doExportLaporanIndikatorPdf   = () => paramIndikatorLaporan && exportLaporanIndikatorPdf(paramIndikatorLaporan);
-  const salinanIndikator = indikatorData ? salinanKinerjaRekap({
+  const salinanIndikator = indikatorTampil ? salinanKinerjaRekap({
     tahun: Number(tahun), sdBulan: indikatorBulan, versi: 'berlaku', kedalaman: 'ssk', kelompok: 'indikator',
+    ...(indikatorTingkat.length ? { tingkat: indikatorTingkat } : {}),
   }) : null;
 
   return (
@@ -158,7 +166,18 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
           <LineChart size="1em" style={{ marginRight:'6px', color:cAccent, display:'inline', verticalAlign:'-0.125em' }} />
           {laporanView === 'indikator' ? `Laporan per Indikator Renaksi — ${tahun}` : `Laporan Konsolidasi ${laporanSumber} — ${tahun}`}
         </div>
-        <div style={{ display:'flex', gap:'6px' }}>
+        <div style={{ display:'flex', gap:'6px', flexWrap:'wrap', alignItems:'center' }}>
+          {laporanView === 'indikator' && (
+            <span style={{ display:'inline-flex', gap:'6px', flexWrap:'wrap', alignItems:'center' }}>
+              <span style={{ fontSize:'11px', fontWeight:600, color:cTextSub }}>Tingkat:</span>
+              {TINGKAT_INDIKATOR.map(l => (
+                <label key={l} style={{ display:'inline-flex', alignItems:'center', gap:'4px', fontSize:'11px', fontWeight:600, color:cTextSub, cursor:'pointer', userSelect:'none' }}>
+                  <input type="checkbox" checked={indikatorTingkat.includes(l)} onChange={e => setIndikatorTingkat(p => e.target.checked ? [...p, l] : p.filter(x => x !== l))} />
+                  {LABEL_TINGKAT_INDIKATOR[l]}
+                </label>
+              ))}
+            </span>
+          )}
           <PrimaButton variant="purple" iconLeft={<RefreshCw size={14} className={(laporanView === 'indikator' ? loadingIndikator : loadingData) ? 'animate-spin' : ''} />}
             onClick={() => { if (laporanView === 'indikator') setIndikatorReload(n => n + 1); else { fetchLaporan(laporanSumber); fetchLaporanSemua(); } }}
             disabled={laporanView === 'indikator' ? loadingIndikator : loadingData}>
@@ -166,9 +185,9 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
           </PrimaButton>
           {laporanView === 'indikator' ? (
             <>
-              <DownloadButton variant="excel" label="Excel" onClick={doExportLaporanIndikatorExcel} disabled={!indikatorData} />
-              <DownloadButton variant="pdf" label="PDF" onClick={doExportLaporanIndikatorPdf} disabled={!indikatorData} />
-              <BukaDiDrive kunci={indikatorData ? `kinerja:${tahun}:rekap-indikator` : null} />
+              <DownloadButton variant="excel" label="Excel" onClick={doExportLaporanIndikatorExcel} disabled={!indikatorTampil} />
+              <DownloadButton variant="pdf" label="PDF" onClick={doExportLaporanIndikatorPdf} disabled={!indikatorTampil} />
+              <BukaDiDrive kunci={indikatorTampil ? `kinerja:${tahun}:rekap-indikator${indikatorTingkat.length ? `-${indikatorTingkat.join('_')}` : ''}` : null} />
               <SalinKeLkjip salinan={salinanIndikator}
                 tabel={() => document.querySelector<HTMLTableElement>('table[data-salin-lkjip="kinerja-laporan-indikator"]')}
                 alasanMati="Tunggu datanya termuat." />
@@ -185,7 +204,7 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
       {laporanView === 'indikator' ? (
         loadingIndikator ? (
           <div style={{ padding:'40px', textAlign:'center', color:cTextSub }}><Loader2 size="1em" className="animate-spin" style={{ marginRight:'8px', display:'inline', verticalAlign:'-0.125em' }} />Memuat laporan indikator...</div>
-        ) : !indikatorData ? (
+        ) : !indikatorTampil ? (
           <div style={{ padding:'40px', textAlign:'center', color:cTextSub, background:cSurface, borderRadius:'12px', border:`1px solid ${cBorder}` }}>
             Belum ada data per indikator untuk tahun {tahun}.
           </div>
@@ -204,9 +223,9 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
                   </tr>
                 </thead>
                 <tbody>
-                  {indikatorData.baris.length === 0 ? (
-                    <tr><td colSpan={7} style={{ padding:'24px', textAlign:'center', color:cTextSub }}>Belum ada item SSK bertanda Indikator Renaksi. Tandai di tab Rekening.</td></tr>
-                  ) : indikatorData.baris.map((b, i) => (
+                  {indikatorTampil.baris.length === 0 ? (
+                    <tr><td colSpan={7} style={{ padding:'24px', textAlign:'center', color:cTextSub }}>{indikatorTingkat.length ? `Tidak ada indikator untuk tingkat yang dipilih (${indikatorTingkat.map(l => LABEL_TINGKAT_INDIKATOR[l]).join(', ')}) pada tahun ${tahun}.` : 'Belum ada item SSK bertanda Indikator Renaksi. Tandai di tab Rekening.'}</td></tr>
+                  ) : indikatorTampil.baris.map((b, i) => (
                     <tr key={b.id} style={{ background: i%2===0?cRowEven:cRowOdd }}>
                       <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', textAlign:'right', color:cTextSub }}>{i + 1}</td>
                       <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', color:cTextSub, whiteSpace:'nowrap' }}>{b.levelLabel}</td>
@@ -217,21 +236,26 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
                       <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', textAlign:'right', color:cTextSub }}>{fmtRp(b.sisa)}</td>
                     </tr>
                   ))}
-                  {indikatorData.baris.length > 0 && (
+                  {indikatorTampil.baris.length > 0 && (
                     <tr style={{ background:cTotalRowBg, fontWeight:700 }}>
                       <td colSpan={3} style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, color:cTextPrimary }}>TOTAL</td>
-                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorData.total.pagu)}</td>
-                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorData.total.realKeu)}</td>
-                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color: indikatorData.total.pctKeu>=80?'#16a34a':indikatorData.total.pctKeu>=50?'#f59e0b':'#dc2626' }}>{tulisPersen(indikatorData.total.pctKeu)}</td>
-                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorData.total.sisa)}</td>
+                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorTampil.total.pagu)}</td>
+                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorTampil.total.realKeu)}</td>
+                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color: indikatorTampil.total.pctKeu>=80?'#16a34a':indikatorTampil.total.pctKeu>=50?'#f59e0b':'#dc2626' }}>{tulisPersen(indikatorTampil.total.pctKeu)}</td>
+                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorTampil.total.sisa)}</td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-            {indikatorData.tanpaPenanda.jumlahItem > 0 && (
+            {indikatorTingkat.length > 0 && (
+              <div style={{ padding:'10px 16px 0', fontSize:'11px', color:cTextSub }}>
+                Filter tingkat aktif — angka induk & TOTAL tetap dari seluruh tingkat.
+              </div>
+            )}
+            {indikatorTampil.tanpaPenanda.jumlahItem > 0 && (
               <div style={{ padding:'10px 16px', fontSize:'11px', color:cTextSub, borderTop:`1px solid ${cBorder}` }}>
-                {indikatorData.tanpaPenanda.jumlahItem} item SSK (pagu {fmtRp(indikatorData.tanpaPenanda.pagu)}, realisasi {fmtRp(indikatorData.tanpaPenanda.realKeu)}) belum bertanda Indikator Renaksi dan tidak ikut dikelompokkan.
+                {indikatorTampil.tanpaPenanda.jumlahItem} item SSK (pagu {fmtRp(indikatorTampil.tanpaPenanda.pagu)}, realisasi {fmtRp(indikatorTampil.tanpaPenanda.realKeu)}) belum bertanda Indikator Renaksi dan tidak ikut dikelompokkan.
               </div>
             )}
           </div>

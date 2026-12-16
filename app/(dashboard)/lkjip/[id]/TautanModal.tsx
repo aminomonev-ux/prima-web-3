@@ -6,13 +6,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, ChevronLeft, ChevronRight, RefreshCw, Sparkles } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
-import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
+import { toast } from 'sonner';
 import { fetchJson } from '@/lib/shared/api';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import { DAFTAR_SUMBER, URUTAN_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
-import { tahunRenaksiSah, PESAN_TAHUN_RENAKSI } from '@/lib/lkjip/sumber/renaksi-cetak';
+import { tahunRenaksiSah, tahunRenaksiTerdekat, PESAN_TAHUN_RENAKSI } from '@/lib/lkjip/sumber/renaksi-cetak';
 import { GagalTarik } from '@/lib/lkjip/sumber/umum';
-import { DAFTAR_TEMPLAT, type KolomTemplat, type TemplatTabel } from '@/lib/lkjip/sumber/templat';
+import { DAFTAR_TEMPLAT, bacaTemplatPengguna, simpanTemplatPengguna, hapusTemplatPengguna, type KolomTemplat, type TemplatTabel } from '@/lib/lkjip/sumber/templat';
 import { templatDariSalinan, centangAwalSalinan, LEWAT_BATAS_KOLOM, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 import { BATAS_KOLOM_TABEL } from '@/lib/lkjip/tabel';
 import {
@@ -170,6 +171,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const [galat, setGalat] = useState('');
   const [judulTemplat, setJudulTemplat] = useState('');
   const [templatAktif, setTemplatAktif] = useState<TemplatTabel | null>(null);
+  const [templatPengguna, setTemplatPengguna] = useState<TemplatTabel[]>(() => bacaTemplatPengguna());
   // Keadaan saat modal DIBUKA — tidak ikut berubah selama modal terbuka.
   const [kosongAwal] = useState(() => tabelKosong(payload) && !payload.tautan);
 
@@ -240,6 +242,12 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
       : { ...b, kolom: b.kolom.map(k => tanpaKunciHilang(k, katalogBaru)) }));
   }
 
+  /** Tahun templat: tahun sah bila ada; kalau tidak, tahun dokumen — dijepit dulu untuk sumber Renaksi. */
+  function tahunTemplat(id: IdSumber, st: Record<string, unknown>): number {
+    const th = Number(st.tahun);
+    if (Number.isFinite(th) && th > 0 && (id !== 'renaksi-cetak' || tahunRenaksiSah(th))) return th;
+    return id === 'renaksi-cetak' ? tahunRenaksiTerdekat(tahunDokumen) : tahunDokumen;
+  }
   /** Templat dan tempelan dari modul mengisi form lewat satu jalan — berhenti di form, yang menulis tetap Masukkan (L78). */
   function bentukTemplat(t: TemplatTabel, s: Record<string, unknown>): BentukModal {
     const kolomT: KolomTemplat[] = t.kolomUntuk ? t.kolomUntuk(s, tahunDokumen) : t.kolom;
@@ -255,7 +263,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     setTampilkanAngkaTujuan(false);
     setTimpaan(undefined); setGayaBaris(undefined); setTemplatAktif(t);
     const k2 = t.sumberKedua
-      ? { ...t.sumberKedua, setelan: DAFTAR_SUMBER[t.sumberKedua.sumber].setelan({ ...t.sumberKedua.setelan, tahun: tahunDokumen }, tahunDokumen) }
+      ? { ...t.sumberKedua, setelan: DAFTAR_SUMBER[t.sumberKedua.sumber].setelan({ ...t.sumberKedua.setelan, tahun: tahunTemplat(t.sumberKedua.sumber, t.sumberKedua.setelan) }, tahunDokumen) }
       : null;
     setKedua(k2); setHasil2(null);
     // Templat berkepala bertingkat (Tahap B): judul kelompok di baris 1, judul kolom di baris 2.
@@ -263,8 +271,43 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     setJudulTemplat(judul);
     if (tarikUlang) void tarik(t.sumber, s, k2);
   }
-  function pakaiTemplat(t: TemplatTabel) {
-    terapkanTemplat(t, DAFTAR_SUMBER[t.sumber].setelan({ ...t.setelan, tahun: tahunDokumen }, tahunDokumen), `${t.label} Tahun ${tahunDokumen}`, true);
+  async function bolehGantiTemplat(t: TemplatTabel): Promise<boolean> {
+    if (kosongAwal && !payload.tautan) return true;
+    return confirmDialog({
+      title: `Pakai templat "${t.label}"?`,
+      message: `Sumber, setelan, dan kolom tabel ini diganti dengan templat tersebut. Isi tabel baru berubah setelah menekan Masukkan; isian tangan yang kolomnya hilang ikut terbuang.`,
+      confirmLabel: 'Pakai templat', variant: 'warning',
+    });
+  }
+  async function pakaiTemplat(t: TemplatTabel) {
+    if (!(await bolehGantiTemplat(t))) return;
+    const tahun = tahunTemplat(t.sumber, t.setelan);
+    terapkanTemplat(t, DAFTAR_SUMBER[t.sumber].setelan({ ...t.setelan, tahun }, tahunDokumen), `${t.label} Tahun ${tahun}`, true);
+  }
+  async function pakaiTemplatPengguna(t: TemplatTabel) {
+    if (!(await bolehGantiTemplat(t))) return;
+    const tahun = tahunTemplat(t.sumber, t.setelan);
+    const s = DAFTAR_SUMBER[t.sumber].setelan({ ...t.setelan, tahun }, tahunDokumen);
+    terapkanTemplat(t, s, `${t.label} Tahun ${tahun}`, true);
+  }
+  async function simpanTemplatIni() {
+    if (!lengkap) return;
+    const nama = await promptDialog({
+      title: 'Simpan templat', message: 'Templat menyimpan sumber, setelan, dan kolom tabel ini di peramban Anda — tidak dibagikan ke akun lain.',
+      label: 'Nama templat', placeholder: 'mis. Rekap Anggaran Semester',
+      minLength: 2, maxLength: 80, confirmLabel: 'Simpan',
+    });
+    if (!nama) return;
+    const kolomT: KolomTemplat[] = kolom.map((k, i) => ({
+      judul: judulKolom(bentuk, i).trim() || k.nama,
+      align: k.align === 'center' || k.align === 'right' ? k.align : 'left', taut: k.taut!,
+    }));
+    setTemplatPengguna(simpanTemplatPengguna(nama.trim(), sumberId, setelanRef.current, kolomT, kedua ?? undefined));
+    toast.success('Templat disimpan di peramban ini.');
+  }
+  function hapusTemplat(id: string) {
+    setTemplatPengguna(hapusTemplatPengguna(id));
+    toast.info('Templat dihapus dari peramban ini.');
   }
 
   // Tempelan "Salin ke LKJIP": setelan apa adanya dari layar modul (tahunnya juga), kolom dicentang.
@@ -491,16 +534,36 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
             </section>
           )}
 
-          {kosongAwal && !salinan && (
+          {!salinan && (
             <section className="lk-taut-sec">
               <div className="lk-taut-judul"><Sparkles size={12} style={{ display: 'inline', verticalAlign: '-0.125em' }} /> Mulai cepat dari templat</div>
+              {!kosongAwal && (
+                <p className="lk-hint">Tabel ini sudah berisi atau tertaut. Memilih templat mengganti sumber, setelan, dan kolomnya setelah Anda setujui — isi tabel baru berubah setelah Masukkan.</p>
+              )}
               <div className="lk-taut-templat">
                 {DAFTAR_TEMPLAT.map(t => (
-                  <button key={t.id} type="button" onClick={() => pakaiTemplat(t)} disabled={memuat}>
+                  <button key={t.id} type="button" onClick={() => void pakaiTemplat(t)} disabled={memuat}>
                     <b>{t.label}</b><span>{t.keterangan}</span>
                   </button>
                 ))}
               </div>
+              {templatPengguna.length > 0 && (
+                <>
+                  <div className="lk-taut-judul" style={{ marginTop: 8 }}>Templat Anda <span className="lk-hint">(tersimpan di peramban ini)</span></div>
+                  <div className="lk-taut-templat">
+                    {templatPengguna.map(t => (
+                      <span key={t.id} style={{ display: 'inline-flex', gap: 4, alignItems: 'stretch' }}>
+                        <button type="button" onClick={() => void pakaiTemplatPengguna(t)} disabled={memuat}>
+                          <b>{t.label}</b><span>{DAFTAR_SUMBER[t.sumber].label} · {t.kolom.length} kolom</span>
+                        </button>
+                        <button type="button" className="lk-taut-tambah" aria-label={`Hapus templat ${t.label}`}
+                          data-tooltip="Hapus templat ini dari peramban" data-tooltip-pos="below"
+                          onClick={() => hapusTemplat(t.id)} disabled={memuat}>×</button>
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
               <p className="lk-hint">Templat mengisi sumber, setelan, dan kolom di bawah — semuanya masih bisa diubah sebelum dimasukkan.</p>
             </section>
           )}
@@ -694,6 +757,10 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
             </div>
             <div className="lk-taut-aksi">
               <button className="lk-taut-tambah" onClick={tambahKolom} disabled={kolom.length >= BATAS_KOLOM}><Plus size={13} /> Kolom</button>
+              <button className="lk-taut-tambah" type="button" onClick={() => void simpanTemplatIni()} disabled={!lengkap || memuat}
+                data-tooltip="Simpan sumber, setelan, dan kolom tabel ini sebagai templat pribadi di peramban ini" data-tooltip-pos="below">
+                <Sparkles size={12} /> Simpan sebagai templat
+              </button>
               {adaTebal && (
                 <label className="lk-taut-inline"><input type="checkbox" checked={tebalInduk} onChange={e => setTebalInduk(e.target.checked)} />Tebalkan baris induk (total &amp; program)</label>
               )}

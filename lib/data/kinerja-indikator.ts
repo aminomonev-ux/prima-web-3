@@ -67,22 +67,33 @@ export async function jumlahPenandaUntukIndikator(q: Penanya, indikatorId: numbe
   return Number(r?.n ?? 0);
 }
 
-export async function isiDefaultIndikatorRenaksi(q: Penanya, tahun: string): Promise<number> {
+export interface CalonDefaultIndikator { id: number; nama: string; indikatorId: number; indikator: string }
+
+/** Pratinjau: baris Master uraian_ssk tanpa penanda yang jalurnya punya TEPAT SATU indikator sub-kegiatan. */
+export async function calonDefaultIndikatorRenaksi(tahun: string, q: Penanya = sql): Promise<CalonDefaultIndikator[]> {
   const daftar = await daftarIndikatorRenaksi(tahun, q);
-  if (daftar.length === 0) return 0;
+  if (daftar.length === 0) return [];
   const rows = await q`
     SELECT id, nama, program_ref, kegiatan_ref, subkegiatan_ref
     FROM kinerja_master
     WHERE tahun = ${tahun} AND tipe = 'uraian_ssk' AND renaksi_indikator_id IS NULL
   ` as { id: number; nama: string; program_ref: string | null; kegiatan_ref: string | null; subkegiatan_ref: string | null }[];
-  let diisi = 0;
+  const calon: CalonDefaultIndikator[] = [];
   for (const r of rows) {
     const id = idIndikatorTunggal(indikatorSubKegiatanUntukJalur(daftar, {
       program: r.program_ref, kegiatan: r.kegiatan_ref, subkegiatan: r.subkegiatan_ref,
     }));
     if (id == null) continue;
-    await q`UPDATE kinerja_master SET renaksi_indikator_id = ${id} WHERE id = ${r.id}`;
-    diisi++;
+    const indikator = daftar.find(x => x.id === id)?.indikator ?? '';
+    calon.push({ id: r.id, nama: r.nama, indikatorId: id, indikator });
   }
-  return diisi;
+  return calon;
+}
+
+export async function isiDefaultIndikatorRenaksi(q: Penanya, tahun: string): Promise<number> {
+  const calon = await calonDefaultIndikatorRenaksi(tahun, q);
+  for (const c of calon) {
+    await q`UPDATE kinerja_master SET renaksi_indikator_id = ${c.indikatorId} WHERE id = ${c.id}`;
+  }
+  return calon.length;
 }

@@ -35,13 +35,14 @@ import { FONT_CHOICES } from '@/lib/lkjip/style-constants';
 import type { StyleConfig } from '@/lib/lkjip/schemas';
 import { putusanPindah, putusanHapus, type BagianRingkas, type Putusan } from '@/lib/lkjip/aturan-bab';
 import { normalizeRows, angkaSel, angkaKetikanId, tabelBelumDiisi } from '@/lib/lkjip/tabel';
-import { sidikGrafik } from '@/lib/lkjip/tautan';
+import { sidikGrafik, nilaiPerbarui, pasangBadan, type HasilTarik, type PayloadTabel, type Tautan } from '@/lib/lkjip/tautan';
+import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import {
   kumpulkanTabelTertaut, kumpulkanNarasiTertaut, kumpulkanSelGalat, kumpulkanRujukanPutus, periksaSemua,
   perluPeriksaUlang, sidikTertaut, kabarBlok, type HasilPeriksa, type ItemPeriksa, type KabarBlok,
 } from '@/lib/lkjip/kesegaran';
 import type { ResepAngka } from '@/lib/lkjip/angka';
-import { bacaSalinan, type SalinanModul } from '@/lib/lkjip/salinan-modul';
+import { bacaSalinan, bacaSalinanLokal, type SalinanLokal, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 import { fetchJson } from '@/lib/shared/api';
 import { cariDiDokumen, type OpsiCari, type Temuan } from '@/lib/lkjip/cari-ganti';
 import { aturSorotCari } from '@/lib/lkjip/sorot-cari';
@@ -241,11 +242,9 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
   // "Tempel dari Modul": tabel yang disalin lewat "Salin ke LKJIP" di layar modul → blok TABEL baru yang
   // langsung membuka modal tautan berisi salinannya. Masukkan di modal itu yang menulis isinya (L78).
   const [tempelModal, setTempelModal] = useState(false);
+  const [salinanLokal, setSalinanLokal] = useState<SalinanLokal | null>(null);
   const [salinanBaru, setSalinanBaru] = useState<{ blockId: number; salinan: SalinanModul } | null>(null);
-  async function tempelDariModul(e: React.ClipboardEvent) {
-    e.preventDefault();
-    const salinan = bacaSalinan(e.clipboardData.getData('text/html'));
-    if (!salinan) { toast.error('Yang ditempel bukan tabel dari modul PRIMA. Di layar modul tekan "Salin ke LKJIP" dulu.'); return; }
+  async function pasangSalinanModul(salinan: SalinanModul) {
     if (!selected) return;
     setTempelModal(false);
     setBusy(true);
@@ -255,6 +254,13 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
       setSalinanBaru({ blockId: Number(r.id), salinan });
       await refresh();
     } finally { setBusy(false); }
+  }
+  async function tempelDariModul(e: React.ClipboardEvent) {
+    e.preventDefault();
+    const salinan = bacaSalinan(e.clipboardData.getData('text/html'));
+    if (!salinan) { toast.error('Yang ditempel bukan tabel dari modul PRIMA. Di layar modul tekan "Salin ke LKJIP" dulu.'); return; }
+    if (!selected) return;
+    await pasangSalinanModul(salinan);
   }
   // Batal (atau tarikan gagal) di modal itu: blok yang dibuat untuknya dibuang — kalau dibiarkan, tabel kosong
   // itu ikut bernomor "Tabel n" di Word dan menggeser nomor tabel sesudahnya. Blok yang sudah diisi tidak disentuh.
@@ -293,6 +299,64 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
         if (ok) { await refresh(); toast.success('Gambar ditempel sebagai blok'); }
       } else toast.error(json.msg ?? 'Gagal mengunggah gambar tempel');
     } catch { toast.error('Gagal terhubung ke server'); }
+  }
+  // ── Perbarui semua tabel tertaut (dari panel Periksa) ─────────────────────
+  const [perbaruiSemuaSibuk, setPerbaruiSemuaSibuk] = useState(false);
+  async function perbaruiSemuaTabel() {
+    if (perbaruiSemuaSibuk) return;
+    if (kotorRef.current.size) { toast.error('Simpan dulu blok yang sedang disunting. Perbarui semua bekerja pada isi tersimpan.'); return; }
+    const target = flat.flatMap(f => f.node.blocks).flatMap(blk => {
+      if (blk.tipe !== 'TABEL') return [];
+      const p = blk.payload as Partial<PayloadTabel> | null;
+      if (!p?.tautan || !Array.isArray(p.rows) || !Array.isArray(p.kolom)) return [];
+      return [{ id: blk.id, payload: p as PayloadTabel & { tautan: Tautan } }];
+    });
+    if (!target.length) { toast.info('Dokumen ini belum punya tabel tertaut.'); return; }
+    if (!(await confirmDialog({
+      title: 'Perbarui semua tabel tertaut?',
+      message: `${target.length} tabel tertaut ditarik ulang dari modul sumbernya. Tabel yang isinya sudah sama tidak disentuh; sisanya ditulis dengan angka terbaru. Kepala tabel, pilihan kolom, dan baris tersembunyi tetap.`,
+      confirmLabel: 'Perbarui semua', variant: 'warning',
+    }))) return;
+    setPerbaruiSemuaSibuk(true);
+    const tunggu = toast.loading(`Memperbarui ${target.length} tabel tertaut…`);
+    try {
+      const { DAFTAR_SUMBER } = await import('@/lib/lkjip/sumber');
+      const cache = new Map<string, Promise<HasilTarik>>();
+      const tarikSekali = (sumber: Tautan['sumber'], setelan: Record<string, unknown>) => {
+        const kunci = JSON.stringify([sumber, setelan]);
+        let p = cache.get(kunci);
+        if (!p) { p = DAFTAR_SUMBER[sumber].tarik(setelan, url => fetchJson<unknown>(url), detail.tahun); cache.set(kunci, p); }
+        return p;
+      };
+      let sama = 0, diubah = 0; const gagal: string[] = [];
+      for (const t of target) {
+        const { payload } = t; const tautan = payload.tautan;
+        const judulTabel = payload.judul?.trim() || 'Tabel tanpa judul';
+        try {
+          const hasil = await tarikSekali(tautan.sumber, tautan.setelan);
+          const k2 = tautan.sumberKedua;
+          const hasil2 = k2 ? await tarikSekali(k2.sumber, k2.setelan) : null;
+          const nilai = nilaiPerbarui(payload, hasil, hasil2 && k2 ? { hasil: hasil2, cocok: k2.cocok } : null);
+          if (nilai.sama) { sama++; continue; }
+          const rowsBaru = pasangBadan(payload, nilai.badan);
+          if (!rowsBaru) { gagal.push(`${judulTabel} (baris melewati batas)`); continue; }
+          const baru = { ...payload, rows: rowsBaru, tautan: { ...nilai.tautanBaru, ditarikPada: waktuSekarangWIB().slice(0, 16) } };
+          const res = await fetch('/api/lkjip/block', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: t.id, payload: baru }) });
+          const json = await res.json().catch(() => ({ ok: false })) as { ok?: boolean; msg?: string };
+          if (json.ok) diubah++; else gagal.push(`${judulTabel}${json.msg ? `: ${json.msg}` : ''}`);
+        } catch (e) { gagal.push(`${judulTabel}: ${e instanceof Error ? e.message : 'gagal'}`); }
+      }
+      if (diubah > 0) { await refresh(); setGenerasi(g => g + 1); }
+      setPeriksa(null);
+      setKabar(new Map());
+      toast.dismiss(tunggu);
+      const ringkas = `${diubah} diperbarui · ${sama} sudah sama${gagal.length ? ` · ${gagal.length} gagal` : ''}`;
+      if (gagal.length) toast.warning(`Perbarui semua selesai: ${ringkas} — ${gagal.slice(0, 3).join('; ')}${gagal.length > 3 ? '; …' : ''}`, { duration: 9000 });
+      else toast.success(`Perbarui semua selesai: ${ringkas}.`);
+    } catch (e) {
+      toast.dismiss(tunggu);
+      toast.error(e instanceof Error ? e.message : 'Gagal memperbarui tabel tertaut.');
+    } finally { setPerbaruiSemuaSibuk(false); }
   }
   async function saveBlock(id: number, payload: unknown) {
     const ok = await call('/api/lkjip/block', 'PATCH', { id, payload });
@@ -655,7 +719,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
                   <button className="lk-ab tabel" onClick={() => addBlock('TABEL')}><Table2 size={14} /> Tabel</button>
                   <button className="lk-ab gambar" onClick={() => addBlock('GAMBAR')}><ImageIcon size={14} /> Gambar</button>
                   <button className="lk-ab grafik" onClick={() => addBlock('GRAFIK')}><BarChart3 size={14} /> Grafik</button>
-                  <button className="lk-ab tempel" onClick={() => setTempelModal(true)}
+                  <button className="lk-ab tempel" onClick={() => { setSalinanLokal(bacaSalinanLokal()); setTempelModal(true); }}
                     data-tooltip="Tabel yang disalin lewat tombol Salin ke LKJIP di layar modul. Tabelnya tetap tersambung dan bisa diperbarui." data-tooltip-pos="above">
                     <ClipboardPaste size={14} /> Tempel dari Modul
                   </button>
@@ -687,6 +751,15 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
           <div className="lk-modal" role="dialog" aria-label="Tempel tabel dari modul" onClick={e => e.stopPropagation()}>
             <h3>Tempel dari Modul</h3>
             <p className="lk-hint">Di layar modul (Cetak E-Anggaran, Cetak Renaksi, atau Laporan) tekan <b>Salin ke LKJIP</b>, lalu klik kotak di bawah dan tekan <b>Ctrl+V</b>.</p>
+            {salinanLokal && bacaSalinan(salinanLokal.html) && (
+              <div style={{ marginBottom: 10 }}>
+                <PrimaButton variant="primary" size="sm" iconLeft={<ClipboardPaste size={14} />} disabled={busy}
+                  onClick={() => { const s = salinanLokal ? bacaSalinan(salinanLokal.html) : null; if (s) void pasangSalinanModul(s); }}>
+                  Pakai salinan terakhir{salinanLokal.judul ? `: ${salinanLokal.judul}` : ''}
+                </PrimaButton>
+                <p className="lk-hint">Salinan dari tombol Salin ke LKJIP yang terakhir di peramban ini — tanpa Ctrl+V.</p>
+              </div>
+            )}
             <textarea className="lk-tempel-tangkap" autoFocus readOnly placeholder="Klik di sini lalu tekan Ctrl+V" aria-label="Tempat menempel tabel dari modul"
               onPaste={e => void tempelDariModul(e)} />
             <div className="lk-modal-actions">
@@ -702,6 +775,13 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
           <div className="lk-modal lk-modal-wide" role="dialog" aria-label="Periksa data modul" onClick={e => e.stopPropagation()}>
             <h3>Periksa Data Modul</h3>
             <p className="lk-hint">Tabel dan angka tertaut yang sudah tersimpan dibandingkan dengan modul sumbernya sekarang. Tidak ada yang diubah — buka bloknya lalu tekan <b>Perbarui</b> (tabel) atau <b>Perbarui angka</b> (narasi).</p>
+            {periksa.hasil && (
+              <p className="lk-hint"><b>Ringkasan data basi:</b>{' '}
+                {periksa.hasil.filter(h => h.status === 'sama').length} sudah sama ·{' '}
+                {periksa.hasil.filter(h => h.status === 'berubah').length} berbeda ·{' '}
+                {periksa.hasil.filter(h => h.status === 'gagal').length} gagal.
+              </p>
+            )}
             {!periksa.hasil ? (
               <div className="lk-hint">Menarik data sumber…</div>
             ) : (
@@ -726,6 +806,11 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
             )}
             <div className="lk-modal-actions">
               <PrimaButton variant="ghost" size="sm" onClick={() => setPeriksa(null)}>Tutup</PrimaButton>
+              <PrimaButton variant="primary" size="sm" iconLeft={<RefreshCw size={14} />} disabled={!periksa.hasil || readOnly || perbaruiSemuaSibuk}
+                data-tooltip={readOnly ? 'Dokumen ini hanya bisa dibaca' : 'Tarik ulang semua tabel tertaut lalu tulis yang berubah'}
+                onClick={() => void perbaruiSemuaTabel()}>
+                {perbaruiSemuaSibuk ? 'Memperbarui…' : 'Perbarui Semua Tabel'}
+              </PrimaButton>
               <PrimaButton variant="purple" size="sm" iconLeft={<RefreshCw size={14} />} disabled={!periksa.hasil} onClick={() => void bukaPeriksa()}>Periksa Ulang</PrimaButton>
             </div>
           </div>

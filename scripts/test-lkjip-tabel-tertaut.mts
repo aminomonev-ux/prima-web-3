@@ -674,10 +674,12 @@ ok('N pengukuran-kinerja: sasaran ber-2 indikator digabung, nomor urut per indik
 const tSd = DAFTAR_TEMPLAT.find(t => t.id === 'anggaran-sumber-dana')!
 const bSd = bangunBadan(tL, { kolom: tSd.kolom.map(k => k.taut), sembunyi: [], tebalInduk: true })
 ok('N anggaran-sumber-dana: JUMLAH di akhir, tanpa nomor, tebal', bSd.rows[2][0].v === '' && bSd.rows[2][1].v === 'JUMLAH' && !!bSd.rows[2][1].b && bSd.rows[0][0].v === '1')
-ok('N modal: templat hanya untuk tabel baru & cuma mengisi form', modal.includes('{kosongAwal && !salinan && (')
+ok('N modal: templat mengisi form; tabel berisi/tertaut minta konfirmasi dulu', modal.includes('{!salinan && (')
+  && modal.includes('async function bolehGantiTemplat(t: TemplatTabel): Promise<boolean> {')
+  && modal.includes('if (!(await bolehGantiTemplat(t))) return;')
   && badan(modal, 'function terapkanTemplat(').includes('if (tarikUlang) void tarik(t.sumber, s, k2);')
   && badan(modal, 'function terapkanTemplat(').includes('setKedua(k2); setHasil2(null);')
-  && badan(modal, 'function pakaiTemplat(').includes('`${t.label} Tahun ${tahunDokumen}`, true);'))
+  && badan(modal, 'function pakaiTemplat(').includes('`${t.label} Tahun ${tahun}`, true);'))
 
 // ─── O. Periksa kesegaran & Finalisasi ────────────────────────────────────────
 console.log('\nO. Periksa tabel tertaut')
