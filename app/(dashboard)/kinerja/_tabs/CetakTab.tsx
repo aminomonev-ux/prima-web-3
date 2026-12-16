@@ -526,14 +526,15 @@ export default function CetakTab({
               <div style={{ overflowX:'auto' }}>
                 <table data-salin-lkjip="kinerja-rekap-indikator" style={{ width:'100%', borderCollapse:'collapse', fontSize:'11px' }}>
                   <thead>
-                    <tr>{['No','Indikator Renaksi','Pagu (Rp)','Realisasi Keu (Rp)','% Realisasi Keu','Sisa (Rp)'].map((h,i) => (
-                      <th key={h} style={{ ...thI, textAlign: i===1?'left':'center' }}>{h}</th>
+                    <tr>{['No','Tingkat','Indikator Renaksi','Pagu (Rp)','Realisasi Keu (Rp)','% Realisasi Keu','Sisa (Rp)'].map((h,i) => (
+                      <th key={h} style={{ ...thI, textAlign: i===2?'left':'center' }}>{h}</th>
                     ))}</tr>
                   </thead>
                   <tbody>
                     {hasilInd.baris.map((b, i) => (
                       <tr key={b.id}>
                         <td style={tdI('center')}>{i + 1}</td>
+                        <td style={tdI('left', { whiteSpace:'nowrap' })}>{b.levelLabel}</td>
                         <td style={tdI('left', { fontWeight:600 })}>{b.indikator}</td>
                         <td style={tdI()}>{fmtNum(b.pagu)}</td>
                         <td style={tdI()}>{fmtNum(b.realKeu)}</td>
@@ -542,7 +543,7 @@ export default function CetakTab({
                       </tr>
                     ))}
                     <tr style={{ background: isLight?'#EDE9FE':'rgba(124,58,237,.18)', fontWeight:800 }}>
-                      <td style={tdI('center')} colSpan={2}>JUMLAH</td>
+                      <td style={tdI('center')} colSpan={3}>JUMLAH</td>
                       <td style={tdI()}>{fmtNum(hasilInd.total.pagu)}</td>
                       <td style={tdI()}>{fmtNum(hasilInd.total.realKeu)}</td>
                       <td style={tdI('right', { color: warnaPctI(hasilInd.total.pctKeu) })}>{tulisPersen(hasilInd.total.pctKeu)}</td>

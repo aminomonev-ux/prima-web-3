@@ -6,7 +6,7 @@ import type { RealRow } from '@/app/(dashboard)/kinerja/_types';
 import type { ItemSskAktif, LaporanYatim } from './rekap';
 import { kumpulkanItem } from './rekap';
 import {
-  penandaUntukUraianSsk, type IndikatorRenaksi, type MasterSskRingkas,
+  penandaUntukUraianSsk, labelLevelIndikator, type IndikatorRenaksi, type MasterSskRingkas,
 } from './indikator-renaksi';
 import {
   rollupIndikator, type BarisIndikatorRollup, type BelumTertautRollup, type TautanTidakSahRollup,
@@ -16,6 +16,7 @@ export interface BarisRekapIndikator {
   id: number;
   indikator: string;
   level: string;
+  levelLabel: string;
   program: string | null;
   kegiatan: string | null;
   subKegiatan: string | null;
@@ -50,7 +51,7 @@ function barisHasil(
   pagu: number, realKeu: number, langsung?: { pagu: number; realKeu: number },
 ): BarisRekapIndikator {
   return {
-    id, indikator, level, program, kegiatan, subKegiatan,
+    id, indikator, level, levelLabel: labelLevelIndikator(level), program, kegiatan, subKegiatan,
     pagu, realKeu,
     pctKeu: pagu > 0 ? bulat2((realKeu / pagu) * 100) : 0,
     sisa: pagu - realKeu,

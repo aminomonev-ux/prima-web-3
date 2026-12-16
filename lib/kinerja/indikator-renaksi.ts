@@ -10,6 +10,9 @@ export const LABEL_LEVEL_INDIKATOR: Record<LevelIndikator, string> = {
   tujuan: 'Tujuan', sasaran: 'Sasaran', program: 'Program', kegiatan: 'Kegiatan', 'sub-kegiatan': 'Sub Kegiatan',
 };
 
+export const labelLevelIndikator = (level: string | null | undefined): string =>
+  LABEL_LEVEL_INDIKATOR[level as LevelIndikator] ?? level ?? '—';
+
 export interface IndikatorRenaksi {
   id: number;
   level: LevelIndikator;

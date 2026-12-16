@@ -198,17 +198,18 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
               <table data-salin-lkjip="kinerja-laporan-indikator" style={{ width:'100%', borderCollapse:'collapse', fontSize:'12px' }}>
                 <thead>
                   <tr style={{ background:cTableHeadBg }}>
-                    {['No','Indikator Renaksi','Pagu (Rp)','Realisasi Keu (Rp)','% Realisasi Keu','Sisa (Rp)'].map((h, i) => (
-                      <th key={h} style={{ padding:'9px 12px', borderBottom: isLight ? `2px solid ${cBorder}` : '2px solid #cbd5e1', fontWeight:700, fontSize:'11px', textTransform:'uppercase', color: isLight ? '#5B21B6' : '#E6F1FB', textAlign: i===1?'left':'right', whiteSpace:'nowrap' }}>{h}</th>
+                    {['No','Tingkat','Indikator Renaksi','Pagu (Rp)','Realisasi Keu (Rp)','% Realisasi Keu','Sisa (Rp)'].map((h, i) => (
+                      <th key={h} style={{ padding:'9px 12px', borderBottom: isLight ? `2px solid ${cBorder}` : '2px solid #cbd5e1', fontWeight:700, fontSize:'11px', textTransform:'uppercase', color: isLight ? '#5B21B6' : '#E6F1FB', textAlign: i===2?'left':(i===1?'left':'right'), whiteSpace:'nowrap' }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {indikatorData.baris.length === 0 ? (
-                    <tr><td colSpan={6} style={{ padding:'24px', textAlign:'center', color:cTextSub }}>Belum ada item SSK bertanda Indikator Renaksi. Tandai di tab Rekening.</td></tr>
+                    <tr><td colSpan={7} style={{ padding:'24px', textAlign:'center', color:cTextSub }}>Belum ada item SSK bertanda Indikator Renaksi. Tandai di tab Rekening.</td></tr>
                   ) : indikatorData.baris.map((b, i) => (
                     <tr key={b.id} style={{ background: i%2===0?cRowEven:cRowOdd }}>
                       <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', textAlign:'right', color:cTextSub }}>{i + 1}</td>
+                      <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', color:cTextSub, whiteSpace:'nowrap' }}>{b.levelLabel}</td>
                       <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', fontWeight:600, color:cTextPrimary }}>{b.indikator}</td>
                       <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', textAlign:'right', color:cTextPrimary }}>{fmtRp(b.pagu)}</td>
                       <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', textAlign:'right', color:cTextPrimary }}>{fmtRp(b.realKeu)}</td>
@@ -218,7 +219,7 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
                   ))}
                   {indikatorData.baris.length > 0 && (
                     <tr style={{ background:cTotalRowBg, fontWeight:700 }}>
-                      <td colSpan={2} style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, color:cTextPrimary }}>TOTAL</td>
+                      <td colSpan={3} style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, color:cTextPrimary }}>TOTAL</td>
                       <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorData.total.pagu)}</td>
                       <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorData.total.realKeu)}</td>
                       <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color: indikatorData.total.pctKeu>=80?'#16a34a':indikatorData.total.pctKeu>=50?'#f59e0b':'#dc2626' }}>{tulisPersen(indikatorData.total.pctKeu)}</td>

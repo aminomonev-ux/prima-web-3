@@ -342,6 +342,7 @@ export type LaporanIndikatorExportParams = IndikatorExportParams;
 
 const KOLOM_INDIKATOR: KolomDok[] = [
   kolom('No', 'nomor', 8),
+  kolom('Tingkat', 'teks', 14),
   kolom('Indikator Renaksi', 'teks', 55),
   kolom('Pagu (Rp)', 'rupiah', 18),
   kolom('Realisasi Keuangan (Rp)', 'rupiah', 18),
@@ -351,9 +352,9 @@ const KOLOM_INDIKATOR: KolomDok[] = [
 
 function barisDokIndikator(hasil: HasilRekapIndikator): BarisDok[] {
   return [
-    ...hasil.baris.map((b, i): BarisDok => ({ sel: [i + 1, b.indikator, b.pagu, b.realKeu, b.pctKeu, b.sisa] })),
+    ...hasil.baris.map((b, i): BarisDok => ({ sel: [i + 1, b.levelLabel, b.indikator, b.pagu, b.realKeu, b.pctKeu, b.sisa] })),
     ...(hasil.baris.length > 0 ? [{ total: true, sel: [
-      '', 'JUMLAH', hasil.total.pagu, hasil.total.realKeu, hasil.total.pctKeu, hasil.total.sisa,
+      '', '', 'JUMLAH', hasil.total.pagu, hasil.total.realKeu, hasil.total.pctKeu, hasil.total.sisa,
     ] } satisfies BarisDok] : []),
   ];
 }

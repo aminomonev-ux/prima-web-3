@@ -67,12 +67,12 @@ const p = {
 };
 const d = dokRekapIndikator(p);
 const teks = teksBarisPdf(d);
-ok('B1 dokumen rekap memuat baris indikator + JUMLAH', teks.length === 3 && teks[0][1] === 'Indikator Sub A' && teks[2][1] === 'JUMLAH', JSON.stringify(teks));
+ok('B1 dokumen rekap memuat tingkat, baris indikator + JUMLAH', teks.length === 3 && teks[0][1] === 'Sub Kegiatan' && teks[0][2] === 'Indikator Sub A' && teks[2][2] === 'JUMLAH', JSON.stringify(teks));
 ok('B2 catatan menyebut item belum bertanda', d.catatan?.some(c => c.includes('belum bertanda')) === true);
 ok('B3 tanpa tanda tangan bila ttd=false', dokRekapIndikator({ ...p, ttd: false }).ttd === undefined);
 const dl = dokLaporanIndikator({ hasil: h, tahun: '2026', namaBulan: 'Februari', sumberDinolkan: [] });
 ok('B4 dokumen laporan berjudul per indikator dan berisi angka sama',
-  dl.kop.judul.toLowerCase().includes('indikator') && teksBarisPdf(dl)[1][2] === '2.000' && teksBarisPdf(dl)[1][3] === '500', JSON.stringify(teksBarisPdf(dl)));
+  dl.kop.judul.toLowerCase().includes('indikator') && teksBarisPdf(dl)[1][3] === '2.000' && teksBarisPdf(dl)[1][4] === '500', JSON.stringify(teksBarisPdf(dl)));
 const hNoReal = hitungRekapIndikator({ items, rows: [] as unknown as RealRow[], sdBulan: 2, sskRows: SSK, daftarIndikator: IND });
 ok('B5 tanpa realisasi memunculkan catatan di dokumen',
   dokRekapIndikator({ ...p, hasil: hNoReal }).catatan?.some(c => c.includes('belum ada data realisasi')) === true);
@@ -85,11 +85,11 @@ ok('C2 katalog indikator memuat sisa', KOLOM_KINERJA_INDIKATOR.some(k => k.kunci
 const sal = salinanKinerjaRekap({ tahun: 2026, sdBulan: 2, versi: 'berlaku', kedalaman: 'ssk', kelompok: 'indikator' });
 const salBaca = bacaSalinan(htmlSalinan(sal, '<table></table>'));
 ok('C3 salinan membawa kelompok indikator dan kolom layar',
-  salBaca?.setelan.kelompok === 'indikator' && sal.kolom.join() === 'label,pagu,realKeu,pctKeu,sisa', JSON.stringify(sal));
+  salBaca?.setelan.kelompok === 'indikator' && sal.kolom.join() === 'level,label,pagu,realKeu,pctKeu,sisa', JSON.stringify(sal));
 const tpl = templatDariSalinan(sal, DAFTAR_SUMBER['kinerja-rekap'].kolom(sal.setelan), centangAwalSalinan(sal));
-ok('C4 templat LKJIP dari salinan berlabel Indikator Renaksi/Pagu/Realisasi/%/Sisa',
+ok('C4 templat LKJIP dari salinan berlabel Tingkat/Indikator Renaksi/Pagu/Realisasi/%/Sisa',
   tpl.sumber === 'kinerja-rekap' && tpl.setelan.kelompok === 'indikator'
-  && tpl.kolom.map(k => k.judul).join('|') === 'Indikator Renaksi|Pagu (Rp)|Realisasi Keuangan (Rp)|% Realisasi Keuangan|Sisa (Rp)', JSON.stringify(tpl.kolom));
+  && tpl.kolom.map(k => k.judul).join('|') === 'Tingkat|Indikator Renaksi|Pagu (Rp)|Realisasi Keuangan (Rp)|% Realisasi Keuangan|Sisa (Rp)', JSON.stringify(tpl.kolom));
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`);
 if (gagal.length) { console.error(gagal.join('\n')); process.exit(1); }

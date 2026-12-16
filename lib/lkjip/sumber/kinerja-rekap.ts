@@ -13,7 +13,7 @@ import { REKAP_HEADER, LABEL_TOTAL_REKAP, catatanDinolkan, catatanTanpaRealisasi
 import type { HasilTarik, JenisKolomSumber, KolomSumber } from '../tautan';
 import { GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
 import type { SalinanModul } from '../salinan-modul';
-import { kunciIndikatorRenaksi, type IndikatorRenaksi, type MasterSskRingkas } from '@/lib/kinerja/indikator-renaksi';
+import { kunciIndikatorRenaksi, labelLevelIndikator, type IndikatorRenaksi, type MasterSskRingkas } from '@/lib/kinerja/indikator-renaksi';
 
 export interface SetelanKinerjaRekap {
   tahun:     number;
@@ -52,6 +52,7 @@ export const KOLOM_BAWAAN_KINERJA = ['label', 'pagu', 'realKeu', 'pctKeu'];
 
 /** Kolom saat `kelompok: 'indikator'` — baris per indikator Renaksi bertanda. */
 export const KOLOM_KINERJA_INDIKATOR: KolomSumber[] = [
+  { kunci: 'level', label: 'Tingkat', jenis: 'teks' },
   { kunci: 'label', label: 'Indikator Renaksi', jenis: 'teks' },
   { kunci: 'pagu', label: 'Pagu (Rp)', jenis: 'rp' },
   { kunci: 'realKeu', label: 'Realisasi Keuangan (Rp)', jenis: 'rp' },
@@ -114,7 +115,7 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
       kunci: kunciIndikatorRenaksi(b.id),
       label: b.indikator,
       sel: {
-        label: b.indikator, level: b.level, program: b.program, kegiatan: b.kegiatan, sub_kegiatan: b.subKegiatan,
+        level: labelLevelIndikator(b.level), label: b.indikator, program: b.program, kegiatan: b.kegiatan, sub_kegiatan: b.subKegiatan,
         pagu: b.pagu, realKeu: b.realKeu, pctKeu: b.pctKeu, sisa: b.sisa,
       },
     }));
