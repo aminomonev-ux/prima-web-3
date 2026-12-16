@@ -91,6 +91,36 @@ wsF.addRow(['Uraian Rumus', { formula: '0+0', result: 0 }]);
 const hasilF = bacaBarisPenanda(wsF);
 ok('F1 sel rumus bernilai 0 terbaca "0", bukan "[object Object]"', hasilF.length === 1 && hasilF[0].indikator === '0', JSON.stringify(hasilF));
 
+// G) Berkas tanpa header: baris data yang memuat kata "Uraian" dan "Indikator"
+//    tidak boleh dianggap header.
+const hasilG = bacaBarisPenanda(lembar([
+  ['Uraian Pertama', 'Indikator Pertama'],
+  ['Uraian Kedua', 'Indikator Kedua'],
+]));
+ok('G1 tanpa header: baris data berisi Uraian/Indikator tetap terbaca mulai baris 1',
+  hasilG.length === 2 && hasilG[0].nama === 'Uraian Pertama' && hasilG[0].indikator === 'Indikator Pertama'
+  && hasilG[0].baris === 1, JSON.stringify(hasilG));
+const hasilG2 = bacaBarisPenanda(lembar([
+  ['Uraian SSK Kegiatan A', 'Indikator Renaksi Program A'],
+  ['Uraian SSK Kegiatan B', 'Indikator Renaksi Program B'],
+]));
+ok('G2 tanpa header: frasa panjang berawalan Uraian/Indikator bukan header',
+  hasilG2.length === 2 && hasilG2[1].nama === 'Uraian SSK Kegiatan B' && hasilG2[1].baris === 2, JSON.stringify(hasilG2));
+
+// H) Label header tetap dikenali walau berakhiran titik dua/bintang atau catatan kurung.
+const hasilH = bacaBarisPenanda(lembar([
+  ['Nama Uraian SSK:', 'Indikator Renaksi *'],
+  ['Uraian SSK Nyata', 'Indikator Renaksi Nyata'],
+]));
+ok('H1 header berakhiran titik dua/bintang dikenali', hasilH.length === 1
+  && hasilH[0].nama === 'Uraian SSK Nyata' && hasilH[0].baris === 2, JSON.stringify(hasilH));
+const hasilH2 = bacaBarisPenanda(lembar([
+  ['Nama Uraian SSK (wajib)', 'Indikator Renaksi (id atau teks)'],
+  ['Uraian SSK Nyata', 'Indikator Renaksi Nyata'],
+]));
+ok('H2 header dengan catatan kurung dikenali', hasilH2.length === 1
+  && hasilH2[0].nama === 'Uraian SSK Nyata' && hasilH2[0].baris === 2, JSON.stringify(hasilH2));
+
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`);
 if (gagal.length) { console.error(gagal.join('\n')); process.exit(1); }
 process.exit(0);

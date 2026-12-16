@@ -5,6 +5,8 @@ import { polosSelExcel } from '@/lib/shared/excel-sel';
 export type BarisPenanda = { baris: number; nama: string; indikator: string };
 
 const teks = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+const RE_NAMA = /^(?:nama\s+)?uraian(?:\s+ssk)?(?:\s*\([^)]*\))?[\s:*]*$/;
+const RE_INDIKATOR = /^indikator(?:\s+renaksi)?(?:\s*\([^)]*\))?[\s:*]*$/;
 
 export function bacaBarisPenanda(ws: ExcelJS.Worksheet, batas = 5000): BarisPenanda[] {
   const maxR = Math.min(ws.rowCount || 0, batas + 10);
@@ -15,8 +17,8 @@ export function bacaBarisPenanda(ws: ExcelJS.Worksheet, batas = 5000): BarisPena
     const row = ws.getRow(r);
     const sel: string[] = [];
     for (let c = 1; c <= Math.max(3, ws.columnCount || 3); c++) sel.push(teks(polosSelExcel(row.getCell(c))).toLowerCase());
-    const iNama = sel.findIndex(x => /uraian|nama/.test(x));
-    const iInd = sel.findIndex(x => /indikator/.test(x));
+    const iNama = sel.findIndex(x => RE_NAMA.test(x));
+    const iInd = sel.findIndex(x => RE_INDIKATOR.test(x));
     if (iNama >= 0 && iInd >= 0) { kolNama = iNama; kolInd = iInd; mulai = r + 1; labelNama = sel[iNama]; labelInd = sel[iInd]; break; }
   }
   for (let r = mulai; r <= maxR && barisData.length < batas; r++) {
