@@ -18,6 +18,7 @@ import type {
 } from './_types';
 import { MONTHS_KEYS, MONTH_SHORT, CRR_BULAN_LABELS } from './_utils';
 import type { BarisRekap, LaporanYatim } from '@/lib/kinerja/rekap';
+import type { HasilRekapIndikator } from '@/lib/kinerja/rekap-indikator';
 import { sumberTanpaVersi, namaBerkasRekap, imbuhanBerkasVersi, imbuhanBerkasVersiCetak,
   type VersiSumberRekap, type PilihanVersiRekap, type VersiCetak } from '@/lib/kinerja/versi';
 import { hitungJumlahBulan, bulanBerdata, tandaYatim, catatanYatimBulan } from '@/lib/kinerja/cetak-detail';
@@ -318,6 +319,101 @@ export async function exportRekapPdf(params: RekapExportParams) {
   gambarRekapPdf(doc, autoTable, params);
   kakiDokPdf(doc, MODUL_KINERJA);
   doc.save(namaBerkasRekap(params.pilihanVersi, params.namaBulan, params.tahun, 'pdf'));
+}
+
+// ─── Rekap / Laporan per Indikator Renaksi (§10.3) ───────────────────────────
+// Satu susunan untuk layar, Excel, dan PDF; angkanya berasal dari penanda
+// `kinerja_master.renaksi_indikator_id` yang sama dengan tab Master/Rekening.
+
+export interface RekapIndikatorExportParams {
+  hasil: HasilRekapIndikator;
+  tahun: string;
+  namaBulan: string;
+  versiRekap: VersiSumberRekap[];
+  pilihanVersi: PilihanVersiRekap;
+  sumberDinolkan: string[];
+  tanpaRealisasi: boolean;
+  ttd?: boolean;
+}
+
+const KOLOM_INDIKATOR: KolomDok[] = [
+  kolom('No', 'nomor', 8),
+  kolom('Indikator Renaksi', 'teks', 55),
+  kolom('Pagu (Rp)', 'rupiah', 18),
+  kolom('Realisasi Keuangan (Rp)', 'rupiah', 18),
+  kolom('% Realisasi Keu', 'persen', 12),
+  kolom('Sisa (Rp)', 'rupiah', 18),
+];
+
+function barisDokIndikator(hasil: HasilRekapIndikator): BarisDok[] {
+  return [
+    ...hasil.baris.map((b, i): BarisDok => ({ sel: [i + 1, b.indikator, b.pagu, b.realKeu, b.pctKeu, b.sisa] })),
+    ...(hasil.baris.length > 0 ? [{ total: true, sel: [
+      '', 'JUMLAH', hasil.total.pagu, hasil.total.realKeu, hasil.total.pctKeu, hasil.total.sisa,
+    ] } satisfies BarisDok] : []),
+  ];
+}
+
+function catatanIndikator(hasil: HasilRekapIndikator, namaBulan: string, tahun: string,
+  sumberDinolkan: string[], tanpaRealisasi: boolean, versiRekap: VersiSumberRekap[], pilihanVersi: PilihanVersiRekap): string[] {
+  const belumBertanda = hasil.tanpaPenanda.jumlahItem > 0
+    ? `Catatan: ${hasil.tanpaPenanda.jumlahItem} item SSK (pagu ${fmtRp(hasil.tanpaPenanda.pagu)}, realisasi ${fmtRp(hasil.tanpaPenanda.realKeu)}) belum bertanda indikator Renaksi dan tidak ikut dikelompokkan.`
+    : null;
+  return [
+    catatanDinolkan(sumberDinolkan),
+    catatanTanpaVersi(versiRekap, pilihanVersi),
+    catatanTanpaRealisasi(tanpaRealisasi, namaBulan, tahun),
+    belumBertanda,
+  ].filter((c): c is string => c !== null);
+}
+
+export function dokRekapIndikator(params: RekapIndikatorExportParams): DokTabel {
+  const { hasil, tahun, namaBulan, versiRekap, pilihanVersi, sumberDinolkan, tanpaRealisasi, ttd = true } = params;
+  return {
+    kop: kopRekap(namaBulan, tahun, pilihanVersi),
+    kolom: KOLOM_INDIKATOR,
+    baris: barisDokIndikator(hasil),
+    catatan: catatanIndikator(hasil, namaBulan, tahun, sumberDinolkan, tanpaRealisasi, versiRekap, pilihanVersi),
+    ...(ttd ? { ttd: ttdKinerja(namaBulan, tahun) } : {}),
+    mendatar: true,
+  };
+}
+
+export async function exportRekapIndikatorExcel(params: RekapIndikatorExportParams) {
+  await unduhSatuLembar(dokRekapIndikator(params), 'Rekap Indikator',
+    `Rekap-Indikator-${params.tahun}-${params.pilihanVersi === 'murni' ? 'murni' : 'berlaku'}.xlsx`);
+}
+
+export async function exportRekapIndikatorPdf(params: RekapIndikatorExportParams) {
+  await unduhPdf(dokRekapIndikator(params),
+    `Rekap-Indikator-${params.tahun}-${params.pilihanVersi === 'murni' ? 'murni' : 'berlaku'}.pdf`, 'a3');
+}
+
+export interface LaporanIndikatorExportParams {
+  hasil: HasilRekapIndikator;
+  tahun: string;
+  namaBulan: string;
+  sumberDinolkan: string[];
+  tanpaRealisasi: boolean;
+}
+
+export function dokLaporanIndikator(params: LaporanIndikatorExportParams): DokTabel {
+  const { hasil, tahun, namaBulan, sumberDinolkan, tanpaRealisasi } = params;
+  return {
+    kop: kop('LAPORAN PER INDIKATOR RENAKSI', periodeTahun(tahun), `Data s/d bulan ${namaBulan}`),
+    kolom: KOLOM_INDIKATOR,
+    baris: barisDokIndikator(hasil),
+    catatan: catatanIndikator(hasil, namaBulan, tahun, sumberDinolkan, tanpaRealisasi, [], 'berlaku'),
+    mendatar: true,
+  };
+}
+
+export async function exportLaporanIndikatorExcel(params: LaporanIndikatorExportParams) {
+  await unduhSatuLembar(dokLaporanIndikator(params), 'Laporan Indikator', `Laporan-Indikator-${params.tahun}.xlsx`);
+}
+
+export async function exportLaporanIndikatorPdf(params: LaporanIndikatorExportParams) {
+  await unduhPdf(dokLaporanIndikator(params), `Laporan-Indikator-${params.tahun}.pdf`, 'a3');
 }
 
 // ─── Rekening ─────────────────────────────────────────────────────────────────

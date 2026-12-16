@@ -11,12 +11,14 @@ import SoftSelect from '@/components/ui/SoftSelect';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DownloadButton from '@/components/ui/DownloadButton';
 import { ChevronDown, Printer, BarChart3, GitBranch } from 'lucide-react';
-import type { SumberSSK, RealRow } from '../_types';
+import type { SumberSSK, RealRow, MasterOpts } from '../_types';
 import { SUMBER_LIST, SSK_THEME, CRR_BULAN_LABELS } from '../_utils';
 import { hitungRekap, bulanTersedia, type ItemSskAktif } from '@/lib/kinerja/rekap';
 import { hitungJumlahBulan, bulanBerdata, tandaYatim, catatanYatimBulan } from '@/lib/kinerja/cetak-detail';
 import { exportRealisasiExcel, exportRealisasiPdf, exportRekapExcel, exportRekapPdf,
+  exportRekapIndikatorExcel, exportRekapIndikatorPdf,
   exportBundelExcel, exportBundelPdf, PENANDA_TANGAN, LABEL_TOTAL_REKAP, periodeRekap, catatanTanpaVersi, type BagianDetail } from '../_exports';
+import { hitungRekapIndikator } from '@/lib/kinerja/rekap-indikator';
 import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import { uiTheme } from '@/lib/theme';
 import { ringkasVersiRekap, sumberTanpaVersi, versiCetak, labelVersi,
@@ -66,13 +68,15 @@ interface Props {
   pilihanVersi: PilihanVersiRekap;
   onGantiPilihanVersi: (v: PilihanVersiRekap) => void;
   versiRekap: VersiSumberRekap[];
+  /** Master SSK + indikator Renaksi tahun terpilih untuk kelompok Per Indikator Renaksi. */
+  masterOpts: MasterOpts;
 }
 
 export default function CetakTab({
   realisasiRows, realisasiAllRows, realisasiAllItems, realisasiSumber, setRealisasiSumber,
   tahun, loadingData, onFetchAll,
   isLight = false, sskVersi, pilihVersi, sumberDinolkan,
-  pilihanVersi, onGantiPilihanVersi, versiRekap,
+  pilihanVersi, onGantiPilihanVersi, versiRekap, masterOpts,
 }: Props) {
   const ringkasVersi = ringkasVersiRekap(versiRekap, pilihanVersi);
   const tanpaVersi   = sumberTanpaVersi(versiRekap);
@@ -92,7 +96,7 @@ export default function CetakTab({
   const theme = SSK_THEME[realisasiSumber];
 
   // State lokal panel (filter UI)
-  const [cetakView, setCetakView] = useState<'detail'|'rekap'>('detail');
+  const [cetakView, setCetakView] = useState<'detail'|'rekap'|'indikator'>('detail');
   const [cetakBulan, setCetakBulan] = useState<number | 'semua'>('semua');
   const [rekapBulan, setRekapBulan] = useState<number>(0);
   const [rekapDepth, setRekapDepth] = useState<'program'|'kegiatan'|'subkegiatan'|'ssk'|'full'>('ssk');
@@ -149,6 +153,15 @@ export default function CetakTab({
       : hitungRekap(realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth, LABEL_TOTAL_REKAP),
     [realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth],
   );
+  const rekapIndikator = useMemo(
+    () => bulanRekapPilih === 0 || masterOpts.sskRows.length === 0
+      ? null
+      : hitungRekapIndikator({
+          items: realisasiAllItems, rows: realisasiAllRows, sdBulan: bulanRekapPilih,
+          sskRows: masterOpts.sskRows, daftarIndikator: masterOpts.indikatorRenaksi ?? [],
+        }),
+    [realisasiAllRows, realisasiAllItems, bulanRekapPilih, masterOpts.sskRows, masterOpts.indikatorRenaksi],
+  );
 
   // Sumber yang benar-benar ada datanya — bawaan pilihan, supaya bundel tidak
   // berisi sheet kosong yang membuat berkasnya lebih sulit dibaca, bukan lebih
@@ -180,6 +193,13 @@ export default function CetakTab({
   const doExportRekapPdf = () => { if (!rekap) return;
     const d = bagianDetail();
     return d.length ? exportBundelPdf({ ...paramRekap(), detail: d }) : exportRekapPdf(paramRekap()); };
+  const paramIndikator = () => ({
+    hasil: rekapIndikator!, tahun, ttd: pakaiTtd,
+    namaBulan: CRR_BULAN_LABELS[bulanRekapPilih - 1] ?? '-',
+    versiRekap, pilihanVersi, sumberDinolkan, tanpaRealisasi: rekap?.tanpaRealisasi ?? false,
+  });
+  const doExportIndikatorExcel = () => { if (!rekapIndikator) return; return exportRekapIndikatorExcel(paramIndikator()); };
+  const doExportIndikatorPdf   = () => { if (!rekapIndikator) return; return exportRekapIndikatorPdf(paramIndikator()); };
 
   // Group rows by bulan
   const grouped: Record<number, RealRow[]> = {};
@@ -229,11 +249,11 @@ export default function CetakTab({
       {/* Sumber selector + Tab Rekap dalam 1 baris — selalu tampil */}
       <div className="no-print" style={{ display:'flex', flexWrap:'wrap', gap:'6px', marginBottom:'14px', alignItems:'center' }}>
         {SUMBER_LIST.map(s => {
-          const active = cetakView !== 'rekap' && realisasiSumber === s;
+          const active = cetakView === 'detail' && realisasiSumber === s;
           return (
             <button key={s}
               onClick={() => { setRealisasiSumber(s); setCetakView('detail'); }}
-              style={{ padding:'6px 16px', borderRadius:'50px', border:`1.5px solid ${active ? SSK_THEME[s].color : (isLight?'rgba(139,92,246,.25)':'rgba(12,68,124,.5)')}`, fontSize:'11px', fontWeight:700, cursor:'pointer', background: active ? SSK_THEME[s].grad : (isLight?'#FFFFFF':'rgba(4,44,83,.5)'), color: active ? 'white': cetakView==='rekap' ? (isLight?'#6B7280':'#4B7BA8') : SSK_THEME[s].color, transition:'all .18s', opacity: cetakView==='rekap' ? 0.5 : 1 }}>
+              style={{ padding:'6px 16px', borderRadius:'50px', border:`1.5px solid ${active ? SSK_THEME[s].color : (isLight?'rgba(139,92,246,.25)':'rgba(12,68,124,.5)')}`, fontSize:'11px', fontWeight:700, cursor:'pointer', background: active ? SSK_THEME[s].grad : (isLight?'#FFFFFF':'rgba(4,44,83,.5)'), color: active ? 'white': cetakView!=='detail' ? (isLight?'#6B7280':'#4B7BA8') : SSK_THEME[s].color, transition:'all .18s', opacity: cetakView!=='detail' ? 0.5 : 1 }}>
               {SSK_THEME[s].label.replace('SSK ','')}
             </button>
           );
@@ -243,6 +263,10 @@ export default function CetakTab({
         <button onClick={() => { const next = cetakView === 'rekap' ? 'detail' : 'rekap'; setCetakView(next); if (next === 'rekap') onFetchAll(); }}
           style={{ padding:'6px 16px', borderRadius:'50px', border:`1.5px solid ${cetakView==='rekap' ? '#0891b2' : (isLight?'rgba(139,92,246,.25)':'rgba(12,68,124,.5)')}`, fontSize:'11px', fontWeight:700, cursor:'pointer', background: cetakView==='rekap' ? 'linear-gradient(135deg,#0891b2,#0e7490)' : (isLight?'#FFFFFF':'rgba(4,44,83,.5)'), color: cetakView==='rekap' ? 'white' : cTextSub, transition:'all .18s' }}>
           📊 Rekap
+        </button>
+        <button onClick={() => { const next = cetakView === 'indikator' ? 'detail' : 'indikator'; setCetakView(next); if (next === 'indikator') onFetchAll(); }}
+          style={{ padding:'6px 16px', borderRadius:'50px', border:`1.5px solid ${cetakView==='indikator' ? '#7c3aed' : (isLight?'rgba(139,92,246,.25)':'rgba(12,68,124,.5)')}`, fontSize:'11px', fontWeight:700, cursor:'pointer', background: cetakView==='indikator' ? 'linear-gradient(135deg,#7c3aed,#6d28d9)' : (isLight?'#FFFFFF':'rgba(4,44,83,.5)'), color: cetakView==='indikator' ? 'white' : cTextSub, transition:'all .18s' }}>
+          Per Indikator Renaksi
         </button>
       </div>
 
@@ -436,7 +460,105 @@ export default function CetakTab({
       </div>
       )}
 
-      {cetakView === 'rekap' ? (() => {
+      {cetakView === 'indikator' ? (() => {
+        // ── PER INDIKATOR RENAKSI (§10.3): item SSK bertanda dikelompokkan per indikator ──
+        if (bulanRekapPilih === 0 || !rekapIndikator) return (
+          <div style={{ padding:'40px', textAlign:'center', color:cTextSub, background:cSurface, borderRadius:'12px', border:`1px solid ${cBorder}` }}>
+            {loadingData ? 'Memuat data rekap...' : 'Belum ada data untuk tahun ' + tahun + '.'}
+          </div>
+        );
+        const hasilInd = rekapIndikator;
+        const thI: React.CSSProperties = { padding:'6px 8px', border:`1px solid ${cBorder}`, fontWeight:700, fontSize:'10px', color: isLight?'#5B21B6':'#E6F1FB', background:cTableHeadBg, whiteSpace:'nowrap', textAlign:'center' };
+        const tdI = (align: 'left'|'right'|'center' = 'right', extra?: React.CSSProperties): React.CSSProperties => ({ padding:'5px 8px', border:`1px solid ${cBorder}`, fontSize:'11px', color:cTextPrimary, textAlign: align, ...extra });
+        const warnaPctI = (v: number) => v >= 100 ? '#16a34a' : v >= 50 ? '#f59e0b' : '#dc2626';
+        return (
+          <div style={{ background:cSurface, border:`1px solid ${cBorder}`, borderRadius:'12px', padding:'20px' }}>
+            <div className="no-print" style={{ background:cSurfaceForm, border:'1px solid #7c3aed', borderRadius:'12px', padding:'12px 16px', marginBottom:'14px', display:'flex', flexWrap:'wrap', gap:'8px', alignItems:'center', justifyContent:'space-between' }}>
+              <div>
+                <div style={{ fontSize:'13px', fontWeight:700, color:cTextPrimary }}>Rekap per Indikator Renaksi — {tahun}</div>
+                <div style={{ fontSize:'11px', color:cTextSub, marginTop:'2px' }}>S/D Bulan {CRR_BULAN_LABELS[bulanRekapPilih - 1] ?? '—'}</div>
+              </div>
+              <div style={{ display:'flex', gap:'6px', flexWrap:'wrap', alignItems:'center' }}>
+                <SoftSelect<PilihanVersiRekap>
+                  value={pilihanVersi}
+                  onChange={(v) => onGantiPilihanVersi(v)}
+                  minWidth={210}
+                  options={[
+                    { value: 'berlaku', label: 'Versi Berlaku' },
+                    { value: 'murni', label: 'Versi Murni (sebelum perubahan)' },
+                  ]}
+                />
+                <SoftSelect
+                  value={rekapBulan}
+                  onChange={(v) => setRekapBulan(v)}
+                  minWidth={190}
+                  options={[
+                    { value: 0, label: 'S/D Bulan Terakhir' },
+                    ...Array.from({ length: 12 }, (_, i) => i + 1).map(b => ({ value: b, label: `S/D ${CRR_BULAN_LABELS[b - 1]}` })),
+                  ]}
+                />
+                <label className="no-print" data-tooltip="Sertakan kolom tanda tangan di cetakan, Excel, dan PDF"
+                  style={{ display:'inline-flex', alignItems:'center', gap:'6px', fontSize:'11px', fontWeight:600, color:cTextSub, cursor:'pointer', userSelect:'none' }}>
+                  <input type="checkbox" checked={pakaiTtd} onChange={e => setPakaiTtd(e.target.checked)} />
+                  Tanda tangan
+                </label>
+                <PrimaButton variant="purple" iconLeft={<Printer size={14} />} onClick={() => window.print()}>Print</PrimaButton>
+                <DownloadButton variant="excel" label="Excel" onClick={doExportIndikatorExcel} disabled={!rekapIndikator} />
+                <DownloadButton variant="pdf" label="PDF" onClick={doExportIndikatorPdf} disabled={!rekapIndikator} />
+                <SalinKeLkjip
+                  salinan={rekapIndikator ? salinanKinerjaRekap({ tahun: Number(tahun), sdBulan: bulanRekapPilih, versi: pilihanVersi, kedalaman: 'ssk', kelompok: 'indikator' }) : null}
+                  tabel={() => document.querySelector<HTMLTableElement>('table[data-salin-lkjip="kinerja-rekap-indikator"]')}
+                  alasanMati="Muat rekapnya dulu." />
+              </div>
+            </div>
+            <div style={{ textAlign:'center', marginBottom:'14px', borderBottom:`2px solid ${theme.color}`, paddingBottom:'12px' }}>
+              <div style={{ fontSize:'13px', fontWeight:800, color:cTextPrimary, textTransform:'uppercase' }}>RUMAH SAKIT JIWA DAERAH DR. AMINO GONDOHUTOMO</div>
+              <div style={{ fontSize:'11px', color:cTextSub, marginTop:'2px' }}>PROVINSI JAWA TENGAH</div>
+              <div style={{ fontSize:'13px', fontWeight:800, color:theme.color, marginTop:'8px', textTransform:'uppercase' }}>REKAP REALISASI ANGGARAN PER INDIKATOR RENAKSI</div>
+              <div style={{ fontSize:'11px', color:cTextSub, marginTop:'2px' }}>S/D {CRR_BULAN_LABELS[bulanRekapPilih - 1] ?? '—'} TAHUN {tahun}</div>
+            </div>
+            {hasilInd.baris.length === 0 ? (
+              <div style={{ padding:'28px', textAlign:'center', color:cTextSub, fontSize:'12px' }}>
+                Belum ada item SSK bertanda Indikator Renaksi untuk tahun {tahun}. Tandai di tab Rekening.
+              </div>
+            ) : (
+              <div style={{ overflowX:'auto' }}>
+                <table data-salin-lkjip="kinerja-rekap-indikator" style={{ width:'100%', borderCollapse:'collapse', fontSize:'11px' }}>
+                  <thead>
+                    <tr>{['No','Indikator Renaksi','Pagu (Rp)','Realisasi Keu (Rp)','% Realisasi Keu','Sisa (Rp)'].map((h,i) => (
+                      <th key={h} style={{ ...thI, textAlign: i===1?'left':'center' }}>{h}</th>
+                    ))}</tr>
+                  </thead>
+                  <tbody>
+                    {hasilInd.baris.map((b, i) => (
+                      <tr key={b.id}>
+                        <td style={tdI('center')}>{i + 1}</td>
+                        <td style={tdI('left', { fontWeight:600 })}>{b.indikator}</td>
+                        <td style={tdI()}>{fmtNum(b.pagu)}</td>
+                        <td style={tdI()}>{fmtNum(b.realKeu)}</td>
+                        <td style={tdI('right', { color: warnaPctI(b.pctKeu), fontWeight:700 })}>{tulisPersen(b.pctKeu)}</td>
+                        <td style={tdI()}>{fmtNum(b.sisa)}</td>
+                      </tr>
+                    ))}
+                    <tr style={{ background: isLight?'#EDE9FE':'rgba(124,58,237,.18)', fontWeight:800 }}>
+                      <td style={tdI('center')} colSpan={2}>JUMLAH</td>
+                      <td style={tdI()}>{fmtNum(hasilInd.total.pagu)}</td>
+                      <td style={tdI()}>{fmtNum(hasilInd.total.realKeu)}</td>
+                      <td style={tdI('right', { color: warnaPctI(hasilInd.total.pctKeu) })}>{tulisPersen(hasilInd.total.pctKeu)}</td>
+                      <td style={tdI()}>{fmtNum(hasilInd.total.sisa)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+                {hasilInd.tanpaPenanda.jumlahItem > 0 && (
+                  <div style={{ marginTop:'10px', fontSize:'11px', color:cTextSub }}>
+                    {hasilInd.tanpaPenanda.jumlahItem} item SSK (pagu {fmtNum(hasilInd.tanpaPenanda.pagu)}, realisasi {fmtNum(hasilInd.tanpaPenanda.realKeu)}) belum bertanda Indikator Renaksi dan tidak ikut dikelompokkan.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })() : cetakView === 'rekap' ? (() => {
         // ── REKAP: semua sumber, S/D bulan yang dipilih ──
         // Seluruh rumusnya pindah ke lib/kinerja/rekap.ts supaya bisa diuji;
         // di sini tinggal menggambar.

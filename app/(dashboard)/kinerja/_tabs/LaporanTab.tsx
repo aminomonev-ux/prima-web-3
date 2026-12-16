@@ -9,9 +9,11 @@ import { fetchJson } from '@/lib/shared/api';
 import { useAbortableEffect } from '@/lib/shared/hooks';
 import { fmtRp, fmtNumDisplay as fmtNum } from '@/lib/shared/utils';
 import { tulisPersen } from '@/lib/shared/desimal';
-import type { SumberSSK, LaporanSumber } from '../_types';
+import type { SumberSSK, LaporanSumber, MasterOpts } from '../_types';
 import { SUMBER_LIST, SSK_THEME, CRR_BULAN_LABELS, MONTH_SHORT } from '../_utils';
-import { exportLaporanExcel, exportLaporanPdf } from '../_exports';
+import { exportLaporanExcel, exportLaporanPdf, exportLaporanIndikatorExcel, exportLaporanIndikatorPdf } from '../_exports';
+import { hitungRekapIndikator, type HasilRekapIndikator } from '@/lib/kinerja/rekap-indikator';
+import { muatBahanRekap } from '@/lib/kinerja/muat-rekap';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DownloadButton from '@/components/ui/DownloadButton';
 import SalinKeLkjip from '@/components/lkjip/SalinKeLkjip';
@@ -22,9 +24,10 @@ import { uiTheme } from '@/lib/theme';
 interface Props {
   tahun: string;
   isLight?: boolean;
+  masterOpts: MasterOpts;
 }
 
-export default function LaporanTab({ tahun, isLight = false }: Props) {
+export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props) {
   // Surface/teks dari lib/theme; aksen ungu/pink Kinerja tetap lokal.
   const t = uiTheme(isLight);
   const cSurface     = t.card;
@@ -45,6 +48,12 @@ export default function LaporanTab({ tahun, isLight = false }: Props) {
   const [laporanData,   setLaporanData]   = useState<LaporanSumber | null>(null);
   const [laporanAll,    setLaporanAll]    = useState<LaporanSumber[]>([]);
   const [loadingData,   setLoadingData]   = useState(false);
+  const [laporanView,   setLaporanView]   = useState<'sumber'|'indikator'>('sumber');
+  const [indikatorData, setIndikatorData] = useState<HasilRekapIndikator | null>(null);
+  const [indikatorDinolkan, setIndikatorDinolkan] = useState<string[]>([]);
+  const [loadingIndikator, setLoadingIndikator] = useState(false);
+  const [indikatorBulan, setIndikatorBulan] = useState<number>(12);
+  const [indikatorReload, setIndikatorReload] = useState(0);
 
   const fetchLaporan = useCallback(async (sumber: SumberSSK) => {
     setLoadingData(true);
@@ -79,6 +88,23 @@ export default function LaporanTab({ tahun, isLight = false }: Props) {
       if (d2.ok && d2.data) setLaporanAll(d2.data);
     } finally { if (!signal.aborted) setLoadingData(false); }
   }, [laporanSumber, tahun]);
+  useAbortableEffect(async (signal) => {
+    if (laporanView !== 'indikator') return;
+    setLoadingIndikator(true);
+    try {
+      // Kelompok Per Indikator Renaksi memakai bahan Rekap yang sama dengan Cetak +
+      // penanda yang sama dengan tab Master/Rekening (L78/L88).
+      const bahan = await muatBahanRekap(tahun, 'berlaku', (url) => fetchJson<unknown>(url));
+      if (signal.aborted) return;
+      const sdBulan = bahan.rows.reduce((m, r) => Math.max(m, r.bulan), 0) || 12;
+      setIndikatorDinolkan(bahan.dinolkan);
+      setIndikatorBulan(sdBulan);
+      setIndikatorData(hitungRekapIndikator({
+        items: bahan.items, rows: bahan.rows, sdBulan,
+        sskRows: masterOpts.sskRows, daftarIndikator: masterOpts.indikatorRenaksi ?? [],
+      }));
+    } finally { if (!signal.aborted) setLoadingIndikator(false); }
+  }, [laporanView, tahun, masterOpts.sskRows, masterOpts.indikatorRenaksi, indikatorReload]);
   // Hindari unused warning untuk callback yang tetap di-export untuk tombol Refresh
   void fetchLaporan; void fetchLaporanSemua;
 
@@ -86,10 +112,28 @@ export default function LaporanTab({ tahun, isLight = false }: Props) {
 
   const doExportLaporanExcel = () => { if (d) return exportLaporanExcel({ data: d, tahun }); };
   const doExportLaporanPdf   = () => { if (d) return exportLaporanPdf  ({ data: d, tahun }); };
+  const paramIndikatorLaporan = () => indikatorData ? ({
+    hasil: indikatorData, tahun,
+    namaBulan: CRR_BULAN_LABELS[indikatorBulan - 1] ?? 'Desember',
+    sumberDinolkan: indikatorDinolkan, tanpaRealisasi: indikatorData.total.realKeu === 0,
+  }) : null;
+  const doExportLaporanIndikatorExcel = () => { const p = paramIndikatorLaporan(); if (p) return exportLaporanIndikatorExcel(p); };
+  const doExportLaporanIndikatorPdf   = () => { const p = paramIndikatorLaporan(); if (p) return exportLaporanIndikatorPdf(p); };
 
   return (
     <div style={{ padding:'20px' }}>
+      {/* Mode laporan: per sumber (konsolidasi) atau per Indikator Renaksi (§10.3) */}
+      <div style={{ display:'flex', flexWrap:'wrap', gap:'6px', marginBottom:'12px' }}>
+        {([['sumber', 'Per Sumber'], ['indikator', 'Per Indikator Renaksi']] as const).map(([v, label]) => (
+          <button key={v} onClick={() => setLaporanView(v)}
+            style={{ padding:'6px 16px', borderRadius:'50px', border:`1.5px solid ${laporanView === v ? '#7c3aed' : (isLight?'rgba(139,92,246,.25)':'rgba(12,68,124,.5)')}`, fontSize:'11px', fontWeight:700, cursor:'pointer', background: laporanView === v ? 'linear-gradient(135deg,#7c3aed,#6d28d9)' : (isLight?'#FFFFFF':'rgba(4,44,83,.5)'), color: laporanView === v ? 'white' : cTextSub, transition:'all .18s' }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Sumber tabs */}
+      {laporanView === 'sumber' && (
       <div style={{ display:'flex', flexWrap:'wrap', gap:'6px', marginBottom:'16px' }}>
         {SUMBER_LIST.map(s => {
           const active = laporanSumber === s;
@@ -101,24 +145,88 @@ export default function LaporanTab({ tahun, isLight = false }: Props) {
           );
         })}
       </div>
+      )}
 
       {/* Toolbar */}
       <div style={{ background:cToolbarBg, border:`1px solid ${cBorder}`, borderRadius:'12px', padding:'12px 16px', marginBottom:'16px', display:'flex', flexWrap:'wrap', gap:'8px', alignItems:'center', justifyContent:'space-between' }}>
         <div style={{ fontSize:'13px', fontWeight:700, color:cTextPrimary }}>
           <LineChart size="1em" style={{ marginRight:'6px', color:cAccent, display:'inline', verticalAlign:'-0.125em' }} />
-          Laporan Konsolidasi {laporanSumber} — {tahun}
+          {laporanView === 'indikator' ? `Laporan per Indikator Renaksi — ${tahun}` : `Laporan Konsolidasi ${laporanSumber} — ${tahun}`}
         </div>
         <div style={{ display:'flex', gap:'6px' }}>
-          <PrimaButton variant="purple" iconLeft={<RefreshCw size={14} className={loadingData ? 'animate-spin' : ''} />}
-            onClick={() => { fetchLaporan(laporanSumber); fetchLaporanSemua(); }} disabled={loadingData}>
+          <PrimaButton variant="purple" iconLeft={<RefreshCw size={14} className={(laporanView === 'indikator' ? loadingIndikator : loadingData) ? 'animate-spin' : ''} />}
+            onClick={() => { if (laporanView === 'indikator') setIndikatorReload(n => n + 1); else { fetchLaporan(laporanSumber); fetchLaporanSemua(); } }}
+            disabled={laporanView === 'indikator' ? loadingIndikator : loadingData}>
             Refresh
           </PrimaButton>
-          <DownloadButton variant="excel" label="Excel" onClick={doExportLaporanExcel} disabled={!d} />
-          <DownloadButton variant="pdf" label="PDF" onClick={doExportLaporanPdf} disabled={!d} />
+          {laporanView === 'indikator' ? (
+            <>
+              <DownloadButton variant="excel" label="Excel" onClick={doExportLaporanIndikatorExcel} disabled={!indikatorData} />
+              <DownloadButton variant="pdf" label="PDF" onClick={doExportLaporanIndikatorPdf} disabled={!indikatorData} />
+            </>
+          ) : (
+            <>
+              <DownloadButton variant="excel" label="Excel" onClick={doExportLaporanExcel} disabled={!d} />
+              <DownloadButton variant="pdf" label="PDF" onClick={doExportLaporanPdf} disabled={!d} />
+            </>
+          )}
         </div>
       </div>
 
-      {loadingData ? (
+      {laporanView === 'indikator' ? (
+        loadingIndikator ? (
+          <div style={{ padding:'40px', textAlign:'center', color:cTextSub }}><Loader2 size="1em" className="animate-spin" style={{ marginRight:'8px', display:'inline', verticalAlign:'-0.125em' }} />Memuat laporan indikator...</div>
+        ) : !indikatorData ? (
+          <div style={{ padding:'40px', textAlign:'center', color:cTextSub, background:cSurface, borderRadius:'12px', border:`1px solid ${cBorder}` }}>
+            Belum ada data per indikator untuk tahun {tahun}.
+          </div>
+        ) : (
+          <div style={{ background:cSurface, border:`1px solid ${cBorder}`, borderRadius:'12px', overflow:'hidden', boxShadow:cBoxShadow }}>
+            <div style={{ padding:'12px 16px', borderBottom:`1px solid ${cBorder}`, fontWeight:700, fontSize:'13px', color:cTextPrimary }}>
+              Realisasi per Indikator Renaksi — S/D {CRR_BULAN_LABELS[indikatorBulan - 1] ?? '—'} {tahun}
+            </div>
+            <div style={{ overflowX:'auto' }}>
+              <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'12px' }}>
+                <thead>
+                  <tr style={{ background:cTableHeadBg }}>
+                    {['No','Indikator Renaksi','Pagu (Rp)','Realisasi Keu (Rp)','% Realisasi Keu','Sisa (Rp)'].map((h, i) => (
+                      <th key={h} style={{ padding:'9px 12px', borderBottom: isLight ? `2px solid ${cBorder}` : '2px solid #cbd5e1', fontWeight:700, fontSize:'11px', textTransform:'uppercase', color: isLight ? '#5B21B6' : '#E6F1FB', textAlign: i===1?'left':'right', whiteSpace:'nowrap' }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {indikatorData.baris.length === 0 ? (
+                    <tr><td colSpan={6} style={{ padding:'24px', textAlign:'center', color:cTextSub }}>Belum ada item SSK bertanda Indikator Renaksi. Tandai di tab Rekening.</td></tr>
+                  ) : indikatorData.baris.map((b, i) => (
+                    <tr key={b.id} style={{ background: i%2===0?cRowEven:cRowOdd }}>
+                      <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', textAlign:'right', color:cTextSub }}>{i + 1}</td>
+                      <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', fontWeight:600, color:cTextPrimary }}>{b.indikator}</td>
+                      <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', textAlign:'right', color:cTextPrimary }}>{fmtRp(b.pagu)}</td>
+                      <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', textAlign:'right', color:cTextPrimary }}>{fmtRp(b.realKeu)}</td>
+                      <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', textAlign:'right', fontWeight:700, color: b.pctKeu>=80?'#16a34a':b.pctKeu>=50?'#f59e0b':'#dc2626' }}>{tulisPersen(b.pctKeu)}</td>
+                      <td style={{ padding:'8px 12px', borderBottom:'1px solid rgba(51,65,85,.06)', textAlign:'right', color:cTextSub }}>{fmtRp(b.sisa)}</td>
+                    </tr>
+                  ))}
+                  {indikatorData.baris.length > 0 && (
+                    <tr style={{ background:cTotalRowBg, fontWeight:700 }}>
+                      <td colSpan={2} style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, color:cTextPrimary }}>TOTAL</td>
+                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorData.total.pagu)}</td>
+                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorData.total.realKeu)}</td>
+                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color: indikatorData.total.pctKeu>=80?'#16a34a':indikatorData.total.pctKeu>=50?'#f59e0b':'#dc2626' }}>{tulisPersen(indikatorData.total.pctKeu)}</td>
+                      <td style={{ padding:'8px 12px', borderTop:`2px solid ${cBorder}`, textAlign:'right', color:cTextPrimary }}>{fmtRp(indikatorData.total.sisa)}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {indikatorData.tanpaPenanda.jumlahItem > 0 && (
+              <div style={{ padding:'10px 16px', fontSize:'11px', color:cTextSub, borderTop:`1px solid ${cBorder}` }}>
+                {indikatorData.tanpaPenanda.jumlahItem} item SSK (pagu {fmtRp(indikatorData.tanpaPenanda.pagu)}, realisasi {fmtRp(indikatorData.tanpaPenanda.realKeu)}) belum bertanda Indikator Renaksi dan tidak ikut dikelompokkan.
+              </div>
+            )}
+          </div>
+        )
+      ) : loadingData ? (
         <div style={{ padding:'40px', textAlign:'center', color:cTextSub }}><Loader2 size="1em" className="animate-spin" style={{ marginRight:'8px', display:'inline', verticalAlign:'-0.125em' }} />Memuat laporan...</div>
       ) : !d ? (
         <div style={{ padding:'40px', textAlign:'center', color:cTextSub, background:cSurface, borderRadius:'12px', border:`1px solid ${cBorder}` }}>

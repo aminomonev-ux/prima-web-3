@@ -1666,7 +1666,7 @@ console.log('\n-- AC. Rekap boleh dicetak sebelum ada realisasi, dengan syarat -
   const exAC = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_exports.ts', 'utf8'));
   eq('AC14 catatannya dipakai Excel DAN PDF',
      (exAC.match(/catatanTanpaRealisasi\(/g) || []).length
-     + (exAC.match(/dokRekap\(params\)/g) || []).length, 5);   // 1 definisi + dokRekap, dipakai Excel/PDF/bundel
+     + (exAC.match(/dokRekap\(params\)/g) || []).length, 6);   // 1 definisi + dokRekap, dipakai Excel/PDF/bundel + Rekap per Indikator
 
   const ctAC = readFileSync('app/(dashboard)/kinerja/_tabs/CetakTab.tsx', 'utf8');
   ok('AC15 pemilih bulan menawarkan Jan-Des tanpa syarat',
@@ -1786,7 +1786,7 @@ console.log('\n-- AD. A9: daftar calon versi lengkap, angkanya yang disaring --'
   const exAD = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_exports.ts', 'utf8'));
   eq('AD23 catatannya dipakai Excel DAN PDF',
      (exAD.match(/catatanDinolkan\(/g) || []).length
-     + (exAD.match(/dokRekap\(params\)/g) || []).length, 5);   // 1 definisi + dokRekap, dipakai Excel/PDF/bundel
+     + (exAD.match(/dokRekap\(params\)/g) || []).length, 6);   // 1 definisi + dokRekap, dipakai Excel/PDF/bundel + Rekap per Indikator
   const aoaNol = rekapAoa({
     baris: hasil.baris, yatim: { jumlahBaris: 0, jumlahItem: 0, nominal: 0, contoh: [] },
     tanpaRealisasi: false, sumberDinolkan: ['GAJI', 'BLUD'], versiRekap: [], pilihanVersi: 'berlaku', tahun: '2040', namaBulan: 'Oktober',
@@ -1993,7 +1993,7 @@ console.log('\n-- AE. Memilih versi SSK saat mencetak Rekap --');
   const ctTtd = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_tabs/CetakTab.tsx', 'utf8'));
   ok('AE28d layar: satu centang mengatur Excel, PDF, bundel, Detail, dan blok tanda tangan layar',
      /ttd: pakaiTtd,/.test(ctTtd) && (ctTtd.match(/versi: versiDetail, ttd: pakaiTtd \}\)/g) || []).length === 2
-     && /\{pakaiTtd && <div/.test(ctTtd) && (ctTtd.match(/onChange=\{e => setPakaiTtd\(e\.target\.checked\)\}/g) || []).length === 2);
+     && /\{pakaiTtd && <div/.test(ctTtd) && (ctTtd.match(/onChange=\{e => setPakaiTtd\(e\.target\.checked\)\}/g) || []).length === 3); // detail, rekap, per indikator
 
   const exAE = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_exports.ts', 'utf8'));
   // Excel DAN PDF: dua nama berkas, dua kop -- dihitung kemunculannya supaya
@@ -2006,7 +2006,7 @@ console.log('\n-- AE. Memilih versi SSK saat mencetak Rekap --');
      !/`Rekap-SemuaSumber-/.test(exAE));
   eq('AE30 pilihan versi masuk ke kop Excel DAN PDF',
      (exAE.match(/kopRekap\(namaBulan, tahun, pilihanVersi\)/g) || []).length
-     + (exAE.match(/dokRekap\(params\)/g) || []).length, 4);   // sekali di dokRekap, dipakai Excel/PDF/bundel
+     + (exAE.match(/dokRekap\(params\)/g) || []).length, 5);   // sekali di dokRekap, dipakai Excel/PDF/bundel + Rekap per Indikator
   ok('AE31 params versinya WAJIB, bukan opsional bernilai bawaan',
      /versiRekap: VersiSumberRekap\[\];/.test(exAE) && !/versiRekap\?: /.test(exAE));
 

@@ -176,8 +176,12 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
 
 /** Resep "Salin ke LKJIP" dari layar Cetak → Rekap: semua kolom, setelan persis layarnya. */
 export function salinanKinerjaRekap(s: SetelanKinerjaRekap): SalinanModul {
+  const indikator = s.kelompok === 'indikator';
   return {
-    v: 1, sumber: 'kinerja-rekap', setelan: { ...s }, kolom: KOLOM_KINERJA_REKAP.map(k => k.kunci),
-    judul: `Rekap Realisasi Anggaran s/d ${CRR_BULAN_LABELS[s.sdBulan - 1]} Tahun ${s.tahun}`,
+    v: 1, sumber: 'kinerja-rekap', setelan: { ...s },
+    kolom: (indikator ? KOLOM_KINERJA_INDIKATOR : KOLOM_KINERJA_REKAP).map(k => k.kunci),
+    judul: indikator
+      ? `Realisasi Anggaran per Indikator Renaksi s/d ${CRR_BULAN_LABELS[s.sdBulan - 1]} Tahun ${s.tahun}`
+      : `Rekap Realisasi Anggaran s/d ${CRR_BULAN_LABELS[s.sdBulan - 1]} Tahun ${s.tahun}`,
   };
 }

@@ -313,8 +313,8 @@ export default function KinerjaClient({ userId, role, username, themePreference,
   const fetchMasterOpts = useCallback(async () => {
     // Silent fail per-fetch: kalau salah satu endpoint gagal, isi [] untuk yang itu
     // saja, jangan blok semua dropdown (UX: better partial daripada blank options).
-    const pickRows = (d: Awaited<ReturnType<typeof fetchJson>>): MasterRow[] =>
-      d.ok ? (d as { rows?: MasterRow[] }).rows ?? [] : [];
+    const pickRows = <T,>(d: Awaited<ReturnType<typeof fetchJson>>): T[] =>
+      d.ok ? (d as { rows?: T[] }).rows ?? [] : [];
     const [prog, keg, sub, sumberAng, sskData, indikatorRenaksi] = await Promise.all([
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=program`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=kegiatan`),
@@ -323,11 +323,12 @@ export default function KinerjaClient({ userId, role, username, themePreference,
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=uraian_ssk`),
       fetchJson<unknown>(`/api/kinerja/master/indikator-renaksi?tahun=${tahun}`),
     ]);
-    const progRows = pickRows(prog);
-    const kegRows  = pickRows(keg);
-    const subRows  = pickRows(sub);
-    const sumberAngRows = pickRows(sumberAng);
-    const sskDataRows = pickRows(sskData);
+    const progRows = pickRows<MasterRow>(prog);
+    const kegRows  = pickRows<MasterRow>(keg);
+    const subRows  = pickRows<MasterRow>(sub);
+    const sumberAngRows = pickRows<MasterRow>(sumberAng);
+    const sskDataRows = pickRows<MasterRow>(sskData);
+    const indikatorRows = pickRows<import('@/lib/kinerja/indikator-renaksi').IndikatorRenaksi>(indikatorRenaksi);
     setMasterOpts({
       program:          progRows.map(r => r.nama),
       programRows:      progRows,
@@ -338,7 +339,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
       sumber_anggaran:  sumberAngRows.map(r => r.nama),
       uraian_ssk:       sskDataRows.map(r => r.nama),
       sskRows:          sskDataRows,
-      indikatorRenaksi: pickRows(indikatorRenaksi) as unknown as import('@/lib/kinerja/indikator-renaksi').IndikatorRenaksi[],
+      indikatorRenaksi: indikatorRows,
     });
     setMasterOptsLoaded(true);
   }, [tahun]);
@@ -526,7 +527,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
   // O2: useEffect fetch laporan dipindah ke _tabs/LaporanTab.
   useEffect(() => { setMasterOptsLoaded(false); }, [tahun]);
   // Re-fetch setiap buka rekening agar sinkron dengan master terbaru
-  useEffect(() => { if (activeTab === 'rekening' || activeTab === 'master') fetchMasterOpts(); }, [activeTab, fetchMasterOpts]);
+  useEffect(() => { if (activeTab === 'rekening' || activeTab === 'master' || activeTab === 'cetak' || activeTab === 'laporan') fetchMasterOpts(); }, [activeTab, fetchMasterOpts]);
   // Re-fetch juga saat kembali ke rekening dari master (user mungkin baru tambah data)
   useEffect(() => { if (activeTab !== 'master') return; setMasterOptsLoaded(false); }, [activeTab]);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -940,6 +941,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
                   pilihanVersi={pilihanVersi}
                   onGantiPilihanVersi={gantiPilihanVersi}
                   versiRekap={versiRekap}
+                  masterOpts={masterOpts}
                 />
               </Suspense>
             )}
@@ -950,7 +952,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
             )}
             {activeTab === 'laporan'    && (
               <Suspense fallback={<div style={{ padding:'40px', textAlign:'center', color:'#85B7EB' }}>Memuat...</div>}>
-                <LaporanTab tahun={tahun} isLight={isLight} />
+                <LaporanTab tahun={tahun} isLight={isLight} masterOpts={masterOpts} />
               </Suspense>
             )}
             {activeTab === 'pengaturan' && (
