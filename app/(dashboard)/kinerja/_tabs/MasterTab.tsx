@@ -548,6 +548,10 @@ export default function MasterTab({
                 data-tooltip="Isi penanda Indikator Renaksi di Uraian SSK — hanya bila jalurnya punya tepat satu indikator; bisa juga menimpa penanda lama">
                 Isi Penanda Indikator
               </PrimaButton>
+              <PrimaButton variant="ghost" iconLeft={<Download size={14} />} onClick={() => window.open(`/api/kinerja/master/isi-indikator/import?tahun=${encodeURIComponent(tahun)}`, '_blank')}
+                data-tooltip="Unduh templat Excel penanda: daftar Uraian SSK tahun ini, tinggal isi kolom Indikator Renaksi lalu impor balik">
+                Templat Penanda
+              </PrimaButton>
               <PrimaButton variant="ghost" iconLeft={<Upload size={14} />} onClick={() => filePenandaRef.current?.click()} disabled={saving || imporPenandaSibuk}
                 data-tooltip="Impor penanda Indikator Renaksi dari Excel: kolom Nama Uraian SSK & Indikator Renaksi (id atau teks)">
                 {imporPenandaSibuk ? 'Membaca…' : 'Impor Penanda'}

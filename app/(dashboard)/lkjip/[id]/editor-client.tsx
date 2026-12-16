@@ -27,6 +27,7 @@ import { bolehEdit, sebabLihatLkjip, type MenuLkjip, type PetaIzinLkjip } from '
 import type { LkjipDetail } from '@/lib/lkjip/data';
 import { nomorObjek, sebutObjek, daftarObjekRujukan, type SectionNode, type BlockNode, type NomorObjek, type ObjekRujukan } from '@/lib/lkjip/numbering';
 import type { VersiMeta } from '@/lib/lkjip/versi';
+import { kalimatBandingVersi, type RingkasBandingVersi } from '@/lib/lkjip/banding-versi';
 import { arsipLengkap, ringkasArsip, teksArsipVersi, type HasilArsip } from '@/lib/lkjip/arsip-teks';
 import { lanjutanDaftar, type LanjutanBlok } from '@/lib/lkjip/lanjut-daftar';
 import SpandukBeku from '@/components/ui/SpandukBeku';
@@ -39,10 +40,11 @@ import { sidikGrafik, nilaiPerbarui, pasangBadan, type HasilTarik, type PayloadT
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import {
   kumpulkanTabelTertaut, kumpulkanNarasiTertaut, periksaSemua, resepDiNaskah, ubahNarasiTertaut,
-  perluPeriksaUlang, sidikTertaut, kabarBlok, type HasilPeriksa, type ItemPeriksa, type KabarBlok,
+  perluPeriksaUlang, sidikTertaut, kabarBlok, kalimatKesegaran, kalimatPratinjauPerbarui,
+  type HasilPeriksa, type ItemPeriksa, type KabarBlok,
 } from '@/lib/lkjip/kesegaran';
 import type { ResepAngka } from '@/lib/lkjip/angka';
-import { kunciTarikan } from '@/lib/lkjip/angka';
+import { kunciTarikan, bandingAngka, kalimatAngka } from '@/lib/lkjip/angka';
 import { periksaKesiapan, type TemuanKesiapan } from '@/lib/lkjip/kesiapan';
 import { bacaSalinan, bacaSalinanLokal, type SalinanLokal, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 import { fetchJson } from '@/lib/shared/api';
@@ -324,20 +326,9 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
       return [{ id: blk.id, payload: p, html: p.html, angka, judul: `Narasi · ${dipakai.length} angka tertaut` }];
     });
     if (!targetTabel.length && !targetNarasi.length) { toast.info('Dokumen ini belum punya tabel atau angka yang tertaut.'); return; }
-    if (!(await confirmDialog({
-      title: 'Perbarui semua data tertaut?',
-      message: `${targetTabel.length} tabel dan ${targetNarasi.length} narasi tertaut ditarik ulang dari modul sumbernya. Yang isinya sudah sama tidak disentuh; sisanya ditulis dengan angka terbaru. Kepala tabel, pilihan kolom, baris tersembunyi, dan teks narasi tetap.\n\nKeadaan sekarang disimpan otomatis ke Riwayat sebelum ditulis, jadi bisa dipulihkan dari sana.`,
-      confirmLabel: 'Perbarui semua', variant: 'warning',
-    }))) return;
     setPerbaruiSemuaSibuk(true);
-    const tunggu = toast.loading(`Memperbarui ${targetTabel.length} tabel & ${targetNarasi.length} narasi tertaut…`);
+    const cek = toast.loading(`Memeriksa ${targetTabel.length} tabel & ${targetNarasi.length} narasi tertaut…`);
     try {
-      const snapRes = await fetch(`/api/lkjip/${detail.id}/versi`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: 'Sebelum perbarui semua' }),
-      });
-      const snap = await snapRes.json().catch(() => ({ ok: false })) as { ok?: boolean; msg?: string; versi_no?: number };
-      if (!snapRes.ok || !snap.ok) throw new Error(snap.msg || 'Gagal menyimpan versi sebelum memperbarui. Tidak ada data yang diubah.');
       const { DAFTAR_SUMBER } = await import('@/lib/lkjip/sumber');
       const cache = new Map<string, Promise<HasilTarik>>();
       const tarikSekali = (sumber: Tautan['sumber'], setelan: Record<string, unknown>) => {
@@ -346,8 +337,13 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
         if (!p) { p = DAFTAR_SUMBER[sumber].tarik(setelan, url => fetchJson<unknown>(url), detail.tahun); cache.set(kunci, p); }
         return p;
       };
-      let sama = 0, tabelDiubah = 0, narasiDiubah = 0, angkaDiubah = 0; const gagal: string[] = [];
-      const idTabelBerubah = new Set<number>();
+      let sama = 0; const gagal: string[] = [];
+      const pratinjau: { judul: string; ringkas: string }[] = [];
+      const rencanaTabel: {
+        id: number; payload: PayloadTabel & { tautan: Tautan }; nilai: ReturnType<typeof nilaiPerbarui>;
+        rowsBaru: NonNullable<ReturnType<typeof pasangBadan>>; judul: string;
+      }[] = [];
+      const rencanaNarasi: { n: (typeof targetNarasi)[number]; hasilPer: Map<string, HasilTarik> }[] = [];
       for (const t of targetTabel) {
         const { payload } = t; const tautan = payload.tautan;
         const judulTabel = payload.judul?.trim() || 'Tabel tanpa judul';
@@ -359,13 +355,10 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
           if (nilai.sama) { sama++; continue; }
           const rowsBaru = pasangBadan(payload, nilai.badan);
           if (!rowsBaru) { gagal.push(`${judulTabel} (baris melewati batas)`); continue; }
-          const baru = { ...payload, rows: rowsBaru, tautan: { ...nilai.tautanBaru, ditarikPada: waktuSekarangWIB().slice(0, 16) } };
-          const res = await fetch('/api/lkjip/block', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: t.id, payload: baru }) });
-          const json = await res.json().catch(() => ({ ok: false })) as { ok?: boolean; msg?: string };
-          if (json.ok) { tabelDiubah++; idTabelBerubah.add(t.id); } else gagal.push(`${judulTabel}${json.msg ? `: ${json.msg}` : ''}`);
+          rencanaTabel.push({ id: t.id, payload, nilai, rowsBaru, judul: judulTabel });
+          pratinjau.push({ judul: judulTabel, ringkas: kalimatKesegaran(nilai, tautan.sumber) });
         } catch (e) { gagal.push(`${judulTabel}: ${e instanceof Error ? e.message : 'gagal'}`); }
       }
-      const waktu = waktuSekarangWIB().slice(0, 16);
       for (const n of targetNarasi) {
         try {
           const hasilPer = new Map<string, HasilTarik>();
@@ -373,31 +366,74 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
             const k = kunciTarikan(r);
             if (!hasilPer.has(k)) hasilPer.set(k, await tarikSekali(r.sumber, r.setelan));
           }
-          const ubah = ubahNarasiTertaut({ html: n.html, angka: n.angka }, hasilPer, waktu);
+          const ubah = ubahNarasiTertaut({ html: n.html, angka: n.angka }, hasilPer, '');
           if (!ubah) { sama++; continue; }
-          const payloadBaru = { ...n.payload, html: ubah.html, angka: ubah.angka };
-          const res = await fetch('/api/lkjip/block', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: n.id, payload: payloadBaru }) });
-          const json = await res.json().catch(() => ({ ok: false })) as { ok?: boolean; msg?: string };
-          if (json.ok) { narasiDiubah++; angkaDiubah += ubah.berubah; } else gagal.push(`${n.judul}${json.msg ? `: ${json.msg}` : ''}`);
+          rencanaNarasi.push({ n, hasilPer });
+          pratinjau.push({ judul: n.judul, ringkas: kalimatAngka(bandingAngka(n.html, n.angka, hasilPer)) });
         } catch (e) { gagal.push(`${n.judul}: ${e instanceof Error ? e.message : 'gagal'}`); }
       }
-      const grafikBasi = idTabelBerubah.size
-        ? flat.flatMap(f => f.node.blocks).filter(b => {
-            if (b.tipe !== 'GRAFIK') return false;
-            const p = b.payload as { source?: string; tabelBlockId?: number | null; imageFileId?: string } | null;
-            return p?.source === 'tabel' && !!p.imageFileId && !!p.tabelBlockId && idTabelBerubah.has(p.tabelBlockId);
-          }).length : 0;
-      if (tabelDiubah > 0 || narasiDiubah > 0) { await refresh(); setGenerasi(g => g + 1); }
-      setPeriksa(null);
-      setKabar(new Map());
-      toast.dismiss(tunggu);
-      const bagian = [tabelDiubah ? `${tabelDiubah} tabel` : '', narasiDiubah ? `${narasiDiubah} narasi (${angkaDiubah} angka)` : ''].filter(Boolean).join(' · ');
-      const ringkas = `${bagian || '0 diperbarui'} · ${sama} sudah sama${gagal.length ? ` · ${gagal.length} gagal` : ''}`;
-      const catatan = `Versi ${snap.versi_no ?? ''} (sebelum perbarui) tersimpan di Riwayat.${grafikBasi ? ` ${grafikBasi} grafik perlu dibuka & disimpan ulang agar gambarnya ikut baru.` : ''}`;
-      if (gagal.length) toast.warning(`Perbarui semua selesai: ${ringkas} — ${gagal.slice(0, 3).join('; ')}${gagal.length > 3 ? '; …' : ''}. ${catatan}`, { duration: 10000 });
-      else toast.success(`Perbarui semua selesai: ${ringkas}. ${catatan}`, { duration: 8000 });
+      toast.dismiss(cek);
+      if (!rencanaTabel.length && !rencanaNarasi.length) {
+        if (gagal.length) toast.warning(`Tidak ada perubahan yang bisa ditulis — ${gagal.length} blok gagal ditarik: ${gagal.slice(0, 3).join('; ')}${gagal.length > 3 ? '; …' : ''}`, { duration: 9000 });
+        else toast.info('Semua tabel dan angka tertaut sudah sama dengan sumbernya — tidak ada yang perlu diperbarui.');
+        return;
+      }
+      if (!(await confirmDialog({
+        title: 'Perbarui semua data tertaut?',
+        message: `${rencanaTabel.length} tabel dan ${rencanaNarasi.length} narasi tertaut akan berubah dari ${targetTabel.length} tabel & ${targetNarasi.length} narasi yang diperiksa. Yang isinya sudah sama tidak disentuh; sisanya ditulis dengan angka terbaru. Kepala tabel, pilihan kolom, baris tersembunyi, dan teks narasi tetap.\n\nYang akan ditulis:\n${kalimatPratinjauPerbarui(pratinjau, gagal.length)}\n\nKeadaan sekarang disimpan otomatis ke Riwayat sebelum ditulis, jadi bisa dipulihkan dari sana.`,
+        confirmLabel: 'Perbarui semua', variant: 'warning',
+      }))) return;
+      const tunggu = toast.loading(`Memperbarui ${rencanaTabel.length} tabel & ${rencanaNarasi.length} narasi tertaut…`);
+      try {
+        const snapRes = await fetch(`/api/lkjip/${detail.id}/versi`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label: 'Sebelum perbarui semua' }),
+        });
+        const snap = await snapRes.json().catch(() => ({ ok: false })) as { ok?: boolean; msg?: string; versi_no?: number };
+        if (!snapRes.ok || !snap.ok) throw new Error(snap.msg || 'Gagal menyimpan versi sebelum memperbarui. Tidak ada data yang diubah.');
+        let tabelDiubah = 0, narasiDiubah = 0, angkaDiubah = 0;
+        const idTabelBerubah = new Set<number>();
+        for (const p of rencanaTabel) {
+          try {
+            const baru = { ...p.payload, rows: p.rowsBaru, tautan: { ...p.nilai.tautanBaru, ditarikPada: waktuSekarangWIB().slice(0, 16) } };
+            const res = await fetch('/api/lkjip/block', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id, payload: baru }) });
+            const json = await res.json().catch(() => ({ ok: false })) as { ok?: boolean; msg?: string };
+            if (json.ok) { tabelDiubah++; idTabelBerubah.add(p.id); } else gagal.push(`${p.judul}${json.msg ? `: ${json.msg}` : ''}`);
+          } catch (e) { gagal.push(`${p.judul}: ${e instanceof Error ? e.message : 'gagal'}`); }
+        }
+        const waktu = waktuSekarangWIB().slice(0, 16);
+        for (const p of rencanaNarasi) {
+          const n = p.n;
+          try {
+            const ubah = ubahNarasiTertaut({ html: n.html, angka: n.angka }, p.hasilPer, waktu);
+            if (!ubah) { sama++; continue; }
+            const payloadBaru = { ...n.payload, html: ubah.html, angka: ubah.angka };
+            const res = await fetch('/api/lkjip/block', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: n.id, payload: payloadBaru }) });
+            const json = await res.json().catch(() => ({ ok: false })) as { ok?: boolean; msg?: string };
+            if (json.ok) { narasiDiubah++; angkaDiubah += ubah.berubah; } else gagal.push(`${n.judul}${json.msg ? `: ${json.msg}` : ''}`);
+          } catch (e) { gagal.push(`${n.judul}: ${e instanceof Error ? e.message : 'gagal'}`); }
+        }
+        const grafikBasi = idTabelBerubah.size
+          ? flat.flatMap(f => f.node.blocks).filter(b => {
+              if (b.tipe !== 'GRAFIK') return false;
+              const p = b.payload as { source?: string; tabelBlockId?: number | null; imageFileId?: string } | null;
+              return p?.source === 'tabel' && !!p.imageFileId && !!p.tabelBlockId && idTabelBerubah.has(p.tabelBlockId);
+            }).length : 0;
+        if (tabelDiubah > 0 || narasiDiubah > 0) { await refresh(); setGenerasi(g => g + 1); }
+        setPeriksa(null);
+        setKabar(new Map());
+        toast.dismiss(tunggu);
+        const bagian = [tabelDiubah ? `${tabelDiubah} tabel` : '', narasiDiubah ? `${narasiDiubah} narasi (${angkaDiubah} angka)` : ''].filter(Boolean).join(' · ');
+        const ringkas = `${bagian || '0 diperbarui'} · ${sama} sudah sama${gagal.length ? ` · ${gagal.length} gagal` : ''}`;
+        const catatan = `Versi ${snap.versi_no ?? ''} (sebelum perbarui) tersimpan di Riwayat.${grafikBasi ? ` ${grafikBasi} grafik perlu dibuka & disimpan ulang agar gambarnya ikut baru.` : ''}`;
+        if (gagal.length) toast.warning(`Perbarui semua selesai: ${ringkas} — ${gagal.slice(0, 3).join('; ')}${gagal.length > 3 ? '; …' : ''}. ${catatan}`, { duration: 10000 });
+        else toast.success(`Perbarui semua selesai: ${ringkas}. ${catatan}`, { duration: 8000 });
+      } catch (e) {
+        toast.dismiss(tunggu);
+        throw e;
+      }
     } catch (e) {
-      toast.dismiss(tunggu);
+      toast.dismiss(cek);
       toast.error(e instanceof Error ? e.message : 'Gagal memperbarui data tertaut.');
     } finally { setPerbaruiSemuaSibuk(false); }
   }
@@ -490,7 +526,20 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
 
   async function restoreVersi(v: VersiMeta) {
     if (readOnly) { toast.error(sebabBaca ?? 'Dokumen final tidak bisa dipulihkan.'); return; }
-    if (!(await confirmDialog({ title: 'Pulihkan versi', message: `Pulihkan ke Versi ${v.versi_no}? Seluruh isi editor saat ini akan DIGANTI dengan snapshot versi ini.`, variant: 'warning', confirmLabel: 'Pulihkan' }))) return;
+    let banding: RingkasBandingVersi;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/lkjip/${detail.id}/versi/${v.id}/banding`);
+      const json = await res.json().catch(() => null) as { ok?: boolean; msg?: string; banding?: RingkasBandingVersi } | null;
+      if (!res.ok || !json?.ok || !json.banding) { toast.error(json?.msg ?? 'Gagal membandingkan versi dengan isi sekarang'); return; }
+      banding = json.banding;
+    } catch { toast.error('Gagal terhubung ke server'); return; }
+    finally { setBusy(false); }
+    if (!(await confirmDialog({
+      title: 'Pulihkan versi',
+      message: `Pulihkan ke Versi ${v.versi_no}? Seluruh isi editor saat ini akan DIGANTI dengan snapshot versi ini.\n\nPerbedaan dengan isi sekarang:\n${kalimatBandingVersi(banding)}`,
+      variant: 'warning', confirmLabel: 'Pulihkan',
+    }))) return;
     const ok = await call(`/api/lkjip/${detail.id}/versi/${v.id}/restore`, 'POST', { expected_version: detail.version });
     if (ok) { setHistoryOpen(false); setSelectedId(null); await refresh(); toast.success(`Dipulihkan ke versi ${v.versi_no}`); }
   }

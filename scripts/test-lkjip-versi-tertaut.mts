@@ -143,12 +143,18 @@ if (c) {
     await L.updateBlock(tb.id, { ...tb.payload, judul: 'Realisasi sesudah perbarui' })
     let blokSesudah = await blokDok(dokId)
     ok('B16a blok berubah sesudah perbarui semua', blokSesudah.find(b => b.tipe === 'TABEL')!.payload.judul === 'Realisasi sesudah perbarui')
+    const bandingSebelum = await V.bandingkanVersiDokumen(snapSebelum.id, dokId)
+    ok('B17a banding versi mendeteksi blok berubah sebelum dipulihkan',
+      !!bandingSebelum && !bandingSebelum.identik && bandingSebelum.blokBerubah >= 1, JSON.stringify(bandingSebelum))
     await V.restoreVersi(snapSebelum.id, dokId, (await L.getDokumen(dokId))!.version, userId)
     blokSesudah = await blokDok(dokId)
     ok('B16b snapshot "Sebelum perbarui semua" memulihkan isi sebelum perbarui',
       blokSesudah.find(b => b.tipe === 'TABEL')!.payload.judul === 'Realisasi')
     ok('B16c label snapshot tersimpan di Riwayat',
       (await V.listVersi(dokId)).some(v => v.label === 'Sebelum perbarui semua'))
+    const bandingSesudah = await V.bandingkanVersiDokumen(snapSebelum.id, dokId)
+    ok('B17b sesudah pulihkan, snapshot sama dengan dokumen sekarang',
+      bandingSesudah?.identik === true, JSON.stringify(bandingSesudah))
 
     // Tanggal: dulu String(Date) = "Wed Oct 14 2026 …" — panel Riwayat menampilkannya mentah.
     const POLA = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/

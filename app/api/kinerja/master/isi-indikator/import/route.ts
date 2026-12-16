@@ -9,7 +9,7 @@ import { hasAppAccess } from '@/lib/security/guard';
 import { sql } from '@/lib/data/db';
 import { isKinerjaRole, kinerjaRateLimit } from '@/lib/data/kinerja-schemas';
 import { writeAuditLog } from '@/lib/security/auditlog';
-import { bacaBarisPenanda } from '@/lib/kinerja/penanda-import';
+import { bacaBarisPenanda, tulisLembarPenanda } from '@/lib/kinerja/penanda-import';
 import { kinerjaMati, tolakKecualiEdit } from '../../../_guard';
 
 export const runtime = 'nodejs';
@@ -19,6 +19,31 @@ const MAX_SIZE = 10 * 1024 * 1024;
 const MAX_ROWS = 5000;
 const ZIP_LIKE_MIME = ['application/zip', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 const teks = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+
+export async function GET(req: NextRequest) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 401 });
+  const mati = await kinerjaMati(session.role); if (mati) return mati;
+  if (!(await hasAppAccess(session.userId, session.role, isKinerjaRole))) return NextResponse.json({ ok: false, message: 'Akses ditolak' }, { status: 403 });
+  const limited = await kinerjaRateLimit(session.userId, 'isi-indikator-templat', 30); if (limited) return limited;
+
+  const tahun = Number(new URL(req.url).searchParams.get('tahun'));
+  if (!Number.isInteger(tahun) || tahun < 2015 || tahun > 2100) return NextResponse.json({ ok: false, message: 'Tahun tidak valid' }, { status: 400 });
+  const rows = await sql`
+    SELECT m.nama, COALESCE(r.indikator, '') AS indikator
+    FROM kinerja_master m
+    LEFT JOIN rencana_aksi r ON r.id = m.renaksi_indikator_id AND r.tahun = m.tahun
+    WHERE m.tahun = ${tahun} AND m.tipe = 'uraian_ssk'
+    ORDER BY m.id
+  ` as { nama: string; indikator: string }[];
+  const wb = new ExcelJS.Workbook();
+  tulisLembarPenanda(wb, rows.map(r => ({ nama: r.nama, indikator: r.indikator })));
+  const isi = Buffer.from(await wb.xlsx.writeBuffer());
+  return new NextResponse(isi, { headers: {
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': `attachment; filename="Templat Penanda Indikator ${tahun}.xlsx"`,
+  } });
+}
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -49,7 +74,14 @@ export async function POST(req: NextRequest) {
   const ws = wb.worksheets?.[0];
   if (!ws) return NextResponse.json({ ok: false, message: 'Berkas tidak punya sheet.' }, { status: 400 });
 
-  const barisData = bacaBarisPenanda(ws, MAX_ROWS);
+  const hasilBaca = bacaBarisPenanda(ws, MAX_ROWS);
+  if (!hasilBaca.headerDikenali) {
+    return NextResponse.json({
+      ok: false,
+      message: 'Baris header tidak ditemukan di 8 baris pertama. Susun baris pertama: kolom A = Nama Uraian SSK, kolom B = Indikator Renaksi (id atau teks). Unduh templat penanda untuk contoh yang benar.',
+    }, { status: 400 });
+  }
+  const barisData = hasilBaca.baris;
   if (!barisData.length) return NextResponse.json({ ok: false, message: 'Tidak ada baris data. Susun kolom A = Nama Uraian SSK dan kolom B = Indikator Renaksi (id atau teks).' }, { status: 400 });
 
   const master = await sql`

@@ -2,9 +2,10 @@
 // Hybrid: snapshot struktur (bab+blok+style) di DB utk PULIHKAN/edit-ulang;
 // docx arsip ke Drive di-handle route (best-effort). List = metadata only.
 import { sql, queryOne, queryMany, withTransaction, bulkInsert, sqlInt } from '@/lib/data/db';
-import { getDokumen, LkjipNotFoundError, LkjipFinalError, LkjipVersionConflictError } from './data';
+import { getDokumen, getDokumenDetail, LkjipNotFoundError, LkjipFinalError, LkjipVersionConflictError } from './data';
 import type { StyleConfig } from './schemas';
 import { judulBabWajib } from './aturan-bab';
+import { bandingVersi, type RingkasBandingVersi, type SnapshotBanding } from './banding-versi';
 import { toDatetimeStr } from '@/lib/shared/waktu-wib';
 
 const RETENTION = 20; // simpan N versi terakhir per dokumen (prune otomatis)
@@ -113,6 +114,17 @@ export async function listVersi(dokumenId: number): Promise<VersiMeta[]> {
     // Bukan String(Date) = "Wed Oct 14 2026 …": pemformat tanggal panel Riwayat tidak bisa membacanya.
     created_at: toDatetimeStr(r.created_at), created_by_name: (r.created_by_name as string | null) ?? null,
   }));
+}
+
+export async function bandingkanVersiDokumen(versiId: number, dokumenId: number): Promise<RingkasBandingVersi | null> {
+  const row = await queryOne<{ dokumen_id: number; snapshot: unknown }>(sql`
+    SELECT dokumen_id, snapshot FROM lkjip_versi WHERE id = ${versiId} LIMIT 1
+  `);
+  if (!row || Number(row.dokumen_id) !== dokumenId) return null;
+  const doc = await getDokumenDetail(dokumenId);
+  if (!doc) return null;
+  const snap = (typeof row.snapshot === 'string' ? safeJson(row.snapshot) : row.snapshot) as SnapshotBanding;
+  return bandingVersi(snap, doc);
 }
 
 export interface BlokPulih { idBaru: number; sidLama: number; snap: SnapBlock }

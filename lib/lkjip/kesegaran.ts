@@ -211,6 +211,16 @@ export function sidikTertaut(t: TabelTertaut | NarasiTertaut): string {
   return 'payload' in t ? JSON.stringify(t.payload) : JSON.stringify([t.html, t.angka]);
 }
 
+export interface PerubahanPratinjau { judul: string; ringkas: string }
+
+/** Ringkasan dampak Perbarui Semua sebelum ditulis — satu baris per blok yang akan berubah. */
+export function kalimatPratinjauPerbarui(perubahan: readonly PerubahanPratinjau[], gagal = 0, batas = 12): string {
+  const baris = perubahan.slice(0, batas).map(p => `• ${p.judul} — ${p.ringkas}`);
+  if (perubahan.length > batas) baris.push(`• … dan ${perubahan.length - batas} blok lain`);
+  if (gagal > 0) baris.push(`• ${gagal} blok gagal ditarik dan tidak akan diubah`);
+  return baris.length ? baris.join('\n') : 'Tidak ada blok yang akan berubah.';
+}
+
 export interface KabarBlok { jenis: 'berubah' | 'info'; label: string; rinci: string }
 
 /**

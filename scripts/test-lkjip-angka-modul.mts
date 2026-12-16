@@ -15,7 +15,7 @@ import { NarasiPayloadSchema, TautanSchema, sanitizeNarasiHtml } from '../lib/lk
 import { tarikPk, setelanPk, pilihDokumenPk, kolomPk } from '../lib/lkjip/sumber/pk'
 import { tarikBludRealisasi, setelanBludRealisasi, tingkatBaris } from '../lib/lkjip/sumber/blud-realisasi'
 import { DAFTAR_SUMBER, URUTAN_SUMBER } from '../lib/lkjip/sumber'
-import { kumpulkanNarasiTertaut, periksaAngka, periksaSemua, ubahNarasiTertaut, type Penarik } from '../lib/lkjip/kesegaran'
+import { kumpulkanNarasiTertaut, periksaAngka, periksaSemua, ubahNarasiTertaut, kalimatPratinjauPerbarui, type Penarik } from '../lib/lkjip/kesegaran'
 import { periksaKesiapan } from '../lib/lkjip/kesiapan'
 import { rekapPerPj } from '../lib/blud/realisasi-pj'
 import { sidikGrafik, type HasilTarik } from '../lib/lkjip/tautan'
@@ -396,6 +396,14 @@ ok('F13 sidikGrafik cocok → grafik yang gambarnya sesuai tabel tidak dilaporka
 ok('F14 sidikGrafik salah → grafik-basi muncul (kontrol positif)',
   periksaKesiapan([bagianK(1, '1', 'PENDAHULUAN', [], []), bagianK(2, '2', 'PERENCANAAN KINERJA', [], []), bagianK(3, '3', 'AKUNTABILITAS KINERJA', [tabelSumberK, blokK(304, 'GRAFIK', { judul: 'Grafik segar', source: 'tabel', tabelBlockId: 303, labelCol: 0, valueCol: 1, imageFileId: 'f1', tabelSidik: 'salah' })], []), bagianK(4, '4', 'PENUTUP', [], [])] as never, new Set([303])).some(t => t.kode === 'grafik-basi'))
 
+ok('F15 kalimatPratinjauPerbarui merinci blok yang berubah, membatasi daftar, dan menyebut yang gagal',
+  kalimatPratinjauPerbarui([
+    { judul: 'Tabel A', ringkas: '2 sel berubah' },
+    { judul: 'Narasi B', ringkas: '1 angka berubah' },
+  ], 1) === '• Tabel A — 2 sel berubah\n• Narasi B — 1 angka berubah\n• 1 blok gagal ditarik dan tidak akan diubah'
+  && kalimatPratinjauPerbarui([{ judul: 'T', ringkas: 'x' }, { judul: 'U', ringkas: 'y' }], 0, 1).endsWith('• … dan 1 blok lain')
+  && kalimatPratinjauPerbarui([]) === 'Tidak ada blok yang akan berubah.')
+
 // ─── G. Sambungan layar ──────────────────────────────────────────────────────
 console.log('\nG. Sambungan layar')
 const tt = kode('app/(dashboard)/lkjip/[id]/TiptapNarasi.tsx')
@@ -428,6 +436,12 @@ ok('G10 modal angka dibuka lagi di sumber & setelan angka terakhir, dan langsung
   && /if \(awal && !sudahTarikAwal\.current\) \{ sudahTarikAwal\.current = true; void tarik\(\); \}/.test(am))
 ok('G11 sisip langsung lalu modal ditutup (urutan ketikan sesudahnya pasti benar)',
   sisip.indexOf("insertContent({ type: 'angkaTaut'") > 0 && sisip.indexOf("insertContent({ type: 'angkaTaut'") < sisip.indexOf('setModalAngka(false)'))
+const perbaruiSemua = badan(ed, 'async function perbaruiSemuaTabel(')
+ok('G12 Perbarui Semua menampilkan pratinjau dampak sebelum konfirmasi dan snapshot',
+  perbaruiSemua.includes('kalimatPratinjauPerbarui(pratinjau') && perbaruiSemua.includes("confirmLabel: 'Perbarui semua'")
+  && perbaruiSemua.indexOf('confirmDialog(') > 0
+  && perbaruiSemua.indexOf('confirmDialog(') < perbaruiSemua.indexOf("body: JSON.stringify({ label: 'Sebelum perbarui semua' })")
+  && perbaruiSemua.indexOf("label: 'Sebelum perbarui semua'") < perbaruiSemua.indexOf('/api/lkjip/block'))
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`)
 if (gagal.length) { console.log('GAGAL: ' + gagal.join(' | ')); process.exit(1) }
