@@ -360,7 +360,7 @@ function FilterFokusRenaksi({ setelan, hasil, onUbah }: {
           <div className={`lk-fokus-chipbar ${totalDipilih === 0 ? 'kosong' : ''}`}>
             {totalDipilih === 0 ? 'Belum ada fokus dipilih — semua baris tampil.' : tingkat.flatMap(t =>
               t.dipilih.map(n => (
-                <span key={`${t.f}:${n}`} className="lk-fokus-chip" title={n}>
+                <span key={`${t.f}:${n}`} className="lk-fokus-chip" data-tooltip={n}>
                   <small>{LABEL_LEVEL[t.level]}</small>
                   <span>{n}</span>
                   <button type="button" aria-label={`Hapus fokus ${n}`}
@@ -419,7 +419,7 @@ function FilterFokusRenaksi({ setelan, hasil, onUbah }: {
                           ) : (
                             <div className="lk-fokus-daftar">
                               {tampil.map(n => (
-                                <label key={n} className={`lk-fokus-opsi ${dipilih.includes(n) ? 'aktif' : ''}`} title={n}>
+                                <label key={n} className={`lk-fokus-opsi ${dipilih.includes(n) ? 'aktif' : ''}`} data-tooltip={n}>
                                   <input type="checkbox" checked={dipilih.includes(n)} onChange={e => onUbah(f, e.target.checked
                                     ? [...dipilih, n]
                                     : dipilih.filter(x => x !== n))} />
