@@ -2,6 +2,8 @@
 // Isian sumber + setelan untuk modal Tabel dari Modul DAN modal Angka dari Modul — satu bentuk
 // setelan per sumber, supaya dua modal tidak bisa berbeda pendapat soal setelan yang sama (L78).
 
+import { useState } from 'react';
+import { ChevronDown, Search, X } from 'lucide-react';
 import { DAFTAR_SUMBER, URUTAN_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
 import { LABEL_KEDALAMAN } from '@/lib/lkjip/sumber/kinerja-rekap';
 import {
@@ -244,6 +246,7 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               {Object.entries(LABEL_MODE_RENAKSI).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           </label>
+          <div className="lk-fokus-bagian">Cakupan</div>
           {modeDua ? (
             <>
               <div className="lk-taut-cek">Level kiri
@@ -308,28 +311,131 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               </label>
             </span>
           </div>
-          {FOKUS.map(({ kunci: f, level, pilihan }) => {
-            const daftar = hasil?.fokus?.[pilihan] ?? [];
-            // Blok lama menyimpan fokus sebagai satu teks — dibaca sebagai daftar berisi satu.
-            const dipilih: string[] = Array.isArray(setelan[f])
-              ? (setelan[f] as unknown[]).filter((x): x is string => typeof x === 'string')
-              : (typeof setelan[f] === 'string' && setelan[f] ? [setelan[f] as string] : []);
-            return (
-              <div key={f} className="lk-taut-cek">
-                Fokus {LABEL_LEVEL[level]}
-                <span>
-                  {!hasil?.fokus ? <span className="lk-taut-inline">Tarik data dulu</span> : daftar.map(n => (
-                    <label key={n} className="lk-taut-inline">
-                      <input type="checkbox" checked={dipilih.includes(n)} onChange={e => onUbah(f, e.target.checked
-                        ? [...dipilih, n]
-                        : dipilih.filter(x => x !== n))} />
-                      {n}
-                    </label>
-                  ))}
+          <FilterFokusRenaksi setelan={setelan} hasil={hasil} onUbah={onUbah} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Pilihan fokus Renaksi: cakupan ditinggalkan di atas, tiap tingkat bisa dilipat dan dicari. */
+function FilterFokusRenaksi({ setelan, hasil, onUbah }: {
+  setelan: Record<string, unknown>;
+  hasil: HasilSetelan | null;
+  onUbah: (kunci: string, nilai: unknown) => void;
+}) {
+  const [buka, setBuka] = useState<Record<string, boolean>>({ fTujuan: true });
+  const [cari, setCari] = useState<Record<string, string>>({});
+
+  const tingkat = FOKUS.map(({ kunci: f, level, pilihan }) => {
+    const daftar = hasil?.fokus?.[pilihan] ?? [];
+    // Blok lama menyimpan fokus sebagai satu teks — dibaca sebagai daftar berisi satu.
+    const dipilih: string[] = Array.isArray(setelan[f])
+      ? (setelan[f] as unknown[]).filter((x): x is string => typeof x === 'string')
+      : (typeof setelan[f] === 'string' && setelan[f] ? [setelan[f] as string] : []);
+    return { f, level, daftar, dipilih };
+  });
+  const totalDipilih = tingkat.reduce((n, t) => n + t.dipilih.length, 0);
+
+  return (
+    <div className="lk-fokus-wrap">
+      <div className="lk-fokus-kepala">
+        <div className="lk-fokus-judul">
+          Filter Fokus
+          <span className="lk-fokus-sub">Pilih satu atau lebih. Kosongkan = semua baris tampil.</span>
+        </div>
+        {totalDipilih > 0 && (
+          <button type="button" className="lk-fokus-mini" onClick={() => tingkat.forEach(t => {
+            if (t.dipilih.length) onUbah(t.f, []);
+          })}>
+            Kosongkan semua
+          </button>
+        )}
+      </div>
+
+      {!hasil?.fokus ? (
+        <div className="lk-fokus-kosong">Tarik data dulu untuk memilih fokus.</div>
+      ) : (
+        <>
+          <div className={`lk-fokus-chipbar ${totalDipilih === 0 ? 'kosong' : ''}`}>
+            {totalDipilih === 0 ? 'Belum ada fokus dipilih — semua baris tampil.' : tingkat.flatMap(t =>
+              t.dipilih.map(n => (
+                <span key={`${t.f}:${n}`} className="lk-fokus-chip" title={n}>
+                  <small>{LABEL_LEVEL[t.level]}</small>
+                  <span>{n}</span>
+                  <button type="button" aria-label={`Hapus fokus ${n}`}
+                    onClick={() => onUbah(t.f, t.dipilih.filter(x => x !== n))}>
+                    <X size={11} />
+                  </button>
                 </span>
-              </div>
-            );
-          })}
+              ))
+            )}
+          </div>
+
+          <div className="lk-fokus-daftar-blok">
+            {tingkat.map(({ f, level, daftar, dipilih }) => {
+              const terbuka = !!buka[f];
+              const kunciCari = (cari[f] ?? '').trim().toLowerCase();
+              const tampil = kunciCari
+                ? daftar.filter(n => n.toLowerCase().includes(kunciCari))
+                : daftar;
+              const semuaTampil = tampil.length > 0 && tampil.every(n => dipilih.includes(n));
+              return (
+                <section key={f} className={`lk-fokus-blok ${terbuka ? 'buka' : ''}`}>
+                  <button type="button" className="lk-fokus-blok-head"
+                    aria-expanded={terbuka} onClick={() => setBuka(b => ({ ...b, [f]: !terbuka }))}>
+                    <span className="lk-fokus-nama">
+                      <ChevronDown size={14} className="lk-fokus-chev" aria-hidden />
+                      {LABEL_LEVEL[level]}
+                    </span>
+                    <span className={`lk-fokus-count ${dipilih.length ? 'ada' : ''}`}>
+                      {dipilih.length ? `${dipilih.length} dipilih` : '0 dipilih'}
+                    </span>
+                  </button>
+                  {terbuka && (
+                    <div className="lk-fokus-panel">
+                      {daftar.length === 0 ? (
+                        <div className="lk-fokus-kosong">Tidak ada pilihan fokus untuk tingkat ini.</div>
+                      ) : (
+                        <>
+                          <div className="lk-fokus-alat">
+                            <div className="lk-fokus-cari">
+                              <Search size={13} aria-hidden />
+                              <input type="text" value={cari[f] ?? ''} placeholder="Cari nama fokus…"
+                                aria-label={`Cari fokus ${LABEL_LEVEL[level]}`}
+                                onChange={e => setCari(c => ({ ...c, [f]: e.target.value }))} />
+                            </div>
+                            <button type="button" className="lk-fokus-mini" disabled={semuaTampil}
+                              onClick={() => onUbah(f, [...dipilih, ...tampil.filter(n => !dipilih.includes(n))])}>
+                              Pilih semua
+                            </button>
+                            <button type="button" className="lk-fokus-mini" disabled={dipilih.length === 0}
+                              onClick={() => onUbah(f, [])}>
+                              Kosongkan
+                            </button>
+                          </div>
+                          {tampil.length === 0 ? (
+                            <div className="lk-fokus-kosong">Tidak ada yang cocok dengan pencarian.</div>
+                          ) : (
+                            <div className="lk-fokus-daftar">
+                              {tampil.map(n => (
+                                <label key={n} className={`lk-fokus-opsi ${dipilih.includes(n) ? 'aktif' : ''}`} title={n}>
+                                  <input type="checkbox" checked={dipilih.includes(n)} onChange={e => onUbah(f, e.target.checked
+                                    ? [...dipilih, n]
+                                    : dipilih.filter(x => x !== n))} />
+                                  <span>{n}</span>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
         </>
       )}
     </div>

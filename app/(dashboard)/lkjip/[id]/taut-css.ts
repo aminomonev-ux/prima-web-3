@@ -44,6 +44,42 @@ export const TAUT_CSS = `
   .lk-taut-daftar { max-height: 230px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin-top: 8px; border: 1px solid #0C447C; border-radius: 8px; padding: 6px; background: #020F1C; }
   .lk-taut-inline.baris { padding-top: 2px; padding-bottom: 2px; }
   .lk-taut-inline .tebal { font-weight: 700; color: #E6F1FB; }
+  .lk-fokus-bagian { grid-column: 1 / -1; padding-top: 10px; border-top: 1px solid #0C447C; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #85B7EB; }
+  .lk-fokus-wrap { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid #0C447C; min-width: 0; }
+  .lk-fokus-kepala { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .lk-fokus-judul { display: flex; flex-direction: column; gap: 2px; font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #85B7EB; }
+  .lk-fokus-sub { font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #85B7EB; }
+  .lk-fokus-chipbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px dashed #0C447C; border-radius: 8px; background: #020F1C; min-height: 34px; }
+  .lk-fokus-chipbar.kosong { align-items: center; color: #85B7EB; font-size: 11.5px; }
+  .lk-fokus-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 4px 3px 8px; border: 1px solid #7C5CFC; border-radius: 999px; background: rgba(124,92,252,0.14); color: #E6F1FB; font-size: 11px; }
+  .lk-fokus-chip small { flex: none; font-size: 9px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; color: #85B7EB; }
+  .lk-fokus-chip > span { min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lk-fokus-chip button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #85B7EB; cursor: pointer; }
+  .lk-fokus-chip button:hover { background: rgba(255,255,255,0.08); color: #E6F1FB; }
+  .lk-fokus-daftar-blok { display: flex; flex-direction: column; gap: 6px; }
+  .lk-fokus-blok { border: 1px solid #0C447C; border-radius: 8px; background: #020F1C; overflow: hidden; }
+  .lk-fokus-blok-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: transparent; color: #E6F1FB; cursor: pointer; text-align: left; font-size: 12px; font-weight: 700; }
+  .lk-fokus-blok-head:hover { background: rgba(255,255,255,0.04); }
+  .lk-fokus-nama { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .lk-fokus-chev { flex: none; color: #85B7EB; transition: transform .15s; }
+  .lk-fokus-blok.buka .lk-fokus-chev { transform: rotate(180deg); }
+  .lk-fokus-count { flex: none; padding: 2px 7px; border: 1px solid transparent; border-radius: 999px; background: rgba(133,183,235,0.12); color: #85B7EB; font-size: 10px; font-weight: 700; white-space: nowrap; }
+  .lk-fokus-count.ada { border-color: #7C5CFC; background: rgba(124,92,252,0.18); color: #E6F1FB; }
+  .lk-fokus-panel { display: flex; flex-direction: column; gap: 7px; padding: 8px 10px 10px; border-top: 1px solid #0C447C; }
+  .lk-fokus-alat { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .lk-fokus-cari { position: relative; flex: 1 1 160px; min-width: 120px; display: flex; align-items: center; }
+  .lk-fokus-cari svg { position: absolute; left: 8px; color: #85B7EB; pointer-events: none; }
+  .lk-taut .lk-fokus-cari input { width: 100%; margin: 0; padding: 5px 8px 5px 26px; background: #020F1C; border: 1px solid #0C447C; border-radius: 6px; color: #E6F1FB; font-size: 11.5px; }
+  .lk-fokus-mini { flex: none; padding: 4px 8px; border: 1px solid #0C447C; border-radius: 6px; background: rgba(255,255,255,0.05); color: #B5D4F4; cursor: pointer; font-size: 11px; white-space: nowrap; }
+  .lk-fokus-mini:hover:not(:disabled) { border-color: #185FA5; color: #E6F1FB; }
+  .lk-fokus-mini:disabled { opacity: .4; cursor: not-allowed; }
+  .lk-fokus-daftar { display: flex; flex-direction: column; gap: 4px; max-height: 190px; overflow-y: auto; padding-right: 2px; }
+  .lk-fokus-opsi { display: flex; align-items: flex-start; gap: 7px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; color: #B5D4F4; cursor: pointer; font-size: 11.5px; line-height: 1.4; }
+  .lk-fokus-opsi:hover { background: rgba(255,255,255,0.04); }
+  .lk-fokus-opsi.aktif { border-color: rgba(124,92,252,0.55); background: rgba(124,92,252,0.12); color: #E6F1FB; }
+  .lk-taut .lk-fokus-opsi input { flex: none; width: auto; margin: 2px 0 0; padding: 0; accent-color: #7C5CFC; }
+  .lk-fokus-opsi > span { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .lk-fokus-kosong { padding: 10px 8px; color: #85B7EB; font-size: 11.5px; text-align: center; }
   .lk-taut-templat { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
   .lk-taut-centang { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 14px; margin: 6px 0; }
   .lk-taut-centang label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #E6F1FB; cursor: pointer; }
@@ -80,6 +116,25 @@ export const TAUT_CSS = `
   [data-theme="light"] .lk-taut-judul, [data-theme="light"] .lk-taut-x { color: #6B7280; }
   [data-theme="light"]   [data-theme="light"] .lk-taut-grid > label, [data-theme="light"] .lk-taut-cek, [data-theme="light"] .lk-taut-inline { color: #374151; }
   [data-theme="light"] .lk-taut-inline .tebal { color: #0F0F12; }
+  [data-theme="light"] .lk-fokus-bagian, [data-theme="light"] .lk-fokus-wrap { border-color: rgba(0,0,0,.12); }
+  [data-theme="light"] .lk-fokus-bagian { color: #374151; }
+  [data-theme="light"] .lk-fokus-judul { color: #374151; }
+  [data-theme="light"] .lk-fokus-sub, [data-theme="light"] .lk-fokus-kosong, [data-theme="light"] .lk-fokus-chipbar.kosong, [data-theme="light"] .lk-fokus-chev, [data-theme="light"] .lk-fokus-cari svg { color: #6B7280; }
+  [data-theme="light"] .lk-fokus-chipbar, [data-theme="light"] .lk-fokus-blok { background: #F9FAFB; border-color: rgba(0,0,0,.12); }
+  [data-theme="light"] .lk-fokus-chip { border-color: #7C5CFC; background: rgba(124,92,252,0.12); color: #0F0F12; }
+  [data-theme="light"] .lk-fokus-chip small { color: #6B7280; }
+  [data-theme="light"] .lk-fokus-chip button { color: #6B7280; }
+  [data-theme="light"] .lk-fokus-chip button:hover { background: rgba(0,0,0,.06); color: #0F0F12; }
+  [data-theme="light"] .lk-fokus-blok-head { color: #0F0F12; }
+  [data-theme="light"] .lk-fokus-blok-head:hover { background: rgba(0,0,0,.04); }
+  [data-theme="light"] .lk-fokus-panel { border-color: rgba(0,0,0,.12); }
+  [data-theme="light"] .lk-fokus-count { background: rgba(0,0,0,.05); color: #6B7280; }
+  [data-theme="light"] .lk-fokus-count.ada { border-color: #7C5CFC; background: rgba(124,92,252,0.12); color: #0F0F12; }
+  [data-theme="light"] .lk-taut .lk-fokus-cari input { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #0F0F12; }
+  [data-theme="light"] .lk-fokus-mini { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #374151; }
+  [data-theme="light"] .lk-fokus-opsi { color: #374151; }
+  [data-theme="light"] .lk-fokus-opsi:hover { background: rgba(0,0,0,.04); }
+  [data-theme="light"] .lk-fokus-opsi.aktif { border-color: rgba(124,92,252,0.5); background: rgba(124,92,252,0.10); color: #0F0F12; }
   [data-theme="light"] .lk-taut select, [data-theme="light"] .lk-taut .lk-taut-grid input, [data-theme="light"] .lk-taut input.lk-taut-nama, [data-theme="light"] .lk-taut input.lk-taut-rumus { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #0F0F12; }
   [data-theme="light"] .lk-taut-ctl button, [data-theme="light"] .lk-taut-tambah { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #374151; }
   [data-theme="light"] .lk-taut-templat button { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #0F0F12; }
