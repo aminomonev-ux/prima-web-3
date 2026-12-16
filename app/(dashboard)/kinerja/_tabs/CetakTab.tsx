@@ -505,6 +505,7 @@ export default function CetakTab({
                 <PrimaButton variant="purple" iconLeft={<Printer size={14} />} onClick={() => window.print()}>Print</PrimaButton>
                 <DownloadButton variant="excel" label="Excel" onClick={doExportIndikatorExcel} disabled={!rekapIndikator} />
                 <DownloadButton variant="pdf" label="PDF" onClick={doExportIndikatorPdf} disabled={!rekapIndikator} />
+                <BukaDiDrive kunci={rekapIndikator ? `kinerja:${tahun}:rekap-indikator${pilihanVersi === 'murni' ? '-murni' : ''}` : null} />
                 <SalinKeLkjip
                   salinan={rekapIndikator ? salinanKinerjaRekap({ tahun: Number(tahun), sdBulan: bulanRekapPilih, versi: pilihanVersi, kedalaman: 'ssk', kelompok: 'indikator' }) : null}
                   tabel={() => document.querySelector<HTMLTableElement>('table[data-salin-lkjip="kinerja-rekap-indikator"]')}

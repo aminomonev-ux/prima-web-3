@@ -17,7 +17,9 @@ import { muatBahanRekap } from '@/lib/kinerja/muat-rekap';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DownloadButton from '@/components/ui/DownloadButton';
 import SalinKeLkjip from '@/components/lkjip/SalinKeLkjip';
+import BukaDiDrive from '@/components/drive/BukaDiDrive';
 import { salinanKinerjaLaporan } from '@/lib/lkjip/sumber/kinerja-laporan';
+import { salinanKinerjaRekap } from '@/lib/lkjip/sumber/kinerja-rekap';
 import { RefreshCw, LineChart, Loader2, Wallet, Coins, Percent, ListChecks, BarChart3, Layers, Table } from 'lucide-react';
 import { uiTheme } from '@/lib/theme';
 
@@ -119,6 +121,9 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
   } : null;
   const doExportLaporanIndikatorExcel = () => paramIndikatorLaporan && exportLaporanIndikatorExcel(paramIndikatorLaporan);
   const doExportLaporanIndikatorPdf   = () => paramIndikatorLaporan && exportLaporanIndikatorPdf(paramIndikatorLaporan);
+  const salinanIndikator = indikatorData ? salinanKinerjaRekap({
+    tahun: Number(tahun), sdBulan: indikatorBulan, versi: 'berlaku', kedalaman: 'ssk', kelompok: 'indikator',
+  }) : null;
 
   return (
     <div style={{ padding:'20px' }}>
@@ -163,6 +168,10 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
             <>
               <DownloadButton variant="excel" label="Excel" onClick={doExportLaporanIndikatorExcel} disabled={!indikatorData} />
               <DownloadButton variant="pdf" label="PDF" onClick={doExportLaporanIndikatorPdf} disabled={!indikatorData} />
+              <BukaDiDrive kunci={indikatorData ? `kinerja:${tahun}:rekap-indikator` : null} />
+              <SalinKeLkjip salinan={salinanIndikator}
+                tabel={() => document.querySelector<HTMLTableElement>('table[data-salin-lkjip="kinerja-laporan-indikator"]')}
+                alasanMati="Tunggu datanya termuat." />
             </>
           ) : (
             <>
@@ -186,7 +195,7 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
               Realisasi per Indikator Renaksi — S/D {CRR_BULAN_LABELS[indikatorBulan - 1] ?? '—'} {tahun}
             </div>
             <div style={{ overflowX:'auto' }}>
-              <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'12px' }}>
+              <table data-salin-lkjip="kinerja-laporan-indikator" style={{ width:'100%', borderCollapse:'collapse', fontSize:'12px' }}>
                 <thead>
                   <tr style={{ background:cTableHeadBg }}>
                     {['No','Indikator Renaksi','Pagu (Rp)','Realisasi Keu (Rp)','% Realisasi Keu','Sisa (Rp)'].map((h, i) => (

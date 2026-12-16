@@ -164,6 +164,7 @@ if (c) {
     await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'blud:2060:%' OR kunci LIKE 'kinerja:2060:%' OR kunci = 'usulan:2060' OR nama LIKE '%UJILD%'")
     await k.query("DELETE FROM usulan_headers WHERE no_usulan LIKE 'UJILD%'")
     await k.query('DELETE FROM rencana_aksi WHERE tahun = ?', [T])
+    await k.query('DELETE FROM kinerja_master WHERE tahun = ?', [String(T)])
     await k.query('DELETE FROM renaksi_pagu_perubahan WHERE tahun = ?', [T])
     await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'renaksi:2060:%'")
     for (const t of ['kinerja_realisasi_foto_baris', 'kinerja_realisasi_foto', 'kinerja_realisasi', 'kinerja_ssk']) await k.query(`DELETE FROM ${t} WHERE tahun = ?`, [String(T)])
@@ -496,11 +497,38 @@ if (c) {
       VALUES (?, 'OBAT', 'PERUBAHAN', 1, 'UJILDK2', 'UJILD SSK', 'UJILD Obat', 5000000, ?, ?, 5000000, 100, 1)`, [String(T), bulanJs([5_000_000]), bulanJs([100])])
     const kOb = (await LK2.penyediaKinerja.daftar(T)).map(x => x.kunci).filter(x => x.includes(':OBAT'))
     ok('E8b sumber tanpa versi Murni (lahir di Perubahan) → RKO saja, tanpa RKO Murni', kOb.join() === 'kinerja:2060:rko:OBAT', kOb.join())
+    // Rekap per Indikator Renaksi: kunci Drive sendiri (berlaku & Murni saat ada Perubahan), disusun pembangun tombol Unduh.
+    const [indR] = await k.query("INSERT INTO rencana_aksi (tahun, level, program, kegiatan, sub_kegiatan, indikator) VALUES (?, 'sub-kegiatan', 'UJILD Program', 'UJILD Kegiatan', 'UJILD Sub', 'UJILD Indikator Uji')", [T]) as [{ insertId: number }, unknown]
+    await k.query("INSERT INTO kinerja_master (tahun, tipe, nama, program_ref, kegiatan_ref, subkegiatan_ref, renaksi_indikator_id) VALUES (?, 'uraian_ssk', 'UJILD SSK', 'UJILD Program', 'UJILD Kegiatan', 'UJILD Sub', ?)", [String(T), indR.insertId])
+    const dInd1 = (await LK2.penyediaKinerja.daftar(T)).filter(x => milikUji(x.kunci) && x.kunci.includes('rekap-indikator'))
+    ok('E8c daftar Drive memuat Rekap Indikator Renaksi berlaku & Murni (saat sumber ber-Perubahan), nama berkas jelas',
+      dInd1.map(x => x.kunci).sort().join() === 'kinerja:2060:rekap-indikator,kinerja:2060:rekap-indikator-murni'
+      && dInd1.find(x => x.kunci.endsWith(':rekap-indikator'))?.nama === 'Rekap Indikator E-Anggaran 2060.xlsx'
+      && dInd1.find(x => x.kunci.endsWith('-murni'))?.nama === 'Rekap Indikator E-Anggaran 2060 - Murni.xlsx', JSON.stringify(dInd1.map(x => [x.kunci, x.nama])))
+    await LD.aturModul('kinerja', true)
+    await kirim(true)
+    const rInd = await baris('kinerja:2060:rekap-indikator'), rIndM = await baris('kinerja:2060:rekap-indikator-murni')
+    const tInd = await teksWb(rInd?.file_id), tIndM = await teksWb(rIndM?.file_id)
+    ok('E8d Kirim sekarang: Rekap Indikator berlaku & Murni terunggah ke E-Anggaran/2060 dengan isi = pembangun Unduh',
+      jalan(String(rInd?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/Rekap Indikator E-Anggaran 2060.xlsx'
+      && jalan(String(rIndM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/Rekap Indikator E-Anggaran 2060 - Murni.xlsx'
+      && /Indikator Renaksi/.test(tInd) && /UJILD Indikator Uji/.test(tInd) && /JUMLAH/.test(tInd) && /15000000/.test(tInd)
+      && /UJILD Indikator Uji/.test(tIndM) && /JUMLAH/.test(tIndM) && /12000000/.test(tIndM), `${tInd.slice(0, 400)} || ${tIndM.slice(0, 250)}`)
+    const jejakIndAwal = dInd1.find(x => x.kunci.endsWith(':rekap-indikator'))?.jejak
+    await k.query("UPDATE rencana_aksi SET indikator = 'UJILD Indikator Ubah' WHERE id = ?", [indR.insertId])
+    const dInd2 = (await LK2.penyediaKinerja.daftar(T)).filter(x => milikUji(x.kunci) && x.kunci.endsWith(':rekap-indikator'))
+    await kirim(true)
+    const tInd2 = await teksWb(rInd?.file_id)
+    ok('E8e ganti label indikator Renaksi menggeser jejak & memperbarui berkas Drive (tautan tetap)',
+      dInd2[0]?.jejak !== jejakIndAwal && /UJILD Indikator Ubah/.test(tInd2) && (await baris('kinerja:2060:rekap-indikator'))?.file_id === rInd?.file_id,
+      `${jejakIndAwal} -> ${dInd2[0]?.jejak}`)
+    await k.query('DELETE FROM rencana_aksi WHERE id = ?', [indR.insertId])
+    await k.query('DELETE FROM kinerja_master WHERE tahun = ?', [String(T)])
     const pKin = tanpaKomentar(sumber('lib/data/laporan-drive-kinerja.ts')), xKin = tanpaKomentar(sumber('app/(dashboard)/kinerja/_exports.ts'))
     ok('E9 penyusun = tombol Unduh (L78); bahan lewat muatBahanRekap + pembaca server; route GET memakai pembaca yang sama',
       /muatBahanRekap\(String\(tahun\), pilihan, ambilKinerjaServer\)/.test(pKin) && /hitungRekap\(bh\.rows, bh\.items, sdBulan, KEDALAMAN_REKAP, LABEL_TOTAL_REKAP\)/.test(pKin)
-      && /buatWorkbookRekap\(\{/.test(pKin) && /buatWorkbookRealisasi\(\{/.test(pKin) && /buatWorkbookSsk\(\{/.test(pKin)
-      && /downloadWorkbook\(await buatWorkbookRekap\(params\)/.test(xKin) && /= await buatWorkbookRealisasi\(params\)/.test(xKin) && /downloadWorkbook\(await buatWorkbookSsk\(params\)/.test(xKin)
+      && /buatWorkbookRekap\(\{/.test(pKin) && /buatWorkbookRekapIndikator\(\{/.test(pKin) && /buatWorkbookRealisasi\(\{/.test(pKin) && /buatWorkbookSsk\(\{/.test(pKin)
+      && /downloadWorkbook\(await buatWorkbookRekap\(params\)/.test(xKin) && /downloadWorkbook\(await buatWorkbookRekapIndikator\(params\)/.test(xKin) && /= await buatWorkbookRealisasi\(params\)/.test(xKin) && /downloadWorkbook\(await buatWorkbookSsk\(params\)/.test(xKin)
       && /bacaRealisasiKinerja\(tahun, sumber,/.test(sumber('app/api/kinerja/realisasi/route.ts')) && /bacaVersiListSsk\(tahun, sumber\)/.test(sumber('app/api/kinerja/ssk/versi-list/route.ts'))
       && /hitungRekap\(realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth, LABEL_TOTAL_REKAP\)/.test(sumber('app/(dashboard)/kinerja/_tabs/CetakTab.tsx')))
     ok('E10 bulan rekap: tahun berjalan s.d. bulan ini, tahun lain s.d. Desember', LK2.bulanRekapKinerja(2026, 2026, 5) === 5 && LK2.bulanRekapKinerja(2025, 2026, 5) === 12 && LK2.bulanRekapKinerja(2027, 2026, 5) === 12)
@@ -608,7 +636,8 @@ if (c) {
       && !/services\/drive|googleapis/.test(rute) && /if \(!session\) return/.test(rute))
     // Kunci tiap layar WAJIB = kunci penyedia — salah ketik satu huruf membuat tautannya diam-diam tak pernah tampil.
     const LAYAR: [string, string[]][] = [
-      ['app/(dashboard)/kinerja/_tabs/CetakTab.tsx', ["`kinerja:${tahun}:${pilihanVersi === 'murni' ? 'rekap-murni' : 'rekap'}`", '`kinerja:${tahun}:realisasi:${realisasiSumber}`']],
+      ['app/(dashboard)/kinerja/_tabs/CetakTab.tsx', ["`kinerja:${tahun}:${pilihanVersi === 'murni' ? 'rekap-murni' : 'rekap'}`", '`kinerja:${tahun}:rekap-indikator${pilihanVersi === \'murni\' ? \'-murni\' : \'\'}`', '`kinerja:${tahun}:realisasi:${realisasiSumber}`']],
+      ['app/(dashboard)/kinerja/_tabs/LaporanTab.tsx', ['`kinerja:${tahun}:rekap-indikator`']],
       ['app/(dashboard)/kinerja/_tabs/SskTab.tsx', ['`kinerja:${tahun}:rko:${activeSumber}`', '`kinerja:${tahun}:rko-murni:${activeSumber}`']],
       ['app/(dashboard)/rencana-aksi/_components/CetakPanel.tsx', ['`renaksi:${tahun}:cetak`']],
       ['app/(dashboard)/rencana-aksi/_components/MatrixBulananModal.tsx', ['`renaksi:${tahun}:matriks`']],
@@ -627,7 +656,7 @@ if (c) {
       .concat(LAYAR.filter(([f]) => !sumber(f).includes("import BukaDiDrive from '@/components/drive/BukaDiDrive'")).map(([f]) => `${f}: impor`))
     ok('H3 tiap layar memasang BukaDiDrive dengan kunci yang dipakai penyedianya',
       kurang.length === 0
-      && ["`kinerja:${t.tahun}:rekap`", "`kinerja:${t.tahun}:rekap-murni`", "`kinerja:${t.tahun}:realisasi:${s}`", "`kinerja:${t.tahun}:rko:${s}`", "`kinerja:${t.tahun}:rko-murni:${s}`"].every(x => sumber('lib/data/laporan-drive-kinerja.ts').includes(x))
+      && ["`kinerja:${t.tahun}:rekap`", "`kinerja:${t.tahun}:rekap-murni`", "`kinerja:${t.tahun}:rekap-indikator`", "`kinerja:${t.tahun}:rekap-indikator-murni`", "`kinerja:${t.tahun}:realisasi:${s}`", "`kinerja:${t.tahun}:rko:${s}`", "`kinerja:${t.tahun}:rko-murni:${s}`"].every(x => sumber('lib/data/laporan-drive-kinerja.ts').includes(x))
       && ["`renaksi:${tahun}:cetak`", "`renaksi:${tahun}:matriks`", "`renaksi:${tahun}:rab:${d.id}`", "`renaksi:${tahun}:rab-rekap`"].every(x => sumber('lib/data/laporan-drive-renaksi.ts').includes(x))
       && sumber('lib/data/laporan-drive-usulan.ts').includes('`usulan:${tahun}`')
       && ['`blud:${t.tahun}:dpa`', '`blud:${t.tahun}:dpa-perubahan`', '`blud:${t.tahun}:pergeseran`', '`blud:${t.tahun}:rekap-pj-dpa`', '`blud:${t.tahun}:rekap-pj-pergeseran`', '`blud:${t.tahun}:realisasi-pj`', '`blud:${t.tahun}:spj:${b}`'].every(x => sumber('lib/data/laporan-drive-blud.ts').includes(x))

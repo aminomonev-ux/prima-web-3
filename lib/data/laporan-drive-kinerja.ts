@@ -6,14 +6,16 @@
 // `hitungRekap` dan disusun `buatWorkbook*` tombol Unduh (L78). Tidak ada rumus kedua.
 import { createHash } from 'node:crypto';
 import { sql, queryMany } from '@/lib/data/db';
-import { getSskRows } from '@/lib/data/kinerja';
+import { getMasterRows, getSskRows } from '@/lib/data/kinerja';
 import { ambilKinerjaServer, bacaVersiListSsk } from '@/lib/data/kinerja-baca';
+import { daftarIndikatorRenaksi } from '@/lib/data/kinerja-indikator';
 import { muatBahanRekap, type BahanRekap } from '@/lib/kinerja/muat-rekap';
 import { hitungRekap } from '@/lib/kinerja/rekap';
+import { hitungRekapIndikator } from '@/lib/kinerja/rekap-indikator';
 import { bulanBerdata } from '@/lib/kinerja/cetak-detail';
 import { labelVersi, pickVersiAktif, type PilihanVersiRekap } from '@/lib/kinerja/versi';
 import { SUMBER_LIST, CRR_BULAN_LABELS } from '@/app/(dashboard)/kinerja/_utils';
-import { buatWorkbookRekap, buatWorkbookRealisasi, buatWorkbookSsk, LABEL_TOTAL_REKAP } from '@/app/(dashboard)/kinerja/_exports';
+import { buatWorkbookRekap, buatWorkbookRekapIndikator, buatWorkbookRealisasi, buatWorkbookSsk, LABEL_TOTAL_REKAP } from '@/app/(dashboard)/kinerja/_exports';
 import type { SumberSSK } from '@/app/(dashboard)/kinerja/_types';
 import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import { segmenTahun, tahunDisalin, type BerkasLaporan } from '@/lib/shared/laporan-drive';
@@ -81,9 +83,40 @@ function gagalSemua(b: BahanRekap): string | null {
   return `E-Anggaran gagal dibaca: ${b.gagal[0]?.message ?? 'tanpa keterangan'}`;
 }
 
+/** Jejak indikator ikut perubahan penanda Master & label indikator Renaksi — dua hal yang mengubah isi rekap indikator. */
+async function ringkasIndikator(): Promise<Map<number, { ada: boolean; jejak: string }>> {
+  const master = await queryMany<{ tahun: string; id: number; nama: string; program_ref: string | null; kegiatan_ref: string | null; subkegiatan_ref: string | null; renaksi_indikator_id: number | null }>(sql`
+    SELECT tahun, id, nama, program_ref, kegiatan_ref, subkegiatan_ref, renaksi_indikator_id
+      FROM kinerja_master WHERE tipe = 'uraian_ssk' ORDER BY tahun, id`);
+  const renaksi = await queryMany<{ id: number; tahun: number; level: string; program: string | null; kegiatan: string | null; sub_kegiatan: string | null; indikator: string | null }>(sql`
+    SELECT id, tahun, level, program, kegiatan, sub_kegiatan, indikator
+      FROM rencana_aksi WHERE level IN ('program','kegiatan','sub-kegiatan') ORDER BY tahun, id`);
+  const per = new Map<number, { baris: string[]; jejakMaster: Set<number> }>();
+  for (const r of master) {
+    const t = Number(r.tahun);
+    if (!Number.isInteger(t)) continue;
+    const x = per.get(t) ?? { baris: [], jejakMaster: new Set<number>() };
+    x.baris.push(['m', String(r.id), r.nama, r.program_ref ?? '', r.kegiatan_ref ?? '', r.subkegiatan_ref ?? '', String(r.renaksi_indikator_id ?? '')].join('|'));
+    if (r.renaksi_indikator_id != null) x.jejakMaster.add(Number(r.renaksi_indikator_id));
+    per.set(t, x);
+  }
+  for (const r of renaksi) {
+    const t = Number(r.tahun);
+    const x = per.get(t);
+    if (x) x.baris.push(['r', String(r.id), r.level, r.program ?? '', r.kegiatan ?? '', r.sub_kegiatan ?? '', r.indikator ?? ''].join('|'));
+  }
+  const indPerTahun = new Map<number, { id: number; indikator: string | null }>();
+  for (const r of renaksi) indPerTahun.set(Number(r.id), { id: Number(r.id), indikator: r.indikator });
+  return new Map([...per].map(([tahun, x]) => [tahun, {
+    ada: [...x.jejakMaster].some(id => indPerTahun.has(id)),
+    jejak: createHash('md5').update(x.baris.sort().join('\n')).digest('hex').slice(0, 16),
+  }]));
+}
+
 export const penyediaKinerja: PenyediaLaporan = {
   async daftar(tahunIni) {
     const daftar: BerkasLaporan[] = [];
+    const indikator = await ringkasIndikator();
     for (const t of await ringkasTahun(tahunIni)) {
       if (t.sumberSsk.size === 0 && t.sumberReal.size === 0) continue;
       const bln = bulanRekapKinerja(t.tahun, tahunIni);
@@ -94,6 +127,12 @@ export const penyediaKinerja: PenyediaLaporan = {
       const folderReal = { kunci: `laporan:kinerja:${t.tahun}:realisasi`, nama: 'Realisasi' };
       daftar.push({ ...dasar, kunci: `kinerja:${t.tahun}:rekap`, jalur: [thn], nama: `Rekap E-Anggaran ${t.tahun}.xlsx` });
       if (t.berPerubahan.size > 0) daftar.push({ ...dasar, kunci: `kinerja:${t.tahun}:rekap-murni`, jalur: [thn], nama: `Rekap E-Anggaran ${t.tahun} - Murni.xlsx` });
+      const ind = indikator.get(t.tahun);
+      if (ind?.ada) {
+        const dasarInd = { ...dasar, jejak: `${t.jejak}:${bln}:${ind.jejak}` };
+        daftar.push({ ...dasarInd, kunci: `kinerja:${t.tahun}:rekap-indikator`, jalur: [thn], nama: `Rekap Indikator E-Anggaran ${t.tahun}.xlsx` });
+        if (t.berPerubahan.size > 0) daftar.push({ ...dasarInd, kunci: `kinerja:${t.tahun}:rekap-indikator-murni`, jalur: [thn], nama: `Rekap Indikator E-Anggaran ${t.tahun} - Murni.xlsx` });
+      }
       for (const s of SUMBER_LIST) {
         if (t.sumberReal.has(s)) daftar.push({ ...dasar, kunci: `kinerja:${t.tahun}:realisasi:${s}`, jalur: [thn, folderReal], nama: `Realisasi ${s} ${t.tahun}.xlsx` });
         if (t.sumberSsk.has(s)) daftar.push({ ...dasar, kunci: `kinerja:${t.tahun}:rko:${s}`, jalur: [thn, folderRko], nama: `RKO ${s} ${t.tahun}.xlsx` });
@@ -122,6 +161,27 @@ export const penyediaKinerja: PenyediaLaporan = {
           sumberDinolkan: bh.dinolkan, versiRekap: bh.versiRekap, pilihanVersi: pilihan, tahun: String(tahun), namaBulan,
         }),
         catatan: `Rekap s.d. ${namaBulan} ${tahun}, kedalaman S/D Uraian SSK — sama dengan Cetak → Rekap di PRIMA.`,
+      };
+    }
+
+    if (jenis === 'rekap-indikator' || jenis === 'rekap-indikator-murni') {
+      const pilihan: PilihanVersiRekap = jenis === 'rekap-indikator' ? 'berlaku' : 'murni';
+      const bh = await bahan(tahun, pilihan, b.jejak);
+      const gagal = gagalSemua(bh);
+      if (gagal) throw new Error(gagal);
+      const [master, daftarIndikator] = await Promise.all([
+        getMasterRows(String(tahun), 'uraian_ssk', null),
+        daftarIndikatorRenaksi(String(tahun)),
+      ]);
+      const hasil = hitungRekapIndikator({ items: bh.items, rows: bh.rows, sdBulan, sskRows: master, daftarIndikator });
+      if (hasil.baris.length === 0) return { lewat: 'belum ada item SSK bertanda Indikator Renaksi' };
+      const wb = await buatWorkbookRekapIndikator({
+        hasil, tahun: String(tahun), namaBulan, versiRekap: bh.versiRekap, pilihanVersi: pilihan,
+        sumberDinolkan: bh.dinolkan,
+      });
+      return {
+        wb,
+        catatan: `Rekap per Indikator Renaksi s.d. ${namaBulan} ${tahun}, versi ${pilihan === 'murni' ? 'Murni' : 'berlaku'} — sama dengan Cetak → Rekap per Indikator Renaksi di PRIMA.`,
       };
     }
 

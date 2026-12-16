@@ -43,7 +43,7 @@ if (c) {
       ) as [{ insertId: number }, unknown];
       return r.insertId;
     };
-    const indProgA = await insRenaksi('program', 'Program A', null, null, 'Indikator Program A');
+    await insRenaksi('program', 'Program A', null, null, 'Indikator Program A');
     const indKegA1 = await insRenaksi('kegiatan', 'Program A', 'Kegiatan A1', null, 'Indikator Kegiatan A1');
     const indSubA1 = await insRenaksi('sub-kegiatan', 'Program A', 'Kegiatan A1', 'Sub A1', 'Indikator Sub A1');
     const indProgB = await insRenaksi('program', 'Program B', null, null, 'Indikator Program B');
@@ -60,7 +60,7 @@ if (c) {
     await insMaster('subkegiatan', 'Sub A1', 'Program A', 'Kegiatan A1', null);
     const uraianA1 = await insMaster('uraian_ssk', 'Uraian A1', 'Program A', 'Kegiatan A1', 'Sub A1');
     await insMaster('program', 'Program B', null, null, null);
-    const kegB1 = await insMaster('kegiatan', 'Kegiatan B1', 'Program B', null, null);
+    await insMaster('kegiatan', 'Kegiatan B1', 'Program B', null, null);
     await insMaster('subkegiatan', 'Sub B1', 'Program B', 'Kegiatan B1', null);
     await insMaster('uraian_ssk', 'Uraian B1', 'Program B', 'Kegiatan B1', 'Sub B1');
 

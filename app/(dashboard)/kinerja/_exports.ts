@@ -393,8 +393,12 @@ export function dokRekapIndikator(params: RekapIndikatorExportParams): DokTabel 
   return dokIndikator(params, kopRekap(params.namaBulan, params.tahun, params.pilihanVersi), params);
 }
 
+export function buatWorkbookRekapIndikator(params: RekapIndikatorExportParams) {
+  return workbookSatuLembar(dokRekapIndikator(params), 'Rekap Indikator');
+}
+
 export async function exportRekapIndikatorExcel(params: RekapIndikatorExportParams) {
-  await unduhSatuLembar(dokRekapIndikator(params), 'Rekap Indikator',
+  await downloadWorkbook(await buatWorkbookRekapIndikator(params),
     namaBerkasIndikator('Rekap', params.tahun, 'xlsx', params.pilihanVersi));
 }
 
