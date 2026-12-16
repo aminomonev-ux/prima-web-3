@@ -150,6 +150,9 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const [sumberId, setSumberId] = useState<IdSumber>(awalSumber);
   const [setelan, setSetelan] = useState<Record<string, unknown>>(
     () => DAFTAR_SUMBER[awalSumber].setelan(payload.tautan?.setelan, tahunDokumen));
+  // Beberapa onUbah dalam satu event (mis. "Kosongkan semua" fokus) wajib menumpuk, bukan saling menimpa.
+  const setelanRef = useRef(setelan);
+  const tulisSetelan = (s: Record<string, unknown>) => { setelanRef.current = s; setSetelan(s); };
   const [bentuk, setBentuk] = useState<BentukModal>(
     () => bentukAwal(payload, awalSumber, DAFTAR_SUMBER[awalSumber].setelan(payload.tautan?.setelan, tahunDokumen)));
   const { kolom, kepala, letak } = bentuk;
@@ -230,7 +233,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     setTemplatAktif(null);
     setKedua(k => (k ? { ...k, cocok: cocokSetelahGantiSumber(k.cocok, kolomBaru, DAFTAR_SUMBER[k.sumber].kolom(k.setelan)) } : k));
     setSumberId(id);
-    setSetelan(setelanBaru);
+    tulisSetelan(setelanBaru);
     setHasil(null); setGalat(''); setSembunyi([]);
     setBentuk(b => (kosongAwal
       ? bentukAwal({ ...payload, tautan: undefined }, id, setelanBaru)
@@ -248,7 +251,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     };
   }
   function terapkanTemplat(t: TemplatTabel, s: Record<string, unknown>, judul: string, tarikUlang: boolean) {
-    setSumberId(t.sumber); setSetelan(s); setSembunyi([]); setTebalInduk(true);
+    setSumberId(t.sumber); tulisSetelan(s); setSembunyi([]); setTebalInduk(true);
     setTampilkanAngkaTujuan(false);
     setTimpaan(undefined); setGayaBaris(undefined); setTemplatAktif(t);
     const k2 = t.sumberKedua
@@ -423,15 +426,15 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const adaTingkat = !!hasil?.baris.some(b => (b.indent ?? 0) > 0);
   const sembunyiSet = new Set(sembunyi);
   function setS(kunci: string, nilai: unknown) {
-    const s = { ...setelan, [kunci]: nilai };
+    const s = { ...setelanRef.current, [kunci]: nilai };
     if (templatAktif?.kolomUntuk && (kunci === 'multiTahun' || kunci === 'tahun')) {
       const sBaru = DAFTAR_SUMBER[sumberId].setelan(s, tahunDokumen);
-      setSetelan(sBaru);
+      tulisSetelan(sBaru);
       setBentuk(bentukTemplat(templatAktif, sBaru));
       setSembunyi([]); setTimpaan(undefined); setGayaBaris(undefined);
       return;
     }
-    setSetelan(s);
+    tulisSetelan(s);
     setBentuk(b => ikutSetelan(b, sumber.kolom(setelan), sumber.kolom(s)));
   }
   // Tampilan yang punya kolom berbeda (Laporan, BLUD, PK) — tabel baru ikut kolom bawaannya.
@@ -453,8 +456,8 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     });
   }
   function gantiTampilan(v: string) {
-    const s = { ...setelan, tampilan: v };
-    setSetelan(s); setSembunyi([]);
+    const s = { ...setelanRef.current, tampilan: v };
+    tulisSetelan(s); setSembunyi([]);
     if (kosongAwal) setBentuk(bentukAwal({ ...payload, tautan: undefined }, sumberId, s));
     else setBentuk(b => ikutSetelan(b, sumber.kolom(setelan), sumber.kolom(s)));
   }
