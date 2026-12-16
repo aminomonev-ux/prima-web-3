@@ -221,8 +221,11 @@ ORDER BY tahun, sumber;
   Murni per sumber dibekukan; Murni "tanpa sumber" boleh diberi sumber selama jumlah Murni tetap; batal
   hanya selama belum ada pagu Perubahan terisi.
 - **Naik ke atas** (`susunPaguRenaksi`): ikut `induk_indikator_id`; anak belum tertaut di entitas
-  berindikator banyak tidak dibagi dan disebut di spanduk Cetak + catatan PDF/Excel. Pilihan kolom
-  "Sumber Dana" di Cetak (bawaan mati, bentuk unduhan lama & tabel LKJIP tertaut tetap).
+  berindikator banyak tidak dibagi dan disebut di spanduk Cetak + catatan PDF/Excel. Entitas program
+  dikunci per sasaran (`sasaran\u0000program`); kegiatan mengikuti program dari indikator tertaut
+  (atau program pertama bila belum tertaut) dan tiap entitas anak dimiliki satu induk, jadi program
+  bernama sama di dua sasaran tidak dihitung ganda ke Sasaran/Tujuan. Pilihan kolom "Sumber Dana" di
+  Cetak (bawaan mati, bentuk unduhan lama & tabel LKJIP tertaut tetap).
 - **Duplikasi Tahun** menyalin rincian: yang berlaku jadi Murni tahun baru.
 
 **Perubahan perilaku** (disengaja):
@@ -233,7 +236,7 @@ ORDER BY tahun, sumber;
    dirinci per sumber (disebut di hasil impor); di babak Perubahan angka berkas masuk kolom Perubahan.
 3. `anggaran_nominal` kiriman tab lama diabaikan server.
 
-Regresi: `npx tsx --env-file=.env.local scripts/test-renaksi-pagu-sumber.mts` (52; bagian C MySQL
+Regresi: `npx tsx --env-file=.env.local scripts/test-renaksi-pagu-sumber.mts` (53; bagian C MySQL
 kotak pasir 2075/2076), 14 uji mutasi tertangkap. Tiga temuan dari uji mutasi dibereskan: celah data uji (Murni digeser antar sumber dengan jumlah tetap — kini A6b), satu syarat
 pembekuan Murni yang mubazir (sudah tercakup syarat jumlah) dan satu baris kode mati di
 `daftarBelumTertaut`. Diverifikasi di peramban pada 2045 (dibersihkan sesudahnya): Data Entry (editor,

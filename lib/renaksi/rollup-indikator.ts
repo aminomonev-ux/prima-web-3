@@ -6,7 +6,9 @@
 
 import type { RaLevel } from '@/lib/data/rencana-aksi-schemas';
 import { INDUK_LEVEL } from './rantai';
-import { kunciEntitasRenaksi, kunciIndukRenaksi, type BarisKunciRenaksi } from './pagu';
+import {
+  indukLangsungCocok, kunciEntitasRenaksi, petakanAnakPerIndukRenaksi, type BarisKunciRenaksi,
+} from './pagu';
 
 export interface BarisIndikatorRollup extends BarisKunciRenaksi {
   id: number;
@@ -80,8 +82,7 @@ export function rollupIndikator(
     const link = r.induk_indikator_id == null ? null : Number(r.induk_indikator_id);
     if (link == null) { tautan.set(id, null); continue; }
     const p = byId.get(link);
-    const sah = !!p && p.level === INDUK_LEVEL[r.level]
-      && kunciEntitasRenaksi(p) === kunciIndukRenaksi(r) && link !== id;
+    const sah = !!p && p.level === INDUK_LEVEL[r.level] && indukLangsungCocok(p, r) && link !== id;
     if (sah) tautan.set(id, link);
     else {
       tautan.set(id, null);
@@ -116,14 +117,10 @@ export function rollupIndikator(
   for (const level of URUTAN_NAIK) {
     const anakLevel = ANAK[level];
     if (!anakLevel) continue;
-    const anakPerInduk = new Map<string, BarisIndikatorRollup[]>();
-    for (const rs of (perLevel.get(anakLevel) ?? new Map()).values()) {
-      for (const r of rs) {
-        const ki = kunciIndukRenaksi(r);
-        if (ki == null) continue;
-        anakPerInduk.set(ki, [...(anakPerInduk.get(ki) ?? []), r]);
-      }
-    }
+    const { perInduk: anakPerInduk, entitasInduk } = petakanAnakPerIndukRenaksi(
+      [...(perLevel.get(anakLevel) ?? new Map()).values()].flat(),
+      [...(perLevel.get(level) ?? new Map()).values()].flat(),
+    );
     for (const [k, rs] of perLevel.get(level) ?? []) {
       const ids = new Set(rs.map(r => Number(r.id)));
       const milik = new Map<number, AngkaRollup>();
@@ -147,8 +144,7 @@ export function rollupIndikator(
         tambah(m, angka);
         milik.set(pemilik, m);
       }
-      const entitasAnak = new Set(anak.map(c => `${anakLevel}|${kunciEntitasRenaksi(c)}`));
-      for (const ke of entitasAnak) {
+      for (const ke of entitasInduk.get(k) ?? []) {
         const t = totalEntitas.get(ke);
         if (t) tambah(total, t);
       }

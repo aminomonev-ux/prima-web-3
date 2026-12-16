@@ -77,6 +77,23 @@ console.log('B. Penjumlahan ke atas');
     belum.length === 1 && belum[0].level === 'kegiatan' && belum[0].nama === 'K' && belum[0].pagu.total === 1_500_000, JSON.stringify(belum));
   ok('B10 kegiatan tanpa sub kegiatan = null (bukan 0)', p(30) === null);
   ok('B11 sub kegiatan tanpa pagu = null', paguBaris(b(50, 'sub-kegiatan', 'P', 'K', 'S7', 10), [b(50, 'sub-kegiatan', 'P', 'K', 'S7', 10)]) === null);
+  const kembar: BarisPagu[] = [
+    b(101, 'tujuan', 'TUJ', null, null, null),
+    b(102, 'sasaran', 'SAS A', null, null, 101, undefined, { tujuan: 'TUJ' }),
+    b(103, 'sasaran', 'SAS B', null, null, 101, undefined, { tujuan: 'TUJ' }),
+    b(104, 'program', 'PROG KEMBAR', null, null, 102, undefined, { sasaran: 'SAS A' }),
+    b(105, 'program', 'PROG KEMBAR', null, null, 102, undefined, { sasaran: 'SAS A' }),
+    b(106, 'program', 'PROG KEMBAR', null, null, 103, undefined, { sasaran: 'SAS B' }),
+    b(107, 'kegiatan', 'PROG KEMBAR', 'KEG', null, 106),
+    b(108, 'sub-kegiatan', 'PROG KEMBAR', 'KEG', 'SUB', 107, [R('APBD', 1_000_000)]),
+  ];
+  ok('B12 program bernama sama di dua sasaran: anak ikut entitas yang benar; total Sasaran/Tujuan tidak ganda',
+    paguBaris(kembar.find(r => r.id === 106)!, kembar)?.total === 1_000_000
+    && paguBaris(kembar.find(r => r.id === 104)!, kembar) === null
+    && paguEntitas(kembar.find(r => r.id === 103)!, kembar)?.total.total === 1_000_000
+    && paguEntitas(kembar.find(r => r.id === 102)!, kembar)?.total.total === 0
+    && paguEntitas(kembar.find(r => r.id === 101)!, kembar)?.total.total === 1_000_000,
+    JSON.stringify([104, 106, 102, 103, 101].map(id => [id, paguBaris(kembar.find(r => r.id === id)!, kembar)?.total, paguEntitas(kembar.find(r => r.id === id)!, kembar)?.total.total])));
 }
 
 // ── E. Unduhan Cetak membawa kolom & catatan yang sama dengan layar ──────────

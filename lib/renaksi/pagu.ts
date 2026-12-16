@@ -127,7 +127,67 @@ export interface BarisKunciRenaksi {
 export function kunciEntitasRenaksi(r: BarisKunciRenaksi): string {
   if (r.level === 'kegiatan') return `${r.program}\u0000${r.kegiatan ?? ''}`;
   if (r.level === 'sub-kegiatan') return `${r.program}\u0000${r.kegiatan ?? ''}\u0000${r.sub_kegiatan ?? ''}`;
+  if (r.level === 'program') return `${r.sasaran ?? ''}\u0000${r.program}`;
   return r.program;
+}
+
+export interface BarisTautanIndukRenaksi extends BarisKunciRenaksi {
+  id: number;
+  induk_indikator_id: number | null;
+}
+
+/** Aturan sahnya induk langsung — sama dengan `assertIndukIndikator`. */
+export function indukLangsungCocok(induk: BarisKunciRenaksi, anak: BarisKunciRenaksi): boolean {
+  switch (anak.level) {
+    case 'sasaran': return induk.level === 'tujuan' && induk.program === (anak.tujuan ?? null);
+    case 'program': return induk.level === 'sasaran' && induk.program === (anak.sasaran ?? null);
+    case 'kegiatan': return induk.level === 'program' && induk.program === anak.program;
+    case 'sub-kegiatan':
+      return induk.level === 'kegiatan' && induk.program === anak.program
+        && (induk.kegiatan ?? '') === (anak.kegiatan ?? '');
+    default: return false;
+  }
+}
+
+/**
+ * Petakan baris anak ke kunci entitas induknya. Kegiatan tidak menyimpan sasaran, jadi bila nama
+ * program berulang di dua sasaran ia ikut entitas program dari indikator yang ditautnya; yang
+ * belum tertaut ikut entitas program pertama (urutan baris). Tiap entitas anak dihitung milik satu
+ * induk saja supaya totalnya tidak menyebar ganda ke Sasaran/Tujuan.
+ */
+export function petakanAnakPerIndukRenaksi<T extends BarisTautanIndukRenaksi>(
+  anakRows: readonly T[], indukRows: readonly T[],
+): { perInduk: Map<string, T[]>; entitasInduk: Map<string, Set<string>> } {
+  const kunciIndukAda = new Set(indukRows.map(kunciEntitasRenaksi));
+  const indukPerId = new Map<number, { kunci: string; program: string }>();
+  const indukPertamaPerProgram = new Map<string, string>();
+  for (const r of indukRows) {
+    const kunci = kunciEntitasRenaksi(r);
+    indukPerId.set(Number(r.id), { kunci, program: r.program });
+    if (r.level === 'program' && !indukPertamaPerProgram.has(r.program)) indukPertamaPerProgram.set(r.program, kunci);
+  }
+  const perInduk = new Map<string, T[]>();
+  const entitasInduk = new Map<string, Set<string>>();
+  const entitasPemilik = new Map<string, string>();
+  for (const c of anakRows) {
+    let kunci: string | null;
+    if (c.level === 'kegiatan') {
+      const tautan = c.induk_indikator_id == null ? undefined : indukPerId.get(Number(c.induk_indikator_id));
+      kunci = tautan && tautan.program === c.program ? tautan.kunci : (indukPertamaPerProgram.get(c.program) ?? null);
+    } else {
+      kunci = kunciIndukRenaksi(c);
+    }
+    if (kunci == null || !kunciIndukAda.has(kunci)) continue;
+    perInduk.set(kunci, [...(perInduk.get(kunci) ?? []), c]);
+    const entitas = `${c.level}|${kunciEntitasRenaksi(c)}`;
+    if (!entitasPemilik.has(entitas)) {
+      entitasPemilik.set(entitas, kunci);
+      const set = entitasInduk.get(kunci) ?? new Set<string>();
+      set.add(entitas);
+      entitasInduk.set(kunci, set);
+    }
+  }
+  return { perInduk, entitasInduk };
 }
 export function kunciIndukRenaksi(r: BarisKunciRenaksi): string | null {
   if (r.level === 'sub-kegiatan') return `${r.program}\u0000${r.kegiatan ?? ''}`;
@@ -199,13 +259,10 @@ export function susunPaguRenaksi(rows: readonly BarisPagu[]): SusunanPagu {
 
   for (const level of URUTAN_NAIK) {
     const anakLevel = ANAK[level];
-    const anakPerInduk = new Map<string, BarisPagu[]>();
-    for (const rs of (perLevel.get(anakLevel) ?? new Map()).values()) {
-      for (const r of rs) {
-        const ki = kunciIndukRenaksi(r);
-        if (ki != null) anakPerInduk.set(ki, [...(anakPerInduk.get(ki) ?? []), r]);
-      }
-    }
+    const { perInduk: anakPerInduk, entitasInduk } = petakanAnakPerIndukRenaksi(
+      [...(perLevel.get(anakLevel) ?? new Map()).values()].flat(),
+      [...(perLevel.get(level) ?? new Map()).values()].flat(),
+    );
     for (const [k, rs] of perLevel.get(level) ?? []) {
       const ids = new Set(rs.map(r => Number(r.id)));
       const milik = new Map<number, Kantong>();
@@ -225,8 +282,7 @@ export function susunPaguRenaksi(rows: readonly BarisPagu[]): SusunanPagu {
         milik.set(pemilik, kt);
         if (p) kt.tambahPagu(p);
       }
-      const entitasAnak = new Set(anak.map(c => `${anakLevel}|${kunciEntitasRenaksi(c)}`));
-      for (const ke of entitasAnak) { const t = totalEntitas.get(ke); if (t) total.tambahPagu(t.hasil()); }
+      for (const ke of entitasInduk.get(k) ?? []) { const t = totalEntitas.get(ke); if (t) total.tambahPagu(t.hasil()); }
       totalEntitas.set(`${level}|${k}`, total);
 
       for (const r of rs) {

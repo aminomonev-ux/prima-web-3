@@ -272,5 +272,57 @@ ok('E4 kegiatan tetap melihat semua indikator program bernama sama dari dua sasa
     return g?.calon.map(c => c.id).sort((a, b) => a - b).join() === '22,23';
   })(), gKegDup?.calon.map(c => c.id).join());
 
+console.log('F. Program bernama sama di dua sasaran');
+{
+  const dupRows: BarisIndikatorRollup[] = [
+    B(101, 'tujuan', 'TUJ', 'IK Tuj'),
+    B(102, 'sasaran', 'SAS A', 'IK Sas A', { tujuan: 'TUJ', induk_indikator_id: 101 }),
+    B(103, 'sasaran', 'SAS B', 'IK Sas B', { tujuan: 'TUJ', induk_indikator_id: 101 }),
+    B(104, 'program', 'PROG KEMBAR', 'IK Prog A1', { sasaran: 'SAS A', induk_indikator_id: 102 }),
+    B(105, 'program', 'PROG KEMBAR', 'IK Prog A2', { sasaran: 'SAS A', induk_indikator_id: 102 }),
+    B(106, 'program', 'PROG KEMBAR', 'IK Prog B1', { sasaran: 'SAS B', induk_indikator_id: 103 }),
+    B(107, 'kegiatan', 'PROG KEMBAR', 'IK Keg', { kegiatan: 'KEG', induk_indikator_id: 106 }),
+    B(108, 'sub-kegiatan', 'PROG KEMBAR', 'IK Sub', { kegiatan: 'KEG', sub_kegiatan: 'SUB', induk_indikator_id: 107 }),
+  ];
+  const langsungDup = new Map([[108, { pagu: 1000, realKeu: 100 }]]);
+  const rDup = rollupIndikator(dupRows, langsungDup);
+  const ad = (id: number) => rDup.baris.get(id) ?? { pagu: 0, realKeu: 0 };
+  ok('F1 rollup: kegiatan yang tertaut ke program Sasaran B naik ke Sasaran B saja; Tujuan tidak ganda',
+    ad(106).pagu === 1000 && ad(103).pagu === 1000 && ad(102).pagu === 0 && ad(101).pagu === 1000
+    && ad(104).pagu === 0 && ad(105).pagu === 0,
+    JSON.stringify(dupRows.map(x => [x.id, ad(x.id).pagu])));
+  const paguDupRows: BarisPagu[] = dupRows.map(x => ({
+    id: x.id, level: x.level, program: x.program, kegiatan: x.kegiatan, sub_kegiatan: x.sub_kegiatan,
+    tujuan: x.tujuan, sasaran: x.sasaran, induk_indikator_id: x.induk_indikator_id,
+    anggaran_nominal: x.level === 'sub-kegiatan' ? 1000 : null,
+  }));
+  const pDup = susunPaguRenaksi(paguDupRows);
+  const pd = (id: number) => pDup.baris.get(id)?.total ?? 0;
+  ok('F2 pagu: paritas rollup & total entitas program dipisah per sasaran',
+    pd(106) === 1000 && pd(103) === 1000 && pd(102) === 0 && pd(101) === 1000
+    && (pDup.entitas.get('program|SAS A\u0000PROG KEMBAR')?.total.total ?? -1) === 0
+    && (pDup.entitas.get('program|SAS B\u0000PROG KEMBAR')?.total.total ?? -1) === 1000
+    && dupRows.every(x => (rDup.baris.get(x.id)?.pagu ?? 0) === (pDup.baris.get(x.id)?.total ?? 0)),
+    JSON.stringify([dupRows.map(x => [x.id, pd(x.id)]), [...pDup.entitas.entries()].filter(([k]) => k.includes('KEMBAR'))]));
+  const unlinkedRows = dupRows.map(x => x.id === 107 ? { ...x, induk_indikator_id: null } : x);
+  const rUnlinked = rollupIndikator(unlinkedRows, langsungDup);
+  const pUnlinked = susunPaguRenaksi(unlinkedRows.map(x => ({
+    id: x.id, level: x.level, program: x.program, kegiatan: x.kegiatan, sub_kegiatan: x.sub_kegiatan,
+    tujuan: x.tujuan, sasaran: x.sasaran, induk_indikator_id: x.induk_indikator_id,
+    anggaran_nominal: x.level === 'sub-kegiatan' ? 1000 : null,
+  })));
+  ok('F3 kegiatan belum tertaut ikut program pertama (Sasaran A) dan total Sasaran/Tujuan dihitung sekali',
+    (rUnlinked.baris.get(107)?.pagu ?? 0) === 1000
+    && (rUnlinked.baris.get(101)?.pagu ?? 0) === 0
+    && rUnlinked.belumTertaut.some(x => x.level === 'program' && x.nama === 'PROG KEMBAR' && x.induk === 'SAS A' && x.pagu === 1000)
+    && !rUnlinked.belumTertaut.some(x => x.induk === 'SAS B')
+    && (pUnlinked.entitas.get('program|SAS A\u0000PROG KEMBAR')?.total.total ?? -1) === 1000
+    && (pUnlinked.entitas.get('program|SAS B\u0000PROG KEMBAR')?.total.total ?? -1) === 0
+    && (pUnlinked.entitas.get('sasaran|SAS A')?.total.total ?? -1) === 1000
+    && (pUnlinked.entitas.get('sasaran|SAS B')?.total.total ?? -1) === 0
+    && (pUnlinked.entitas.get('tujuan|TUJ')?.total.total ?? -1) === 1000,
+    JSON.stringify([rUnlinked.belumTertaut, [...pUnlinked.entitas.entries()].filter(([k]) => k.includes('KEMBAR') || k.includes('SAS') || k.includes('TUJ'))]));
+}
+
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`);
 if (gagal.length) { console.error(gagal.join('\n')); process.exit(1); }
