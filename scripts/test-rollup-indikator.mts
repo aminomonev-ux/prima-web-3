@@ -10,7 +10,8 @@ import {
 } from '../lib/kinerja/indikator-renaksi';
 import { susunTautanInduk, type BarisTautanInduk } from '../lib/renaksi/tautan-induk';
 import { setelanKinerjaRekap, tarikKinerjaRekap, KOLOM_KINERJA_INDIKATOR } from '../lib/lkjip/sumber/kinerja-rekap';
-import { bangunBadan, type HasilTarik } from '../lib/lkjip/tautan';
+import { bangunBadan, KOSONG, type HasilTarik } from '../lib/lkjip/tautan';
+import { TabelPayloadSchema } from '../lib/lkjip/schemas';
 import type { ItemSskAktif } from '../lib/kinerja/rekap';
 import type { RealRow } from '../app/(dashboard)/kinerja/_types';
 
@@ -191,6 +192,38 @@ const bd = bangunBadan(utama, {
 }, { hasil: kedua, cocok: { jenis: 'indikator' } });
 ok('D5 aturan tanpaRupiah tidak menyembunyikan angka mode rollup (kedua indikator dapat pagu)',
   String(bd.rows[0][1].v) === '100' && String(bd.rows[1][1].v) === '200', JSON.stringify(bd.rows));
+const utamaTingkat: HasilTarik = {
+  kolom: [{ kunci: 'indikator', label: 'Indikator', jenis: 'teks' }],
+  baris: [
+    { kunci: 'ra:8', label: 'IK Tujuan', sel: { tujuan: 'TUJUAN A', indikator: 'IK Tujuan' } },
+    { kunci: 'ra:9', label: 'IK Sasaran', sel: { sasaran: 'SASARAN A', indikator: 'IK Sasaran' } },
+  ],
+  catatan: [], ringkas: 'uji',
+};
+const kolomPaguTingkat = [{ isi: { jenis: 'sumber2', kunci: 'pagu' } as const }];
+const bdTujuanBawaan = bangunBadan(utamaTingkat, { kolom: kolomPaguTingkat, sembunyi: [], tebalInduk: false },
+  { hasil: kedua, cocok: { jenis: 'indikator' } });
+ok('D6 baris Tujuan tidak menampilkan angka sumber kedua secara bawaan; Sasaran tetap tampil',
+  bdTujuanBawaan.rows[0][0].v === KOSONG && bdTujuanBawaan.rows[1][0].v === '200',
+  JSON.stringify(bdTujuanBawaan.rows.map(r => r[0].v)));
+const bdTujuanTampil = bangunBadan(utamaTingkat, {
+  kolom: kolomPaguTingkat, sembunyi: [], tebalInduk: false, tampilkanAngkaTujuan: true,
+}, { hasil: kedua, cocok: { jenis: 'indikator' } });
+ok('D7 opsi Tampilkan anggaran & realisasi di Tujuan membuka kembali angka Tujuan',
+  bdTujuanTampil.rows[0][0].v === '100' && bdTujuanTampil.rows[1][0].v === '200',
+  JSON.stringify(bdTujuanTampil.rows.map(r => r[0].v)));
+const parseOpsiTujuan = TabelPayloadSchema.safeParse({
+  kolom: ['Indikator', 'Anggaran'], headerRows: 1,
+  rows: [[{ v: 'Indikator' }, { v: 'Anggaran' }], [{ v: 'IK Tujuan' }, { v: '100' }]],
+  tautan: {
+    sumber: 'renaksi-cetak', setelan: {}, ditarikPada: '2026-12-16 10:00', ringkas: 'uji', catatan: [],
+    kolom: [{ isi: { jenis: 'sumber', kunci: 'indikator' } }, { isi: { jenis: 'sumber2', kunci: 'pagu' } }],
+    kunciBaris: ['ra:1'], sembunyi: [], tebalInduk: false, tampilkanAngkaTujuan: true,
+  },
+});
+ok('D8 skema menyimpan opsi tampilkan angka Tujuan (tidak dibuang Zod)',
+  parseOpsiTujuan.success && parseOpsiTujuan.data.tautan?.tampilkanAngkaTujuan === true,
+  parseOpsiTujuan.success ? JSON.stringify(parseOpsiTujuan.data.tautan) : parseOpsiTujuan.error.issues[0]?.message);
 
 console.log('E. Tahap 1 — bahan layar Tautan Induk');
 const tRows: BarisTautanInduk[] = rows.map(x => ({
@@ -210,6 +243,34 @@ ok('E1 calon induk satu entitas & saran hanya untuk calon tunggal',
 ok('E2 entitas berindikator banyak dengan anak belum tertaut ditandai perlu keputusan',
   susun.ringkasan.perluKeputusan === 1 && gKegB?.perluKeputusan === true && gKegA?.perluKeputusan === false,
   JSON.stringify([susun.ringkasan, gKegB?.perluKeputusan, gKegA?.perluKeputusan]));
+const tDup: BarisTautanInduk[] = [
+  { id: 20, level: 'sasaran', program: 'Sasaran X', kegiatan: null, sub_kegiatan: null,
+    tujuan: 'Tujuan A', sasaran: null, indikator: 'IK Sasaran X', induk_indikator_id: null },
+  { id: 21, level: 'sasaran', program: 'Sasaran Y', kegiatan: null, sub_kegiatan: null,
+    tujuan: 'Tujuan A', sasaran: null, indikator: 'IK Sasaran Y', induk_indikator_id: null },
+  { id: 22, level: 'program', program: 'Program D', kegiatan: null, sub_kegiatan: null,
+    tujuan: null, sasaran: 'Sasaran X', indikator: 'IK Program D1', induk_indikator_id: null },
+  { id: 23, level: 'program', program: 'Program D', kegiatan: null, sub_kegiatan: null,
+    tujuan: null, sasaran: 'Sasaran Y', indikator: 'IK Program D2', induk_indikator_id: 21 },
+];
+const susunDup = susunTautanInduk(tDup);
+const grupDup = susunDup.grup.filter(g => g.levelAnak === 'program' && g.namaEntitas === 'Program D');
+ok('E3 program bernama sama di dua sasaran dipecah per sasaran; calon induk tiap sasaran tampil',
+  grupDup.length === 2
+  && grupDup.some(g => g.namaInduk === 'Sasaran X' && g.anak.map(a => a.id).join() === '22'
+    && g.calon.map(c => c.id).join() === '20')
+  && grupDup.some(g => g.namaInduk === 'Sasaran Y' && g.anak.map(a => a.id).join() === '23'
+    && g.calon.map(c => c.id).join() === '21' && g.anak[0]?.induk_indikator_id === 21),
+  JSON.stringify(grupDup.map(g => [g.namaInduk, g.calon.map(c => c.id), g.anak.map(a => [a.id, a.induk_indikator_id, a.saran])])));
+const gKegDup = susunDup.grup.find(g => g.levelAnak === 'kegiatan');
+ok('E4 kegiatan tetap melihat semua indikator program bernama sama dari dua sasaran',
+  (() => {
+    const rows2 = [...tDup,
+      { id: 24, level: 'kegiatan', program: 'Program D', kegiatan: 'Kegiatan D', sub_kegiatan: null,
+        tujuan: null, sasaran: null, indikator: 'IK Kegiatan D', induk_indikator_id: null }] as BarisTautanInduk[];
+    const g = susunTautanInduk(rows2).grup.find(x => x.levelAnak === 'kegiatan' && x.namaEntitas === 'Kegiatan D');
+    return g?.calon.map(c => c.id).sort((a, b) => a - b).join() === '22,23';
+  })(), gKegDup?.calon.map(c => c.id).join());
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`);
 if (gagal.length) { console.error(gagal.join('\n')); process.exit(1); }

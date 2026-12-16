@@ -60,15 +60,46 @@ export const LABEL_LEVEL_TAUTAN: Record<RaLevel, string> = {
 const namaEntitas = (r: BarisTautanInduk): string =>
   r.level === 'kegiatan' ? (r.kegiatan ?? '') : r.level === 'sub-kegiatan' ? (r.sub_kegiatan ?? '') : r.program;
 
+const bersih = (s: string | null | undefined) => (s ?? '').trim();
+
+// Kunci grup = entitas anak beserta induknya yang tercatat di kolom baris. Nama program bisa
+// berulang di dua sasaran berbeda; tanpa sasaran, baris-baris itu menyatu dan calon induk dari
+// sasaran kedua hilang. Kegiatan tidak menyimpan sasaran, jadi tetap dikunci program + kegiatan.
+function kunciGrupTautan(r: BarisTautanInduk): string {
+  switch (r.level) {
+    case 'sasaran': return `${bersih(r.tujuan)}\u0000${r.program}`;
+    case 'program': return `${bersih(r.sasaran)}\u0000${r.program}`;
+    case 'kegiatan': return `${r.program}\u0000${bersih(r.kegiatan)}`;
+    case 'sub-kegiatan': return `${r.program}\u0000${bersih(r.kegiatan)}\u0000${bersih(r.sub_kegiatan)}`;
+    default: return kunciEntitasRenaksi(r);
+  }
+}
+
+/** Aturan yang sama dengan `assertIndukIndikator`: induk langsung baris ini, nama entitas cocok. */
+function cocokInduk(anak: BarisTautanInduk, induk: BarisTautanInduk): boolean {
+  if (induk.level !== INDUK_LEVEL[anak.level]) return false;
+  switch (anak.level) {
+    case 'sasaran': return bersih(anak.tujuan) === bersih(induk.program);
+    case 'program': return bersih(anak.sasaran) === bersih(induk.program);
+    case 'kegiatan': return bersih(anak.program) === bersih(induk.program);
+    case 'sub-kegiatan':
+      return bersih(anak.program) === bersih(induk.program)
+        && bersih(anak.kegiatan) === bersih(induk.kegiatan);
+    default: return false;
+  }
+}
+
 export function susunTautanInduk(rows: readonly BarisTautanInduk[]): {
   ringkasan: RingkasanTautanInduk;
   grup: GrupTautanInduk[];
 } {
   const perLevel = new Map<RaLevel, Map<string, BarisTautanInduk[]>>();
+  const semuaLevel = new Map<RaLevel, BarisTautanInduk[]>();
   for (const r of rows) {
+    semuaLevel.set(r.level, [...(semuaLevel.get(r.level) ?? []), r]);
     const m = perLevel.get(r.level) ?? new Map<string, BarisTautanInduk[]>();
     perLevel.set(r.level, m);
-    const k = kunciEntitasRenaksi(r);
+    const k = kunciGrupTautan(r);
     m.set(k, [...(m.get(k) ?? []), r]);
   }
 
@@ -78,13 +109,11 @@ export function susunTautanInduk(rows: readonly BarisTautanInduk[]): {
     const levelInduk = INDUK_LEVEL[levelAnak];
     if (!levelInduk) continue;
     const petaAnak = perLevel.get(levelAnak) ?? new Map<string, BarisTautanInduk[]>();
-    const petaInduk = perLevel.get(levelInduk) ?? new Map<string, BarisTautanInduk[]>();
+    const indukRows = semuaLevel.get(levelInduk) ?? [];
     for (const [kunci, anakRows] of petaAnak) {
-      // Kunci grup = entitas ANAK; calon induk dicari lewat entitas INDUK baris anak.
       const kunciInduk = kunciIndukRenaksi(anakRows[0]);
-      const calon: CalonInduk[] = kunciInduk == null ? [] : [...petaInduk.entries()]
-        .filter(([k]) => k === kunciInduk)
-        .flatMap(([, rs]) => rs)
+      const calon: CalonInduk[] = indukRows
+        .filter(r => cocokInduk(anakRows[0], r))
         .map(r => ({ id: Number(r.id), indikator: r.indikator, level: r.level }))
         .sort((a, b) => a.indikator.localeCompare(b.indikator, 'id'));
       const namaInduk = kunciInduk == null ? null

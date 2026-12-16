@@ -476,23 +476,23 @@ Tahap 1–4 sudah dikerjakan; tidak ada migrasi/skema DB baru.
 
 | Tahap | Hasil |
 |---|---|
-| 1 — Tautan Induk | `lib/renaksi/tautan-induk.ts` (murni, calon induk & saran hanya untuk calon tunggal), `daftarTautanInduk`/`simpanTautanInduk` di `lib/data/rencana-aksi.ts` (gembok tahun, transaksi, `assertIndukIndikator`, audit `RA_TAUTAN_INDUK`), route `GET/POST /api/rencana-aksi/tautan-induk`, layar **Renaksi → Data Entry → Tautan Induk** (`TautanIndukPanel.tsx`). Izin mengikuti menu Data Entry. |
+| 1 — Tautan Induk | `lib/renaksi/tautan-induk.ts` (murni, calon induk & saran hanya untuk calon tunggal), `daftarTautanInduk`/`simpanTautanInduk` di `lib/data/rencana-aksi.ts` (gembok tahun, transaksi, `assertIndukIndikator`, audit `RA_TAUTAN_INDUK`), route `GET/POST /api/rencana-aksi/tautan-induk`, layar **Renaksi → Data Entry → Tautan Induk** (`TautanIndukPanel.tsx`). Izin mengikuti menu Data Entry. Susulan 2026-12-16: `susunTautanInduk` mengunci grup per induk yang tercatat (program per sasaran, sasaran per tujuan) agar program bernama sama di dua sasaran tidak menyatukan calon induk; di data 2026, PROGRAM PENUNJANG URUSAN PEMERINTAHAN DAERAH PROVINSI punya baris program di Sasaran Pelayanan dan Pengelolaan Risiko, kini tampil sebagai dua kartu dengan calon induk masing-masing. |
 | 2 — Master/Rekening | `indikatorSubKegiatanUntukJalur`, `opsiIndikatorMaster`, `indikatorSahUntukJalur` di `lib/kinerja/indikator-renaksi.ts`. Dropdown Master/Rekening hanya sub-kegiatan; cadangan berlabel level bila sub kegiatan belum punya indikator; tag lama level atas tetap tampil dan diterima selama tidak diubah. API Master POST/PUT dan `kinerja-master-ubah` memakai aturan yang sama; isi bawaan hanya dari sub-kegiatan tunggal. |
 | 3 — Rollup E-Anggaran | `lib/renaksi/rollup-indikator.ts` (murni, kunci entitas/induk diekspor dari `lib/renaksi/pagu.ts`, paritas dengan `susunPaguRenaksi`). `daftarIndikatorRenaksiRollup` (semua level + `induk_indikator_id`; `daftarIndikatorRenaksi` tetap 3 level untuk validasi). `hitungRekapIndikator` kini inklusif, total = Rekap Semua, melaporkan `belumTertaut` & `tautanTidakSah`; Cetak/Laporan/Drive memakai daftar semua level. Mode lama `kelompok:'indikator'` tanpa `gulung` tetap perilaku langsung. |
-| 4 — LKJIP Tabel 20 | Sumber `kinerja-rekap` menerima `kelompok:'indikator'` + `gulung:true`: baris kunci `ra:<id>`, kolom `pagu/realKeu/pctKeu/sisa` inklusif, saringan `fProgram/fKegiatan/fSubKegiatan` diterapkan sebelum rollup, catatan memuat belum bertanda/belum tertaut/total Rekap Semua. Tabel 20 memakai resep ini dengan `cocok:{jenis:'indikator'}`; `tanpaRupiah` tidak berlaku untuk mode ini. Dokumen lama tanpa `gulung` tetap berjalan. |
+| 4 — LKJIP Tabel 20 | Sumber `kinerja-rekap` menerima `kelompok:'indikator'` + `gulung:true`: baris kunci `ra:<id>`, kolom `pagu/realKeu/pctKeu/sisa` inklusif, saringan `fProgram/fKegiatan/fSubKegiatan` diterapkan sebelum rollup, catatan memuat belum bertanda/belum tertaut/total Rekap Semua. Tabel 20 memakai resep ini dengan `cocok:{jenis:'indikator'}`; `tanpaRupiah` tidak berlaku untuk mode ini. Baris Tujuan disembunyikan angka sumber keduanya secara bawaan; centang `tampilkanAngkaTujuan` di bagian Sumber kedua membuka angka Tujuan. Dokumen lama tanpa `gulung` tetap berjalan. |
 
 Uji terfokus yang lulus (2026-12-16):
 
-- `npx tsx scripts/test-rollup-indikator.mts` — 19 lulus (rollup, paritas pagu, pilihan Master, rekap inklusif, sumber LKJIP rollup, tanpaRupiah, Tautan Induk).
+- `npx tsx scripts/test-rollup-indikator.mts` — 24 lulus (rollup, paritas pagu, pilihan Master, rekap inklusif, sumber LKJIP rollup, tanpaRupiah, opsi angka Tujuan, Tautan Induk termasuk program bernama sama di dua sasaran).
 - `npx tsx scripts/test-kinerja-rekap-indikator.mts` — 16 lulus.
 - `npx tsx scripts/test-kinerja-indikator-renaksi.mts` — 12 lulus.
 - `npx tsx scripts/test-lkjip-tahap123.mts` — 55 lulus.
 - `npx tsx scripts/test-lkjip-dua-sumber.mts` — 35 lulus.
-- `npx tsx scripts/test-lkjip-tabel-tertaut.mts` — 66 lulus.
+- `npx tsx scripts/test-lkjip-tabel-tertaut.mts` — 203 lulus.
 - `npx tsx --env-file=.env.local scripts/test-kinerja-indikator-db.mts` — 15 lulus (termasuk simpan Tautan Induk di kotak pasir 2098).
 - `npx tsc --noEmit` — bersih; `node scripts/_pagar-menu.mjs` — bersih.
 
-Catatan operasional: data 2026 belum punya tautan (`induk_indikator_id` masih NULL semua). Isi lewat **Renaksi → Data Entry → Tautan Induk** (mulai dari Program → Sasaran, lalu Kegiatan → Program, Sasaran → Tujuan, Sub Kegiatan → Kegiatan). Selama belum lengkap, angka induk hanya menerima anak yang tertaut/berindikator tunggal; sisanya tampil di catatan `belumTertaut` dan tetap masuk total Rekap Semua. Dokumen LKJIP lama tetap memakai resep tersimpan sampai penulisnya memakai Tabel 20 baru atau mencentang `Rollup angka` di sumber kedua.
+Catatan operasional: data 2026 belum punya tautan (`induk_indikator_id` masih NULL semua; 45 baris anak belum tertaut dari 47 baris, 34 grup Tautan Induk, 14 perlu keputusan). Isi lewat **Renaksi → Data Entry → Tautan Induk** (mulai dari Program → Sasaran, lalu Kegiatan → Program, Sasaran → Tujuan, Sub Kegiatan → Kegiatan). Selama belum lengkap, angka induk hanya menerima anak yang tertaut/berindikator tunggal; sisanya tampil di catatan `belumTertaut` dan tetap masuk total Rekap Semua. Dokumen LKJIP lama tetap memakai resep tersimpan sampai penulisnya memakai Tabel 20 baru atau mencentang `Rollup angka` di sumber kedua.
 
 ---
 

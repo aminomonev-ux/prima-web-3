@@ -94,6 +94,38 @@ ok('E2 ganti sumber membuang kunci tambahan yang tidak ada di katalog baru',
 ok('E3 payload tidak membawa kunci hampa', te.includes('const bersih = kunciLain.filter((x, i, a) => !!x && a.indexOf(x) === i);'))
 ok('E4 kunci tambahan terbawa saat kolom utama diganti',
   te.includes("const kunciLain = k.taut?.isi.jenis === 'sumber' ? k.taut.isi.kunciLain : undefined;"))
+ok('E5 menambah kolom gabungan menyalakan Gabung sama',
+  te.includes("kunci && pertama ? { gabungSama: true }")
+  && te.includes("return { ...k, taut: { ...k.taut, gabungSama: true, isi: denganKunciLain"));
+
+console.log('\nF. Kolom gabung di kiri yang kosong tidak memutus gabungan kolom kanan')
+const dataTujuanKosong: HasilTarik = {
+  ...hasil,
+  kolom: [
+    { kunci: 'sasaran', label: 'Sasaran', jenis: 'teks' },
+    { kunci: 'program', label: 'Program', jenis: 'teks' },
+    { kunci: 'kegiatan', label: 'Kegiatan', jenis: 'teks' },
+    { kunci: 'indikator', label: 'Indikator', jenis: 'teks' },
+  ],
+  baris: [
+    { kunci: 'ra:1', label: 'ik p1', sel: { sasaran: '', program: 'PROGRAM A', kegiatan: '', indikator: 'IK program 1' } },
+    { kunci: 'ra:2', label: 'ik p2', sel: { sasaran: '', program: 'PROGRAM A', kegiatan: '', indikator: 'IK program 2' } },
+    { kunci: 'ra:3', label: 'ik p3', sel: { sasaran: '', program: 'PROGRAM A', kegiatan: '', indikator: 'IK program 3' } },
+    { kunci: 'ra:4', label: 'ik k1', sel: { sasaran: '', program: '', kegiatan: 'KEGIATAN A1', indikator: 'IK kegiatan 1' } },
+  ],
+}
+const fGabung = bangunBadan(dataTujuanKosong, resep([
+  kolom({ jenis: 'sumber', kunci: 'sasaran' }, { gabungSama: true }),
+  kolom({ jenis: 'sumber', kunci: 'program', kunciLain: ['kegiatan'] }, { gabungSama: true }),
+  kolom({ jenis: 'sumber', kunci: 'indikator' }),
+]))
+ok('F1 kolom Program/Kegiatan tetap menggabung 3 baris indikator program walau Sasaran kosong',
+  fGabung.rows[0][1].v === 'PROGRAM A' && fGabung.rows[0][1].rs === 3
+  && fGabung.rows[1][1].h === true && fGabung.rows[2][1].h === true
+  && fGabung.rows[3][1].v === 'KEGIATAN A1',
+  fGabung.rows.map(r => `${r[1].v}/${r[1].rs ?? 1}${r[1].h ? 'h' : ''}`).join('|'))
+ok('F2 sel kosong di kolom Sasaran tidak ikut digabung (tetap kosong biasa)',
+  fGabung.rows.every(r => r[0].v === '' && !r[0].rs && !r[0].h));
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
 process.exit(gagal.length ? 1 : 0)

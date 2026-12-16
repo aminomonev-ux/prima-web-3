@@ -122,6 +122,8 @@ selama tertaut, alat gabung sel **mati di badan tabel**, dan penggantinya centan
 **"gabung otomatis baris yang isinya sama"**:
 
 - Hanya menggabung baris **berurutan** yang isinya sama dan tidak kosong.
+- Baris **kosong/"—" di kiri tidak memutus segmen** (2026-12-16, laporan Gabung sama "tidak ada bedanya"): dulu setiap sel kosong jadi segmen satu baris, sehingga kolom gabung di kanannya (mis. Program/Kegiatan) tidak pernah bisa bergabung saat kolom Tujuan/Sasaran di kirinya kosong untuk baris program. Sel kosong tetap tidak ikut digabung.
+- Menambah kolom gabungan (`Gabung kolom`) otomatis menyalakan **Gabung sama**; pengguna tetap bisa mematikannya.
 - Hanya **di dalam gabungan kolom di kirinya** (gaya pivot) — dua kegiatan bernama sama di
   bawah dua program berbeda tidak tergabung.
 - Dihitung ulang tiap Perbarui, ditulis sebagai `rs` biasa → Word (`vMerge`) tidak berubah.
@@ -208,6 +210,7 @@ tidak menambah atau membuang baris; baris tetap milik sumber utama.
 - Kolomnya ber-jenis isi `sumber2` + `kunci`; nilainya diambil dari baris yang cocok. Tidak ketemu →
   `—` (bukan 0). Kunci yang tidak ada di katalog sumber kedua masuk `kolomHilang`, jadi Masukkan
   ditahan sampai kolomnya dipilih lagi.
+- **Angka di baris Tujuan** (2026-12-16, permintaan pemilik): baris Tujuan biasanya milik Dinas, sedangkan Renaksi RS berhenti di Sasaran, jadi angka sumber kedua (anggaran, realisasi, persen, sisa) **disembunyikan ("—") secara bawaan di baris Tujuan** — Sasaran/Program/Kegiatan/Sub tetap tampil. Ada centang **"Tampilkan anggaran & realisasi di baris Tujuan"** di bagian 1b Sumber kedua (`Tautan.tampilkanAngkaTujuan`, tersimpan di Zod); opsi ini berlaku umum untuk semua sumber & semua kolom angka sumber kedua, bukan hanya Tabel 20. Untuk mode `cocok.jenis='indikator'` (rollup), baris Tujuan ikut disembunyikan bila opsi mati dan ikut menampilkan angka inklusif bila dicentang.
 - **Program berindikator banyak** (2026-12-15, dilaporkan pemilik): di Renaksi anggaran diisi di sub
   kegiatan lalu digulung ke indikatornya, jadi satu program bisa punya 2 indikator yang hanya SATU
   beranggaran. Sebelumnya semua baris indikator program itu mendapat rupiah Rekap yang sama — pagu
@@ -230,7 +233,7 @@ tidak menambah atau membuang baris; baris tetap milik sumber utama.
   F1–F4 pasangan bawaan mode kolom/kunci basi, G1–G5 penjumlahan cabang pohon Tujuan/Sasaran, H1–H5
   pencocokan per tingkat lewat `cocokPath` termasuk baris sub kegiatan, I1–I2 templat anggaran-kinerja,
   J1–J5 aturan program berindikator banyak; angka 12/14/18/23/28 di catatan lama sudah usang).
-- Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (14) dan `scripts/test-lkjip-nomor-urut.mts` (24).
+- Regresi: `npx tsx scripts/test-lkjip-kolom-gabungan.mts` (17 — termasuk F1–F2 kolom kosong di kiri tidak memutus gabungan) dan `scripts/test-lkjip-nomor-urut.mts` (24). Tes opsi angka Tujuan ada di `scripts/test-rollup-indikator.mts` D6–D8.
 
 ## 7. Perbarui
 

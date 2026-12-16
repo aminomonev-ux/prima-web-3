@@ -155,6 +155,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const { kolom, kepala, letak } = bentuk;
   const [sembunyi, setSembunyi] = useState<string[]>(payload.tautan?.sembunyi ?? []);
   const [tebalInduk, setTebalInduk] = useState(payload.tautan?.tebalInduk ?? true);
+  const [tampilkanAngkaTujuan, setTampilkanAngkaTujuan] = useState(payload.tautan?.tampilkanAngkaTujuan === true);
   const [timpaan, setTimpaan] = useState<Timpaan | undefined>(payload.tautan?.timpaan);
   const [gayaBaris, setGayaBaris] = useState<GayaBarisTaut | undefined>(payload.tautan?.gayaBaris);
   const [hasil, setHasil] = useState<HasilModal | null>(null);
@@ -248,6 +249,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   }
   function terapkanTemplat(t: TemplatTabel, s: Record<string, unknown>, judul: string, tarikUlang: boolean) {
     setSumberId(t.sumber); setSetelan(s); setSembunyi([]); setTebalInduk(true);
+    setTampilkanAngkaTujuan(false);
     setTimpaan(undefined); setGayaBaris(undefined); setTemplatAktif(t);
     const k2 = t.sumberKedua
       ? { ...t.sumberKedua, setelan: DAFTAR_SUMBER[t.sumberKedua.sumber].setelan({ ...t.sumberKedua.setelan, tahun: tahunDokumen }, tahunDokumen) }
@@ -313,15 +315,16 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const ubahKunciLain = (i: number, ke: number, kunci: string) => ubahKolom(i, k => {
     if (k.taut?.isi.jenis !== 'sumber') return k;
     const kunciLain = [...(k.taut.isi.kunciLain ?? [])];
+    const pertama = kunciLain.filter(Boolean).length === 0;
     if (kunci) kunciLain[ke] = kunci; else kunciLain.splice(ke, 1);
-    return { ...k, taut: { ...k.taut, isi: denganKunciLain(k.taut.isi, kunciLain) } };
+    return { ...k, taut: { ...k.taut, ...(kunci && pertama ? { gabungSama: true } : {}), isi: denganKunciLain(k.taut.isi, kunciLain) } };
   });
   const tambahKunciLain = (i: number) => ubahKolom(i, k => {
     if (k.taut?.isi.jenis !== 'sumber') return k;
     const terpakai = new Set(kunciSumberIsi(k.taut.isi));
     const pilih = katalog.find(d => !terpakai.has(d.kunci));
     if (!pilih) return k;
-    return { ...k, taut: { ...k.taut, isi: denganKunciLain(k.taut.isi, [...(k.taut.isi.kunciLain ?? []), pilih.kunci]) } };
+    return { ...k, taut: { ...k.taut, gabungSama: true, isi: denganKunciLain(k.taut.isi, [...(k.taut.isi.kunciLain ?? []), pilih.kunci]) } };
   });
   // Kolom baru: judulnya ditaruh di sel miliknya di kisi kepala (§4.6).
   const tambahKolom = () => setBentuk(b => {
@@ -359,12 +362,12 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const barisTangan = useMemo(() => (payload.tautan?.barisTangan ?? []).map(b => ({
     ...b, sel: kolom.map(k => (k.asal !== null && k.asal !== undefined ? b.sel[k.asal] ?? '' : '')),
   })), [payload.tautan?.barisTangan, kolom]);
-  const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, barisTangan, timpaan, gayaBaris, setelan } : null;
+  const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, tampilkanAngkaTujuan, barisTangan, timpaan, gayaBaris, setelan } : null;
   const badan = useMemo(() => (hasil && resep
     ? bangunBadan(hasil, resep, hasil2 && kedua ? { hasil: hasil2, cocok: kedua.cocok } : null)
     : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `resep` lahir baru tiap render; isinya = kolom/sembunyi/tebalInduk/barisTangan/timpaan/gayaBaris/setelan
-    [hasil, hasil2, kedua, kolom, sembunyi, tebalInduk, barisTangan, timpaan, gayaBaris, setelan]);
+    [hasil, hasil2, kedua, kolom, sembunyi, tebalInduk, tampilkanAngkaTujuan, barisTangan, timpaan, gayaBaris, setelan]);
 
   const hr = kepala.length;
   // E2: nama kolom = judul di sel miliknya (grafik memilih seri lewat nama kolom).
@@ -408,7 +411,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     }))) return;
     const tautan: Tautan = {
       sumber: sumberId, setelan, ...(kedua ? { sumberKedua: kedua } : {}), kolom: resep.kolom, kunciBaris: badan.kunciBaris,
-      sembunyi, tebalInduk, ditarikPada: waktuSekarangWIB().slice(0, 16), ringkas: hasil.ringkas, catatan: hasil.catatan,
+      sembunyi, tebalInduk, ...(kedua ? { tampilkanAngkaTujuan } : {}), ditarikPada: waktuSekarangWIB().slice(0, 16), ringkas: hasil.ringkas, catatan: hasil.catatan,
       ...(barisTangan.length ? { barisTangan } : {}),
       ...(timpaan && Object.keys(timpaan).length ? { timpaan } : {}),
       ...(gayaBaris && Object.keys(gayaBaris).length ? { gayaBaris } : {}),
@@ -561,6 +564,14 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                       </label>
                     </>
                   )}
+                </div>
+                <div className="lk-taut-cek">Baris Tujuan
+                  <span>
+                    <label className="lk-taut-inline" data-tooltip="Baris Tujuan biasanya milik Dinas, sedangkan RS berhenti di Sasaran. Centang bila anggaran & realisasi boleh tampil di baris Tujuan." data-tooltip-pos="below">
+                      <input type="checkbox" checked={tampilkanAngkaTujuan} onChange={e => setTampilkanAngkaTujuan(e.target.checked)} />
+                      Tampilkan anggaran &amp; realisasi di baris Tujuan
+                    </label>
+                  </span>
                 </div>
                 <p className="lk-hint lk-taut-ket">
                   Baris dicocokkan tanpa beda huruf besar/kecil &amp; spasi ganda; yang tidak ketemu ditulis “—”.

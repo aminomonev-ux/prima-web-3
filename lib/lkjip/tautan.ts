@@ -199,6 +199,8 @@ export interface Tautan {
   sumberKedua?: SumberKedua;
   /** Sejajar dengan `kolom` tabel — pemetaan menempel pada KOLOM, bukan posisi. */
   kolom:       KolomTaut[];
+  /** Izinkan angka sumber kedua (anggaran/realisasi) tampil di baris Tujuan; bawaan disembunyikan karena Tujuan biasanya milik Dinas. */
+  tampilkanAngkaTujuan?: boolean;
   /** Sejajar dengan baris badan (sesudah `headerRows`). */
   kunciBaris:  string[];
   sembunyi:    string[];
@@ -422,8 +424,12 @@ function gabungOtomatis(rows: TabelCell[][], kolom: KolomTaut[], mulai = 0): voi
       while (i < akhir) {
         const v = rows[i][c].v;
         let j = i + 1;
-        if (v !== '' && v !== KOSONG) while (j < akhir && rows[j][c].v === v) j++;
-        if (j - i > 1) {
+        const kosong = v === '' || v === KOSONG;
+        // Baris kosong berurutan tetap satu segmen supaya kolom gabung di kanannya masih bisa
+        // bergabung (mis. Tujuan/Sasaran kosong di baris program tidak memutus Program/Kegiatan).
+        if (kosong) while (j < akhir && (rows[j][c].v === '' || rows[j][c].v === KOSONG)) j++;
+        else while (j < akhir && rows[j][c].v === v) j++;
+        if (!kosong && j - i > 1) {
           rows[i][c] = { ...rows[i][c], rs: j - i };
           for (let r = i + 1; r < j; r++) rows[r][c] = { v: '', h: true };
         }
@@ -575,10 +581,15 @@ function pasangFormatTangan(rows: TabelCell[][], kunciBaris: readonly string[], 
 /** Hasil tarikan SUMBER KEDUA + cara mencocokkan barisnya. null/absen = tabel hanya satu sumber. */
 export interface TarikanKedua { hasil: HasilTarik; cocok: CocokKedua }
 
+/** Tingkat terdalam yang punya identitas di baris ini (Tujuan/Sasaran/Program/Kegiatan/Sub). */
+function tingkatEntitasIndikator(b: BarisSumber): string | null {
+  return ['sub_kegiatan', 'kegiatan', 'program', 'sasaran', 'tujuan']
+    .find(k => typeof b.sel[k] === 'string' && String(b.sel[k]).trim() !== '') ?? null;
+}
+
 /** Kunci kelompok indikator seentitas: tingkat (kolom identitas terdalam) + jalur induk. */
 function kunciEntitasIndikator(b: BarisSumber): string | null {
-  const tingkat = ['sub_kegiatan', 'kegiatan', 'program', 'sasaran', 'tujuan']
-    .find(k => typeof b.sel[k] === 'string' && String(b.sel[k]).trim() !== '');
+  const tingkat = tingkatEntitasIndikator(b);
   const jalur = b.cocokPath?.length ? b.cocokPath.map(normalCocok).join('\u0000') : '';
   if (tingkat) {
     if (jalur) return `${tingkat}|${jalur}`;
@@ -596,7 +607,7 @@ function kunciEntitasIndikator(b: BarisSumber): string | null {
 
 export function bangunBadan(
   hasil: HasilTarik,
-  resep: Pick<Tautan, 'kolom' | 'sembunyi' | 'tebalInduk' | 'barisTangan' | 'timpaan' | 'gayaBaris'> & { setelan?: Record<string, unknown> },
+  resep: Pick<Tautan, 'kolom' | 'sembunyi' | 'tebalInduk' | 'barisTangan' | 'timpaan' | 'gayaBaris' | 'tampilkanAngkaTujuan'> & { setelan?: Record<string, unknown> },
   kedua?: TarikanKedua | null,
 ): HasilBadan {
   const ncol = resep.kolom.length;
@@ -693,11 +704,18 @@ export function bangunBadan(
   // memakai kolom anggaran katalog tanpa nilainya, jadi aturan ini tak boleh menyembunyikan angka E-Anggaran.
   const barisSumber = barisSumberTampil();
   const adaAnggaranUtama = barisSumber.some(beranggaranSendiri);
+  // Baris Tujuan biasanya milik Dinas, sedangkan RS biasanya berhenti di Sasaran — angka sumber
+  // kedua di baris Tujuan disembunyikan kecuali diminta lewat "Tampilkan anggaran & realisasi di Tujuan".
+  const tujuanDisembunyikan = (b: BarisSumber) => tingkatEntitasIndikator(b) === 'tujuan';
+  if (kedua && !resep.tampilkanAngkaTujuan) {
+    for (const b of barisSumber) if (tujuanDisembunyikan(b)) tanpaRupiah.add(b.kunci);
+  }
   // Mode rollup per indikator: tiap baris adalah indikator sendiri dengan angka inklusif, jadi
   // aturan "satu pemilik rupiah" tidak berlaku (angka sasaran/indikator saudara tidak disembunyikan).
   if (kedua && adaAnggaranUtama && kedua.cocok.jenis !== 'indikator') {
     const perEntitas = new Map<string, BarisSumber[]>();
     for (const b of barisSumber) {
+      if (resep.tampilkanAngkaTujuan && tujuanDisembunyikan(b)) continue;
       const kunci = kunciEntitasIndikator(b);
       if (!kunci) continue;
       const d = perEntitas.get(kunci);

@@ -288,6 +288,7 @@ export const TautanSchema = z.object({
   kunciBaris:  z.array(KunciBarisSchema).max(500),
   sembunyi:    z.array(KunciBarisSchema).max(2000).default([]),
   tebalInduk:  z.boolean().default(true),
+  tampilkanAngkaTujuan: z.boolean().optional(),
   // Sumber kedua WAJIB terdaftar di sini — kunci yang tidak dikenal Zod dibuang, dan kolom sumber kedua
   // akan berubah jadi "—" diam-diam sesudah halaman dimuat ulang.
   sumberKedua: z.object({
