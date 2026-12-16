@@ -1,0 +1,33 @@
+// Pembaca baris Excel penanda indikator: Nama Uraian SSK | Indikator Renaksi.
+import type ExcelJS from 'exceljs';
+import { polosSelExcel } from '@/lib/shared/excel-sel';
+
+export type BarisPenanda = { nama: string; indikator: string };
+
+const teks = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+
+export function bacaBarisPenanda(ws: ExcelJS.Worksheet, batas = 5000): BarisPenanda[] {
+  const maxR = Math.min(ws.rowCount || 0, batas + 10);
+  const barisData: BarisPenanda[] = [];
+  let kolNama = 0, kolInd = 1, mulai = 1;
+  let labelNama = '', labelInd = '';
+  for (let r = 1; r <= Math.min(maxR, 8); r++) {
+    const row = ws.getRow(r);
+    const sel: string[] = [];
+    for (let c = 1; c <= Math.max(3, ws.columnCount || 3); c++) sel.push(teks(polosSelExcel(row.getCell(c))).toLowerCase());
+    const iNama = sel.findIndex(x => /uraian|nama/.test(x));
+    const iInd = sel.findIndex(x => /indikator/.test(x));
+    if (iNama >= 0 && iInd >= 0) { kolNama = iNama; kolInd = iInd; mulai = r + 1; labelNama = sel[iNama]; labelInd = sel[iInd]; break; }
+  }
+  for (let r = mulai; r <= maxR && barisData.length < batas; r++) {
+    const row = ws.getRow(r);
+    const nama = teks(polosSelExcel(row.getCell(kolNama + 1)));
+    const indikator = teks(polosSelExcel(row.getCell(kolInd + 1)));
+    if (!nama && !indikator) continue;
+    // Baris judul yang diulang di tengah berkas dilewati; data yang kebetulan berawalan
+    // "Uraian"/"Indikator" tetap dibaca.
+    if (nama.toLowerCase() === labelNama && indikator.toLowerCase() === labelInd) continue;
+    barisData.push({ nama, indikator });
+  }
+  return barisData;
+}

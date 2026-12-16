@@ -9,7 +9,7 @@ import { hasAppAccess } from '@/lib/security/guard';
 import { sql } from '@/lib/data/db';
 import { isKinerjaRole, kinerjaRateLimit } from '@/lib/data/kinerja-schemas';
 import { writeAuditLog } from '@/lib/security/auditlog';
-import { polosSelExcel } from '@/lib/shared/excel-sel';
+import { bacaBarisPenanda } from '@/lib/kinerja/penanda-import';
 import { kinerjaMati, tolakKecualiEdit } from '../../../_guard';
 
 export const runtime = 'nodejs';
@@ -49,28 +49,7 @@ export async function POST(req: NextRequest) {
   const ws = wb.worksheets?.[0];
   if (!ws) return NextResponse.json({ ok: false, message: 'Berkas tidak punya sheet.' }, { status: 400 });
 
-  const maxR = Math.min(ws.rowCount || 0, MAX_ROWS + 10);
-  const barisData: { nama: string; indikator: string }[] = [];
-  let kolNama = 0, kolInd = 1, mulai = 1;
-  let labelNama = '', labelInd = '';
-  for (let r = 1; r <= Math.min(maxR, 8); r++) {
-    const row = ws.getRow(r);
-    const sel: string[] = [];
-    for (let c = 1; c <= Math.max(3, ws.columnCount || 3); c++) sel.push(teks(polosSelExcel(row.getCell(c))).toLowerCase());
-    const iNama = sel.findIndex(x => /uraian|nama/.test(x));
-    const iInd = sel.findIndex(x => /indikator/.test(x));
-    if (iNama >= 0 && iInd >= 0) { kolNama = iNama; kolInd = iInd; mulai = r + 1; labelNama = sel[iNama]; labelInd = sel[iInd]; break; }
-  }
-  for (let r = mulai; r <= maxR && barisData.length < MAX_ROWS; r++) {
-    const row = ws.getRow(r);
-    const nama = teks(polosSelExcel(row.getCell(kolNama + 1)));
-    const indikator = teks(polosSelExcel(row.getCell(kolInd + 1)));
-    if (!nama && !indikator) continue;
-    // Baris judul yang diulang di tengah berkas dilewati; data yang kebetulan berawalan
-    // "Uraian"/"Indikator" tetap dibaca.
-    if (nama.toLowerCase() === labelNama && indikator.toLowerCase() === labelInd) continue;
-    barisData.push({ nama, indikator });
-  }
+  const barisData = bacaBarisPenanda(ws, MAX_ROWS);
   if (!barisData.length) return NextResponse.json({ ok: false, message: 'Tidak ada baris data. Susun kolom A = Nama Uraian SSK dan kolom B = Indikator Renaksi (id atau teks).' }, { status: 400 });
 
   const master = await sql`
