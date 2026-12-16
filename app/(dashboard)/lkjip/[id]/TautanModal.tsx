@@ -539,9 +539,11 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                     <select value={kedua.cocok.jenis} onChange={e => setKedua(k => (k ? {
                       ...k,
                       cocok: e.target.value === 'program' ? { jenis: 'program' }
+                        : e.target.value === 'indikator' ? { jenis: 'indikator' }
                         : { jenis: 'kolom', ...pasanganCocokBawaan(katalog, katalog2) },
                     } : k))}>
                       <option value="program">Nama program/kegiatan sesuai tingkat baris</option>
+                      {kedua.sumber === 'kinerja-rekap' && <option value="indikator">Id indikator Renaksi (kelompok: Per Indikator Renaksi)</option>}
                       <option value="kolom">Kolom yang saya pilih (mis. Kode)</option>
                     </select>
                   </label>

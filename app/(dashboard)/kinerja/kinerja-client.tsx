@@ -315,12 +315,13 @@ export default function KinerjaClient({ userId, role, username, themePreference,
     // saja, jangan blok semua dropdown (UX: better partial daripada blank options).
     const pickRows = (d: Awaited<ReturnType<typeof fetchJson>>): MasterRow[] =>
       d.ok ? (d as { rows?: MasterRow[] }).rows ?? [] : [];
-    const [prog, keg, sub, sumberAng, sskData] = await Promise.all([
+    const [prog, keg, sub, sumberAng, sskData, indikatorRenaksi] = await Promise.all([
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=program`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=kegiatan`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=subkegiatan`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=sumber_anggaran`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=uraian_ssk`),
+      fetchJson<unknown>(`/api/kinerja/master/indikator-renaksi?tahun=${tahun}`),
     ]);
     const progRows = pickRows(prog);
     const kegRows  = pickRows(keg);
@@ -337,6 +338,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
       sumber_anggaran:  sumberAngRows.map(r => r.nama),
       uraian_ssk:       sskDataRows.map(r => r.nama),
       sskRows:          sskDataRows,
+      indikatorRenaksi: pickRows(indikatorRenaksi) as unknown as import('@/lib/kinerja/indikator-renaksi').IndikatorRenaksi[],
     });
     setMasterOptsLoaded(true);
   }, [tahun]);

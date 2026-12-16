@@ -62,7 +62,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         + (hasil.anak ? `; ${hasil.anak} entri di bawahnya ikut` : '')
         + (hasil.dihapus ? `; ${hasil.dihapus} entri kembar dihapus` : '')
         + `; ikut berganti nama: rekening ${d.rekening}, RKO ${d.rko.reduce((n, v) => n + v.baris, 0)}`
-        + ` (${d.rko.map(v => `${v.sumber} ${v.versi_tipe}-${v.versi_seq}`).join(', ') || '-'}), realisasi ${d.realisasi}`,
+        + ` (${d.rko.map(v => `${v.sumber} ${v.versi_tipe}-${v.versi_seq}`).join(', ') || '-'}), realisasi ${d.realisasi}`
+        + (hasil.indikator_dari !== hasil.indikator_ke
+          ? `; indikator Renaksi: ${hasil.indikator_dari ?? '-'} -> ${hasil.indikator_ke ?? '-'}${hasil.indikator_dibersihkan ? ' (dikosongkan: tujuan tidak cocok)' : ''}`
+          : ''),
     });
   }
 

@@ -150,6 +150,8 @@ export type MasukanUbahMaster = {
   program_ref?: string | null;
   kegiatan_ref?: string | null;
   subkegiatan_ref?: string | null;
+  /** Penanda indikator Renaksi (khusus uraian_ssk); undefined = tidak diubah. */
+  renaksi_indikator_id?: number | null;
 };
 
 const KOLOM_REF = ['program_ref', 'kegiatan_ref', 'subkegiatan_ref'] as const;

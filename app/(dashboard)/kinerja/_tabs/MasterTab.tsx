@@ -23,6 +23,7 @@ import ImportMasterModal from '@/components/kinerja/ImportMasterModal';
 import OpsiDiLuarMaster from '@/components/kinerja/OpsiDiLuarMaster';
 import LencanaRenaksi from '@/components/renaksi/LencanaRenaksi';
 import { dariRenaksi } from '@/lib/kinerja/asal-renaksi';
+import { indikatorUntukJalur, labelIndikator } from '@/lib/kinerja/indikator-renaksi';
 import { exportMasterExcel } from '../_exports';
 import { TableSkeleton } from '@/components/ui/table-skeleton';
 import type { MasterTipe, MasterRow, MasterOpts } from '../_types';
@@ -61,6 +62,7 @@ interface InitRenaksiResp {
 interface HasilUbahResp {
   tipe: MasterTipe; nama_lama: string; nama_baru: string; berubah: boolean;
   gabung_ke: string | null; anak: number; dihapus: number; data: DampakData;
+  indikator_dari?: number | null; indikator_ke?: number | null; indikator_dibersihkan?: boolean;
 }
 interface HasilRapikanResp {
   master_tulis: number; master_hapus: number; induk_saja: number;
@@ -120,6 +122,7 @@ export default function MasterTab({
   const [masterProgramRef,     setMasterProgramRef]     = useState('');
   const [masterKegiatanRef,    setMasterKegiatanRef]    = useState('');
   const [masterSubkegiatanRef, setMasterSubkegiatanRef] = useState('');
+  const [masterIndikatorId,    setMasterIndikatorId]    = useState('');
   const [loading,              setLoading]              = useState(false);
   const [saving,               setSaving]               = useState(false);
 
@@ -174,7 +177,7 @@ export default function MasterTab({
   }
 
   // ─── CRUD Handlers ───────────────────────────────────────────────────────
-  function selesaiEdit() { setMasterInput(''); setMasterEditId(null); }
+  function selesaiEdit() { setMasterInput(''); setMasterEditId(null); setMasterIndikatorId(''); }
 
   /**
    * Induk yang dipilih di form IKUT dikirim — dulu hanya `nama`, jadi pindah induk
@@ -191,6 +194,7 @@ export default function MasterTab({
       ...(punyaProgram ? { program_ref: masterProgramRef || null } : {}),
       ...(punyaKegiatan ? { kegiatan_ref: masterKegiatanRef || null } : {}),
       ...(masterTipe === 'uraian_ssk' ? { subkegiatan_ref: masterSubkegiatanRef || null } : {}),
+      ...(masterTipe === 'uraian_ssk' ? { renaksi_indikator_id: masterIndikatorId ? Number(masterIndikatorId) : null } : {}),
     };
     const url = `/api/kinerja/master/${masterEditId}`;
     setSaving(true);
@@ -217,7 +221,8 @@ export default function MasterTab({
       const jalar = jumlahJalaran(h.data);
       toast.success((h.gabung_ke ? `Digabung ke "${h.gabung_ke}"` : 'Tersimpan')
         + (h.anak > 0 ? ` — ${h.anak} entri di bawahnya ikut pindah` : '')
-        + (jalar > 0 ? `${h.anak > 0 ? ',' : ' —'} ${jalar} baris Rekening/RKO/Realisasi ikut berganti nama` : ''));
+        + (jalar > 0 ? `${h.anak > 0 ? ',' : ' —'} ${jalar} baris Rekening/RKO/Realisasi ikut berganti nama` : '')
+        + (h.indikator_dibersihkan ? ' — penanda indikator Renaksi dikosongkan karena pindah induk' : ''));
       selesaiEdit();
       fetchMaster(masterTipe);
       onMasterOptsRefresh();
@@ -305,9 +310,11 @@ export default function MasterTab({
     setMasterRows(p => [...p, {
       id: 0, nama, tipe: masterTipe, sumber: null,
       program_ref: pRef, kegiatan_ref: kRef, subkegiatan_ref: sRef,
+      renaksi_indikator_id: masterTipe === 'uraian_ssk' && masterIndikatorId ? Number(masterIndikatorId) : null,
       urut: p.length + 1,
     }]);
     setMasterInput('');
+    setMasterIndikatorId('');
   }
 
   /**
@@ -323,6 +330,7 @@ export default function MasterTab({
       const hasil = await simpanMasterBaru(tahun, newRows.map(row => ({
         tipe: masterTipe, nama: row.nama,
         program_ref: row.program_ref ?? null, kegiatan_ref: row.kegiatan_ref ?? null, subkegiatan_ref: row.subkegiatan_ref ?? null,
+        ...(masterTipe === 'uraian_ssk' ? { renaksi_indikator_id: row.renaksi_indikator_id ?? null } : {}),
       })));
       if (hasil.dibuat === null) return;
       const tertanda = hasil.dariRenaksi;
@@ -355,6 +363,7 @@ export default function MasterTab({
     if (['kegiatan','subkegiatan','uraian_ssk'].includes(row.tipe)) setMasterProgramRef(row.program_ref ?? '');
     if (['subkegiatan','uraian_ssk'].includes(row.tipe))            setMasterKegiatanRef(row.kegiatan_ref ?? '');
     if (row.tipe === 'uraian_ssk')                                  setMasterSubkegiatanRef(row.subkegiatan_ref ?? '');
+    setMasterIndikatorId(row.tipe === 'uraian_ssk' && row.renaksi_indikator_id != null ? String(row.renaksi_indikator_id) : '');
   }
 
   async function deleteAllMaster() {
@@ -423,6 +432,8 @@ export default function MasterTab({
   const opsiProgram  = [...new Set(masterOpts.program)];
   const opsiKegiatan = namaUnik(masterOpts.kegiatanRows.filter(r => cocokInduk(r, { program: masterProgramRef })));
   const opsiSub      = namaUnik(masterOpts.subkegiatanRows.filter(r => cocokInduk(r, { program: masterProgramRef, kegiatan: masterKegiatanRef })));
+  const daftarIndikator = masterOpts.indikatorRenaksi ?? [];
+  const opsiIndikator = indikatorUntukJalur(daftarIndikator, { program: masterProgramRef, kegiatan: masterKegiatanRef, subkegiatan: masterSubkegiatanRef });
 
   return (
     <div style={{ padding:'20px' }}>
@@ -432,7 +443,7 @@ export default function MasterTab({
           const active = masterTipe === t.tipe;
           return (
             <button key={t.tipe}
-              onClick={() => guardPendingLocal(() => { setMasterTipe(t.tipe); setMasterInput(''); setMasterEditId(null); setMasterProgramRef(''); setMasterKegiatanRef(''); setMasterSubkegiatanRef(''); })}
+              onClick={() => guardPendingLocal(() => { setMasterTipe(t.tipe); setMasterInput(''); setMasterEditId(null); setMasterProgramRef(''); setMasterKegiatanRef(''); setMasterSubkegiatanRef(''); setMasterIndikatorId(''); })}
               style={{ padding:'6px 20px', borderRadius:'50px', border:`1.5px solid ${active ? cTabActiveBor : cTabInactiveBor}`, fontSize:'12px', fontWeight:700, cursor:'pointer', letterSpacing:'.05em', background: active ? cTabActiveBg : cTabInactiveBg, color: active ? 'white' : cTabInactiveTxt, transition:'all .18s', boxShadow: active && isLight ? '0 3px 10px rgba(139,92,246,.35)' : undefined }}>
               {t.label.toUpperCase()}
             </button>
@@ -499,7 +510,7 @@ export default function MasterTab({
               </label>
               <select
                 value={masterProgramRef}
-                onChange={e => { setMasterProgramRef(e.target.value); setMasterKegiatanRef(''); setMasterSubkegiatanRef(''); }}
+                onChange={e => { setMasterProgramRef(e.target.value); setMasterKegiatanRef(''); setMasterSubkegiatanRef(''); setMasterIndikatorId(''); }}
                 style={{ width:'100%', border:`1.5px solid ${masterProgramRef ? '#EF9F27' : '#E24B4A'}`, borderRadius:'9px', padding:'8px 12px', fontSize:'13px', color:cTextPrimary, background:cInputBg, boxSizing:'border-box', cursor:'pointer', WebkitAppearance:'none', marginBottom:'4px' }}
               >
                 <option value="">-- Pilih Program --</option>
@@ -518,7 +529,7 @@ export default function MasterTab({
               </label>
               <select
                 value={masterKegiatanRef}
-                onChange={e => { setMasterKegiatanRef(e.target.value); setMasterSubkegiatanRef(''); }}
+                onChange={e => { setMasterKegiatanRef(e.target.value); setMasterSubkegiatanRef(''); setMasterIndikatorId(''); }}
                 disabled={!masterProgramRef}
                 style={{ width:'100%', border:`1.5px solid ${masterKegiatanRef ? '#7DD3FC' : (masterProgramRef ? '#E24B4A' : '#0C447C')}`, borderRadius:'9px', padding:'8px 12px', fontSize:'13px', color:cTextPrimary, background:cInputBg, boxSizing:'border-box', cursor: masterProgramRef ? 'pointer':'not-allowed', WebkitAppearance:'none', marginBottom:'4px', opacity: masterProgramRef ? 1 : 0.5 }}
               >
@@ -538,7 +549,7 @@ export default function MasterTab({
               </label>
               <select
                 value={masterSubkegiatanRef}
-                onChange={e => setMasterSubkegiatanRef(e.target.value)}
+                onChange={e => { setMasterSubkegiatanRef(e.target.value); setMasterIndikatorId(''); }}
                 disabled={!masterKegiatanRef}
                 style={{ width:'100%', border:`1.5px solid ${masterSubkegiatanRef ? '#86EFAC' : (masterKegiatanRef ? '#E24B4A' : '#0C447C')}`, borderRadius:'9px', padding:'8px 12px', fontSize:'13px', color:cTextPrimary, background:cInputBg, boxSizing:'border-box', cursor: masterKegiatanRef ? 'pointer':'not-allowed', WebkitAppearance:'none', marginBottom:'4px', opacity: masterKegiatanRef ? 1 : 0.5 }}
               >
@@ -572,6 +583,25 @@ export default function MasterTab({
             placeholder={`Isi ${activeTipeInfo.label.toLowerCase()}...`}
             style={{ width:'100%', border:`1.5px solid ${cBorder}`, borderRadius:'10px', padding:'10px 14px', fontSize:'14px', color:cTextPrimary, background:cInputBg, boxSizing:'border-box', outline:'none', marginBottom:'12px' }}
           />
+
+          {masterTipe === 'uraian_ssk' && (
+            <div style={{ marginBottom:'12px' }}>
+              <label style={{ display:'block', fontSize:'11px', fontWeight: isLight ? 800 : 700, color: isLight ? '#5B21B6' : '#C4B5FD', textTransform:'uppercase', letterSpacing:'.05em', marginBottom:'5px' }}>
+                Indikator Renaksi
+              </label>
+              <select value={masterIndikatorId} onChange={e => setMasterIndikatorId(e.target.value)}
+                disabled={!masterSubkegiatanRef}
+                style={{ width:'100%', border:`1.5px solid ${cBorder}`, borderRadius:'9px', padding:'8px 12px', fontSize:'13px', color:cTextPrimary, background:cInputBg, cursor: masterSubkegiatanRef ? 'pointer' : 'not-allowed', opacity: masterSubkegiatanRef ? 1 : 0.5 }}>
+                <option value="">— Tanpa indikator —</option>
+                {opsiIndikator.map(x => <option key={x.id} value={x.id}>{x.indikator}</option>)}
+              </select>
+              <div style={{ fontSize:'11px', color:cTextSub, marginTop:'3px' }}>
+                {!masterSubkegiatanRef ? 'Pilih sub kegiatan dulu untuk melihat indikator Renaksi.'
+                  : opsiIndikator.length === 0 ? 'Belum ada indikator Renaksi di bawah jalur ini.'
+                  : 'Satu indikator untuk semua rekening di bawah uraian SSK ini.'}
+              </div>
+            </div>
+          )}
 
           {/* Tombol bawah — PrimaButton (Concept 4 Sci-Fi Engraved) */}
           <div style={{ display:'flex', justifyContent:'flex-end', gap:'8px', flexWrap:'wrap' }}>
@@ -619,7 +649,7 @@ export default function MasterTab({
       {/* Tabel */}
       <div style={{ background:cSurface, border:`1px solid ${cBorder}`, borderRadius:'12px', overflow:'hidden', boxShadow:cBoxShadow }}>
         {loading ? (
-          <TableSkeleton rows={6} cols={masterTipe === 'uraian_ssk' ? 6 : masterTipe === 'subkegiatan' ? 5 : masterTipe === 'kegiatan' ? 4 : 3} />
+          <TableSkeleton rows={6} cols={masterTipe === 'uraian_ssk' ? 7 : masterTipe === 'subkegiatan' ? 5 : masterTipe === 'kegiatan' ? 4 : 3} />
         ) : (
           <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'13px' }}>
             <thead>
@@ -635,6 +665,9 @@ export default function MasterTab({
                   <th style={{ padding:'10px 14px', borderBottom:`2px solid ${cBorder}`, fontWeight:700, fontSize:'11px', textTransform:'uppercase', letterSpacing:'.05em', color: isLight?'#047857':'#86EFAC', textAlign:'left', minWidth:'160px' }}>Sub Kegiatan</th>
                 )}
                 <th style={{ padding:'10px 14px', borderBottom:`2px solid ${cBorder}`, fontWeight:700, fontSize:'11px', textTransform:'uppercase', letterSpacing:'.05em', color: isLight?'#5B21B6':'#E6F1FB', textAlign:'left' }}>{activeTipeInfo.label}</th>
+                {masterTipe === 'uraian_ssk' && (
+                  <th style={{ padding:'10px 14px', borderBottom:`2px solid ${cBorder}`, fontWeight:700, fontSize:'11px', textTransform:'uppercase', letterSpacing:'.05em', color: isLight?'#5B21B6':'#E6F1FB', textAlign:'left', minWidth:'180px' }}>Indikator Renaksi</th>
+                )}
                 {canEdit && <th style={{ padding:'10px 14px', borderBottom:`2px solid ${cBorder}`, width:'110px', textAlign:'center', fontWeight:700, fontSize:'11px', color: isLight?'#5B21B6':'#E6F1FB', textTransform:'uppercase', letterSpacing:'.05em' }}>Aksi</th>}
               </tr>
             </thead>
@@ -642,7 +675,7 @@ export default function MasterTab({
               {masterRows.length === 0 && (
                 <tr>
                   <td colSpan={
-                    masterTipe === 'uraian_ssk'  ? (canEdit?6:5) :
+                    masterTipe === 'uraian_ssk'  ? (canEdit?7:6) :
                     masterTipe === 'subkegiatan' ? (canEdit?5:4) :
                     masterTipe === 'kegiatan'    ? (canEdit?4:3) : (canEdit?3:2)
                   } style={{ padding:'36px', textAlign:'center', color:cTextSub, fontSize:'13px' }}>
@@ -679,6 +712,11 @@ export default function MasterTab({
                       {dariRenaksi(r) && <LencanaRenaksi tahun={tahun} />}
                       {isNew && <span style={{ marginLeft:'8px', fontSize:'10px', fontWeight:700, background: isLight?'#B45309':'rgba(239,159,39,.8)', color: isLight?'#FFFFFF':'#020F1C', padding:'2px 7px', borderRadius:'50px', verticalAlign:'middle' }}>BARU</span>}
                     </td>
+                    {masterTipe === 'uraian_ssk' && (
+                      <td style={{ padding:'10px 14px', borderBottom:cBorderHair, color: isLight?'#5B21B6':'#C4B5FD', fontSize:'12px' }}>
+                        {labelIndikator(r.renaksi_indikator_id, daftarIndikator)}
+                      </td>
+                    )}
                     {canEdit && (
                       <td style={{ padding:'8px 14px', borderBottom:cBorderHair, textAlign:'center' }}>
                         {!isNew && (

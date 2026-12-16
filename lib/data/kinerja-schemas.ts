@@ -180,6 +180,8 @@ export const MasterCreateBodySchema = z.object({
   subkegiatan_ref: z.string().nullable().optional(),
   /** RENAKSI = "Pakai dari Rencana Aksi" saat Simpan; server memeriksa jalurnya memang ada. */
   asal:            z.enum(ASAL_MASTER).optional(),
+  /** Penanda indikator Renaksi (khusus uraian_ssk; server memeriksa id & jalurnya). */
+  renaksi_indikator_id: z.number().int().positive().nullable().optional(),
 });
 
 /**
@@ -195,6 +197,7 @@ export const MasterUpdateBodySchema = z.object({
   program_ref:     RefMasterSchema,
   kegiatan_ref:    RefMasterSchema,
   subkegiatan_ref: RefMasterSchema,
+  renaksi_indikator_id: z.number().int().positive().nullable().optional(),
   dry:             z.boolean().optional().default(false),
   gabung:          z.boolean().optional().default(false),
 });

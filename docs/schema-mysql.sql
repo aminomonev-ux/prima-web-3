@@ -358,6 +358,7 @@ CREATE TABLE IF NOT EXISTS kinerja_master (
   kegiatan_ref     VARCHAR(255) DEFAULT NULL COMMENT 'Referensi nama kegiatan (subkegiatan/uraian_ssk)',
   subkegiatan_ref  VARCHAR(255) DEFAULT NULL COMMENT 'Referensi nama sub kegiatan (uraian_ssk)',
   asal             ENUM('MANUAL','RENAKSI') NOT NULL DEFAULT 'MANUAL' COMMENT 'RENAKSI = diambil lewat Init Renaksi (program/kegiatan/subkegiatan) — migration-kinerja-master-asal',
+  renaksi_indikator_id INT NULL DEFAULT NULL COMMENT 'Soft-FK ke rencana_aksi.id (tahun sama) — penanda indikator Renaksi untuk tipe uraian_ssk',
   urut             INT          NOT NULL DEFAULT 0,
   created_by       INT          DEFAULT NULL,
   created_at       DATETIME     NOT NULL DEFAULT NOW(),
@@ -371,6 +372,7 @@ CREATE INDEX idx_km_program_ref  ON kinerja_master (program_ref(100));
 CREATE INDEX idx_km_kegiatan_ref ON kinerja_master (kegiatan_ref(100));
 -- U4 (audit 2026-09-29): ada di migration-kinerja-master-hierarki-ref.sql tapi tak pernah ditulis di sini.
 CREATE INDEX idx_km_subkegiatan_ref ON kinerja_master (subkegiatan_ref(100));
+CREATE INDEX idx_km_renaksi_indikator ON kinerja_master (renaksi_indikator_id);
 
 -- ─── KINERJA REKENING ────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS kinerja_rekening (

@@ -11,6 +11,8 @@ import { bandingRenaksi, type EntriBanding, type HasilBanding } from '@/lib/kine
 import { jalurAdaDiRenaksi, tandaWarisan, type AsalMaster, type EntriBerasal } from '@/lib/kinerja/asal-renaksi';
 import { barisRenaksiPembanding } from './renaksi-pagu';
 import { acquireBludLock, bumpBludVersion } from './locks';
+import { daftarIndikatorRenaksi } from './kinerja-indikator';
+import { idIndikatorTunggal, indikatorUntukJalur } from '@/lib/kinerja/indikator-renaksi';
 import { SUMBER_LIST, kunciVersiSsk, KinerjaMasterTidakAdaError, type MasterTipe, type SumberSSK } from './kinerja';
 import { REALISASI_LOCK_ENTITY, realisasiLockKey } from '@/lib/kinerja/tutup-bulan';
 import {
@@ -42,6 +44,8 @@ interface Bahan {
   master: EntriMaster[]; rekening: BarisRekening[]; ssk: BarisSsk[]; realisasi: BarisRealisasi[];
   /** Tanda asal per id Master — bahan pewarisan tanda saat entri digabung (Tahap G). */
   asal: Map<number, AsalMaster>;
+  /** Penanda indikator Renaksi per id Master uraian_ssk. */
+  indikator: Map<number, number | null>;
 }
 interface Tulisan<B> { baris: B; nilai: NilaiBaris }
 interface TulisanData { rekening: Tulisan<BarisRekening>[]; ssk: Tulisan<BarisSsk>[]; realisasi: Tulisan<BarisRealisasi>[] }
@@ -53,9 +57,9 @@ interface TulisanData { rekening: Tulisan<BarisRekening>[]; ssk: Tulisan<BarisSs
  */
 async function muatBahan(q: Penanya, tahun: string, kunci: boolean): Promise<Bahan> {
   const master = (kunci
-    ? await q`SELECT id, tipe, nama, program_ref, kegiatan_ref, subkegiatan_ref, asal FROM kinerja_master WHERE tahun = ${tahun} ORDER BY id FOR UPDATE`
-    : await q`SELECT id, tipe, nama, program_ref, kegiatan_ref, subkegiatan_ref, asal FROM kinerja_master WHERE tahun = ${tahun} ORDER BY id`
-  ) as (EntriMaster & { asal: AsalMaster })[];
+    ? await q`SELECT id, tipe, nama, program_ref, kegiatan_ref, subkegiatan_ref, asal, renaksi_indikator_id FROM kinerja_master WHERE tahun = ${tahun} ORDER BY id FOR UPDATE`
+    : await q`SELECT id, tipe, nama, program_ref, kegiatan_ref, subkegiatan_ref, asal, renaksi_indikator_id FROM kinerja_master WHERE tahun = ${tahun} ORDER BY id`
+  ) as (EntriMaster & { asal: AsalMaster; renaksi_indikator_id: number | null })[];
   const rekening = (kunci
     ? await q`SELECT id, sumber, program, kegiatan, subkegiatan, uraian_ssk, uraian, sumber_anggaran FROM kinerja_rekening WHERE tahun = ${tahun} ORDER BY id FOR UPDATE`
     : await q`SELECT id, sumber, program, kegiatan, subkegiatan, uraian_ssk, uraian, sumber_anggaran FROM kinerja_rekening WHERE tahun = ${tahun} ORDER BY id`
@@ -69,7 +73,8 @@ async function muatBahan(q: Penanya, tahun: string, kunci: boolean): Promise<Bah
     FROM kinerja_realisasi WHERE tahun = ${tahun} ORDER BY id
   ` as BarisRealisasi[];
   return {
-    master: master.map(({ asal: _asal, ...m }) => ({ ...m, id: Number(m.id) })),
+    master: master.map(({ asal: _asal, renaksi_indikator_id: _ri, ...m }) => ({ ...m, id: Number(m.id) })),
+    indikator: new Map(master.map(m => [Number(m.id), m.renaksi_indikator_id ?? null])),
     rekening, ssk: ssk.map(s => ({ ...s, versi_seq: Number(s.versi_seq) })), realisasi,
     asal: new Map(master.map(m => [Number(m.id), m.asal])),
   };
@@ -173,7 +178,18 @@ export interface HasilUbahMaster {
   anak: number;
   dihapus: number;
   data: DampakData;
+  /** Perubahan penanda indikator Renaksi (null = tidak bertanda). */
+  indikator_dari: number | null;
+  indikator_ke: number | null;
+  /** true = penanda lama dikosongkan karena pindah induk membuat tujuannya tidak cocok. */
+  indikator_dibersihkan: boolean;
 }
+
+type RencanaBerpenanda = RencanaUbahMaster & {
+  indikatorDari?: number | null;
+  indikatorKe?: number | null;
+  indikatorDibersihkan?: boolean;
+};
 
 function jalarkan(b: Bahan, r: RencanaUbahMaster): { data: TulisanData; sumberAnggaran: number[] } {
   if (r.diri.tipe === 'sumber_anggaran') {
@@ -190,7 +206,7 @@ function jalarkan(b: Bahan, r: RencanaUbahMaster): { data: TulisanData; sumberAn
   };
 }
 
-function hasilUbah(r: RencanaUbahMaster, j: ReturnType<typeof jalarkan>): HasilUbahMaster {
+function hasilUbah(r: RencanaBerpenanda, j: ReturnType<typeof jalarkan>): HasilUbahMaster {
   const data = ringkasData(j.data);
   return {
     tipe: r.diri.tipe, nama_lama: r.diri.nama, nama_baru: r.baru.nama,
@@ -198,6 +214,9 @@ function hasilUbah(r: RencanaUbahMaster, j: ReturnType<typeof jalarkan>): HasilU
     berubah: r.berubah, gabung_ke: r.gabungKe?.nama ?? null,
     anak: r.anak, dihapus: r.hapus.length,
     data: { ...data, rekening: data.rekening + j.sumberAnggaran.length },
+    indikator_dari: r.diri.tipe === 'uraian_ssk' ? (r.indikatorDari ?? null) : null,
+    indikator_ke: r.diri.tipe === 'uraian_ssk' ? (r.indikatorKe ?? null) : null,
+    indikator_dibersihkan: r.indikatorDibersihkan ?? false,
   };
 }
 
@@ -218,25 +237,55 @@ export async function ubahMasterMenjalar(
   if (!asal) throw new KinerjaMasterTidakAdaError();
   const tahun = String(asal.tahun);
 
-  const rencanakan = (b: Bahan) => {
-    const r = rencanaUbahMaster(b.master, id, masukan);
-    if ('tolak' in r) throw new KinerjaMasterTolakError(r.tolak);
+  const rencanakan = async (b: Bahan) => {
+    const dasar = rencanaUbahMaster(b.master, id, masukan);
+    if ('tolak' in dasar) throw new KinerjaMasterTolakError(dasar.tolak);
+    const r: RencanaBerpenanda = { ...dasar };
+    const tandaLama = b.indikator.get(id) ?? null;
+    r.indikatorDari = r.diri.tipe === 'uraian_ssk' ? tandaLama : null;
+    r.indikatorKe = r.indikatorDari;
+    if (r.diri.tipe === 'uraian_ssk') {
+      const daftar = await daftarIndikatorRenaksi(tahun, undefined, {
+        program: r.baru.program_ref ?? null,
+        kegiatan: r.baru.kegiatan_ref ?? null,
+        subkegiatan: r.baru.subkegiatan_ref ?? null,
+      });
+      const diminta = masukan.renaksi_indikator_id;
+      if (diminta !== undefined) {
+        if (diminta !== null && !daftar.some(x => x.id === diminta)) {
+          throw new KinerjaMasterTolakError('Indikator Renaksi tidak ditemukan atau tidak sesuai jalur baris ini.');
+        }
+        r.indikatorKe = diminta;
+      } else if (tandaLama != null && !daftar.some(x => x.id === tandaLama)) {
+        // Pindah induk membuat indikator tujuan tidak lagi berada di bawah jalur baru:
+        // kosongkan dan laporkan, jangan diam-diam memindahkan penanda ke indikator lain.
+        r.indikatorKe = null;
+        r.indikatorDibersihkan = true;
+      }
+      if (r.indikatorKe !== tandaLama) r.berubah = true;
+    } else if (masukan.renaksi_indikator_id != null) {
+      throw new KinerjaMasterTolakError('Penanda indikator Renaksi hanya untuk baris Uraian SSK.');
+    }
     return { r, j: jalarkan(b, r) };
   };
 
   if (opsi.dry) {
-    const { r, j } = rencanakan(await muatBahan(sql, tahun, false));
+    const { r, j } = await rencanakan(await muatBahan(sql, tahun, false));
     return hasilUbah(r, j);
   }
 
   return await withTransaction(async ({ tx }) => {
     await kunciTahun(tx, tahun);
     const b = await muatBahan(tx, tahun, true);
-    const { r, j } = rencanakan(b);
+    const { r, j } = await rencanakan(b);
     if (r.gabungKe && !opsi.gabung) throw new KinerjaMasterPerluGabungError(r.gabungKe.nama);
     if (r.berubah) {
       await tulisMaster(tx, r.tulis, r.hapus);
       await wariskanTanda(tx, tahun, r, b.asal);
+      if (r.indikatorKe !== r.indikatorDari) {
+        const idTanda = r.hapus.includes(id) && r.gabungKe ? r.gabungKe.id : id;
+        await tx`UPDATE kinerja_master SET renaksi_indikator_id = ${r.indikatorKe ?? null} WHERE id = ${idTanda}`;
+      }
       await tulisData(tx, tahun, j.data, opsi.userId);
       if (j.sumberAnggaran.length > 0) {
         await tx`UPDATE kinerja_rekening SET sumber_anggaran = ${r.baru.nama}, updated_at = updated_at WHERE id IN (${j.sumberAnggaran})`;
@@ -315,15 +364,21 @@ export async function lengkapiMasterDariData(tahun: string, opsi: { userId: numb
     const master = await tx`SELECT id, tipe, nama, program_ref, kegiatan_ref, subkegiatan_ref FROM kinerja_master WHERE tahun = ${tahun}` as EntriMaster[];
     const rencana = rencanaLengkapiMaster(master, await muatRantai(tx, tahun));
     if (rencana.baru.length === 0) return rencana;
+    const daftarIndikator = await daftarIndikatorRenaksi(tahun, tx);
     const urutAwal = await tx`SELECT tipe, COALESCE(MAX(urut), 0) AS m FROM kinerja_master WHERE tahun = ${tahun} GROUP BY tipe` as { tipe: string; m: unknown }[];
     const urut = new Map(urutAwal.map(u => [u.tipe, Number(u.m)]));
     const rows = rencana.baru.map(e => {
       const n = (urut.get(e.tipe) ?? 0) + 1;
       urut.set(e.tipe, n);
-      return [tahun, e.tipe, null, e.nama, e.program_ref, e.kegiatan_ref, e.subkegiatan_ref, n, opsi.userId];
+      const indikatorId = e.tipe === 'uraian_ssk'
+        ? idIndikatorTunggal(indikatorUntukJalur(daftarIndikator, {
+            program: e.program_ref, kegiatan: e.kegiatan_ref, subkegiatan: e.subkegiatan_ref,
+          }))
+        : null;
+      return [tahun, e.tipe, null, e.nama, e.program_ref, e.kegiatan_ref, e.subkegiatan_ref, n, opsi.userId, indikatorId];
     });
     await bulkInsert('kinerja_master',
-      ['tahun', 'tipe', 'sumber', 'nama', 'program_ref', 'kegiatan_ref', 'subkegiatan_ref', 'urut', 'created_by'],
+      ['tahun', 'tipe', 'sumber', 'nama', 'program_ref', 'kegiatan_ref', 'subkegiatan_ref', 'urut', 'created_by', 'renaksi_indikator_id'],
       rows, conn);
     return rencana;
   });

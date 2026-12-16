@@ -27,6 +27,8 @@ import LencanaRenaksi from '@/components/renaksi/LencanaRenaksi';
 import { namaBertanda, tandaRantai } from '@/lib/kinerja/asal-renaksi';
 import type { BarisRekening } from '@/lib/kinerja/gabung-rekening';
 import { cocokInduk, namaUnik } from '@/lib/kinerja/master-nama';
+import { penandaUntukUraianSsk, indikatorUntukJalur } from '@/lib/kinerja/indikator-renaksi';
+import type { MasterRow } from '../_types';
 import { kalimatJalarRekening, type RingkasJalarRekening } from '@/lib/kinerja/rekening-menjalar';
 import { adaJalaran, jumlahJalaran } from '@/lib/kinerja/master-ubah';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
@@ -77,6 +79,10 @@ export default function RekeningTab({
   const [rekEditIdx, setRekEditIdx] = useState<number | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [showRiwayat, setShowRiwayat] = useState(false);
+  const [ubahInd, setUbahInd] = useState<MasterRow | null>(null);
+  const [indikatorPilih, setIndikatorPilih] = useState('');
+  const [simpanInd, setSimpanInd] = useState(false);
+  const daftarIndikator = masterOpts.indikatorRenaksi ?? [];
 
   const selStyle: React.CSSProperties = {
     width:'100%', border:`1.5px solid ${cInputBorder}`, borderRadius:'9px',
@@ -98,6 +104,9 @@ export default function RekeningTab({
   const opsiKegiatan  = namaUnik(barisKegiatan);
   const opsiSub       = namaUnik(barisSub);
   const opsiUraianSsk = namaUnik(masterOpts.sskRows.filter(r => cocokInduk(r, induk)));
+  const opsiIndikatorUbah = ubahInd
+    ? indikatorUntukJalur(daftarIndikator, { program: ubahInd.program_ref, kegiatan: ubahInd.kegiatan_ref, subkegiatan: ubahInd.subkegiatan_ref })
+    : [];
   // Tanda "Renaksi" diturunkan dari Master, tidak disimpan di rekening (konsep renaksi-terhubung §5.2).
   const bertandaProgram  = namaBertanda(masterOpts.programRows);
   const bertandaKegiatan = namaBertanda(barisKegiatan);
@@ -118,6 +127,30 @@ export default function RekeningTab({
     }
     // Pertahankan pilihan program/kegiatan/subkegiatan/uraian_ssk agar tidak perlu pilih ulang
     setRekForm(p => ({ ...p, uraian: '', sumber_anggaran: '' }));
+  }
+
+  function bukaUbahIndikator(m: MasterRow) {
+    setUbahInd(m);
+    setIndikatorPilih(m.renaksi_indikator_id != null ? String(m.renaksi_indikator_id) : '');
+  }
+
+  async function simpanUbahIndikator() {
+    if (!ubahInd) return;
+    setSimpanInd(true);
+    try {
+      const d = await fetchJson<unknown>(`/api/kinerja/master/${ubahInd.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          nama: ubahInd.nama, program_ref: ubahInd.program_ref, kegiatan_ref: ubahInd.kegiatan_ref,
+          subkegiatan_ref: ubahInd.subkegiatan_ref,
+          renaksi_indikator_id: indikatorPilih ? Number(indikatorPilih) : null,
+        }),
+      });
+      if (!d.ok) { toast.error(d.message || 'Gagal menyimpan penanda indikator'); return; }
+      toast.success('Penanda indikator Renaksi tersimpan');
+      setUbahInd(null);
+      onMasterOptsRefresh();
+    } finally { setSimpanInd(false); }
   }
 
   function editRekRow(idx: number) {
@@ -351,12 +384,12 @@ export default function RekeningTab({
       {/* Tabel */}
       <div style={{ background:cSurface, border:`1px solid ${cBorder}`, borderRadius:'12px', overflowX:'auto', boxShadow:cBoxShadow }}>
         {loadingData ? (
-          <TableSkeleton rows={6} cols={canEdit ? 8 : 7} />
+          <TableSkeleton rows={6} cols={canEdit ? 9 : 8} />
         ) : (
           <table style={{ minWidth:'100%', borderCollapse:'collapse', fontSize:'12px' }}>
             <thead>
               <tr style={{ background:cTableHeadBg }}>
-                {['No','Program','Kegiatan','Sub Kegiatan','Uraian SSK','Rekening Belanja','Sumber'].map(h => (
+                {['No','Program','Kegiatan','Sub Kegiatan','Uraian SSK','Indikator Renaksi','Rekening Belanja','Sumber'].map(h => (
                   <th key={h} style={{ padding:'10px 12px', borderBottom:`2px solid ${cBorder}`, fontWeight:700, fontSize:'11px', textTransform:'uppercase', letterSpacing:'.05em', color: isLight?'#5B21B6':'#E6F1FB', whiteSpace:'nowrap', textAlign:'left' }}>{h}</th>
                 ))}
                 {canEdit && <th style={{ padding:'10px 12px', borderBottom:`2px solid ${cBorder}`, width:'90px', textAlign:'center', fontWeight:700, fontSize:'11px', color: isLight?'#5B21B6':'#E6F1FB', textTransform:'uppercase', letterSpacing:'.05em' }}>Aksi</th>}
@@ -364,15 +397,25 @@ export default function RekeningTab({
             </thead>
             <tbody>
               {rekeningRows.length === 0 && (
-                <tr><td colSpan={canEdit?8:7} style={{ padding:'36px', textAlign:'center', color:cTextSub, fontSize:'13px' }}>Belum ada rekening.</td></tr>
+                <tr><td colSpan={canEdit?9:8} style={{ padding:'36px', textAlign:'center', color:cTextSub, fontSize:'13px' }}>Belum ada rekening.</td></tr>
               )}
-              {rekeningRows.map((r, i) => { const tanda = tandaRantai(r, masterBerasal); return (
+              {rekeningRows.map((r, i) => { const tanda = tandaRantai(r, masterBerasal);
+                const penanda = penandaUntukUraianSsk(masterOpts.sskRows, daftarIndikator, r); return (
                 <tr key={i} style={{ background: i%2===0 ? cRowEven : cRowOdd }}>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub, textAlign:'center', fontWeight:600 }}>{i+1}</td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub, maxWidth:'200px' }}>{r.program||'-'}{tanda.program && <LencanaRenaksi tahun={tahun} />}</td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub, maxWidth:'180px' }}>{r.kegiatan||'-'}{tanda.kegiatan && <LencanaRenaksi tahun={tahun} />}</td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub, maxWidth:'180px' }}>{r.subkegiatan||'-'}{tanda.subkegiatan && <LencanaRenaksi tahun={tahun} />}</td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub }}>{r.uraian_ssk||'-'}</td>
+                  <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color: isLight?'#5B21B6':'#C4B5FD', fontSize:'11px', maxWidth:'200px' }}>
+                    {penanda.label}
+                    {canEdit && penanda.master && (
+                      <button onClick={() => bukaUbahIndikator(penanda.master!)}
+                        style={{ marginLeft:'6px', padding:'2px 7px', borderRadius:'6px', border:`1px solid ${isLight?'rgba(139,92,246,.35)':'#185FA5'}`, background:'transparent', cursor:'pointer', fontSize:'10px', fontWeight:700, color: isLight?'#5B21B6':'#7DD3FC' }}>
+                        Ubah
+                      </button>
+                    )}
+                  </td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextPrimary, fontWeight:500, maxWidth:'240px' }}>{r.uraian}</td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub }}>{r.sumber_anggaran||'-'}</td>
                   {canEdit && (
@@ -390,6 +433,26 @@ export default function RekeningTab({
           </table>
         )}
       </div>
+
+      {ubahInd && (
+        <div role="dialog" aria-modal="true" onClick={e => { if (e.target === e.currentTarget && !simpanInd) setUbahInd(null); }}
+          style={{ position:'fixed', inset:0, background:'rgba(0,0,0,.55)', zIndex:9999, display:'flex', alignItems:'center', justifyContent:'center', padding:'20px' }}>
+          <div style={{ background:cSurface, border:`1px solid ${cBorder}`, borderRadius:'14px', padding:'18px 20px', width:'100%', maxWidth:'460px', boxShadow:cBoxShadow }}>
+            <div style={{ fontSize:'14px', fontWeight:700, color:cTextPrimary, marginBottom:'6px' }}>Indikator Renaksi — Uraian SSK</div>
+            <div style={{ fontSize:'12px', color:cTextSub, marginBottom:'12px', lineHeight:1.5 }}>{ubahInd.nama}</div>
+            <label style={lblStyle}>Indikator</label>
+            <select value={indikatorPilih} onChange={e => setIndikatorPilih(e.target.value)} style={{ ...selStyle, marginBottom:'14px' }}>
+              <option value="">— Tanpa indikator —</option>
+              {opsiIndikatorUbah.map(x => <option key={x.id} value={x.id}>{x.indikator}</option>)}
+            </select>
+            {opsiIndikatorUbah.length === 0 && <div style={{ fontSize:'11px', color:cTextSub, marginBottom:'10px' }}>Belum ada indikator Renaksi di bawah jalur uraian SSK ini.</div>}
+            <div style={{ display:'flex', justifyContent:'flex-end', gap:'8px' }}>
+              <PrimaButton variant="ghost" onClick={() => setUbahInd(null)} disabled={simpanInd}>Batal</PrimaButton>
+              <PrimaButton menulis variant="success" onClick={simpanUbahIndikator} disabled={simpanInd}>{simpanInd ? 'Menyimpan…' : 'Simpan'}</PrimaButton>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

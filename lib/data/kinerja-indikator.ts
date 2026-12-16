@@ -1,0 +1,61 @@
+// lib/data/kinerja-indikator.ts — pembaca/penulis penanda indikator Renaksi di E-Anggaran.
+// Soft-FK: `kinerja_master.renaksi_indikator_id` menunjuk `rencana_aksi.id` tahun yang sama.
+
+import { sql, type Penanya } from './db';
+import {
+  indikatorUntukJalur, idIndikatorTunggal,
+  type IndikatorRenaksi, type JalurIndikator,
+} from '@/lib/kinerja/indikator-renaksi';
+
+export async function daftarIndikatorRenaksi(
+  tahun: string,
+  q: Penanya = sql,
+  jalur?: JalurIndikator,
+): Promise<IndikatorRenaksi[]> {
+  const rows = await q`
+    SELECT id, level, program, kegiatan, sub_kegiatan, indikator
+    FROM rencana_aksi
+    WHERE tahun = ${Number(tahun)} AND level IN ('program','kegiatan','sub-kegiatan')
+    ORDER BY FIELD(level, 'program', 'kegiatan', 'sub-kegiatan'), id
+  ` as IndikatorRenaksi[];
+  const bersih = rows.map(r => ({
+    id: Number(r.id),
+    level: r.level,
+    program: r.program ?? null,
+    kegiatan: r.kegiatan ?? null,
+    sub_kegiatan: r.sub_kegiatan ?? null,
+    indikator: r.indikator,
+  }));
+  return jalur ? indikatorUntukJalur(bersih, jalur) : bersih;
+}
+
+/**
+ * Isi bawaan penanda untuk baris Master uraian_ssk yang belum bertanda: hanya entitas
+ * dengan TEPAT SATU indikator di bawah jalurnya yang diisi; yang punya beberapa dibiarkan
+ * kosong supaya orangnya memilih (konsep §10.2).
+ */
+/** Jumlah baris Master uraian_ssk yang masih menandai indikator tertentu (untuk laporan hapus). */
+export async function jumlahPenandaUntukIndikator(q: Penanya, indikatorId: number): Promise<number> {
+  const [r] = await q`SELECT COUNT(*) AS n FROM kinerja_master WHERE renaksi_indikator_id = ${indikatorId}` as { n: unknown }[];
+  return Number(r?.n ?? 0);
+}
+
+export async function isiDefaultIndikatorRenaksi(q: Penanya, tahun: string): Promise<number> {
+  const daftar = await daftarIndikatorRenaksi(tahun, q);
+  if (daftar.length === 0) return 0;
+  const rows = await q`
+    SELECT id, nama, program_ref, kegiatan_ref, subkegiatan_ref
+    FROM kinerja_master
+    WHERE tahun = ${tahun} AND tipe = 'uraian_ssk' AND renaksi_indikator_id IS NULL
+  ` as { id: number; nama: string; program_ref: string | null; kegiatan_ref: string | null; subkegiatan_ref: string | null }[];
+  let diisi = 0;
+  for (const r of rows) {
+    const id = idIndikatorTunggal(indikatorUntukJalur(daftar, {
+      program: r.program_ref, kegiatan: r.kegiatan_ref, subkegiatan: r.subkegiatan_ref,
+    }));
+    if (id == null) continue;
+    await q`UPDATE kinerja_master SET renaksi_indikator_id = ${id} WHERE id = ${r.id}`;
+    diisi++;
+  }
+  return diisi;
+}

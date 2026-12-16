@@ -295,6 +295,7 @@ export const TautanSchema = z.object({
     setelan: SetelanTautanSchema,
     cocok:   z.discriminatedUnion('jenis', [
       z.object({ jenis: z.literal('program') }),
+      z.object({ jenis: z.literal('indikator') }),
       z.object({ jenis: z.literal('kolom'), kunci1: z.string().min(1).max(64), kunci2: z.string().min(1).max(64) }),
     ]),
   }).optional(),

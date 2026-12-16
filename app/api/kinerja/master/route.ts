@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/security/auth';
 import { getMasterRows, createMasterRow } from '@/lib/data/kinerja';
+import { daftarIndikatorRenaksi } from '@/lib/data/kinerja-indikator';
 import { jalurAdaDiRenaksiTahun } from '@/lib/data/kinerja-master-ubah';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { isKinerjaRole, kinerjaRateLimit, KinerjaQuerySchema, MasterCreateBodySchema } from '@/lib/data/kinerja-schemas';
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
   const parsed = MasterCreateBodySchema.safeParse(raw);
   if (!parsed.success) return NextResponse.json({ ok: false, message: 'Data tidak valid: ' + parsed.error.issues[0].message }, { status: 400 });
   const { tahun, tipe, nama, sumber, program_ref, kegiatan_ref, subkegiatan_ref, asal } = parsed.data;
+  let indikatorId = parsed.data.renaksi_indikator_id ?? null;
 
   // Tanda Renaksi hanya untuk jalur yang memang ada di Renaksi tahun itu — klien tidak dipercaya (L68).
   if (asal === 'RENAKSI' && !(await jalurAdaDiRenaksiTahun(tahun, {
@@ -53,14 +55,31 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, code: 'BUKAN_DARI_RENAKSI', message: `"${nama}" tidak ada di Rencana Aksi ${tahun} — simpan sebagai entri manual.` }, { status: 400 });
   }
 
-  const id = await createMasterRow(tahun, tipe, nama, sumber ?? null, session.userId, program_ref ?? null, kegiatan_ref ?? null, subkegiatan_ref ?? null, asal ?? 'MANUAL');
+  // Penanda indikator hanya untuk uraian_ssk; validasi id + jalur (L68), lalu isi bawaan
+  // hanya bila entitas Renaksi di bawah jalurnya punya tepat satu indikator (§10.2).
+  if (tipe === 'uraian_ssk') {
+    const daftar = await daftarIndikatorRenaksi(tahun, undefined, {
+      program: program_ref ?? null, kegiatan: kegiatan_ref ?? null, subkegiatan: subkegiatan_ref ?? null,
+    });
+    if (indikatorId != null) {
+      if (!daftar.some(x => x.id === indikatorId)) {
+        return NextResponse.json({ ok: false, message: 'Indikator Renaksi tidak ditemukan atau tidak sesuai jalur baris ini.' }, { status: 400 });
+      }
+    } else if (parsed.data.renaksi_indikator_id === undefined && daftar.length === 1) {
+      indikatorId = daftar[0].id;
+    }
+  } else {
+    indikatorId = null;
+  }
+
+  const id = await createMasterRow(tahun, tipe, nama, sumber ?? null, session.userId, program_ref ?? null, kegiatan_ref ?? null, subkegiatan_ref ?? null, asal ?? 'MANUAL', indikatorId);
 
   await writeAuditLog({
     req,
     eventType: 'KINERJA_SAVE_MASTER',
     userId:    session.userId,
     username:  session.username,
-    detail:    `Tambah master ${tipe}${sumber ? ` [${sumber}]` : ''}: "${nama}" (tahun ${tahun})${asal === 'RENAKSI' ? ' — dari Rencana Aksi' : ''}`,
+    detail:    `Tambah master ${tipe}${sumber ? ` [${sumber}]` : ''}: "${nama}" (tahun ${tahun})${asal === 'RENAKSI' ? ' — dari Rencana Aksi' : ''}${indikatorId != null ? ` — indikator Renaksi #${indikatorId}` : ''}`,
   });
 
   return NextResponse.json({ ok: true, id });

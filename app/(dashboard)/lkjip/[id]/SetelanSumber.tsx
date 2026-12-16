@@ -86,11 +86,19 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               <option value="murni">Versi Murni (sebelum perubahan)</option>
             </select>
           </label>
-          <label>Kedalaman
-            <select value={String(setelan.kedalaman)} onChange={e => onUbah('kedalaman', e.target.value)}>
-              {Object.entries(LABEL_KEDALAMAN).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          <label>Kelompok baris
+            <select value={String(setelan.kelompok ?? 'hierarki')} onChange={e => onUbah('kelompok', e.target.value)}>
+              <option value="hierarki">Hierarki Rekap</option>
+              <option value="indikator">Per Indikator Renaksi</option>
             </select>
           </label>
+          {(setelan.kelompok ?? 'hierarki') !== 'indikator' && (
+            <label>Kedalaman
+              <select value={String(setelan.kedalaman)} onChange={e => onUbah('kedalaman', e.target.value)}>
+                {Object.entries(LABEL_KEDALAMAN).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+          )}
           {([['fProgram', 'Program', 'program'], ['fKegiatan', 'Kegiatan', 'kegiatan'], ['fSubKegiatan', 'Sub Kegiatan', 'subKegiatan']] as const).map(([f, label, pilihan]) => {
             const daftar = hasil?.pilihan?.[pilihan] ?? [];
             const dipilih: string[] = Array.isArray(setelan[f])

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { pemakaiNamaRenaksi } from '@/lib/data/renaksi-pemakai';
+import { jumlahPenandaUntukIndikator } from '@/lib/data/kinerja-indikator';
+import { sql } from '@/lib/data/db';
 import { jenisPerubahan } from '@/lib/renaksi/pemakai';
 import type { GantiNama } from '@/lib/renaksi/ganti-nama';
 import { RaMasihPunyaRabError } from '@/lib/data/renaksi-rab-kait';
@@ -152,13 +154,17 @@ export async function DELETE(req: NextRequest) {
     const badan = await req.json().catch(() => null) as { alasan_pagu_renaksi?: unknown } | null;
     const alasanPagu = typeof badan?.alasan_pagu_renaksi === 'string' ? badan.alasan_pagu_renaksi.trim().slice(0, PANJANG_ALASAN_PAGU) : null;
     const { lepas, paguDitembus } = await deleteRencanaAksi(row, { lepasTautan, alasanPagu });
+    // Penanda indikator di E-Anggaran tidak ikut terhapus (soft-FK): laporkan baris yang
+    // kehilangan tujuan agar bisa dipilih ulang di tab Master/Rekening.
+    const penandaYatim = await jumlahPenandaUntukIndikator(sql, id);
     await writeAuditLog({
       req,
       eventType: 'RA_DELETE',
       userId: g.session.userId,
       username: g.session.username,
       detail: `Hapus indikator ${row.tahun}/${row.level}: ${row.indikator}`
-        + (lepas ? ` — melepas tautan indikator induk ${lepas} baris` : ''),
+        + (lepas ? ` — melepas tautan indikator induk ${lepas} baris` : '')
+        + (penandaYatim > 0 ? ` — ${penandaYatim} baris Master E-Anggaran kehilangan tujuan penanda indikator` : ''),
     });
     if (paguDitembus.length) {
       await writeAuditLog({

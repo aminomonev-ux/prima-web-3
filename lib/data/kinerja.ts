@@ -18,6 +18,7 @@ import { pagarPaguRenaksi, potretPaguRenaksi } from './pagu-renaksi-rko';
 import type { PelanggaranPagu } from '@/lib/kinerja/pagu-renaksi';
 import { pilihVersiAgregat } from '@/lib/kinerja/versi';
 import { toDatetimeStr } from '@/lib/shared/waktu-wib';
+import { isiDefaultIndikatorRenaksi } from './kinerja-indikator';
 import { bandingRealisasi, pelanggaranBulanTertutup, type BarisBanding, type RingkasBulan } from '@/lib/kinerja/banding-realisasi';
 import {
   REALISASI_LOCK_ENTITY, realisasiLockKey, KinerjaBulanTertutupError,
@@ -49,6 +50,8 @@ export interface MasterRow {
   urut: number;
   /** RENAKSI = diambil lewat Init Renaksi (lib/kinerja/asal-renaksi.ts). */
   asal: AsalMaster;
+  /** Soft-FK ke rencana_aksi.id — penanda indikator Renaksi untuk tipe uraian_ssk. */
+  renaksi_indikator_id: number | null;
 }
 
 export interface RekeningRow {
@@ -96,7 +99,7 @@ function parseJson<T>(v: unknown, fallback: T): T {
 // _sumber param sengaja unused: API signature kompat, dipakai di sibling getMasterByTipe.
 export async function getMasterRows(tahun: string, tipe: MasterTipe, _sumber?: SumberSSK | null) {
   return await sql`
-    SELECT id, tahun, tipe, sumber, nama, program_ref, kegiatan_ref, subkegiatan_ref, urut, asal
+    SELECT id, tahun, tipe, sumber, nama, program_ref, kegiatan_ref, subkegiatan_ref, urut, asal, renaksi_indikator_id
     FROM kinerja_master
     WHERE tahun = ${tahun} AND tipe = ${tipe}
     ORDER BY urut, nama
@@ -106,7 +109,7 @@ export async function getMasterRows(tahun: string, tipe: MasterTipe, _sumber?: S
 export async function createMasterRow(
   tahun: string, tipe: MasterTipe, nama: string, sumber: SumberSSK | null, userId: number,
   programRef?: string | null, kegiatanRef?: string | null, subkegiatanRef?: string | null,
-  asal: AsalMaster = 'MANUAL',
+  asal: AsalMaster = 'MANUAL', renaksiIndikatorId: number | null = null,
 ) {
   const [mx] = await sql`
     SELECT COALESCE(MAX(urut), 0) + 1 AS next
@@ -116,9 +119,10 @@ export async function createMasterRow(
   const pRef = (['kegiatan','subkegiatan','uraian_ssk'].includes(tipe) && programRef) ? programRef : null;
   const kRef = (['subkegiatan','uraian_ssk'].includes(tipe) && kegiatanRef) ? kegiatanRef : null;
   const sRef = (tipe === 'uraian_ssk' && subkegiatanRef) ? subkegiatanRef : null;
+  const indikatorId = tipe === 'uraian_ssk' ? renaksiIndikatorId : null;
   const [r] = await sql`
-    INSERT INTO kinerja_master (tahun, tipe, sumber, nama, program_ref, kegiatan_ref, subkegiatan_ref, urut, created_by, asal)
-    VALUES (${tahun}, ${tipe}, ${sumber}, ${nama}, ${pRef}, ${kRef}, ${sRef}, ${urut}, ${userId}, ${asal})
+    INSERT INTO kinerja_master (tahun, tipe, sumber, nama, program_ref, kegiatan_ref, subkegiatan_ref, urut, created_by, asal, renaksi_indikator_id)
+    VALUES (${tahun}, ${tipe}, ${sumber}, ${nama}, ${pRef}, ${kRef}, ${sRef}, ${urut}, ${userId}, ${asal}, ${indikatorId})
   ` as { insertId: number }[];
   return r?.insertId;
 }
@@ -318,6 +322,9 @@ export async function initMasterFromRenaksi(
       const rows = subkegsToInsert.map(s => [tahun, 'subkegiatan', null, s.nama, s.program_ref, s.kegiatan_ref, null, ++sStart, userId, 'RENAKSI']);
       await bulkInsert('kinerja_master', cols, rows, conn);
     }
+    // Init/Perbarui dari Renaksi mengisi bawaan penanda uraian_ssk yang masih kosong
+    // hanya untuk entitas dengan tepat satu indikator (konsep LKJIP §10.2).
+    await isiDefaultIndikatorRenaksi(tx, tahun);
     if (sumberToInsert.length > 0) {
       const [aUrut] = await tx`SELECT COALESCE(MAX(urut),0) AS m FROM kinerja_master WHERE tahun = ${tahun} AND tipe = 'sumber_anggaran'` as { m: number }[];
       let aStart = Number(aUrut?.m ?? 0);

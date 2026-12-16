@@ -118,6 +118,7 @@ export type SumberTaut = 'kinerja-rekap' | 'renaksi-cetak' | 'kinerja-laporan' |
  */
 export type CocokKedua =
   | { jenis: 'program' }
+  | { jenis: 'indikator' }
   | { jenis: 'kolom'; kunci1: string; kunci2: string };
 export interface SumberKedua { sumber: SumberTaut; setelan: Record<string, unknown>; cocok: CocokKedua }
 
@@ -128,7 +129,9 @@ const normalCocok = (v: unknown) => rapikanNamaEntitas(String(v ?? '')).replace(
 /** Nama program sumber, atau `label` bila sumbernya menyebut program di uraian (E-Anggaran Rekap). */
 const namaProgram = (b: BarisSumber) => normalCocok(b.sel.program) || normalCocok(b.sel.label);
 export const kunciCocokBaris = (b: BarisSumber, cocok: CocokKedua, sisi: 'kunci1' | 'kunci2'): string =>
-  cocok.jenis === 'program' ? namaProgram(b) : normalCocok(b.sel[cocok[sisi]]);
+  cocok.jenis === 'program' ? namaProgram(b)
+    : cocok.jenis === 'indikator' ? b.kunci
+    : normalCocok(b.sel[cocok[sisi]]);
 
 const kolomTeksPertama = (ks: KolomSumber[]): string => (ks.find(k => k.jenis === 'teks') ?? ks[0])?.kunci ?? '';
 

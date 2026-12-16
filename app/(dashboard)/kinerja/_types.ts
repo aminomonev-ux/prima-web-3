@@ -27,6 +27,8 @@ export interface MasterRow {
   urut: number;
   /** Tidak ada pada baris baru yang belum disimpan (= MANUAL). */
   asal?: AsalMaster;
+  /** Penanda indikator Renaksi (khusus tipe uraian_ssk). */
+  renaksi_indikator_id?: number | null;
 }
 
 export interface RekeningRow {
@@ -140,6 +142,8 @@ export interface MasterOpts {
   sumber_anggaran: string[];
   uraian_ssk: string[];
   sskRows: MasterRow[];
+  /** Indikator Renaksi tahun terpilih (program/kegiatan/sub-kegiatan) untuk pilihan penanda. */
+  indikatorRenaksi?: import('@/lib/kinerja/indikator-renaksi').IndikatorRenaksi[];
 }
 
 // ─── Form & KPI shapes ──────────────────────────────────────────────────────

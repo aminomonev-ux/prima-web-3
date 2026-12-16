@@ -17,6 +17,7 @@ export interface EntriMasterBaru {
   program_ref: string | null;
   kegiatan_ref: string | null;
   subkegiatan_ref: string | null;
+  renaksi_indikator_id?: number | null;
 }
 
 export interface HasilSimpanMaster {
@@ -62,6 +63,7 @@ export async function simpanMasterBaru(tahun: string, entri: readonly EntriMaste
       program_ref: ra ? (ra.program_ref ?? e.program_ref) : e.program_ref,
       kegiatan_ref: ra ? (ra.kegiatan_ref ?? e.kegiatan_ref) : e.kegiatan_ref,
       subkegiatan_ref: e.subkegiatan_ref,
+      ...(e.tipe === 'uraian_ssk' && e.renaksi_indikator_id != null ? { renaksi_indikator_id: e.renaksi_indikator_id } : {}),
     };
     const d = await fetchJson<unknown>('/api/kinerja/master', {
       method: 'POST',
