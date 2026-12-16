@@ -4,7 +4,7 @@
 // MURNI (penarikan disuntikkan pemanggil): aman klien & bisa diuji tanpa jaringan.
 
 import { nilaiPerbarui, kalimatPerbarui, kalimatBarisTanganPindah, type HasilTarik, type PayloadTabel, type Tautan } from './tautan';
-import { angkaDiHtml, bandingAngka, kalimatAngka, kunciTarikan, type ResepAngka } from './angka';
+import { angkaDiHtml, bandingAngka, kalimatAngka, kunciTarikan, resepTerpakai, terapkanPerubahanAngka, type ResepAngka } from './angka';
 import { normalizeRows, daftarSelGalat } from './tabel';
 import { rujukanDiHtml } from './numbering';
 
@@ -95,7 +95,7 @@ export function kumpulkanRujukanPutus(bagian: BagianDok[], ada: Set<number>): Na
 }
 
 /** Resep yang benar-benar dipakai naskah (span-nya masih ada). */
-function resepDiNaskah(html: string, angka: Record<string, ResepAngka>): ResepAngka[] {
+export function resepDiNaskah(html: string, angka: Record<string, ResepAngka>): ResepAngka[] {
   return [...angkaDiHtml(html).keys()].flatMap(id => (angka[id] ? [angka[id]] : []));
 }
 
@@ -169,6 +169,24 @@ export async function periksaAngka(daftar: NarasiTertaut[], tarik: Penarik): Pro
     }
   }
   return hasil;
+}
+
+/** Perubahan satu narasi sesudah sumbernya ditarik: html & resep baru, atau null bila tidak ada yang berubah. */
+export function ubahNarasiTertaut(
+  n: Pick<NarasiTertaut, 'html' | 'angka'>, hasilPer: Map<string, HasilTarik>, waktu: string,
+): { html: string; angka: Record<string, ResepAngka>; berubah: number; hilang: number } | null {
+  const banding = bandingAngka(n.html, n.angka, hasilPer);
+  const berubah = banding.filter(b => b.status === 'berubah');
+  if (!berubah.length) return null;
+  const baru = new Map(berubah.map(b => [b.id, b.baru!]));
+  const html = terapkanPerubahanAngka(n.html, baru);
+  const hilang = new Set(banding.filter(b => b.status === 'hilang').map(b => b.id));
+  const resep = resepTerpakai(html, n.angka);
+  const angka = Object.fromEntries(Object.entries(resep).map(([id, r]) => {
+    const h = hasilPer.get(kunciTarikan(r));
+    return [id, h && !hilang.has(id) ? { ...r, ringkas: h.ringkas.slice(0, 500), ditarikPada: waktu } : r];
+  }));
+  return { html, angka, berubah: berubah.length, hilang: hilang.size };
 }
 
 /** Tabel & narasi dengan SATU penarik bersama — urutan hasil = urutan tabel lalu narasi. */

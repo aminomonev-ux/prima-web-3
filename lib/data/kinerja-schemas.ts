@@ -214,6 +214,10 @@ export const bolehHapusMaster = (role: string) => MASTER_HAPUS_ROLES.includes(ro
 export const MasterTahunAksiBodySchema = z.object({
   tahun: TahunSchema,
   dry:   z.boolean().optional().default(false),
+  /** Isi penanda: timpa penanda lama yang jalurnya punya satu indikator. */
+  timpa: z.boolean().optional().default(false),
+  /** Terapkan pasangan eksplisit hasil impor Excel (id Master uraian_ssk → id indikator Renaksi). */
+  pasangan: z.array(z.object({ id: z.number().int().positive(), indikator_id: z.number().int().positive() })).max(5000).optional(),
 });
 
 /**

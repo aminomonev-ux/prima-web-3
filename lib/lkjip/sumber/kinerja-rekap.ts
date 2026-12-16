@@ -30,6 +30,10 @@ export interface SetelanKinerjaRekap {
   fSubKegiatan?: string[];
   /** Penyaring tingkat baris untuk kelompok Per Indikator Renaksi. Kosong = semua tingkat. */
   tingkat?: TingkatIndikator[];
+  /** Sumber dana realisasi yang dipakai (SUMBER_LIST). Kosong = semua sumber. */
+  fSumber?: string[];
+  /** Saringan status capaian fisik (hierarki): di bawah target atau target kosong. */
+  statusCapaian?: '' | 'bawah-target' | 'target-kosong';
 }
 
 export const TINGKAT_INDIKATOR = ['tujuan', 'sasaran', 'program', 'kegiatan', 'sub-kegiatan'] as const;
@@ -90,6 +94,8 @@ export function setelanKinerjaRekap(raw: unknown, tahunDokumen: number): Setelan
     fKegiatan: daftar(o.fKegiatan),
     fSubKegiatan: daftar(o.fSubKegiatan),
     tingkat:   (Array.isArray(o.tingkat) ? o.tingkat : [o.tingkat]).filter((x): x is TingkatIndikator => typeof x === 'string' && (TINGKAT_INDIKATOR as readonly string[]).includes(x)),
+    fSumber:   daftar(o.fSumber),
+    statusCapaian: o.statusCapaian === 'bawah-target' || o.statusCapaian === 'target-kosong' ? o.statusCapaian : '',
   };
 }
 
@@ -107,7 +113,10 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
   const adaSaring = [s.fProgram, s.fKegiatan, s.fSubKegiatan].some(v => (v ?? []).some(Boolean));
   const items = saringItemRekap(bahan.items, { program: s.fProgram, kegiatan: s.fKegiatan, subkegiatan: s.fSubKegiatan });
   const cidPilih = new Set(items.map(i => i.canonical_id));
-  const rows = adaSaring ? bahan.rows.filter(r => cidPilih.has(r.ssk_canonical_id || '')) : bahan.rows;
+  const rowsSaring = adaSaring ? bahan.rows.filter(r => cidPilih.has(r.ssk_canonical_id || '')) : bahan.rows;
+  const rows = s.fSumber?.length
+    ? rowsSaring.filter(r => s.fSumber!.includes(String((r as { sumber?: string }).sumber ?? '')))
+    : rowsSaring;
   const namaUnik = (ambil: (i: (typeof bahan.items)[number]) => string) =>
     [...new Set(bahan.items.map(ambil).filter(v => v && v !== '-'))].sort((a, b) => a.localeCompare(b));
   if (s.kelompok === 'indikator') {
@@ -163,15 +172,26 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
     };
   }
   const rekap = hitungRekap(rows, items, s.sdBulan, s.kedalaman, LABEL_TOTAL_REKAP);
+  const barisTampil = s.statusCapaian === 'bawah-target'
+    ? rekap.baris.filter(b => b.capaianFisik !== null && b.capaianFisik < 100)
+    : s.statusCapaian === 'target-kosong'
+      ? rekap.baris.filter(b => b.capaianFisik === null)
+      : rekap.baris;
   const keBaris = (b: BarisRekap) => ({
     kunci: b.kunci, label: b.label, indent: b.indent, tebal: b.tebal,
     sel: Object.fromEntries(KOLOM.map(k => [k.kunci, b[k.kunci] as string | number | null])),
   });
   const fokus = [...(s.fSubKegiatan ?? []), ...(s.fKegiatan ?? []), ...(s.fProgram ?? [])].join(', ');
+  const catatanStatus = s.statusCapaian === 'bawah-target'
+    ? 'Filter capaian: hanya baris dengan capaian fisik di bawah 100% target.'
+    : s.statusCapaian === 'target-kosong' ? 'Filter capaian: hanya baris yang target fisiknya kosong (capaian tidak bisa dihitung).' : null;
+  const catatanSumber = s.fSumber?.length ? `Filter sumber dana realisasi: ${s.fSumber.join(', ')}; pagu & target SSK tetap seluruh sumber.` : null;
   const catatan = [
     catatanDinolkan(bahan.dinolkan),
     catatanTanpaRealisasi(rekap.tanpaRealisasi, namaBulan, tahun),
     catatanYatim(rekap.yatim),
+    catatanSumber,
+    catatanStatus,
     rekap.dobel.jumlahItem > 0
       ? `Catatan: ${rekap.dobel.jumlahItem} rekening punya baris kembar di bulan yang sama — realisasinya terhitung dobel. Bereskan di tab Realisasi E-Anggaran.`
       : null,
@@ -179,9 +199,9 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
   ].filter((c): c is string => c !== null);
   return {
     kolom: KOLOM_KINERJA_REKAP,
-    baris: rekap.baris.map(keBaris),
+    baris: barisTampil.map(keBaris),
     catatan,
-    ringkas: `E-Anggaran · Rekap s/d ${namaBulan} ${tahun} · ${LABEL_KEDALAMAN[s.kedalaman]} · ${ringkasVersiRekap(bahan.versiRekap, s.versi)}${fokus ? ` · fokus "${fokus}"` : ''}`,
+    ringkas: `E-Anggaran · Rekap s/d ${namaBulan} ${tahun} · ${LABEL_KEDALAMAN[s.kedalaman]} · ${ringkasVersiRekap(bahan.versiRekap, s.versi)}${fokus ? ` · fokus "${fokus}"` : ''}${s.fSumber?.length ? ` · sumber ${s.fSumber.join(', ')}` : ''}${s.statusCapaian ? ` · ${s.statusCapaian === 'bawah-target' ? 'capaian di bawah target' : 'target kosong'}` : ''}`,
     info: [kalimatVersiLebihBaru(bahan.versiLebihBaru, 'versi Murni')].filter((c): c is string => c !== null),
     pilihan: {
       program: namaUnik(i => i.program), kegiatan: namaUnik(i => i.kegiatan), subKegiatan: namaUnik(i => i.subkegiatan),

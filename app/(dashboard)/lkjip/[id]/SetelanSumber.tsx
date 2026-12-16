@@ -4,6 +4,9 @@
 
 import { useEffect, useState } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { promptDialog } from '@/components/ui/ConfirmDialog';
+import { fetchJson } from '@/lib/shared/api';
 import { DAFTAR_SUMBER, URUTAN_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
 import { LABEL_KEDALAMAN, TINGKAT_INDIKATOR, LABEL_TINGKAT_INDIKATOR } from '@/lib/lkjip/sumber/kinerja-rekap';
 import {
@@ -44,10 +47,10 @@ interface Props {
   tanpaSumber?: boolean;
 }
 
-export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUbah, onTampilan, tanpaSumber }: Props) {
+export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUbah: onUbahAsli, onTampilan, tanpaSumber }: Props) {
   const bulan = (
     <label>S/D bulan
-      <select value={Number(setelan.sdBulan)} onChange={e => onUbah('sdBulan', Number(e.target.value))}>
+      <select value={Number(setelan.sdBulan)} onChange={e => onUbahAsli('sdBulan', Number(e.target.value))}>
         {CRR_BULAN_LABELS.map((b, i) => <option key={b} value={i + 1}>{b}</option>)}
       </select>
     </label>
@@ -71,6 +74,71 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
   const tingkatRekap: string[] = Array.isArray(setelan.tingkat)
     ? (setelan.tingkat as unknown[]).filter((x): x is string => typeof x === 'string')
     : [];
+  const fSumber: string[] = Array.isArray(setelan.fSumber)
+    ? (setelan.fSumber as unknown[]).filter((x): x is string => typeof x === 'string')
+    : [];
+  const statusCapaian = typeof setelan.statusCapaian === 'string' ? setelan.statusCapaian : '';
+  const bolehPreset = sumberId === 'renaksi-cetak' || sumberId === 'kinerja-rekap';
+  const kunciFilter = sumberId === 'renaksi-cetak'
+    ? ['fTujuan', 'fSasaran', 'fProgram', 'fKegiatan', 'fSubKegiatan']
+    : ['tingkat', 'fProgram', 'fKegiatan', 'fSubKegiatan', 'fSumber', 'statusCapaian'];
+  type PresetFilter = { id: number; nama: string; milik_saya: boolean; data: { setelan?: Record<string, unknown> } };
+  const onUbah = (kunci: string, nilai: unknown) => {
+    if (kunciFilter.includes(kunci)) setPresetId('');
+    onUbahAsli(kunci, nilai);
+  };
+  const [presetFilter, setPresetFilter] = useState<PresetFilter[]>([]);
+  const [presetSumber, setPresetSumber] = useState('');
+  const [presetId, setPresetId] = useState('');
+  useEffect(() => {
+    if (!bolehPreset) return;
+    let batal = false;
+    fetchJson<unknown>(`/api/lkjip/preset?jenis=filter&sumber=${sumberId}`)
+      .then(j => {
+        if (batal || !j.ok) return;
+        setPresetFilter(((j as { rows?: PresetFilter[] }).rows ?? []));
+        setPresetSumber(sumberId);
+        setPresetId('');
+      })
+      .catch(() => { /* presets opsional */ });
+    return () => { batal = true; };
+  }, [sumberId, bolehPreset]);
+  function terapkanPreset(id: string) {
+    setPresetId(id);
+    const p = presetFilter.find(x => String(x.id) === id);
+    if (!p) return;
+    const st = p.data?.setelan ?? {};
+    for (const k of kunciFilter) {
+      if (k === 'statusCapaian') onUbahAsli(k, typeof st[k] === 'string' ? st[k] : '');
+      else onUbahAsli(k, Array.isArray(st[k]) ? st[k] : (typeof st[k] === 'string' && st[k] ? [st[k]] : []));
+    }
+  }
+  async function simpanPreset() {
+    const nama = await promptDialog({
+      title: 'Simpan preset saringan', message: `Preset menyimpan pilihan saringan ${labelSumber()} di server — bisa dipakai Anda di perangkat lain dan pengguna LKJIP lain.`,
+      label: 'Nama preset', placeholder: 'mis. Program di bawah target', minLength: 2, maxLength: 80, confirmLabel: 'Simpan',
+    });
+    if (!nama) return;
+    const setelanFilter = Object.fromEntries(kunciFilter.map(k => [k, setelan[k] ?? (k === 'statusCapaian' ? '' : [])]));
+    try {
+      const r = await fetchJson<unknown>('/api/lkjip/preset', { method: 'POST', body: JSON.stringify({ jenis: 'filter', nama: nama.trim(), sumber: sumberId, data: { setelan: setelanFilter } }) });
+      if (!r.ok) { toast.error(r.message || 'Gagal menyimpan preset saringan'); return; }
+      const p = (r as { preset?: PresetFilter }).preset;
+      if (p) { setPresetFilter(prev => [p, ...prev]); setPresetSumber(sumberId); setPresetId(String(p.id)); }
+      toast.success('Preset saringan disimpan di server.');
+    } catch { toast.error('Gagal terhubung ke server'); }
+  }
+  async function hapusPresetTerpilih() {
+    const p = presetFilter.find(x => String(x.id) === presetId);
+    if (!p || !p.milik_saya) return;
+    try {
+      const r = await fetchJson<unknown>(`/api/lkjip/preset?id=${p.id}`, { method: 'DELETE' });
+      if (!r.ok) { toast.error(r.message || 'Gagal menghapus preset'); return; }
+      setPresetFilter(prev => prev.filter(x => x.id !== p.id)); setPresetId('');
+      toast.info('Preset saringan dihapus.');
+    } catch { toast.error('Gagal terhubung ke server'); }
+  }
+  const labelSumber = () => DAFTAR_SUMBER[sumberId].label;
   return (
     <div className="lk-taut-grid">
       {!tanpaSumber && (
@@ -93,6 +161,17 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               <option value="murni">Versi Murni (sebelum perubahan)</option>
             </select>
           </label>
+          <div className="lk-taut-cek">Sumber dana realisasi
+            <span>
+              {SUMBER_LIST.map(s => (
+                <label key={s} className="lk-taut-inline">
+                  <input type="checkbox" checked={fSumber.includes(s)} onChange={e => onUbah('fSumber', e.target.checked ? [...fSumber, s] : fSumber.filter(x => x !== s))} />
+                  {s}
+                </label>
+              ))}
+            </span>
+          </div>
+          <p className="lk-hint">Kosong = semua sumber dana. Memilih sebagian menyaring realisasi; pagu &amp; target SSK tetap seluruh sumber.</p>
           <label>Kelompok baris
             <select value={String(setelan.kelompok ?? 'hierarki')} onChange={e => onUbah('kelompok', e.target.value)}>
               <option value="hierarki">Hierarki Rekap</option>
@@ -129,6 +208,15 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
                 ))}
               </span>
             </div>
+          )}
+          {(setelan.kelompok ?? 'hierarki') !== 'indikator' && (
+            <label>Status capaian fisik
+              <select value={statusCapaian} onChange={e => onUbah('statusCapaian', e.target.value)}>
+                <option value="">Semua baris</option>
+                <option value="bawah-target">Di bawah target (capaian &lt; 100%)</option>
+                <option value="target-kosong">Target fisik kosong</option>
+              </select>
+            </label>
           )}
           {([['fProgram', 'Program', 'program'], ['fKegiatan', 'Kegiatan', 'kegiatan'], ['fSubKegiatan', 'Sub Kegiatan', 'subKegiatan']] as const).map(([f, label, pilihan]) => {
             const daftar = hasil?.pilihan?.[pilihan] ?? [];
@@ -330,6 +418,20 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
           </div>
           <FilterFokusRenaksi setelan={setelan} hasil={hasil} onUbah={onUbah} />
         </>
+      )}
+      {bolehPreset && (
+        <div className="lk-taut-cek" style={{ gridColumn: '1 / -1' }}>Preset saringan
+          <span>
+            <select value={presetId} aria-label="Pilih preset saringan" onChange={e => terapkanPreset(e.target.value)}>
+              <option value="">— Tanpa preset —</option>
+              {presetSumber === sumberId && presetFilter.map(p => <option key={p.id} value={String(p.id)}>{p.nama}{p.milik_saya ? '' : ' (pengguna lain)'}</option>)}
+            </select>
+            <button type="button" className="lk-taut-tambah" onClick={() => void simpanPreset()}>Simpan preset</button>
+            {presetFilter.find(p => String(p.id) === presetId)?.milik_saya && (
+              <button type="button" className="lk-taut-tambah" onClick={() => void hapusPresetTerpilih()} aria-label="Hapus preset terpilih">Hapus</button>
+            )}
+          </span>
+        </div>
       )}
     </div>
   );

@@ -551,7 +551,7 @@ ok('K14 penghubung Renaksi memakai buildCetakRows & cetakHeader layar Cetak',
   ra.includes('buildCetakRows(semua, filter)') && ra.includes('cetakHeader({ ...DEFAULT_CETAK_FILTER, ...FILTER_KOLOM }).flat')
   && ra.includes('cetakRollupBase(semua, filter)'))
 const modal = kode('app/(dashboard)/lkjip/[id]/TautanModal.tsx')
-ok('K15 modal berhenti di FORM — tidak memanggil API tulis', !/method:\s*'(POST|PATCH|PUT|DELETE)'/.test(modal) && modal.includes('onTerapkan({ ...dasar, rows: rowsBaru, tautan })'))
+ok('K15 modal berhenti di FORM untuk tabel — tulis hanya templat preset server', !/saveBlock|\/api\/lkjip\/(block|section|dokumen)/.test(modal) && modal.includes('onTerapkan({ ...dasar, rows: rowsBaru, tautan })') && /\/api\/lkjip\/preset/.test(modal))
 ok('K16 modal menolak Masukkan selama ada masalah (rumus, kolom hilang, batas, basi)',
   modal.includes('if (!hasil || !badan || !rowsBaru || !resep || masalah.length) return;') && modal.includes('disabled={memuat || masalah.length > 0}'))
 
@@ -702,10 +702,9 @@ ok('O3 status sama / gagal dengan kalimat modulnya',
 const hasilO2 = await periksaKesegaran(daftarO.slice(0, 1), async () => hasilTanpaC)
 const ringkasO2 = hasilO2[0].status === 'berubah' ? hasilO2[0].ringkas : ''
 ok('O4 berubah: kalimat menyebut baris hilang & isian tangan yatim', ringkasO2.includes('1 baris hilang') && ringkasO2.includes('1 isian tangan kehilangan barisnya'), ringkasO2)
-const finalFn = badan(ed, 'async function finalize(')
-ok('O5 Finalisasi memeriksa tabel tertaut DULU & menawarkan memperbaruinya',
-  finalFn.indexOf('await jalankanPeriksa()') > 0 && finalFn.indexOf('await jalankanPeriksa()') < finalFn.indexOf('await kirimFinal()')
-  && finalFn.includes("confirmLabel: 'Lihat & perbarui dulu', altLabel: 'Tetap finalisasi'"))
+ok('O5 Finalisasi memeriksa tabel tertaut lewat gerbang kesiapan sebelum finalisasi',
+  ed.includes('onClick: () => void bukaKesiapan()') && ed.includes('await kirimFinal()')
+  && badan(ed, 'async function jalankanKesiapan(').includes('periksaSemua(tertaut, narasiTertaut,'))
 ok('O6 panel Periksa hanya membaca (tak ada simpan blok di jalurnya)',
   !badan(ed, 'async function bukaPeriksa(').includes('saveBlock') && !badan(ed, 'async function jalankanPeriksa(').includes('saveBlock') && !kode('lib/lkjip/kesegaran.ts').includes('fetch('))
 ok('O7 Periksa & tombol Perbarui memakai penilaian yang SAMA', kode('lib/lkjip/kesegaran.ts').includes('const tarikan = await bersama(t.payload.tautan.sumber, t.payload.tautan.setelan);')

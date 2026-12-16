@@ -135,6 +135,29 @@ if (c) {
     const e13 = await tolak(() => RA.simpanTautanInduk(Number(TAHUN), [{ id: indSubA1, induk_indikator_id: indProgB }], userId));
     ok('D14 tautan induk beda entitas ditolak & tidak menulis',
       e13 instanceof RA.RaIndukIndikatorError && await n('SELECT COUNT(*) AS n FROM rencana_aksi WHERE id = ? AND induk_indikator_id = ?', [indSubA1, indKegA1]) === 1);
+
+    // Mode timpa: penanda lama yang berbeda ikut diganti; tanpa `timpa` dibiarkan.
+    await k.query('UPDATE kinerja_master SET renaksi_indikator_id = ? WHERE id = ?', [indProgB, uraianC1]);
+    const tanpaTimpa = await DK.isiDefaultIndikatorRenaksi(DB.sql, TAHUN);
+    ok('D15 tanpa timpa: penanda lama yang berbeda dibiarkan',
+      await n('SELECT COUNT(*) AS n FROM kinerja_master WHERE id = ? AND renaksi_indikator_id = ?', [uraianC1, indProgB]) === 1, String(tanpaTimpa));
+    const calonTimpa = await DK.calonDefaultIndikatorRenaksi(TAHUN, DB.sql, true);
+    ok('D15b pratinjau timpa menyebut baris yang akan ditimpa beserta penanda lamanya',
+      calonTimpa.some(c => c.id === uraianC1 && c.lama === indProgB && c.indikatorId === indSubC1));
+    const ditimpa = await DK.isiDefaultIndikatorRenaksi(DB.sql, TAHUN, true);
+    ok('D16 timpa: penanda lama berbeda diganti ke indikator jalurnya',
+      ditimpa >= 1 && await n('SELECT COUNT(*) AS n FROM kinerja_master WHERE id = ? AND renaksi_indikator_id = ?', [uraianC1, indSubC1]) === 1, String(ditimpa));
+
+    // Pasangan eksplisit hasil impor Excel (soft-FK L68: indikator harus ada di tahun itu).
+    const diterapkan = await DB.withTransaction(async ({ tx }) =>
+      DK.isiPasanganIndikator(tx, TAHUN, [{ id: uraianD1, indikator_id: indSubC1 }]));
+    ok('D17 pasangan eksplisit diterapkan ke Master uraian_ssk',
+      diterapkan === 1 && await n('SELECT COUNT(*) AS n FROM kinerja_master WHERE id = ? AND renaksi_indikator_id = ?', [uraianD1, indSubC1]) === 1);
+    const e17 = await tolak(() => DB.withTransaction(async ({ tx }) =>
+      DK.isiPasanganIndikator(tx, TAHUN, [{ id: uraianD1, indikator_id: 9999999 }])));
+    ok('D18 pasangan dengan indikator tak ada ditolak & tidak menulis',
+      e17 instanceof DK.IndikatorRenaksiTidakSahError
+      && await n('SELECT COUNT(*) AS n FROM kinerja_master WHERE id = ? AND renaksi_indikator_id = ?', [uraianD1, indSubC1]) === 1);
   } finally {
     await bersih();
     const sisa = await n(`SELECT (SELECT COUNT(*) FROM kinerja_master WHERE tahun = ?) + (SELECT COUNT(*) FROM rencana_aksi WHERE tahun = ?)

@@ -67,33 +67,64 @@ export async function jumlahPenandaUntukIndikator(q: Penanya, indikatorId: numbe
   return Number(r?.n ?? 0);
 }
 
-export interface CalonDefaultIndikator { id: number; nama: string; indikatorId: number; indikator: string }
+export interface CalonDefaultIndikator { id: number; nama: string; indikatorId: number; indikator: string; lama: number | null }
 
-/** Pratinjau: baris Master uraian_ssk tanpa penanda yang jalurnya punya TEPAT SATU indikator sub-kegiatan. */
-export async function calonDefaultIndikatorRenaksi(tahun: string, q: Penanya = sql): Promise<CalonDefaultIndikator[]> {
+/**
+ * Pratinjau: baris Master uraian_ssk yang jalurnya punya TEPAT SATU indikator sub-kegiatan.
+ * Tanpa `timpa`, hanya baris yang belum bertanda; dengan `timpa`, ikut baris yang penandanya berbeda.
+ */
+export async function calonDefaultIndikatorRenaksi(tahun: string, q: Penanya = sql, timpa = false): Promise<CalonDefaultIndikator[]> {
   const daftar = await daftarIndikatorRenaksi(tahun, q);
   if (daftar.length === 0) return [];
   const rows = await q`
-    SELECT id, nama, program_ref, kegiatan_ref, subkegiatan_ref
+    SELECT id, nama, program_ref, kegiatan_ref, subkegiatan_ref, renaksi_indikator_id
     FROM kinerja_master
-    WHERE tahun = ${tahun} AND tipe = 'uraian_ssk' AND renaksi_indikator_id IS NULL
-  ` as { id: number; nama: string; program_ref: string | null; kegiatan_ref: string | null; subkegiatan_ref: string | null }[];
+    WHERE tahun = ${tahun} AND tipe = 'uraian_ssk'${timpa ? sql`` : sql` AND renaksi_indikator_id IS NULL`}
+  ` as { id: number; nama: string; program_ref: string | null; kegiatan_ref: string | null; subkegiatan_ref: string | null; renaksi_indikator_id: number | null }[];
   const calon: CalonDefaultIndikator[] = [];
   for (const r of rows) {
     const id = idIndikatorTunggal(indikatorSubKegiatanUntukJalur(daftar, {
       program: r.program_ref, kegiatan: r.kegiatan_ref, subkegiatan: r.subkegiatan_ref,
     }));
     if (id == null) continue;
+    const lama = r.renaksi_indikator_id == null ? null : Number(r.renaksi_indikator_id);
+    if (timpa && lama === id) continue;
     const indikator = daftar.find(x => x.id === id)?.indikator ?? '';
-    calon.push({ id: r.id, nama: r.nama, indikatorId: id, indikator });
+    calon.push({ id: r.id, nama: r.nama, indikatorId: id, indikator, lama });
   }
   return calon;
 }
 
-export async function isiDefaultIndikatorRenaksi(q: Penanya, tahun: string): Promise<number> {
-  const calon = await calonDefaultIndikatorRenaksi(tahun, q);
+export async function isiDefaultIndikatorRenaksi(q: Penanya, tahun: string, timpa = false): Promise<number> {
+  const calon = await calonDefaultIndikatorRenaksi(tahun, q, timpa);
   for (const c of calon) {
-    await q`UPDATE kinerja_master SET renaksi_indikator_id = ${c.indikatorId} WHERE id = ${c.id}`;
+    await q`UPDATE kinerja_master SET renaksi_indikator_id = ${c.indikatorId} WHERE id = ${c.id} AND tahun = ${tahun} AND tipe = 'uraian_ssk'`;
   }
   return calon.length;
+}
+
+/** Terapkan pasangan eksplisit hasil impor Excel; indikator wajib ada di rencana_aksi tahun itu (soft-FK L68). */
+export class IndikatorRenaksiTidakSahError extends Error {
+  constructor() { super('Ada indikator Renaksi pada berkas yang tidak ditemukan di tahun ini.'); this.name = 'IndikatorRenaksiTidakSahError'; }
+}
+
+export async function isiPasanganIndikator(tx: Penanya, tahun: string, pasangan: { id: number; indikator_id: number }[]): Promise<number> {
+  if (!pasangan.length) return 0;
+  const idsIndikator = [...new Set(pasangan.map(p => p.indikator_id))];
+  const adaIndikator = await tx`
+    SELECT id FROM rencana_aksi
+    WHERE tahun = ${Number(tahun)} AND level IN ('program','kegiatan','sub-kegiatan') AND id IN (${idsIndikator})
+  ` as { id: number }[];
+  const sah = new Set(adaIndikator.map(r => Number(r.id)));
+  if (idsIndikator.some(id => !sah.has(id))) throw new IndikatorRenaksiTidakSahError();
+  let n = 0;
+  for (const p of pasangan) {
+    const r = await tx`
+      UPDATE kinerja_master SET renaksi_indikator_id = ${p.indikator_id}
+      WHERE id = ${p.id} AND tahun = ${tahun} AND tipe = 'uraian_ssk'
+        AND (renaksi_indikator_id IS NULL OR renaksi_indikator_id <> ${p.indikator_id})
+    ` as unknown as { affectedRows?: number }[];
+    n += Number(r[0]?.affectedRows ?? (Array.isArray(r) ? r[0]?.affectedRows : 0) ?? 0);
+  }
+  return n;
 }

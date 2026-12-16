@@ -274,7 +274,7 @@ const IsiKolomSchema = z.discriminatedUnion('jenis', [
       .refine(n => Object.keys(n).length <= 2000, 'Isian tangan terlalu banyak'),
   }),
 ]);
-const KolomTautSchema = z.object({
+export const KolomTautSchema = z.object({
   isi:        IsiKolomSchema,
   format:     FormatKolomSchema.optional(),
   desimal:    z.coerce.number().int().min(0).max(6).optional(),
@@ -464,6 +464,38 @@ export const BlockReorderSchema = z.object({
 });
 
 export const BlockDeleteSchema = z.object({ id: z.coerce.number().int().positive() });
+
+// ── Preset pengguna: templat tabel & preset filter saringan (server) ──
+const SumberKeduaPresetSchema = z.object({
+  sumber: z.enum(SUMBER_TAUTAN),
+  setelan: SetelanTautanSchema,
+  cocok: z.discriminatedUnion('jenis', [
+    z.object({ jenis: z.literal('program') }),
+    z.object({ jenis: z.literal('indikator') }),
+    z.object({ jenis: z.literal('kolom'), kunci1: z.string().min(1).max(64), kunci2: z.string().min(1).max(64) }),
+  ]),
+});
+const NamaPresetSchema = z.string().trim().min(2, 'Nama preset minimal 2 huruf').max(80, 'Nama preset maksimal 80 huruf');
+const KolomTemplatSchema = z.object({
+  judul: z.string().trim().min(1).max(120),
+  align: z.enum(['left', 'center', 'right']),
+  taut:  KolomTautSchema,
+});
+export const PresetCreateSchema = z.discriminatedUnion('jenis', [
+  z.object({
+    jenis: z.literal('templat'), nama: NamaPresetSchema, sumber: z.enum(SUMBER_TAUTAN),
+    data: z.object({
+      setelan: SetelanTautanSchema,
+      kolom: z.array(KolomTemplatSchema).min(1).max(12),
+      sumberKedua: SumberKeduaPresetSchema.optional(),
+    }),
+  }),
+  z.object({
+    jenis: z.literal('filter'), nama: NamaPresetSchema, sumber: z.enum(SUMBER_TAUTAN),
+    data: z.object({ setelan: SetelanTautanSchema }),
+  }),
+]);
+export const PresetDeleteSchema = z.object({ id: z.coerce.number().int().positive() });
 
 // ── Versi / Riwayat ──────────────────────────────────────────────
 export const VersiSaveSchema = z.object({ label: z.string().trim().max(255).optional() });

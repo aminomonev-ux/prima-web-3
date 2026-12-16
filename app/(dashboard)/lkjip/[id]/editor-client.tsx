@@ -19,7 +19,7 @@ import PrimaButton from '@/components/ui/PrimaButton';
 import PrimaNumberField from '@/components/ui/PrimaNumberField';
 import { BATAS_INDENT_CM } from '@/lib/lkjip/halaman';
 import DeleteIcon from '@/components/ui/DeleteIcon';
-import { confirmDialog, pilihDialog } from '@/components/ui/ConfirmDialog';
+import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import ThemeToggle from '@/components/ui/ThemeToggle';
 import UserBadge from '@/components/ui/UserBadge';
 import FloatingDock from '@/components/ui/FloatingDock';
@@ -38,10 +38,12 @@ import { normalizeRows, angkaSel, angkaKetikanId, tabelBelumDiisi } from '@/lib/
 import { sidikGrafik, nilaiPerbarui, pasangBadan, type HasilTarik, type PayloadTabel, type Tautan } from '@/lib/lkjip/tautan';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import {
-  kumpulkanTabelTertaut, kumpulkanNarasiTertaut, kumpulkanSelGalat, kumpulkanRujukanPutus, periksaSemua,
+  kumpulkanTabelTertaut, kumpulkanNarasiTertaut, periksaSemua, resepDiNaskah, ubahNarasiTertaut,
   perluPeriksaUlang, sidikTertaut, kabarBlok, type HasilPeriksa, type ItemPeriksa, type KabarBlok,
 } from '@/lib/lkjip/kesegaran';
 import type { ResepAngka } from '@/lib/lkjip/angka';
+import { kunciTarikan } from '@/lib/lkjip/angka';
+import { periksaKesiapan, type TemuanKesiapan } from '@/lib/lkjip/kesiapan';
 import { bacaSalinan, bacaSalinanLokal, type SalinanLokal, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 import { fetchJson } from '@/lib/shared/api';
 import { cariDiDokumen, type OpsiCari, type Temuan } from '@/lib/lkjip/cari-ganti';
@@ -160,6 +162,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
   const narasiTertaut = useMemo(() => kumpulkanNarasiTertaut(flat.map(f => f.node)), [flat]);
   const semuaTertaut = useMemo<ItemPeriksa[]>(() => [...tertaut, ...narasiTertaut], [tertaut, narasiTertaut]);
   const [periksa, setPeriksa] = useState<{ daftar: ItemPeriksa[]; hasil: HasilPeriksa[] | null } | null>(null);
+  const [kesiapan, setKesiapan] = useState<{ temuan: TemuanKesiapan[]; sibuk: boolean } | null>(null);
   const [sorotBlok, setSorotBlok] = useState<number | null>(null);
   // Hasil pemeriksaan terakhir (otomatis saat dibuka, atau lewat tombol) + jejak isi blok saat diperiksa.
   const [kabar, setKabar] = useState<Map<number, { hasil: HasilPeriksa; sidik: string }>>(new Map());
@@ -300,26 +303,41 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
       } else toast.error(json.msg ?? 'Gagal mengunggah gambar tempel');
     } catch { toast.error('Gagal terhubung ke server'); }
   }
-  // ── Perbarui semua tabel tertaut (dari panel Periksa) ─────────────────────
+  // ── Perbarui semua tabel & angka narasi tertaut (dari panel Periksa) ──────
   const [perbaruiSemuaSibuk, setPerbaruiSemuaSibuk] = useState(false);
   async function perbaruiSemuaTabel() {
     if (perbaruiSemuaSibuk) return;
     if (kotorRef.current.size) { toast.error('Simpan dulu blok yang sedang disunting. Perbarui semua bekerja pada isi tersimpan.'); return; }
-    const target = flat.flatMap(f => f.node.blocks).flatMap(blk => {
+    const targetTabel = flat.flatMap(f => f.node.blocks).flatMap(blk => {
       if (blk.tipe !== 'TABEL') return [];
       const p = blk.payload as Partial<PayloadTabel> | null;
       if (!p?.tautan || !Array.isArray(p.rows) || !Array.isArray(p.kolom)) return [];
       return [{ id: blk.id, payload: p as PayloadTabel & { tautan: Tautan } }];
     });
-    if (!target.length) { toast.info('Dokumen ini belum punya tabel tertaut.'); return; }
+    const targetNarasi = flat.flatMap(f => f.node.blocks).flatMap(blk => {
+      if (blk.tipe !== 'NARASI') return [];
+      const p = blk.payload as { html?: unknown; angka?: unknown } | null;
+      if (typeof p?.html !== 'string' || !p.angka || typeof p.angka !== 'object') return [];
+      const angka = p.angka as Record<string, ResepAngka>;
+      const dipakai = resepDiNaskah(p.html, angka);
+      if (!dipakai.length) return [];
+      return [{ id: blk.id, payload: p, html: p.html, angka, judul: `Narasi · ${dipakai.length} angka tertaut` }];
+    });
+    if (!targetTabel.length && !targetNarasi.length) { toast.info('Dokumen ini belum punya tabel atau angka yang tertaut.'); return; }
     if (!(await confirmDialog({
-      title: 'Perbarui semua tabel tertaut?',
-      message: `${target.length} tabel tertaut ditarik ulang dari modul sumbernya. Tabel yang isinya sudah sama tidak disentuh; sisanya ditulis dengan angka terbaru. Kepala tabel, pilihan kolom, dan baris tersembunyi tetap.`,
+      title: 'Perbarui semua data tertaut?',
+      message: `${targetTabel.length} tabel dan ${targetNarasi.length} narasi tertaut ditarik ulang dari modul sumbernya. Yang isinya sudah sama tidak disentuh; sisanya ditulis dengan angka terbaru. Kepala tabel, pilihan kolom, baris tersembunyi, dan teks narasi tetap.\n\nKeadaan sekarang disimpan otomatis ke Riwayat sebelum ditulis, jadi bisa dipulihkan dari sana.`,
       confirmLabel: 'Perbarui semua', variant: 'warning',
     }))) return;
     setPerbaruiSemuaSibuk(true);
-    const tunggu = toast.loading(`Memperbarui ${target.length} tabel tertaut…`);
+    const tunggu = toast.loading(`Memperbarui ${targetTabel.length} tabel & ${targetNarasi.length} narasi tertaut…`);
     try {
+      const snapRes = await fetch(`/api/lkjip/${detail.id}/versi`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: 'Sebelum perbarui semua' }),
+      });
+      const snap = await snapRes.json().catch(() => ({ ok: false })) as { ok?: boolean; msg?: string; versi_no?: number };
+      if (!snapRes.ok || !snap.ok) throw new Error(snap.msg || 'Gagal menyimpan versi sebelum memperbarui. Tidak ada data yang diubah.');
       const { DAFTAR_SUMBER } = await import('@/lib/lkjip/sumber');
       const cache = new Map<string, Promise<HasilTarik>>();
       const tarikSekali = (sumber: Tautan['sumber'], setelan: Record<string, unknown>) => {
@@ -328,8 +346,9 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
         if (!p) { p = DAFTAR_SUMBER[sumber].tarik(setelan, url => fetchJson<unknown>(url), detail.tahun); cache.set(kunci, p); }
         return p;
       };
-      let sama = 0, diubah = 0; const gagal: string[] = [];
-      for (const t of target) {
+      let sama = 0, tabelDiubah = 0, narasiDiubah = 0, angkaDiubah = 0; const gagal: string[] = [];
+      const idTabelBerubah = new Set<number>();
+      for (const t of targetTabel) {
         const { payload } = t; const tautan = payload.tautan;
         const judulTabel = payload.judul?.trim() || 'Tabel tanpa judul';
         try {
@@ -343,19 +362,43 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
           const baru = { ...payload, rows: rowsBaru, tautan: { ...nilai.tautanBaru, ditarikPada: waktuSekarangWIB().slice(0, 16) } };
           const res = await fetch('/api/lkjip/block', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: t.id, payload: baru }) });
           const json = await res.json().catch(() => ({ ok: false })) as { ok?: boolean; msg?: string };
-          if (json.ok) diubah++; else gagal.push(`${judulTabel}${json.msg ? `: ${json.msg}` : ''}`);
+          if (json.ok) { tabelDiubah++; idTabelBerubah.add(t.id); } else gagal.push(`${judulTabel}${json.msg ? `: ${json.msg}` : ''}`);
         } catch (e) { gagal.push(`${judulTabel}: ${e instanceof Error ? e.message : 'gagal'}`); }
       }
-      if (diubah > 0) { await refresh(); setGenerasi(g => g + 1); }
+      const waktu = waktuSekarangWIB().slice(0, 16);
+      for (const n of targetNarasi) {
+        try {
+          const hasilPer = new Map<string, HasilTarik>();
+          for (const r of resepDiNaskah(n.html, n.angka)) {
+            const k = kunciTarikan(r);
+            if (!hasilPer.has(k)) hasilPer.set(k, await tarikSekali(r.sumber, r.setelan));
+          }
+          const ubah = ubahNarasiTertaut({ html: n.html, angka: n.angka }, hasilPer, waktu);
+          if (!ubah) { sama++; continue; }
+          const payloadBaru = { ...n.payload, html: ubah.html, angka: ubah.angka };
+          const res = await fetch('/api/lkjip/block', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: n.id, payload: payloadBaru }) });
+          const json = await res.json().catch(() => ({ ok: false })) as { ok?: boolean; msg?: string };
+          if (json.ok) { narasiDiubah++; angkaDiubah += ubah.berubah; } else gagal.push(`${n.judul}${json.msg ? `: ${json.msg}` : ''}`);
+        } catch (e) { gagal.push(`${n.judul}: ${e instanceof Error ? e.message : 'gagal'}`); }
+      }
+      const grafikBasi = idTabelBerubah.size
+        ? flat.flatMap(f => f.node.blocks).filter(b => {
+            if (b.tipe !== 'GRAFIK') return false;
+            const p = b.payload as { source?: string; tabelBlockId?: number | null; imageFileId?: string } | null;
+            return p?.source === 'tabel' && !!p.imageFileId && !!p.tabelBlockId && idTabelBerubah.has(p.tabelBlockId);
+          }).length : 0;
+      if (tabelDiubah > 0 || narasiDiubah > 0) { await refresh(); setGenerasi(g => g + 1); }
       setPeriksa(null);
       setKabar(new Map());
       toast.dismiss(tunggu);
-      const ringkas = `${diubah} diperbarui · ${sama} sudah sama${gagal.length ? ` · ${gagal.length} gagal` : ''}`;
-      if (gagal.length) toast.warning(`Perbarui semua selesai: ${ringkas} — ${gagal.slice(0, 3).join('; ')}${gagal.length > 3 ? '; …' : ''}`, { duration: 9000 });
-      else toast.success(`Perbarui semua selesai: ${ringkas}.`);
+      const bagian = [tabelDiubah ? `${tabelDiubah} tabel` : '', narasiDiubah ? `${narasiDiubah} narasi (${angkaDiubah} angka)` : ''].filter(Boolean).join(' · ');
+      const ringkas = `${bagian || '0 diperbarui'} · ${sama} sudah sama${gagal.length ? ` · ${gagal.length} gagal` : ''}`;
+      const catatan = `Versi ${snap.versi_no ?? ''} (sebelum perbarui) tersimpan di Riwayat.${grafikBasi ? ` ${grafikBasi} grafik perlu dibuka & disimpan ulang agar gambarnya ikut baru.` : ''}`;
+      if (gagal.length) toast.warning(`Perbarui semua selesai: ${ringkas} — ${gagal.slice(0, 3).join('; ')}${gagal.length > 3 ? '; …' : ''}. ${catatan}`, { duration: 10000 });
+      else toast.success(`Perbarui semua selesai: ${ringkas}. ${catatan}`, { duration: 8000 });
     } catch (e) {
       toast.dismiss(tunggu);
-      toast.error(e instanceof Error ? e.message : 'Gagal memperbarui tabel tertaut.');
+      toast.error(e instanceof Error ? e.message : 'Gagal memperbarui data tertaut.');
     } finally { setPerbaruiSemuaSibuk(false); }
   }
   async function saveBlock(id: number, payload: unknown) {
@@ -522,54 +565,30 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
     } catch { toast.error('Gagal terhubung ke server'); }
     finally { setBusy(false); }
   }
-  async function finalize() {
-    // E7: sel rumus galat dicetak "—" di Word — disebut SEKARANG, bukan ditemukan di dokumen yang sudah dicetak.
-    const galat = kumpulkanSelGalat(flat.map(f => f.node));
-    if (galat.length) {
-      const jumlah = galat.reduce((n, t) => n + t.sel.length, 0);
-      const daftar = galat.slice(0, 5).map(t => `• ${t.letak} — ${t.judul}: ${t.sel.slice(0, 6).join(', ')}${t.sel.length > 6 ? ', …' : ''}`).join('\n');
-      const pilihan = await pilihDialog({
-        title: 'Ada sel rumus yang tidak bisa dihitung',
-        message: `${jumlah} sel rumus di ${galat.length} tabel galat (#ERR / #REF!) dan di Word dicetak "—":\n${daftar}${galat.length > 5 ? '\n• …' : ''}`,
-        confirmLabel: 'Lihat dulu', altLabel: 'Tetap lanjut', variant: 'warning', altVariant: 'danger',
-      });
-      if (pilihan === 'utama') { bukaTabel(galat[0]); return; }
-      if (pilihan !== 'lain') return;
-    }
-    // §12.5: rujukan silang ke Tabel/Gambar/Grafik yang sudah dihapus tercetak "Tabel ?".
-    const putus = kumpulkanRujukanPutus(flat.map(f => f.node), new Set(nomorBlok.keys()));
-    if (putus.length) {
-      const daftar = putus.slice(0, 5).map(t => `• ${t.letak}: ${t.jumlah} rujukan`).join('\n');
-      const pilihan = await pilihDialog({
-        title: 'Ada rujukan ke tabel/gambar yang sudah dihapus',
-        message: `Narasi berikut menyebut tabel, gambar, atau grafik yang tidak ada lagi — di Word tertulis "Tabel ?":\n${daftar}${putus.length > 5 ? '\n• …' : ''}`,
-        confirmLabel: 'Lihat dulu', altLabel: 'Tetap lanjut', variant: 'warning', altVariant: 'danger',
-      });
-      if (pilihan === 'utama') { bukaTabel(putus[0]); return; }
-      if (pilihan !== 'lain') return;
-    }
-    // Dokumen FINAL tidak bisa diperbarui lagi — tabel & angka yang sudah tertinggal dari
-    // sumbernya ditanyakan SEKARANG, bukan ditemukan sesudah dicetak.
+  async function jalankanKesiapan(): Promise<TemuanKesiapan[]> {
+    const temuan = periksaKesiapan(detail.tree, new Set(nomorBlok.keys()));
     if (semuaTertaut.length) {
-      const tunggu = toast.loading('Memeriksa data modul…');
-      let hasil: HasilPeriksa[] = [];
-      try { hasil = await jalankanPeriksa(); } catch { /* gagal memeriksa ≠ alasan menahan finalisasi */ } finally { toast.dismiss(tunggu); }
-      const beda = hasil.filter(h => h.status !== 'sama');
-      if (beda.length) {
-        const nama = (id: number) => { const t = semuaTertaut.find(x => x.blockId === id); return t ? `${t.letak} — ${t.judul}` : 'Blok'; };
-        const daftar = beda.slice(0, 5).map(h => `• ${nama(h.blockId)}: ${h.status === 'gagal' ? h.pesan : h.status === 'berubah' ? h.ringkas : ''}`).join('\n');
-        const pilihan = await pilihDialog({
-          title: 'Data modul belum sama dengan sumbernya',
-          message: `${beda.length} dari ${semuaTertaut.length} blok tertaut (tabel/angka) berbeda dari modul sumbernya saat ini:\n${daftar}${beda.length > 5 ? '\n• …' : ''}\n\nSesudah final, tabel & angka tidak bisa diperbarui lagi.`,
-          confirmLabel: 'Lihat & perbarui dulu', altLabel: 'Tetap finalisasi', variant: 'warning', altVariant: 'danger',
-        });
-        if (pilihan === 'utama') { setPeriksa({ daftar: semuaTertaut, hasil }); return; }
-        if (pilihan === 'lain') await kirimFinal();
-        return;
-      }
+      try {
+        const hasil = await periksaSemua(tertaut, narasiTertaut, (sumber, setelan) =>
+          import('@/lib/lkjip/sumber').then(m => m.DAFTAR_SUMBER[sumber].tarik(setelan, url => fetchJson<unknown>(url), detail.tahun)));
+        for (const h of hasil) {
+          if (h.status === 'sama') continue;
+          const t = semuaTertaut.find(x => x.blockId === h.blockId);
+          if (!t) continue;
+          temuan.push({
+            kode: `basi-${h.status}`, sectionId: t.sectionId, blockId: t.blockId, letak: t.letak, judul: t.judul,
+            pesan: h.status === 'gagal' ? `Tidak bisa diperiksa: ${h.pesan}` : `Data modul berbeda dari sumbernya: ${h.ringkas}`,
+          });
+        }
+      } catch { /* gagal memeriksa bukan penghalang finalisasi */ }
     }
-    if (!(await confirmDialog({ title: 'Finalisasi dokumen', message: 'Dokumen akan dikunci dan tidak bisa diubah lagi. Lanjutkan?', variant: 'warning', confirmLabel: 'Finalisasi' }))) return;
-    await kirimFinal();
+    return temuan;
+  }
+  async function bukaKesiapan() {
+    if (kotorRef.current.size) { toast.error('Simpan dulu blok yang sedang disunting. Pemeriksaan finalisasi memakai isi tersimpan.'); return; }
+    setKesiapan({ temuan: [], sibuk: true });
+    try { setKesiapan({ temuan: await jalankanKesiapan(), sibuk: false }); }
+    catch { setKesiapan(null); toast.error('Gagal memeriksa kesiapan dokumen. Coba lagi.'); }
   }
 
   // Pratinjau & PDF memakai isi TERSIMPAN (sama dgn Unduh Word) — tanpa pertanyaan ini orang melihat
@@ -597,7 +616,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
   ] : [];
   // Finalisasi menu sendiri: tetap ditawarkan pada DRAFT walau Dokumen hanya Lihat; mati dengan sebab bila Lihat.
   const aksiFinal = final ? [] : [
-    { icon: <CheckCircle2 size={17} />, label: 'Finalisasi', mati: ubah('finalisasi') ? undefined : sebabLihatLkjip('finalisasi'), onClick: () => void finalize() },
+    { icon: <CheckCircle2 size={17} />, label: 'Finalisasi', mati: ubah('finalisasi') ? undefined : sebabLihatLkjip('finalisasi'), onClick: () => void bukaKesiapan() },
   ];
   const dockActions = readOnly
     ? [
@@ -774,7 +793,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
         <div className="lk-modal-bg" onClick={() => setPeriksa(null)}>
           <div className="lk-modal lk-modal-wide" role="dialog" aria-label="Periksa data modul" onClick={e => e.stopPropagation()}>
             <h3>Periksa Data Modul</h3>
-            <p className="lk-hint">Tabel dan angka tertaut yang sudah tersimpan dibandingkan dengan modul sumbernya sekarang. Tidak ada yang diubah — buka bloknya lalu tekan <b>Perbarui</b> (tabel) atau <b>Perbarui angka</b> (narasi).</p>
+            <p className="lk-hint">Tabel dan angka tertaut yang sudah tersimpan dibandingkan dengan modul sumbernya sekarang. Tidak ada yang diubah — tekan <b>Perbarui Semua</b> untuk menarik ulang semuanya, atau buka bloknya lalu tekan <b>Perbarui</b>/<b>Perbarui angka</b>.</p>
             {periksa.hasil && (
               <p className="lk-hint"><b>Ringkasan data basi:</b>{' '}
                 {periksa.hasil.filter(h => h.status === 'sama').length} sudah sama ·{' '}
@@ -807,11 +826,55 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
             <div className="lk-modal-actions">
               <PrimaButton variant="ghost" size="sm" onClick={() => setPeriksa(null)}>Tutup</PrimaButton>
               <PrimaButton variant="primary" size="sm" iconLeft={<RefreshCw size={14} />} disabled={!periksa.hasil || readOnly || perbaruiSemuaSibuk}
-                data-tooltip={readOnly ? 'Dokumen ini hanya bisa dibaca' : 'Tarik ulang semua tabel tertaut lalu tulis yang berubah'}
+                data-tooltip={readOnly ? 'Dokumen ini hanya bisa dibaca' : 'Tarik ulang semua tabel & angka narasi tertaut, simpan versi sebelumnya, lalu tulis yang berubah'}
                 onClick={() => void perbaruiSemuaTabel()}>
-                {perbaruiSemuaSibuk ? 'Memperbarui…' : 'Perbarui Semua Tabel'}
+                {perbaruiSemuaSibuk ? 'Memperbarui…' : 'Perbarui Semua'}
               </PrimaButton>
               <PrimaButton variant="purple" size="sm" iconLeft={<RefreshCw size={14} />} disabled={!periksa.hasil} onClick={() => void bukaPeriksa()}>Periksa Ulang</PrimaButton>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Gerbang kesiapan Finalisasi */}
+      {kesiapan && (
+        <div className="lk-modal-bg" onClick={() => !kesiapan.sibuk && setKesiapan(null)}>
+          <div className="lk-modal lk-modal-wide" role="dialog" aria-label="Kesiapan finalisasi" onClick={e => e.stopPropagation()}>
+            <h3>Kesiapan Finalisasi</h3>
+            <p className="lk-hint">Pemeriksaan memakai isi yang sudah tersimpan: bagian dan blok kosong, judul tabel, sel rumus galat, rujukan putus, gambar grafik yang basi, serta tabel dan angka yang berbeda dari modul sumbernya.</p>
+            {kesiapan.sibuk ? (
+              <div className="lk-hint">Memeriksa dokumen…</div>
+            ) : kesiapan.temuan.length === 0 ? (
+              <p className="lk-hint">Semua pemeriksaan lolos. Dokumen siap difinalisasi.</p>
+            ) : (
+              <ul className="lk-periksa">
+                {kesiapan.temuan.map((t, i) => (
+                  <li key={`${t.kode}-${t.blockId ?? t.sectionId}-${i}`} className="berubah">
+                    <div className="lk-periksa-info">
+                      <b>{t.judul}</b>
+                      <span>{t.letak}</span>
+                      <span className="lk-periksa-status">{t.pesan}</span>
+                    </div>
+                    <button onClick={() => { if (t.sectionId > 0) lompatKeBlok(t.sectionId, t.blockId); setKesiapan(null); }}>Buka</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="lk-modal-actions">
+              <PrimaButton variant="ghost" size="sm" onClick={() => setKesiapan(null)} disabled={kesiapan.sibuk}>Tutup</PrimaButton>
+              <PrimaButton variant="purple" size="sm" iconLeft={<RefreshCw size={14} />} disabled={kesiapan.sibuk} onClick={() => void bukaKesiapan()}>Periksa Ulang</PrimaButton>
+              <PrimaButton variant="success" size="sm" iconLeft={<CheckCircle2 size={14} />} disabled={kesiapan.sibuk}
+                onClick={() => void (async () => {
+                  const n = kesiapan.temuan.length;
+                  const pesan = n
+                    ? `Masih ada ${n} temuan pada pemeriksaan kesiapan. Dokumen akan dikunci dan tidak bisa diubah lagi. Lanjutkan finalisasi?`
+                    : 'Dokumen akan dikunci dan tidak bisa diubah lagi. Lanjutkan?';
+                  if (!(await confirmDialog({ title: 'Finalisasi dokumen', message: pesan, variant: 'warning', confirmLabel: 'Finalisasi' }))) return;
+                  setKesiapan(null);
+                  await kirimFinal();
+                })()}>
+                {kesiapan.temuan.length === 0 ? 'Finalisasi' : 'Tetap Finalisasi'}
+              </PrimaButton>
             </div>
           </div>
         </div>

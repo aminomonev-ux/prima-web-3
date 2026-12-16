@@ -359,8 +359,8 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
   },
 ];
 
-// ── Templat buatan pengguna (disimpan di peramban, bukan di server) ──────────
-export const KUNCI_TEMPLAT_PENGGUNA = 'prima:templat-lkjip-v1';
+// ── Templat pengguna: server jadi sumber utama, peramban hanya cache cepat ────
+export const KUNCI_TEMPLAT_CACHE = 'prima:templat-lkjip-v1';
 const BATAS_TEMPLAT_PENGGUNA = 20;
 
 function sahkanTemplat(v: unknown): TemplatTabel | null {
@@ -386,10 +386,10 @@ function sahkanTemplat(v: unknown): TemplatTabel | null {
   };
 }
 
-export function bacaTemplatPengguna(): TemplatTabel[] {
+export function bacaCacheTemplat(): TemplatTabel[] {
   if (typeof localStorage === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(KUNCI_TEMPLAT_PENGGUNA);
+    const raw = localStorage.getItem(KUNCI_TEMPLAT_CACHE);
     if (!raw) return [];
     const arr = JSON.parse(raw) as unknown;
     if (!Array.isArray(arr)) return [];
@@ -397,23 +397,18 @@ export function bacaTemplatPengguna(): TemplatTabel[] {
   } catch { return []; }
 }
 
-export function simpanTemplatPengguna(
-  label: string, sumberId: IdSumber, setelan: Record<string, unknown>, kolom: KolomTemplat[], sumberKedua?: SumberKedua,
-): TemplatTabel[] {
-  const baru: TemplatTabel = {
-    id: `anda-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    label: label.trim().slice(0, 80), keterangan: 'Templat Anda', sumber: sumberId,
-    setelan: JSON.parse(JSON.stringify(setelan)) as Record<string, unknown>,
-    kolom: kolom.map(k => ({ judul: k.judul.slice(0, 120), align: k.align, taut: k.taut })),
-    ...(sumberKedua ? { sumberKedua } : {}),
-  };
-  const daftar = [baru, ...bacaTemplatPengguna()].slice(0, BATAS_TEMPLAT_PENGGUNA);
-  try { localStorage.setItem(KUNCI_TEMPLAT_PENGGUNA, JSON.stringify(daftar)); } catch { /* kuota penuh / mode privat */ }
-  return daftar;
+export function simpanCacheTemplat(daftar: TemplatTabel[]): void {
+  try { localStorage.setItem(KUNCI_TEMPLAT_CACHE, JSON.stringify(daftar.slice(0, BATAS_TEMPLAT_PENGGUNA))); } catch { /* kuota penuh / mode privat */ }
 }
 
-export function hapusTemplatPengguna(id: string): TemplatTabel[] {
-  const daftar = bacaTemplatPengguna().filter(t => t.id !== id);
-  try { localStorage.setItem(KUNCI_TEMPLAT_PENGGUNA, JSON.stringify(daftar)); } catch { /* diabaikan */ }
-  return daftar;
+export function templatDariPresetServer(p: {
+  id: number; nama: string; sumber: string; data: Record<string, unknown>;
+}): TemplatTabel | null {
+  const d = p.data ?? {};
+  const kolom = Array.isArray(d.kolom) ? d.kolom : [];
+  const setelan = d.setelan && typeof d.setelan === 'object' && !Array.isArray(d.setelan) ? d.setelan as Record<string, unknown> : {};
+  return sahkanTemplat({
+    id: String(p.id), label: p.nama, keterangan: 'Templat pengguna', sumber: p.sumber,
+    setelan, kolom, ...(d.sumberKedua ? { sumberKedua: d.sumberKedua } : {}),
+  });
 }

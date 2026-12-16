@@ -137,6 +137,19 @@ if (c) {
     ok('B9 foto lama: resep tautan tetap utuh', samaIsi(tb.payload.tautan, TabelPayloadSchema.parse(tabel).tautan))
     ok('B15 foto lama: rujukan narasi menemukan tabelnya lewat letak', rujukanNarasi(blok).includes(`data-rujuk="${tb.id}"`), rujukanNarasi(blok))
 
+    // Snapshot otomatis sebelum Perbarui Semua: versi berlabel "Sebelum perbarui semua"
+    // menyimpan isi LAMA dan bisa dipulihkan sesudah blok ditulis ulang.
+    const snapSebelum = await V.saveVersi(dokId, 'Sebelum perbarui semua', userId)
+    await L.updateBlock(tb.id, { ...tb.payload, judul: 'Realisasi sesudah perbarui' })
+    let blokSesudah = await blokDok(dokId)
+    ok('B16a blok berubah sesudah perbarui semua', blokSesudah.find(b => b.tipe === 'TABEL')!.payload.judul === 'Realisasi sesudah perbarui')
+    await V.restoreVersi(snapSebelum.id, dokId, (await L.getDokumen(dokId))!.version, userId)
+    blokSesudah = await blokDok(dokId)
+    ok('B16b snapshot "Sebelum perbarui semua" memulihkan isi sebelum perbarui',
+      blokSesudah.find(b => b.tipe === 'TABEL')!.payload.judul === 'Realisasi')
+    ok('B16c label snapshot tersimpan di Riwayat',
+      (await V.listVersi(dokId)).some(v => v.label === 'Sebelum perbarui semua'))
+
     // Tanggal: dulu String(Date) = "Wed Oct 14 2026 …" — panel Riwayat menampilkannya mentah.
     const POLA = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
     const daftarVersi = await V.listVersi(dokId)

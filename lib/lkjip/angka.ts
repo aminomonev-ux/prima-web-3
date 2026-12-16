@@ -70,6 +70,12 @@ export function idAngkaBaru(terpakai: Iterable<string>): string {
   }
 }
 
+/** Ganti teks angka tertaut sesuai peta id → teks baru; span lain tidak disentuh. */
+export function terapkanPerubahanAngka(html: string, baru: Map<string, string>): string {
+  return html.replace(/<span data-angka="([a-z0-9]{1,12})"[^>]*>([^<]*)<\/span>/g,
+    (asli, id: string) => (baru.has(id) ? `<span data-angka="${id}">${baru.get(id)}</span>` : asli));
+}
+
 export interface BandingAngka {
   id:     string;
   label:  string;

@@ -9,7 +9,7 @@
 // Shell di-notify via `onMasterOptsRefresh` saat save/delete supaya tab lain
 // (Rekening/SSK) refresh dropdown options.
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { fetchJson } from '@/lib/shared/api';
 import { useAbortableEffect } from '@/lib/shared/hooks';
@@ -17,7 +17,7 @@ import { Pencil, Plus, Save, Download, AlertTriangle, X, Upload, Eraser, ListPlu
 import DeleteIcon from '@/components/ui/DeleteIcon';
 import PrimaButton from '@/components/ui/PrimaButton';
 import DownloadButton from '@/components/ui/DownloadButton';
-import { confirmDialog } from '@/components/ui/ConfirmDialog';
+import { confirmDialog, pilihDialog } from '@/components/ui/ConfirmDialog';
 import { simpanMasterBaru } from '@/components/kinerja/simpan-master-baru';
 import ImportMasterModal from '@/components/kinerja/ImportMasterModal';
 import OpsiDiLuarMaster from '@/components/kinerja/OpsiDiLuarMaster';
@@ -69,7 +69,11 @@ interface HasilRapikanResp {
   contoh: ContohRapikan[]; data: DampakData; kembar_rekening: number;
 }
 interface HasilLengkapiResp { baru: EntriBaru[]; berbintang: number }
-interface HasilIsiIndikatorResp { jumlah: number; contoh: { nama: string; indikator: string }[] }
+interface HasilIsiIndikatorResp { jumlah: number; jumlahKosong?: number; jumlahTimpa?: number; contoh: { nama: string; indikator: string; timpa?: boolean }[] }
+interface HasilImporPenandaResp {
+  cocok: { id: number; nama: string; indikator_id: number; indikator: string }[];
+  tidakCocok: { baris: number; nama: string; alasan: string }[];
+}
 
 const daftarTerbatas = (baris: string[], batas: number) =>
   baris.slice(0, batas).join('\n') + (baris.length > batas ? `\n• … dan ${baris.length - batas} lainnya` : '');
@@ -126,6 +130,8 @@ export default function MasterTab({
   const [masterIndikatorId,    setMasterIndikatorId]    = useState('');
   const [loading,              setLoading]              = useState(false);
   const [saving,               setSaving]               = useState(false);
+  const [imporPenandaSibuk,    setImporPenandaSibuk]    = useState(false);
+  const filePenandaRef = useRef<HTMLInputElement>(null);
 
   const [initOpen,     setInitOpen]     = useState(false);
   const [initLoading,  setInitLoading]  = useState(false);
@@ -298,31 +304,67 @@ export default function MasterTab({
     const url = '/api/kinerja/master/isi-indikator';
     setSaving(true);
     try {
-      const cek = await fetchJson<unknown>(url, { method: 'POST', body: JSON.stringify({ tahun, dry: true }) });
+      const cek = await fetchJson<unknown>(url, { method: 'POST', body: JSON.stringify({ tahun, dry: true, timpa: true }) });
       if (!cek.ok) { toast.error(cek.message || 'Gagal memeriksa', { duration: 9000 }); return; }
       const p = cek as unknown as HasilIsiIndikatorResp;
       if (p.jumlah === 0) {
-        toast.info(`Tidak ada entri Uraian SSK tanpa penanda yang jalurnya punya tepat satu indikator Renaksi di tahun ${tahun}.`);
+        toast.info(`Tidak ada entri Uraian SSK yang perlu diberi atau ditimpa penanda indikator Renaksi di tahun ${tahun}.`);
         return;
       }
-      const ok = await confirmDialog({
+      const jumlahKosong = p.jumlahKosong ?? p.jumlah;
+      const jumlahTimpa = p.jumlahTimpa ?? 0;
+      const pilihan = await pilihDialog({
         title: `Isi penanda Indikator Renaksi ${tahun}`,
-        message: `${p.jumlah} entri Uraian SSK di Master diberi penanda Indikator Renaksi sesuai jalur program/kegiatan/sub kegiatannya `
-          + '(hanya yang punya TEPAT SATU indikator).'
-          + (p.contoh.length ? `\n${daftarTerbatas(p.contoh.map(c => `• ${c.nama} → ${c.indikator}`), 8)}` : '')
-          + '\n\nPenanda yang sudah terisi tidak diubah.',
-        variant: 'primary',
-        confirmLabel: 'Isi penanda',
+        message: `${jumlahKosong} entri Uraian SSK belum bertanda dan ${jumlahTimpa} penanda lama berbeda dari indikator jalurnya. Aturan: jalurnya harus punya TEPAT SATU indikator Renaksi.`
+          + (p.contoh.length ? `\n${daftarTerbatas(p.contoh.map(c => `• ${c.nama} → ${c.indikator}${c.timpa ? ' (timpa)' : ''}`), 8)}` : '')
+          + '\n\nPilih "Isi yang kosong" untuk membiarkan penanda lama, atau "Timpa semua" untuk mengganti yang berbeda juga.',
+        confirmLabel: `Isi yang kosong (${jumlahKosong})`, altLabel: `Timpa semua (${p.jumlah})`,
+        variant: 'primary', altVariant: 'warning',
       });
-      if (!ok) return;
-      const d = await fetchJson<unknown>(url, { method: 'POST', body: JSON.stringify({ tahun }) });
+      if (!pilihan) return;
+      const timpa = pilihan === 'lain';
+      const d = await fetchJson<unknown>(url, { method: 'POST', body: JSON.stringify({ tahun, timpa }) });
       if (!d.ok) { toast.error(d.message || 'Gagal mengisi penanda', { duration: 9000 }); return; }
       const h = d as unknown as HasilIsiIndikatorResp;
       if (h.jumlah === 0) toast.info('Tidak ada penanda yang perlu diisi — mungkin sudah diubah dari tab lain.');
-      else toast.success(`${h.jumlah} entri Master diberi penanda Indikator Renaksi.`);
+      else toast.success(`${h.jumlah} entri Master diberi penanda Indikator Renaksi${timpa ? ' (penanda lama ikut ditimpa)' : ''}.`);
       fetchMaster(masterTipe);
       onMasterOptsRefresh();
     } finally { setSaving(false); }
+  }
+
+  async function imporPenandaExcel(file: File) {
+    setImporPenandaSibuk(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file); fd.append('tahun', tahun);
+      const res = await fetch('/api/kinerja/master/isi-indikator/import', { method: 'POST', body: fd });
+      const j = await res.json().catch(() => null) as ({ ok?: boolean; message?: string } & Partial<HasilImporPenandaResp>) | null;
+      if (!res.ok || !j?.ok) { toast.error(j?.message || 'Gagal membaca berkas Excel penanda', { duration: 9000 }); return; }
+      const cocok = j.cocok ?? [];
+      const tidak = j.tidakCocok ?? [];
+      if (cocok.length === 0) {
+        toast.error(`Tidak ada baris yang cocok (${tidak.length} dilewati). Contoh: ${tidak[0]?.alasan ?? 'periksa nama & indikatornya.'}`, { duration: 9000 });
+        return;
+      }
+      const ok = await confirmDialog({
+        title: `Impor penanda dari ${file.name}`,
+        message: `${cocok.length} entri Uraian SSK akan diberi penanda Indikator Renaksi (mengganti penanda lama bila berbeda).`
+          + (tidak.length ? `\n${tidak.length} baris dilewati: ${tidak.slice(0, 3).map(x => `baris ${x.baris} — ${x.alasan}`).join('; ')}${tidak.length > 3 ? '; …' : ''}` : '')
+          + `\n${daftarTerbatas(cocok.map(c => `• ${c.nama} → ${c.indikator}`), 8)}`,
+        variant: 'warning', confirmLabel: `Terapkan ${cocok.length} penanda`,
+      });
+      if (!ok) return;
+      const d = await fetchJson<unknown>('/api/kinerja/master/isi-indikator', {
+        method: 'POST', body: JSON.stringify({ tahun, pasangan: cocok.map(c => ({ id: c.id, indikator_id: c.indikator_id })) }),
+      });
+      if (!d.ok) { toast.error(d.message || 'Gagal menerapkan penanda', { duration: 9000 }); return; }
+      const h = d as unknown as HasilIsiIndikatorResp;
+      toast.success(`${h.jumlah} penanda Indikator Renaksi diterapkan dari Excel${tidak.length ? ` · ${tidak.length} baris dilewati` : ''}.`);
+      fetchMaster(masterTipe);
+      onMasterOptsRefresh();
+    } catch { toast.error('Gagal terhubung ke server'); }
+    finally { setImporPenandaSibuk(false); }
   }
 
   function addMasterLocal() {
@@ -502,10 +544,16 @@ export default function MasterTab({
                 data-tooltip="Buat entri Master yang belum ada dari nama yang dipakai di Rekening & RKO">
                 Lengkapi Master
               </PrimaButton>
-              <PrimaButton variant="ghost" iconLeft={<ListChecks size={14} />} onClick={isiPenandaIndikator} disabled={saving}
-                data-tooltip="Isi penanda Indikator Renaksi di Uraian SSK yang belum bertanda — hanya bila jalurnya punya tepat satu indikator">
+              <PrimaButton variant="ghost" iconLeft={<ListChecks size={14} />} onClick={isiPenandaIndikator} disabled={saving || imporPenandaSibuk}
+                data-tooltip="Isi penanda Indikator Renaksi di Uraian SSK — hanya bila jalurnya punya tepat satu indikator; bisa juga menimpa penanda lama">
                 Isi Penanda Indikator
               </PrimaButton>
+              <PrimaButton variant="ghost" iconLeft={<Upload size={14} />} onClick={() => filePenandaRef.current?.click()} disabled={saving || imporPenandaSibuk}
+                data-tooltip="Impor penanda Indikator Renaksi dari Excel: kolom Nama Uraian SSK & Indikator Renaksi (id atau teks)">
+                {imporPenandaSibuk ? 'Membaca…' : 'Impor Penanda'}
+              </PrimaButton>
+              <input ref={filePenandaRef} type="file" accept=".xlsx" style={{ display: 'none' }}
+                onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void imporPenandaExcel(f); }} />
             </>
           )}
           {/* Unduh di luar `canEdit`: mengunduh tidak mengubah apa pun. */}

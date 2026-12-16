@@ -15,9 +15,10 @@ import { NarasiPayloadSchema, TautanSchema, sanitizeNarasiHtml } from '../lib/lk
 import { tarikPk, setelanPk, pilihDokumenPk, kolomPk } from '../lib/lkjip/sumber/pk'
 import { tarikBludRealisasi, setelanBludRealisasi, tingkatBaris } from '../lib/lkjip/sumber/blud-realisasi'
 import { DAFTAR_SUMBER, URUTAN_SUMBER } from '../lib/lkjip/sumber'
-import { kumpulkanNarasiTertaut, periksaAngka, periksaSemua, type Penarik } from '../lib/lkjip/kesegaran'
+import { kumpulkanNarasiTertaut, periksaAngka, periksaSemua, ubahNarasiTertaut, type Penarik } from '../lib/lkjip/kesegaran'
+import { periksaKesiapan } from '../lib/lkjip/kesiapan'
 import { rekapPerPj } from '../lib/blud/realisasi-pj'
-import type { HasilTarik } from '../lib/lkjip/tautan'
+import { sidikGrafik, type HasilTarik } from '../lib/lkjip/tautan'
 import type { ApiResult } from '../lib/shared/api'
 import type { AmbilJson } from '../lib/lkjip/sumber/umum'
 
@@ -319,6 +320,81 @@ panggil = 0
 const tabelTiruan = [{ blockId: 1, sectionId: 7, letak: '3.1', judul: 'T', ringkas: '', payload: { judul: '', kolom: ['A'], align: [], rows: [[{ v: 'x' }]], tautan: { sumber: 'kinerja-rekap', setelan: { tahun: 2099, sdBulan: 12 }, kolom: [{ isi: { jenis: 'sumber', kunci: 'label' } }], kunciBaris: ['r:total'], sembunyi: [], tebalInduk: true, ditarikPada: '', ringkas: '', catatan: [] } } }] as never
 const semua = await periksaSemua(tabelTiruan, narasi, penarik)
 ok('F4 Periksa Semua: tabel & narasi berbagi satu tarikan per resep', semua.length === 4 && semua[0].blockId === 1 && panggil === 2, String(panggil))
+// ubahNarasiTertaut: perilaku nyata (bukan sekadar keberadaan fungsi di berkas).
+const resepA1 = resep()
+const resepA2 = resep({ kolom: 'pct', format: 'persen', labelKolom: 'Realisasi (%)' })
+const resepA3 = resep({ kunciBaris: 'r:hilang' })
+const mapUbah = new Map([
+  [kunciTarikan(resepA1), hasilA],
+  [kunciTarikan(resepA2), hasilA],
+  [kunciTarikan(resepA3), hasilA],
+])
+const htmlUbah = '<p><strong>Tetap</strong> <span data-angka="a1">Rp 33.214.000.000</span> | <span data-angka="a2">80,00%</span> | <span data-angka="a3">x</span></p>'
+const ubah = ubahNarasiTertaut(
+  { html: htmlUbah, angka: { a1: resepA1, a2: resepA2, a3: resepA3 } }, mapUbah, '2099-01-02 11:00',
+)
+ok('F5 ubahNarasiTertaut mengganti HANYA angka yang berubah; angka hilang & teks lain dibiarkan',
+  !!ubah && ubah.berubah === 1 && ubah.hilang === 1
+  && ubah.html.includes('<span data-angka="a2">87,25%</span>')
+  && ubah.html.includes('<span data-angka="a1">Rp 33.214.000.000</span>')
+  && ubah.html.includes('<span data-angka="a3">x</span>') && ubah.html.includes('<strong>Tetap</strong>'),
+  JSON.stringify(ubah))
+ok('F6 ubahNarasiTertaut memperbarui ringkas & ditarikPada resep yang terbarui; resep angka hilang tidak distempel ulang',
+  !!ubah && ubah.angka.a2.ringkas === hasilA.ringkas.slice(0, 500) && ubah.angka.a2.ditarikPada === '2099-01-02 11:00'
+  && ubah.angka.a3.ditarikPada === '2099-01-01 10:00' && ubah.angka.a3.ringkas === resepA3.ringkas,
+  ubah ? JSON.stringify(ubah.angka) : 'null')
+ok('F7 ubahNarasiTertaut menjawab null saat semua angka sudah sama (tidak menulis apa pun)',
+  ubahNarasiTertaut(
+    { html: '<p><span data-angka="a1">Rp 33.214.000.000</span> <span data-angka="a2">87,25%</span></p>', angka: { a1: resepA1, a2: resepA2 } },
+    new Map([[kunciTarikan(resepA1), hasilA], [kunciTarikan(resepA2), hasilA]]), '2099-01-02 11:00',
+  ) === null)
+
+// periksaKesiapan: temuan nyata dari pohon (bukan pemeriksaan string).
+const blokK = (id: number, tipe: 'NARASI' | 'TABEL' | 'GAMBAR' | 'GRAFIK', payload: unknown) => ({ id, tipe, payload, urutan: 0 })
+const bagianK = (id: number, nomor: string, judul: string, blocks: unknown[], children: unknown[] = []) => ({ id, nomor, judul, blocks, children })
+const tabelSumberK = blokK(303, 'TABEL', { judul: 'Data', headerRows: 1, rows: [[{ v: 'Label' }, { v: 'Nilai' }], [{ v: 'A' }, { v: '1' }]] })
+const pohonK = [
+  bagianK(1, '1', 'PENDAHULUAN', [
+    blokK(101, 'NARASI', { html: '<p>   </p>' }),
+    blokK(102, 'NARASI', { html: '<p>Lihat <span data-rujuk="999">Tabel</span>.</p>' }),
+  ]),
+  bagianK(2, '2', 'PERENCANAAN KINERJA', [
+    blokK(201, 'TABEL', { judul: '', rows: [[]] }),
+    blokK(202, 'TABEL', { judul: 'Hitung', rows: [[{ v: '=A1/0' }]] }),
+    blokK(203, 'GAMBAR', {}),
+  ]),
+  bagianK(3, '3', 'AKUNTABILITAS KINERJA', [
+    blokK(301, 'GRAFIK', { judul: '', source: 'manual', data: [] }),
+    blokK(302, 'GRAFIK', { judul: 'Grafik basi', source: 'tabel', tabelBlockId: 303, labelCol: 0, valueCol: 1, imageFileId: 'f1', tabelSidik: 'bukan-sidik' }),
+    tabelSumberK,
+  ], [bagianK(31, '3.1', 'Kosong', [])]),
+  bagianK(4, '4', 'PENUTUP', [blokK(401, 'NARASI', { html: '<p>Terisi.</p>' })]),
+] as never[]
+const temuanK = periksaKesiapan(pohonK as never, new Set([303, 302]))
+const kodeK = new Set(temuanK.map(t => t.kode))
+ok('F8 periksaKesiapan: narasi kosong & rujukan putus dilaporkan di blok yang tepat',
+  temuanK.some(t => t.kode === 'narasi-kosong' && t.blockId === 101) && temuanK.some(t => t.kode === 'rujukan-putus' && t.blockId === 102),
+  JSON.stringify(temuanK))
+ok('F9 periksaKesiapan: tabel tanpa judul/kosong & sel rumus galat, gambar kosong',
+  temuanK.some(t => t.kode === 'tabel-judul' && t.blockId === 201) && temuanK.some(t => t.kode === 'tabel-kosong' && t.blockId === 201)
+  && temuanK.some(t => t.kode === 'rumus-galat' && t.blockId === 202 && t.pesan.includes('A1'))
+  && temuanK.some(t => t.kode === 'gambar-kosong' && t.blockId === 203), JSON.stringify(temuanK))
+ok('F10 periksaKesiapan: grafik tanpa judul/data, grafik basi, dan bagian kosong',
+  temuanK.some(t => t.kode === 'grafik-judul' && t.blockId === 301) && temuanK.some(t => t.kode === 'grafik-kosong' && t.blockId === 301)
+  && temuanK.some(t => t.kode === 'grafik-basi' && t.blockId === 302) && temuanK.some(t => t.kode === 'bagian-kosong' && t.sectionId === 31),
+  JSON.stringify(temuanK))
+ok('F11 periksaKesiapan: tabel sumber grafik yang cocok tidak dilaporkan, dan bab wajib lengkap tidak memunculkan bab-wajib',
+  !temuanK.some(t => t.kode === 'tabel-judul' && t.blockId === 303) && !temuanK.some(t => t.kode === 'rumus-galat' && t.blockId === 303)
+  && !kodeK.has('bab-wajib') && !temuanK.some(t => t.kode === 'narasi-kosong' && t.blockId === 401), JSON.stringify(temuanK))
+const pohonTanpaPenutup = pohonK.slice(0, 3) as never
+const temuanTanpa = periksaKesiapan(pohonTanpaPenutup as never, new Set())
+ok('F12 periksaKesiapan: bab wajib yang hilang dilaporkan dengan kode & judulnya',
+  temuanTanpa.some(t => t.kode === 'bab-wajib' && t.judul === 'PENUTUP' && t.pesan.includes('belum ada')), JSON.stringify(temuanTanpa))
+ok('F13 sidikGrafik cocok → grafik yang gambarnya sesuai tabel tidak dilaporkan basi',
+  sidikGrafik([{ label: 'A', value: 2 }]) !== 'bukan-sidik'
+  && !periksaKesiapan([bagianK(1, '1', 'PENDAHULUAN', [], []), bagianK(2, '2', 'PERENCANAAN KINERJA', [], []), bagianK(3, '3', 'AKUNTABILITAS KINERJA', [tabelSumberK, blokK(304, 'GRAFIK', { judul: 'Grafik segar', source: 'tabel', tabelBlockId: 303, labelCol: 0, valueCol: 1, imageFileId: 'f1', tabelSidik: sidikGrafik([{ label: 'A', value: 1 }]) })], []), bagianK(4, '4', 'PENUTUP', [], [])] as never, new Set([303])).some(t => t.kode === 'grafik-basi'))
+ok('F14 sidikGrafik salah → grafik-basi muncul (kontrol positif)',
+  periksaKesiapan([bagianK(1, '1', 'PENDAHULUAN', [], []), bagianK(2, '2', 'PERENCANAAN KINERJA', [], []), bagianK(3, '3', 'AKUNTABILITAS KINERJA', [tabelSumberK, blokK(304, 'GRAFIK', { judul: 'Grafik segar', source: 'tabel', tabelBlockId: 303, labelCol: 0, valueCol: 1, imageFileId: 'f1', tabelSidik: 'salah' })], []), bagianK(4, '4', 'PENUTUP', [], [])] as never, new Set([303])).some(t => t.kode === 'grafik-basi'))
 
 // ─── G. Sambungan layar ──────────────────────────────────────────────────────
 console.log('\nG. Sambungan layar')
@@ -337,9 +413,11 @@ ok('G4 Perbarui hanya mengganti angka yang BERUBAH; yang hilang dibiarkan & tida
   && perbarui.includes("h && !hilang.has(id) ? { ...r, ringkas:"))
 ok('G5 blok narasi menyimpan angka; "Lanjut daftar" tidak membuang resepnya',
   ed.includes('onSave={(html, angka) => onSave({ html, continueList, angka })}') && ed.includes('onSave({ ...(block.payload as object), continueList: v })'))
-const fin = badan(ed, 'async function finalize(')
-ok('G6 Finalisasi memeriksa tabel DAN angka dulu', fin.includes('semuaTertaut.length') && fin.indexOf('await jalankanPeriksa()') < fin.indexOf('await kirimFinal()')
-  && badan(ed, 'async function jalankanPeriksa(').includes('periksaSemua(tertaut, narasiTertaut,'))
+const kes = badan(ed, 'async function jalankanKesiapan(')
+ok('G6 Finalisasi memeriksa tabel DAN angka dulu', ed.includes('onClick: () => void bukaKesiapan()')
+  && badan(ed, 'async function bukaKesiapan(').includes('await jalankanKesiapan()')
+  && kes.includes('periksaKesiapan(detail.tree') && kes.includes('periksaSemua(tertaut, narasiTertaut,')
+  && kes.indexOf('periksaSemua(tertaut, narasiTertaut,') > 0 && ed.includes('await kirimFinal()'))
 ok('G7 kedua modal memakai SATU komponen setelan (tidak ada salinan isian per sumber)',
   tm.includes('<SetelanSumber ') && am.includes('<SetelanSumber ') && !tm.includes('LABEL_KEDALAMAN') && !am.includes('LABEL_KEDALAMAN') && !tm.includes("'Versi SSK'") && !tm.includes('>Versi SSK'))
 ok('G8 modal Angka berhenti di form: tidak menyimpan apa pun sendiri', !/saveBlock|method:\s*'(POST|PUT|PATCH)'|\bmenulis\b/.test(am) && badan(am, 'function sisipkan(').includes('onSisipkan(teks,'))

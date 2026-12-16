@@ -13,7 +13,7 @@ import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import { DAFTAR_SUMBER, URUTAN_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
 import { tahunRenaksiSah, tahunRenaksiTerdekat, PESAN_TAHUN_RENAKSI } from '@/lib/lkjip/sumber/renaksi-cetak';
 import { GagalTarik } from '@/lib/lkjip/sumber/umum';
-import { DAFTAR_TEMPLAT, bacaTemplatPengguna, simpanTemplatPengguna, hapusTemplatPengguna, type KolomTemplat, type TemplatTabel } from '@/lib/lkjip/sumber/templat';
+import { DAFTAR_TEMPLAT, bacaCacheTemplat, simpanCacheTemplat, templatDariPresetServer, type KolomTemplat, type TemplatTabel } from '@/lib/lkjip/sumber/templat';
 import { templatDariSalinan, centangAwalSalinan, LEWAT_BATAS_KOLOM, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 import { BATAS_KOLOM_TABEL } from '@/lib/lkjip/tabel';
 import {
@@ -171,7 +171,8 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const [galat, setGalat] = useState('');
   const [judulTemplat, setJudulTemplat] = useState('');
   const [templatAktif, setTemplatAktif] = useState<TemplatTabel | null>(null);
-  const [templatPengguna, setTemplatPengguna] = useState<TemplatTabel[]>(() => bacaTemplatPengguna());
+  const [templatPengguna, setTemplatPengguna] = useState<TemplatTabel[]>(() => bacaCacheTemplat());
+  const [templatSibuk, setTemplatSibuk] = useState(false);
   // Keadaan saat modal DIBUKA — tidak ikut berubah selama modal terbuka.
   const [kosongAwal] = useState(() => tabelKosong(payload) && !payload.tautan);
 
@@ -225,6 +226,19 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
   }, [memuat, onTutup]);
+  useEffect(() => {
+    let batal = false;
+    fetchJson<unknown>('/api/lkjip/preset?jenis=templat')
+      .then(j => {
+        if (batal || !j.ok) return;
+        const rows = ((j as { rows?: { id: number; nama: string; sumber: string; data: Record<string, unknown> }[] }).rows ?? []);
+        const daftar = rows.map(templatDariPresetServer).filter((t): t is TemplatTabel => t !== null);
+        setTemplatPengguna(daftar);
+        simpanCacheTemplat(daftar);
+      })
+      .catch(() => { /* pakai cache peramban bila server tidak terjangkau */ });
+    return () => { batal = true; };
+  }, []);
 
   function gantiSumber(id: IdSumber) {
     if (id === sumberId) return;
@@ -291,9 +305,9 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     terapkanTemplat(t, s, `${t.label} Tahun ${tahun}`, true);
   }
   async function simpanTemplatIni() {
-    if (!lengkap) return;
+    if (!lengkap || templatSibuk) return;
     const nama = await promptDialog({
-      title: 'Simpan templat', message: 'Templat menyimpan sumber, setelan, dan kolom tabel ini di peramban Anda — tidak dibagikan ke akun lain.',
+      title: 'Simpan templat', message: 'Templat menyimpan sumber, setelan, dan kolom tabel ini di server — bisa dipakai Anda di perangkat lain dan pengguna LKJIP lain.',
       label: 'Nama templat', placeholder: 'mis. Rekap Anggaran Semester',
       minLength: 2, maxLength: 80, confirmLabel: 'Simpan',
     });
@@ -302,12 +316,38 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
       judul: judulKolom(bentuk, i).trim() || k.nama,
       align: k.align === 'center' || k.align === 'right' ? k.align : 'left', taut: k.taut!,
     }));
-    setTemplatPengguna(simpanTemplatPengguna(nama.trim(), sumberId, setelanRef.current, kolomT, kedua ?? undefined));
-    toast.success('Templat disimpan di peramban ini.');
+    setTemplatSibuk(true);
+    try {
+      const r = await fetchJson<unknown>('/api/lkjip/preset', {
+        method: 'POST', body: JSON.stringify({
+          jenis: 'templat', nama: nama.trim(), sumber: sumberId,
+          data: { setelan: setelanRef.current, kolom: kolomT, ...(kedua ? { sumberKedua: kedua } : {}) },
+        }),
+      });
+      if (!r.ok) { toast.error(r.message || 'Gagal menyimpan templat'); return; }
+      const p = (r as { preset?: { id: number; nama: string; sumber: string; data: Record<string, unknown> } }).preset;
+      if (p) {
+        const baru = templatDariPresetServer(p);
+        if (baru) {
+          const daftar = [baru, ...templatPengguna.filter(t => t.id !== baru.id)];
+          setTemplatPengguna(daftar); simpanCacheTemplat(daftar);
+        }
+      }
+      toast.success('Templat disimpan di server.');
+    } catch { toast.error('Gagal terhubung ke server'); }
+    finally { setTemplatSibuk(false); }
   }
-  function hapusTemplat(id: string) {
-    setTemplatPengguna(hapusTemplatPengguna(id));
-    toast.info('Templat dihapus dari peramban ini.');
+  async function hapusTemplat(id: string) {
+    if (templatSibuk) return;
+    setTemplatSibuk(true);
+    try {
+      const r = await fetchJson<unknown>(`/api/lkjip/preset?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!r.ok) { toast.error(r.message || 'Gagal menghapus templat'); return; }
+      const daftar = templatPengguna.filter(t => t.id !== id);
+      setTemplatPengguna(daftar); simpanCacheTemplat(daftar);
+      toast.info('Templat dihapus dari server.');
+    } catch { toast.error('Gagal terhubung ke server'); }
+    finally { setTemplatSibuk(false); }
   }
 
   // Tempelan "Salin ke LKJIP": setelan apa adanya dari layar modul (tahunnya juga), kolom dicentang.
@@ -549,7 +589,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
               </div>
               {templatPengguna.length > 0 && (
                 <>
-                  <div className="lk-taut-judul" style={{ marginTop: 8 }}>Templat Anda <span className="lk-hint">(tersimpan di peramban ini)</span></div>
+                  <div className="lk-taut-judul" style={{ marginTop: 8 }}>Templat Pengguna <span className="lk-hint">(tersimpan di server, bisa dipakai semua pengguna LKJIP)</span></div>
                   <div className="lk-taut-templat">
                     {templatPengguna.map(t => (
                       <span key={t.id} style={{ display: 'inline-flex', gap: 4, alignItems: 'stretch' }}>
@@ -557,8 +597,8 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                           <b>{t.label}</b><span>{DAFTAR_SUMBER[t.sumber].label} · {t.kolom.length} kolom</span>
                         </button>
                         <button type="button" className="lk-taut-tambah" aria-label={`Hapus templat ${t.label}`}
-                          data-tooltip="Hapus templat ini dari peramban" data-tooltip-pos="below"
-                          onClick={() => hapusTemplat(t.id)} disabled={memuat}>×</button>
+                          data-tooltip="Hapus templat ini dari server (pemilik atau Admin)" data-tooltip-pos="below"
+                          onClick={() => void hapusTemplat(t.id)} disabled={memuat || templatSibuk}>×</button>
                       </span>
                     ))}
                   </div>
@@ -757,8 +797,8 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
             </div>
             <div className="lk-taut-aksi">
               <button className="lk-taut-tambah" onClick={tambahKolom} disabled={kolom.length >= BATAS_KOLOM}><Plus size={13} /> Kolom</button>
-              <button className="lk-taut-tambah" type="button" onClick={() => void simpanTemplatIni()} disabled={!lengkap || memuat}
-                data-tooltip="Simpan sumber, setelan, dan kolom tabel ini sebagai templat pribadi di peramban ini" data-tooltip-pos="below">
+              <button className="lk-taut-tambah" type="button" onClick={() => void simpanTemplatIni()} disabled={!lengkap || memuat || templatSibuk}
+                data-tooltip="Simpan sumber, setelan, dan kolom tabel ini sebagai templat di server" data-tooltip-pos="below">
                 <Sparkles size={12} /> Simpan sebagai templat
               </button>
               {adaTebal && (
