@@ -24,7 +24,6 @@ export default function TautanIndukPanel({ tahun, bolehUbah, notify, onSaved }: 
   const [saving, setSaving] = useState(false);
 
   const muat = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
     try {
       const data = await apiTautanInduk(tahun, signal);
       if (signal?.aborted) return;
@@ -49,7 +48,11 @@ export default function TautanIndukPanel({ tahun, bolehUbah, notify, onSaved }: 
 
   useEffect(() => {
     const c = new AbortController();
-    void muat(c.signal);
+    queueMicrotask(() => {
+      if (c.signal.aborted) return;
+      setLoading(true);
+      void muat(c.signal);
+    });
     return () => c.abort();
   }, [muat]);
 
@@ -67,6 +70,7 @@ export default function TautanIndukPanel({ tahun, bolehUbah, notify, onSaved }: 
   async function simpan() {
     if (!bolehUbah || saving || perubahan.length === 0) return;
     setSaving(true);
+    setLoading(true);
     try {
       const res = await apiSimpanTautanInduk(tahun, perubahan.map(x => ({
         id: x.row.id, induk_indikator_id: x.next,
@@ -101,7 +105,7 @@ export default function TautanIndukPanel({ tahun, bolehUbah, notify, onSaved }: 
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <PrimaButton variant="ghost" iconLeft={<RefreshCw size={14} />} onClick={() => void muat()} disabled={loading || saving}>
+          <PrimaButton variant="ghost" iconLeft={<RefreshCw size={14} />} onClick={() => { setLoading(true); void muat(); }} disabled={loading || saving}>
             Muat ulang
           </PrimaButton>
           <PrimaButton variant="purple" iconLeft={<Save size={14} />} onClick={() => void simpan()}
