@@ -112,13 +112,13 @@ export default function LaporanTab({ tahun, isLight = false, masterOpts }: Props
 
   const doExportLaporanExcel = () => { if (d) return exportLaporanExcel({ data: d, tahun }); };
   const doExportLaporanPdf   = () => { if (d) return exportLaporanPdf  ({ data: d, tahun }); };
-  const paramIndikatorLaporan = () => indikatorData ? ({
+  const paramIndikatorLaporan = indikatorData ? {
     hasil: indikatorData, tahun,
     namaBulan: CRR_BULAN_LABELS[indikatorBulan - 1] ?? 'Desember',
-    sumberDinolkan: indikatorDinolkan, tanpaRealisasi: indikatorData.total.realKeu === 0,
-  }) : null;
-  const doExportLaporanIndikatorExcel = () => { const p = paramIndikatorLaporan(); if (p) return exportLaporanIndikatorExcel(p); };
-  const doExportLaporanIndikatorPdf   = () => { const p = paramIndikatorLaporan(); if (p) return exportLaporanIndikatorPdf(p); };
+    sumberDinolkan: indikatorDinolkan,
+  } : null;
+  const doExportLaporanIndikatorExcel = () => paramIndikatorLaporan && exportLaporanIndikatorExcel(paramIndikatorLaporan);
+  const doExportLaporanIndikatorPdf   = () => paramIndikatorLaporan && exportLaporanIndikatorPdf(paramIndikatorLaporan);
 
   return (
     <div style={{ padding:'20px' }}>

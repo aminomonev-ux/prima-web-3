@@ -7,7 +7,8 @@ import {
   kunciIndikatorRenaksi, type IndikatorRenaksi, type MasterSskRingkas,
 } from '../lib/kinerja/indikator-renaksi';
 import { bangunBadan, kunciCocokBaris, type HasilTarik } from '../lib/lkjip/tautan';
-import { setelanKinerjaRekap, tarikKinerjaRekap, KOLOM_KINERJA_INDIKATOR } from '../lib/lkjip/sumber/kinerja-rekap';
+import { setelanKinerjaRekap, tarikKinerjaRekap, salinanKinerjaRekap, KOLOM_KINERJA_INDIKATOR } from '../lib/lkjip/sumber/kinerja-rekap';
+import { DAFTAR_SUMBER } from '../lib/lkjip/sumber';
 import type { RealRow } from '../app/(dashboard)/kinerja/_types';
 
 let lulus = 0;
@@ -103,6 +104,10 @@ ok('C2 baris per indikator Renaksi bertanda: pagu 1000, realisasi 250, 25%',
 ok('C3 indikator tanpa anggaran bertanda tidak dibuatkan baris nol; catatan menjelaskan',
   !h.baris.some(b => b.kunci === 'ra:10' || b.kunci === 'ra:11')
   && h.catatan.some(c => c.includes('bertanda indikator')));
+ok('C4 baris sumber membawa sisa, dan katalog mengikuti kelompok setelan',
+  h.baris[0].sel.sisa === 750
+  && DAFTAR_SUMBER['kinerja-rekap'].kolom({ kelompok: 'indikator' }).some(k => k.kunci === 'sisa')
+  && salinanKinerjaRekap({ tahun: 2026, sdBulan: 12, versi: 'berlaku', kedalaman: 'ssk', kelompok: 'indikator' }).kolom.includes('sisa'));
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`);
 if (gagal.length) { console.error(gagal.join('\n')); process.exit(1); }

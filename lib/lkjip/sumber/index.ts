@@ -3,7 +3,7 @@
 
 import type { HasilTarik, Tautan } from '../tautan';
 import type { AmbilJson } from './umum';
-import { setelanKinerjaRekap, tarikKinerjaRekap, KOLOM_BAWAAN_KINERJA, KOLOM_KINERJA_REKAP } from './kinerja-rekap';
+import { setelanKinerjaRekap, tarikKinerjaRekap, KOLOM_BAWAAN_KINERJA, kolomKinerjaRekap } from './kinerja-rekap';
 import { setelanKinerjaLaporan, tarikKinerjaLaporan, kolomBawaanLaporan, kolomLaporan } from './kinerja-laporan';
 import { setelanKinerjaDetail, tarikKinerjaDetail, KOLOM_KINERJA_DETAIL, KOLOM_BAWAAN_DETAIL } from './kinerja-detail';
 import { setelanRenaksiCetak, tarikRenaksiCetak, KOLOM_BAWAAN_RENAKSI, kolomRenaksi } from './renaksi-cetak';
@@ -34,7 +34,7 @@ export const DAFTAR_SUMBER: Record<IdSumber, SumberTabel> = {
     modul: 'E-Anggaran',
     setelan: (raw, tahun) => ({ ...setelanKinerjaRekap(raw, tahun) }),
     tarik: (s, ambil, tahun) => tarikKinerjaRekap(setelanKinerjaRekap(s, tahun), ambil),
-    kolom: () => KOLOM_KINERJA_REKAP,
+    kolom: s => kolomKinerjaRekap(setelanKinerjaRekap(s, 0)),
     kolomBawaan: () => KOLOM_BAWAAN_KINERJA,
   },
   'kinerja-laporan': {

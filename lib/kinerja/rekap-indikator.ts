@@ -2,7 +2,7 @@
 // PURE: tidak menyentuh DB; memakai bahan Rekap yang sama dengan layar.
 
 import type { RealRow } from '@/app/(dashboard)/kinerja/_types';
-import type { ItemSskAktif } from './rekap';
+import type { ItemSskAktif, LaporanYatim } from './rekap';
 import { kumpulkanItem } from './rekap';
 import {
   penandaUntukUraianSsk, type IndikatorRenaksi, type MasterSskRingkas,
@@ -26,6 +26,10 @@ export interface HasilRekapIndikator {
   total: { pagu: number; realKeu: number; pctKeu: number; sisa: number };
   /** Item SSK yang uraian SSK-nya belum bertanda indikator / indikatornya tidak ditemukan. */
   tanpaPenanda: { jumlahItem: number; pagu: number; realKeu: number };
+  /** Sama dengan `HitungRekap.tanpaRealisasi`: belum ada realisasi di semua item, bukan hanya yang bertanda. */
+  tanpaRealisasi: boolean;
+  /** Realisasi tanpa jangkar SSK — dibawa agar catatan sumber LKJIP tetap sama dengan Rekap biasa. */
+  yatim: LaporanYatim;
 }
 
 const bulat2 = (n: number) => Math.round(n * 100) / 100;
@@ -92,5 +96,5 @@ export function hitungRekapIndikator(params: {
   total.pctKeu = total.pagu > 0 ? bulat2((total.realKeu / total.pagu) * 100) : 0;
   total.sisa = total.pagu - total.realKeu;
 
-  return { baris, total, tanpaPenanda };
+  return { baris, total, tanpaPenanda, tanpaRealisasi: hasil.items.every(i => i.realKeu === 0), yatim: hasil.yatim };
 }

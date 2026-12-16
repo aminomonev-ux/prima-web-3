@@ -5,17 +5,15 @@
 // diambil dari unduhan Rekap (`REKAP_HEADER`, `catatan*`), bukan ditulis ulang.
 
 import { muatBahanRekap } from '@/lib/kinerja/muat-rekap';
-import { hitungRekap, saringItemRekap, kumpulkanItem, type KedalamanRekap, type BarisRekap } from '@/lib/kinerja/rekap';
+import { hitungRekap, saringItemRekap, type KedalamanRekap, type BarisRekap } from '@/lib/kinerja/rekap';
+import { hitungRekapIndikator } from '@/lib/kinerja/rekap-indikator';
 import { ringkasVersiRekap, kalimatVersiLebihBaru, type PilihanVersiRekap } from '@/lib/kinerja/versi';
 import { SUMBER_LIST, CRR_BULAN_LABELS } from '@/app/(dashboard)/kinerja/_utils';
 import { REKAP_HEADER, LABEL_TOTAL_REKAP, catatanDinolkan, catatanTanpaRealisasi, catatanYatim } from '@/app/(dashboard)/kinerja/_exports';
 import type { HasilTarik, JenisKolomSumber, KolomSumber } from '../tautan';
 import { GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
 import type { SalinanModul } from '../salinan-modul';
-import {
-  penandaUntukUraianSsk, kunciIndikatorRenaksi,
-  type IndikatorRenaksi, type MasterSskRingkas,
-} from '@/lib/kinerja/indikator-renaksi';
+import { kunciIndikatorRenaksi, type IndikatorRenaksi, type MasterSskRingkas } from '@/lib/kinerja/indikator-renaksi';
 
 export interface SetelanKinerjaRekap {
   tahun:     number;
@@ -56,7 +54,13 @@ export const KOLOM_KINERJA_INDIKATOR: KolomSumber[] = [
   { kunci: 'pagu', label: 'Pagu (Rp)', jenis: 'rp' },
   { kunci: 'realKeu', label: 'Realisasi Keuangan (Rp)', jenis: 'rp' },
   { kunci: 'pctKeu', label: '% Realisasi Keuangan', jenis: 'persen' },
+  { kunci: 'sisa', label: 'Sisa (Rp)', jenis: 'rp' },
 ];
+
+/** Katalog kolom mengikuti kelompok baris — salinan LKJIP & modal Tautan memakai daftar yang sama. */
+export function kolomKinerjaRekap(setelan?: { kelompok?: unknown }): KolomSumber[] {
+  return setelan?.kelompok === 'indikator' ? KOLOM_KINERJA_INDIKATOR : KOLOM_KINERJA_REKAP;
+}
 
 export function setelanKinerjaRekap(raw: unknown, tahunDokumen: number): SetelanKinerjaRekap {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -102,38 +106,21 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
     if (!dIndikator.ok) throw new GagalTarik(pesanDitolak('E-Anggaran', dIndikator.status, dIndikator.message));
     const masterSsk = ((dMaster as { rows?: MasterSskRingkas[] }).rows ?? []);
     const daftarIndikator = ((dIndikator as { rows?: IndikatorRenaksi[] }).rows ?? []);
-    const hasil = kumpulkanItem(rows, items, s.sdBulan);
-    const peta = new Map<number, { pagu: number; realKeu: number }>();
-    for (const it of hasil.items) {
-      const penanda = penandaUntukUraianSsk(masterSsk, daftarIndikator, {
-        program: it.program, kegiatan: it.kegiatan, subkegiatan: it.subkegiatan, uraian_ssk: it.uraianSsk,
-      });
-      if (penanda.id == null) continue;
-      const a = peta.get(penanda.id) ?? { pagu: 0, realKeu: 0 };
-      a.pagu += it.pagu; a.realKeu += it.realKeu;
-      peta.set(penanda.id, a);
-    }
-    const barisIndikator = daftarIndikator
-      .filter(ind => peta.has(ind.id))
-      .map(ind => {
-        const a = peta.get(ind.id)!;
-        return {
-          kunci: kunciIndikatorRenaksi(ind.id),
-          label: ind.indikator,
-          sel: {
-            label: ind.indikator,
-            pagu: a.pagu,
-            realKeu: a.realKeu,
-            pctKeu: a.pagu > 0 ? Math.round((a.realKeu / a.pagu) * 10000) / 100 : 0,
-          },
-        };
-      });
+    const hasil = hitungRekapIndikator({ items, rows, sdBulan: s.sdBulan, sskRows: masterSsk, daftarIndikator });
+    const barisIndikator = hasil.baris.map(b => ({
+      kunci: kunciIndikatorRenaksi(b.id),
+      label: b.indikator,
+      sel: { label: b.indikator, pagu: b.pagu, realKeu: b.realKeu, pctKeu: b.pctKeu, sisa: b.sisa },
+    }));
     const fokusInd = [...(s.fSubKegiatan ?? []), ...(s.fKegiatan ?? []), ...(s.fProgram ?? [])].join(', ');
     const catatanInd = [
       catatanDinolkan(bahan.dinolkan),
-      catatanTanpaRealisasi(hasil.items.every(i => i.realKeu === 0), namaBulan, tahun),
+      catatanTanpaRealisasi(hasil.tanpaRealisasi, namaBulan, tahun),
       catatanYatim(hasil.yatim),
       gagalSumber.size > 0 ? `Sumber ${[...gagalSumber].join(', ')} gagal dimuat, jadi tidak ikut dihitung.` : null,
+      hasil.tanpaPenanda.jumlahItem > 0
+        ? `Catatan: ${hasil.tanpaPenanda.jumlahItem} item SSK belum bertanda indikator Renaksi dan tidak ikut dikelompokkan.`
+        : null,
       'Baris per indikator Renaksi hanya memuat anggaran yang bertanda indikator (tab Master/Rekening E-Anggaran); indikator tanpa anggaran bertanda tidak punya angka.',
     ].filter((c): c is string => c !== null);
     return {

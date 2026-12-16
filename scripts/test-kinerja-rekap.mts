@@ -2006,7 +2006,7 @@ console.log('\n-- AE. Memilih versi SSK saat mencetak Rekap --');
      !/`Rekap-SemuaSumber-/.test(exAE));
   eq('AE30 pilihan versi masuk ke kop Excel DAN PDF',
      (exAE.match(/kopRekap\(namaBulan, tahun, pilihanVersi\)/g) || []).length
-     + (exAE.match(/dokRekap\(params\)/g) || []).length, 5);   // sekali di dokRekap, dipakai Excel/PDF/bundel + Rekap per Indikator
+     + (exAE.match(/dokRekap\(params\)/g) || []).length, 4);   // sekali di dokRekap, dipakai Excel/PDF/bundel; Rekap per Indikator memakai kopRekap lewat parameter
   ok('AE31 params versinya WAJIB, bukan opsional bernilai bawaan',
      /versiRekap: VersiSumberRekap\[\];/.test(exAE) && !/versiRekap\?: /.test(exAE));
 

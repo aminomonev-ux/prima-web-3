@@ -196,7 +196,7 @@ export default function CetakTab({
   const paramIndikator = () => ({
     hasil: rekapIndikator!, tahun, ttd: pakaiTtd,
     namaBulan: CRR_BULAN_LABELS[bulanRekapPilih - 1] ?? '-',
-    versiRekap, pilihanVersi, sumberDinolkan, tanpaRealisasi: rekap?.tanpaRealisasi ?? false,
+    versiRekap, pilihanVersi, sumberDinolkan,
   });
   const doExportIndikatorExcel = () => { if (!rekapIndikator) return; return exportRekapIndikatorExcel(paramIndikator()); };
   const doExportIndikatorPdf   = () => { if (!rekapIndikator) return; return exportRekapIndikatorPdf(paramIndikator()); };
@@ -406,7 +406,7 @@ export default function CetakTab({
             </div>
           </div>
         );
-      })() : (
+      })() : cetakView === 'detail' ? (
       <div className="no-print" style={{ background:cSurfaceForm, border:`1px solid ${cBorder}`, borderRadius:'12px', padding:'12px 16px', marginBottom:'14px', display:'flex', flexDirection:'column', gap:'8px' }}>
         <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:'8px' }}>
           <div>
@@ -458,7 +458,7 @@ export default function CetakTab({
           </div>
         </div>
       </div>
-      )}
+      ) : null}
 
       {cetakView === 'indikator' ? (() => {
         // ── PER INDIKATOR RENAKSI (§10.3): item SSK bertanda dikelompokkan per indikator ──
