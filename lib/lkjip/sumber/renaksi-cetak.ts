@@ -22,11 +22,12 @@ export const LABEL_MODE_RENAKSI: Record<ModeRenaksi, string> = {
   'dua-lajur': 'Dua lajur induk–anak (Tabel 21)',
 };
 
+export type LevelKiriDuaLajur = 'tujuan' | 'sasaran';
 export type LevelKananDuaLajur = 'program' | 'kegiatan' | 'sub-kegiatan';
 
 /** Mode dua lajur: baris kiri (induk) diulang sel-sel kirinya sampai Sub Kegiatan di kanan. */
 export interface DuaLajurRenaksi {
-  kiri: 'tujuan' | 'sasaran';
+  kiri: LevelKiriDuaLajur[];
   kanan: LevelKananDuaLajur[];
   /** Jumlah kolom kiri; sisanya kolom kanan (anak). */
   batasKolom: number;
@@ -97,6 +98,11 @@ export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): Setelan
     tahunList = [tahun];
   }
   const dl = (o.duaLajur && typeof o.duaLajur === 'object' ? o.duaLajur : {}) as Record<string, unknown>;
+  // Dokumen lama menyimpan `kiri` sebagai satu teks; dibaca sebagai daftar berisi satu.
+  const kiriSah = new Set<LevelKiriDuaLajur>(['tujuan', 'sasaran']);
+  const kiri = [...new Set((Array.isArray(dl.kiri) ? dl.kiri : [dl.kiri])
+    .filter((x): x is LevelKiriDuaLajur => typeof x === 'string' && kiriSah.has(x as LevelKiriDuaLajur)))]
+    .sort((a, b) => KEDALAMAN[a] - KEDALAMAN[b]);
   const kananSah = new Set<LevelKananDuaLajur>(['program', 'kegiatan', 'sub-kegiatan']);
   const kanan = [...new Set((Array.isArray(dl.kanan) ? dl.kanan : ['program', 'kegiatan', 'sub-kegiatan'])
     .filter((x): x is LevelKananDuaLajur => typeof x === 'string' && kananSah.has(x as LevelKananDuaLajur)))]
@@ -110,7 +116,7 @@ export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): Setelan
     mode,
     levels,
     duaLajur: {
-      kiri: dl.kiri === 'tujuan' ? 'tujuan' : 'sasaran',
+      kiri: kiri.length ? kiri : ['sasaran'],
       kanan: kanan.length ? kanan : ['program', 'kegiatan', 'sub-kegiatan'],
       batasKolom,
       tampilKosong: dl.tampilKosong !== false,
@@ -295,7 +301,7 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
   const dipilih = ALL_LEVELS.filter(l => s.levels[l]);
   const bentuk = s.mode === 'flat' ? 'daftar' : s.mode === 'gabung' ? 'pohon, program digabung' : dua ? 'dua lajur' : 'pohon';
   const levelTampil = dua
-    ? `${bentuk} ${LABEL_LEVEL[s.duaLajur.kiri]}–${s.duaLajur.kanan.map(l => LABEL_LEVEL[l]).join('/')}`
+    ? `${bentuk} ${s.duaLajur.kiri.map(l => LABEL_LEVEL[l]).join('/')}–${s.duaLajur.kanan.map(l => LABEL_LEVEL[l]).join('/')}`
     : `${bentuk} ${dipilih.length === ALL_LEVELS.length
       ? 'semua level' : dipilih.map(l => LABEL_LEVEL[l]).join(', ')}`;
   const fokus = [...s.fSubKegiatan, ...s.fKegiatan, ...s.fProgram, ...s.fSasaran, ...s.fTujuan].join(', ');
@@ -321,17 +327,19 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
   const selDasarDi = (h: ReturnType<typeof buildCetakRows>[number]) =>
     Object.fromEntries(spekKolom.map(c => [c.key, isiSel(h, rollup, c)]));
   const susunDuaLajur = (): BarisSumber[] => {
-    const kedalamanKiri = KEDALAMAN[s.duaLajur.kiri];
+    const kiri = new Set<string>(s.duaLajur.kiri);
     const kanan = new Set<string>(s.duaLajur.kanan);
     const baris: BarisSumber[] = [];
     let induk: BarisSumber | null = null;
+    let kedalamanInduk = -1;
     for (const h of hier) {
       const level = h.source.level;
       const dalam = KEDALAMAN[level];
-      if (level === s.duaLajur.kiri) {
+      if (kiri.has(level)) {
         induk = { ...barisSatuTahun(h, selDasarDi(h)), anak: [] };
+        kedalamanInduk = dalam;
         baris.push(induk);
-      } else if (dalam < kedalamanKiri) {
+      } else if (dalam <= kedalamanInduk) {
         induk = null;
       } else if (induk && kanan.has(level)) {
         induk.anak!.push(barisSatuTahun(h, selDasarDi(h)));

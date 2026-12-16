@@ -9,11 +9,13 @@ export const TAUT_CSS = `
   .lk-taut-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; margin: 10px 0; }
   .lk-taut-sec { border: 1px solid #0C447C; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
   .lk-taut-judul { font-size: 12px; font-weight: 800; letter-spacing: .03em; color: #85B7EB; margin-bottom: 10px; }
-  .lk-taut-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-  .lk-taut-grid > label, .lk-taut-cek { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; font-size: 11.5px; font-weight: 600; color: #B5D4F4; }
+  .lk-taut-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 10px; align-items: start; }
+  .lk-taut-grid > label, .lk-taut-cek { display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; min-width: 0; font-size: 11.5px; font-weight: 600; color: #B5D4F4; }
+  .lk-taut-cek { grid-column: 1 / -1; }
   .lk-taut-grid + .lk-taut-grid, .lk-taut-grid + .lk-hint { margin-top: 10px; }
-  .lk-taut-cek > span { display: flex; flex-wrap: wrap; gap: 8px; }
-  .lk-taut select, .lk-taut .lk-taut-grid input, .lk-taut input.lk-taut-nama, .lk-taut input.lk-taut-rumus { background: #020F1C; border: 1px solid #0C447C; border-radius: 6px; color: #E6F1FB; padding: 6px 8px; font-size: 12.5px; margin: 0; width: auto; }
+  .lk-taut-cek > span { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 14px; min-width: 0; }
+  .lk-taut-grid > label > select, .lk-taut-grid > label > input { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .lk-taut select, .lk-taut .lk-taut-grid input, .lk-taut input.lk-taut-nama, .lk-taut input.lk-taut-rumus { background: #020F1C; border: 1px solid #0C447C; border-radius: 6px; color: #E6F1FB; padding: 6px 8px; font-size: 12.5px; margin: 0; width: auto; max-width: 100%; }
   .lk-taut .lk-taut-grid input { width: 100%; }
   .lk-taut select:focus, .lk-taut input:focus { outline: none; border-color: #185FA5; }
   .lk-taut select:disabled { opacity: .5; cursor: not-allowed; }
@@ -31,8 +33,8 @@ export const TAUT_CSS = `
   .lk-taut input.lk-taut-nama { width: 170px; }
   .lk-taut-isi { max-width: 260px; }
   .lk-taut input.lk-taut-rumus { width: 150px; font-family: 'JetBrains Mono', monospace; }
-  .lk-taut-inline { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: #B5D4F4; cursor: pointer; user-select: none; }
-  .lk-taut .lk-taut-inline input { accent-color: #7C5CFC; margin: 0; width: auto; padding: 0; }
+  .lk-taut-inline { display: inline-flex; align-items: flex-start; gap: 5px; min-width: 0; max-width: 100%; font-size: 11.5px; line-height: 1.35; color: #B5D4F4; cursor: pointer; user-select: none; white-space: normal; overflow-wrap: anywhere; }
+  .lk-taut .lk-taut-inline input { accent-color: #7C5CFC; margin: 0; width: auto; padding: 0; flex: 0 0 auto; }
   .lk-taut-ctl { display: inline-flex; gap: 2px; margin-left: auto; }
   .lk-taut-ctl button { background: rgba(255,255,255,0.05); border: 1px solid #0C447C; color: #B5D4F4; border-radius: 6px; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px; }
   .lk-taut-ctl button:disabled { opacity: .35; cursor: not-allowed; }
@@ -76,7 +78,7 @@ export const TAUT_CSS = `
   [data-theme="light"] .lk-taut-baris, [data-theme="light"] .lk-taut-daftar { background: #F9FAFB; }
   [data-theme="light"] .lk-taut-baris.kurang { border-color: #EF9F27; }
   [data-theme="light"] .lk-taut-judul, [data-theme="light"] .lk-taut-x { color: #6B7280; }
-  [data-theme="light"] .lk-taut-grid > label, [data-theme="light"] .lk-taut-cek, [data-theme="light"] .lk-taut-inline { color: #374151; }
+  [data-theme="light"]   [data-theme="light"] .lk-taut-grid > label, [data-theme="light"] .lk-taut-cek, [data-theme="light"] .lk-taut-inline { color: #374151; }
   [data-theme="light"] .lk-taut-inline .tebal { color: #0F0F12; }
   [data-theme="light"] .lk-taut select, [data-theme="light"] .lk-taut .lk-taut-grid input, [data-theme="light"] .lk-taut input.lk-taut-nama, [data-theme="light"] .lk-taut input.lk-taut-rumus { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #0F0F12; }
   [data-theme="light"] .lk-taut-ctl button, [data-theme="light"] .lk-taut-tambah { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #374151; }

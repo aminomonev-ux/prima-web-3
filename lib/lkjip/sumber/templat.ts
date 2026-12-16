@@ -194,7 +194,7 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
     setelan: {
       mode: 'dua-lajur',
       levels: { tujuan: false, sasaran: true, program: true, kegiatan: true, 'sub-kegiatan': true },
-      duaLajur: { kiri: 'sasaran', kanan: ['program', 'kegiatan', 'sub-kegiatan'], batasKolom: 4, tampilKosong: true },
+      duaLajur: { kiri: ['tujuan', 'sasaran'], kanan: ['program', 'kegiatan', 'sub-kegiatan'], batasKolom: 4, tampilKosong: true },
     },
     kolom: [
       { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomorTingkat' } } },

@@ -56,7 +56,9 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
   const tahunSetelan = Number(setelan.tahun);
   const modeDua = renaksi && setelan.mode === 'dua-lajur';
   const dualRaw = (setelan.duaLajur && typeof setelan.duaLajur === 'object' ? setelan.duaLajur : {}) as Record<string, unknown>;
-  const dualKiri = dualRaw.kiri === 'tujuan' ? 'tujuan' : 'sasaran';
+  const dualKiri: ('tujuan' | 'sasaran')[] = (Array.isArray(dualRaw.kiri) ? dualRaw.kiri : [dualRaw.kiri])
+    .filter((x): x is 'tujuan' | 'sasaran' => x === 'tujuan' || x === 'sasaran');
+  const kiriDipilih = dualKiri.length ? dualKiri : ['sasaran'];
   const dualKanan: string[] = Array.isArray(dualRaw.kanan)
     ? dualRaw.kanan.filter(x => x === 'program' || x === 'kegiatan' || x === 'sub-kegiatan')
     : ['program', 'kegiatan', 'sub-kegiatan'];
@@ -234,12 +236,19 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
           </label>
           {modeDua ? (
             <>
-              <label>Level kiri
-                <select value={dualKiri} onChange={e => ubahDua({ kiri: e.target.value })}>
-                  <option value="tujuan">Tujuan</option>
-                  <option value="sasaran">Sasaran</option>
-                </select>
-              </label>
+              <div className="lk-taut-cek">Level kiri
+                <span>
+                  {(['tujuan', 'sasaran'] as const).map(l => (
+                    <label key={l} className="lk-taut-inline">
+                      <input type="checkbox" checked={kiriDipilih.includes(l)} onChange={e => {
+                        const baru = e.target.checked ? [...kiriDipilih, l] : kiriDipilih.filter(x => x !== l);
+                        ubahDua({ kiri: baru.length ? baru : ['sasaran'] });
+                      }} />
+                      {LABEL_LEVEL[l]}
+                    </label>
+                  ))}
+                </span>
+              </div>
               <div className="lk-taut-cek">Level kanan
                 <span>
                   {(['program', 'kegiatan', 'sub-kegiatan'] as const).map(l => (

@@ -258,20 +258,25 @@ console.log('\nD. Tahap 3 — nomor bertingkat & multi-tahun')
 console.log('\nE. Tahap 4 — mode dua lajur induk–anak (Tabel 21)')
 {
   const t21 = DAFTAR_TEMPLAT.find(t => t.id === 'tabel-21-program-kegiatan-menunjang')!
-  const t21Dua = (t21?.setelan.duaLajur ?? {}) as { kiri?: string; kanan?: string[]; batasKolom?: number; tampilKosong?: boolean }
-  ok('E1 templat Tabel 21 ada: mode dua lajur, 4 kolom kiri + 4 kanan, kolom tangan',
+  const t21Dua = (t21?.setelan.duaLajur ?? {}) as { kiri?: string[]; kanan?: string[]; batasKolom?: number; tampilKosong?: boolean }
+  ok('E1 templat Tabel 21 ada: mode dua lajur, kiri Tujuan+Sasaran, 4 kolom kiri + 4 kanan, kolom tangan',
     !!t21 && t21.sumber === 'renaksi-cetak' && t21.setelan.mode === 'dua-lajur'
     && t21.kolom.length === 8 && t21.kolom[7].taut.isi.jenis === 'tangan'
-    && t21Dua.batasKolom === 4 && t21Dua.kiri === 'sasaran',
+    && t21Dua.batasKolom === 4 && JSON.stringify(t21Dua.kiri) === JSON.stringify(['tujuan', 'sasaran']),
     t21 ? JSON.stringify(t21.setelan) : 'tidak ada')
   const sT21 = setelanRenaksiCetak({ ...t21.setelan, tahun: 2027 }, 2027)
   ok('E2 setelan dua lajur lolos normalisasi tanpa berubah arti', sT21.mode === 'dua-lajur'
-    && sT21.duaLajur.kiri === 'sasaran' && JSON.stringify(sT21.duaLajur.kanan) === JSON.stringify(['program', 'kegiatan', 'sub-kegiatan'])
+    && JSON.stringify(sT21.duaLajur.kiri) === JSON.stringify(['tujuan', 'sasaran'])
+    && JSON.stringify(sT21.duaLajur.kanan) === JSON.stringify(['program', 'kegiatan', 'sub-kegiatan'])
     && sT21.duaLajur.batasKolom === 4 && sT21.duaLajur.tampilKosong === true)
+  const sLamaSasaran = setelanRenaksiCetak({ tahun: 2027, mode: 'dua-lajur', duaLajur: { kiri: 'sasaran' } }, 2027)
+  ok('E2a dokumen lama kiri satu teks tetap dibaca sebagai daftar satu level',
+    JSON.stringify(sLamaSasaran.duaLajur.kiri) === JSON.stringify(['sasaran']))
   const sTujuan = setelanRenaksiCetak({ tahun: 2027, mode: 'dua-lajur', duaLajur: {
-    kiri: 'tujuan', kanan: ['sub-kegiatan', 'kegiatan'], batasKolom: 3, tampilKosong: false,
+    kiri: ['tujuan'], kanan: ['sub-kegiatan', 'kegiatan'], batasKolom: 3, tampilKosong: false,
   } }, 2027)
-  ok('E2b setelan kiri Tujuan, kanan terpilih, batas kolom & kosong dihormati', sTujuan.duaLajur.kiri === 'tujuan'
+  ok('E2b setelan kiri Tujuan, kanan terpilih, batas kolom & kosong dihormati',
+    JSON.stringify(sTujuan.duaLajur.kiri) === JSON.stringify(['tujuan'])
     && JSON.stringify(sTujuan.duaLajur.kanan) === JSON.stringify(['kegiatan', 'sub-kegiatan'])
     && sTujuan.duaLajur.batasKolom === 3 && sTujuan.duaLajur.tampilKosong === false)
   const sDariMulti = setelanRenaksiCetak({ ...t21.setelan, tahun: 2027, multiTahun: 3 }, 2027)
@@ -305,7 +310,10 @@ console.log('\nE. Tahap 4 — mode dua lajur induk–anak (Tabel 21)')
     const lv = /level=([a-z-]+)/.exec(url)?.[1]
     return { ok: true as const, data: RA21.filter(r => r.level === lv) }
   }
-  const tDua = await tarikRenaksiCetak(sT21, ambilRa21)
+  // E3 memakai kiri sasaran saja supaya bentuk tabel lama tetap diuji terpisah dari multi-level.
+  const sKiriSasaran = setelanRenaksiCetak({ ...t21.setelan, tahun: 2027,
+    duaLajur: { ...sT21.duaLajur, kiri: ['sasaran'] } }, 2027)
+  const tDua = await tarikRenaksiCetak(sKiriSasaran, ambilRa21)
   ok('E3 sumber dua lajur: baris kiri Tujuan/Sasaran membawa anak sampai Sub Kegiatan',
     tDua.baris.map(b => b.kunci).join(',') === 'ra:2,ra:3,ra:4'
     && tDua.baris[0].anak?.map(a => a.kunci).join(',') === 'ra:5,ra:7,ra:9,ra:8'
@@ -315,36 +323,44 @@ console.log('\nE. Tahap 4 — mode dua lajur induk–anak (Tabel 21)')
     tDua.baris.map(b => b.kunci + ':' + (b.anak ?? []).map(a => a.kunci).join('>')).join(' | '))
   const sFokusKeg = setelanRenaksiCetak({ ...t21.setelan, tahun: 2027, fKegiatan: ['Kegiatan A1'] }, 2027)
   const tFokusKeg = await tarikRenaksiCetak(sFokusKeg, ambilRa21)
-  ok('E4 pilihan kanan (fokus Kegiatan A1): baris kiri Sasaran A tetap, anak tanpa Kegiatan A2/Program B1',
-    tFokusKeg.baris.length === 1 && tFokusKeg.baris[0].kunci === 'ra:2'
-    && tFokusKeg.baris[0].anak?.some(a => a.kunci === 'ra:7')
-    && !tFokusKeg.baris[0].anak?.some(a => a.kunci === 'ra:8')
-    && !tFokusKeg.baris[0].anak?.some(a => a.kunci === 'ra:6')
-    && tFokusKeg.baris[0].sel.capaian === 80,
+  ok('E4 pilihan kanan (fokus Kegiatan A1): baris kiri Tujuan & Sasaran A tetap, anak tanpa Kegiatan A2/Program B1',
+    tFokusKeg.baris.map(b => b.kunci).join(',') === 'ra:1,ra:2'
+    && tFokusKeg.baris[1].anak?.some(a => a.kunci === 'ra:7')
+    && !tFokusKeg.baris[1].anak?.some(a => a.kunci === 'ra:8')
+    && !tFokusKeg.baris[1].anak?.some(a => a.kunci === 'ra:6')
+    && tFokusKeg.baris[1].sel.capaian === 80,
     tFokusKeg.baris.map(b => b.kunci + ':' + (b.anak ?? []).map(a => a.kunci).join('>')).join(' | '))
-  const sKiriTujuan = setelanRenaksiCetak({ ...t21.setelan, tahun: 2027, duaLajur: { ...sT21.duaLajur, kiri: 'tujuan' } }, 2027)
+  const sKiriTujuan = setelanRenaksiCetak({ ...t21.setelan, tahun: 2027, duaLajur: { ...sT21.duaLajur, kiri: ['tujuan'] } }, 2027)
   const tKiriTujuan = await tarikRenaksiCetak(sKiriTujuan, ambilRa21)
   ok('E5 level kiri Tujuan: satu baris kiri menaungi seluruh program/kegiatan/sub',
     tKiriTujuan.baris.length === 1 && tKiriTujuan.baris[0].kunci === 'ra:1'
     && tKiriTujuan.baris[0].anak?.map(a => a.kunci).join(',') === 'ra:5,ra:7,ra:9,ra:8,ra:6',
     tKiriTujuan.baris.map(b => b.kunci + ':' + (b.anak ?? []).map(a => a.kunci).join('>')).join(' | '))
+  const tKiriDua = await tarikRenaksiCetak(sT21, ambilRa21)
+  ok('E5b level kiri Tujuan+Sasaran: baris Tujuan dan Sasaran sama-sama tampil, program ikut Sasaran terdekat',
+    tKiriDua.baris.map(b => b.kunci).join(',') === 'ra:1,ra:2,ra:3,ra:4'
+    && tKiriDua.baris[0].anak?.length === 0
+    && tKiriDua.baris[1].anak?.map(a => a.kunci).join(',') === 'ra:5,ra:7,ra:9,ra:8'
+    && tKiriDua.baris[2].anak?.map(a => a.kunci).join(',') === 'ra:6',
+    tKiriDua.baris.map(b => b.kunci + ':' + (b.anak ?? []).map(a => a.kunci).join('>')).join(' | '))
 
   const resep21 = (setelan: unknown = sT21) =>
     ({ kolom: t21.kolom.map(k => k.taut), sembunyi: [], tebalInduk: true, setelan: setelan as Record<string, unknown> })
-  const bDua = bangunBadan(tDua, resep21())
+  const bDua = bangunBadan(tDua, resep21(sKiriSasaran))
   ok('E6 dua lajur: baris kanan diulang & sel kiri digabung rowSpan; yang kosong dapat "—"',
     bDua.rows.length === 6 && bDua.kunciBaris.join(',') === 'ra:5,ra:7,ra:9,ra:8,ra:6,ra:4'
     && bDua.rows[0][0].rs === 4 && bDua.rows[1][0].h === true && bDua.rows[3][1].h === true
     && bDua.rows[0][1].v === 'Sasaran A' && bDua.rows[1][4].v === 'Kegiatan A1' && bDua.rows[2][4].v === 'Sub A1'
     && bDua.rows[5][4].v === KOSONG && bDua.rows[5][0].v === '3',
     JSON.stringify(bDua.rows.map(r => [r[0].v, r[0].rs, r[0].h, r[1].v, r[4].v])))
-  const bTanpaKosong = bangunBadan(tDua, resep21({ ...sT21, duaLajur: { ...sT21.duaLajur, tampilKosong: false } }))
+  const bTanpaKosong = bangunBadan(tDua, resep21({ ...sKiriSasaran, duaLajur: { ...sKiriSasaran.duaLajur, tampilKosong: false } }))
   ok('E7 tampilkan baris kosong dimatikan: induk tanpa anak tidak muncul',
     bTanpaKosong.rows.length === 5 && !bTanpaKosong.kunciBaris.includes('ra:4'))
   const bFokus = bangunBadan(tFokusKeg, resep21(sFokusKeg))
-  ok('E8 saringan kanan di tabel: satu baris kiri dengan rowSpan 3 (Program, Kegiatan, Sub)',
-    bFokus.rows.length === 3 && bFokus.rows[0][0].rs === 3 && bFokus.rows[0][1].v === 'Sasaran A'
-    && bFokus.rows[0][4].v === 'Program A1' && bFokus.rows[1][4].v === 'Kegiatan A1' && bFokus.rows[2][4].v === 'Sub A1',
+  ok('E8 saringan kanan di tabel: baris Tujuan kosong + satu baris kiri Sasaran dengan rowSpan 3 (Program, Kegiatan, Sub)',
+    bFokus.rows.length === 4 && bFokus.rows[0][4].v === KOSONG
+    && bFokus.rows[1][0].rs === 3 && bFokus.rows[1][1].v === 'Sasaran A'
+    && bFokus.rows[1][4].v === 'Program A1' && bFokus.rows[2][4].v === 'Kegiatan A1' && bFokus.rows[3][4].v === 'Sub A1',
     bFokus.rows.map(r => `${r[0].rs ?? 1}/${r[1].v}/${r[4].v}`).join(' | '))
 
   const kolomTangan = t21.kolom.map((k, i) => (i === 7
@@ -418,21 +434,27 @@ console.log('\nE. Tahap 4 — mode dua lajur induk–anak (Tabel 21)')
     return { ok: true as const, data: RA21Sub.filter(r => r.level === lv) }
   })
   ok('E18 fokus Sub Kegiatan: sasaran & indikator program saudara tanpa sub terpilih tidak tersisa',
-    tFokusSub.baris.length === 1 && tFokusSub.baris[0].kunci === 'ra:2'
-    && tFokusSub.baris[0].anak?.map(a => a.kunci).join(',') === 'ra:5,ra:7,ra:9'
-    && !tFokusSub.baris.some(b => b.kunci === 'ra:20') && !tFokusSub.baris[0].anak?.some(a => a.kunci === 'ra:21'),
+    tFokusSub.baris.map(b => b.kunci).join(',') === 'ra:1,ra:2'
+    && tFokusSub.baris[1].anak?.map(a => a.kunci).join(',') === 'ra:5,ra:7,ra:9'
+    && !tFokusSub.baris.some(b => b.kunci === 'ra:20') && !tFokusSub.baris[1].anak?.some(a => a.kunci === 'ra:21'),
     tFokusSub.baris.map(b => b.kunci + ':' + (b.anak ?? []).map(a => a.kunci).join('>')).join(' | '))
   const bFokusSub = bangunBadan(tFokusSub, resep21(sFokusSub))
-  ok('E19 fokus Sub Kegiatan di tabel: satu blok kiri rowSpan 3 untuk Program A1 → Kegiatan A1 → Sub A1',
-    bFokusSub.rows.length === 3 && bFokusSub.rows[0][0].rs === 3 && bFokusSub.rows[0][1].v === 'Sasaran A'
-    && bFokusSub.rows.map(r => r[4].v).join('>') === 'Program A1>Kegiatan A1>Sub A1',
+  ok('E19 fokus Sub Kegiatan di tabel: baris Tujuan kosong + satu blok kiri rowSpan 3 untuk Program A1 → Kegiatan A1 → Sub A1',
+    bFokusSub.rows.length === 4 && bFokusSub.rows[0][4].v === KOSONG
+    && bFokusSub.rows[1][0].rs === 3 && bFokusSub.rows[1][1].v === 'Sasaran A'
+    && bFokusSub.rows.slice(1).map(r => r[4].v).join('>') === 'Program A1>Kegiatan A1>Sub A1',
     JSON.stringify(bFokusSub.rows.map(r => [r[0].rs, r[1].v, r[4].v])))
 
   const setUi = kode('app/(dashboard)/lkjip/[id]/SetelanSumber.tsx')
   const modalUi = kode('app/(dashboard)/lkjip/[id]/TautanModal.tsx')
-  ok('E12 Setelan menyediakan level kiri/kanan & batas kolom; modal mengoper setelan ke bangunBadan',
+  ok('E12 Setelan menyediakan level kiri (centang Tujuan & Sasaran)/kanan & batas kolom; modal mengoper setelan ke bangunBadan',
     setUi.includes("onUbah('duaLajur'") && setUi.includes('Level kiri') && setUi.includes('Level kanan')
+    && setUi.includes('kiriDipilih') && !setUi.includes('<option value="tujuan">Tujuan</option>')
     && setUi.includes('Jumlah kolom kiri') && modalUi.includes('barisTangan, timpaan, gayaBaris, setelan'))
+  const cssUi = kode('app/(dashboard)/lkjip/[id]/taut-css.ts')
+  ok('E12b tata letak setelan: blok centang satu baris penuh & label panjang membungkus',
+    cssUi.includes('.lk-taut-cek { grid-column: 1 / -1; }') && cssUi.includes('overflow-wrap: anywhere')
+    && cssUi.includes('min-width: 0'))
 }
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
