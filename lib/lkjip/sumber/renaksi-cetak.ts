@@ -8,18 +8,31 @@ import type { HierarchyRow, RaLevel, RaRow } from '@/app/(dashboard)/rencana-aks
 import {
   ALL_LEVELS, DEFAULT_CETAK_FILTER, buildCetakRows, cetakHeader, cetakRollupBase, type CetakFilter,
 } from '@/app/(dashboard)/rencana-aksi/_lib/cetak-filter';
-import { KOSONG, type HasilTarik, type JenisKolomSumber, type KolomSumber } from '../tautan';
+import { KOSONG, type BarisSumber, type HasilTarik, type JenisKolomSumber, type KolomSumber } from '../tautan';
 import { GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
 import type { KelompokSalinan, SalinanModul } from '../salinan-modul';
 
-export type ModeRenaksi = 'hirarki' | 'flat' | 'gabung';
+export type ModeRenaksi = 'hirarki' | 'flat' | 'gabung' | 'dua-lajur';
 
 /** Pilihan Tampilan di modal. `gabung` = pohon dengan baris indikator satu program dirapatkan. */
 export const LABEL_MODE_RENAKSI: Record<ModeRenaksi, string> = {
   hirarki: 'Pohon (bertingkat)',
   flat:    'Daftar per level',
   gabung:  'Pohon, indikator program digabung',
+  'dua-lajur': 'Dua lajur induk–anak (Tabel 21)',
 };
+
+export type LevelKananDuaLajur = 'program' | 'kegiatan' | 'sub-kegiatan';
+
+/** Mode dua lajur: baris kiri (induk) diulang sel-sel kirinya sampai Sub Kegiatan di kanan. */
+export interface DuaLajurRenaksi {
+  kiri: 'tujuan' | 'sasaran';
+  kanan: LevelKananDuaLajur[];
+  /** Jumlah kolom kiri; sisanya kolom kanan (anak). */
+  batasKolom: number;
+  /** Induk tanpa anak tetap tampil dengan sel kanan "—". */
+  tampilKosong: boolean;
+}
 
 export interface SetelanRenaksiCetak {
   tahun:    number;
@@ -28,6 +41,7 @@ export interface SetelanRenaksiCetak {
   multiTahun?: number;
   mode:     ModeRenaksi;
   levels:   Record<RaLevel, boolean>;
+  duaLajur: DuaLajurRenaksi;
   showRpjmd: boolean;
   fTujuan:  string[];
   fSasaran: string[];
@@ -66,12 +80,13 @@ export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): Setelan
     (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string' && !!x.trim())
       .slice(0, 100).map(x => x.slice(0, 255));
   const tahun = angkaDalam(o.tahun, 2000, 2100, tahunDokumen);
-  const multi = typeof o.multiTahun === 'number' && Number.isFinite(o.multiTahun)
+  const mode: ModeRenaksi = o.mode === 'flat' ? 'flat' : o.mode === 'gabung' ? 'gabung' : o.mode === 'dua-lajur' ? 'dua-lajur' : 'hirarki';
+  const multi = mode === 'dua-lajur' ? 0 : typeof o.multiTahun === 'number' && Number.isFinite(o.multiTahun)
     ? Math.min(3, Math.max(0, Math.floor(o.multiTahun))) : 0;
   const mentah = (Array.isArray(o.tahunList) ? o.tahunList : [])
     .map(Number).filter(y => Number.isInteger(y) && y >= 2000 && y <= 2100);
   let tahunList: number[];
-  if (o.multiTahun === 0) {
+  if (mode === 'dua-lajur' || o.multiTahun === 0) {
     tahunList = [tahun];
   } else if (multi >= 2) {
     tahunList = tahunListDari(tahun, multi);
@@ -81,12 +96,25 @@ export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): Setelan
   } else {
     tahunList = [tahun];
   }
+  const dl = (o.duaLajur && typeof o.duaLajur === 'object' ? o.duaLajur : {}) as Record<string, unknown>;
+  const kananSah = new Set<LevelKananDuaLajur>(['program', 'kegiatan', 'sub-kegiatan']);
+  const kanan = [...new Set((Array.isArray(dl.kanan) ? dl.kanan : ['program', 'kegiatan', 'sub-kegiatan'])
+    .filter((x): x is LevelKananDuaLajur => typeof x === 'string' && kananSah.has(x as LevelKananDuaLajur)))]
+    .sort((a, b) => KEDALAMAN[a] - KEDALAMAN[b]);
+  const batasKolom = typeof dl.batasKolom === 'number' && Number.isFinite(dl.batasKolom)
+    ? Math.max(0, Math.min(12, Math.floor(dl.batasKolom))) : 4;
   return {
     tahun,
     tahunList,
     ...(multi >= 2 ? { multiTahun: multi } : {}),
-    mode:     o.mode === 'flat' ? 'flat' : o.mode === 'gabung' ? 'gabung' : 'hirarki',
+    mode,
     levels,
+    duaLajur: {
+      kiri: dl.kiri === 'tujuan' ? 'tujuan' : 'sasaran',
+      kanan: kanan.length ? kanan : ['program', 'kegiatan', 'sub-kegiatan'],
+      batasKolom,
+      tampilKosong: dl.tampilKosong !== false,
+    },
     showRpjmd: o.showRpjmd !== false,
     fTujuan:  daftar(o.fTujuan),
     fSasaran: daftar(o.fSasaran),
@@ -113,7 +141,8 @@ export function kolomRenaksi(setelan?: Record<string, unknown> | SetelanRenaksiC
     jenis: (c.money ? 'rp' : c.persen ? 'persen' : ANGKA.has(c.key) ? 'angka' : 'teks') as JenisKolomSumber,
     grup: c.money ? 'Anggaran' : GRUP_TARGET.has(c.key) ? 'Target (Data Entry)' : GRUP_REALISASI.has(c.key) ? 'Realisasi' : 'Identitas',
   }));
-  const s = (setelan ?? {}) as { tahunList?: unknown; multiTahun?: unknown; tahun?: unknown };
+  const s = (setelan ?? {}) as { tahunList?: unknown; multiTahun?: unknown; tahun?: unknown; mode?: unknown };
+  if (s.mode === 'dua-lajur') return dasar;
   let daftar = Array.isArray(s.tahunList)
     ? s.tahunList.map(Number).filter(y => Number.isInteger(y) && y >= 2000 && y <= 2100).slice(0, 3) : [];
   if (s.multiTahun === 0) daftar = [];
@@ -164,7 +193,8 @@ export function rapatkanProgram(hier: HierarchyRow[]): HierarchyRow[] {
 }
 
 export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson): Promise<HasilTarik & { fokus: PilihanFokus }> {
-  const tahunList = s.tahunList?.length ? s.tahunList : [s.tahun];
+  const dua = s.mode === 'dua-lajur';
+  const tahunList = dua ? [s.tahun] : (s.tahunList?.length ? s.tahunList : [s.tahun]);
   const jawabanPerTahun = await Promise.all(tahunList.map(async tahun => {
     const jawaban = await Promise.all(ALL_LEVELS.map(l => ambil(`/api/rencana-aksi?tahun=${tahun}&level=${l}`)));
     const gagal = jawaban.find(d => !d.ok);
@@ -176,12 +206,15 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
   }));
   const rowsTahun = new Map<number, RaRow[]>(jawabanPerTahun);
   const semua = rowsTahun.get(s.tahun) ?? rowsTahun.get(tahunList[0]) ?? [];
-  const multiTahun = tahunList.length > 1;
+  const multiTahun = !dua && tahunList.length > 1;
 
+  const semuaLevel = Object.fromEntries(ALL_LEVELS.map(l => [l, true])) as Record<RaLevel, boolean>;
   const filter: CetakFilter = {
     ...DEFAULT_CETAK_FILTER, ...FILTER_KOLOM,
     // Cetak Renaksi hanya kenal pohon/daftar — "gabung" adalah pohon yang dirapikan sesudahnya.
-    mode: s.mode === 'flat' ? 'flat' : 'hirarki', levels: s.levels, showRpjmd: s.showRpjmd,
+    mode: s.mode === 'flat' ? 'flat' : 'hirarki',
+    // Dua lajur membaca seluruh pohon; baris kiri/kanan dipilih sesudah pohon disusun.
+    levels: dua ? semuaLevel : s.levels, showRpjmd: s.showRpjmd,
     fTujuan: s.fTujuan, fSasaran: s.fSasaran, fProgram: s.fProgram,
     fKegiatan: s.fKegiatan, fSubKegiatan: s.fSubKegiatan,
   };
@@ -260,9 +293,11 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
   }
 
   const dipilih = ALL_LEVELS.filter(l => s.levels[l]);
-  const bentuk = s.mode === 'flat' ? 'daftar' : s.mode === 'gabung' ? 'pohon, program digabung' : 'pohon';
-  const levelTampil = `${bentuk} ${dipilih.length === ALL_LEVELS.length
-    ? 'semua level' : dipilih.map(l => LABEL_LEVEL[l]).join(', ')}`;
+  const bentuk = s.mode === 'flat' ? 'daftar' : s.mode === 'gabung' ? 'pohon, program digabung' : dua ? 'dua lajur' : 'pohon';
+  const levelTampil = dua
+    ? `${bentuk} ${LABEL_LEVEL[s.duaLajur.kiri]}–${s.duaLajur.kanan.map(l => LABEL_LEVEL[l]).join('/')}`
+    : `${bentuk} ${dipilih.length === ALL_LEVELS.length
+      ? 'semua level' : dipilih.map(l => LABEL_LEVEL[l]).join(', ')}`;
   const fokus = [...s.fSubKegiatan, ...s.fKegiatan, ...s.fProgram, ...s.fSasaran, ...s.fTujuan].join(', ');
   const nama = (lvl: RaLevel) => [...new Set(semua.filter(r => r.level === lvl).map(r => r.program))].sort((a, b) => a.localeCompare(b));
   const namaIsi = (lvl: RaLevel, ambil: (r: RaRow) => string | null | undefined) =>
@@ -271,24 +306,44 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
     const v = c.value(h, r);
     return c.realisasi && v == null ? KOSONG : v;
   };
+  const barisSatuTahun = (h: ReturnType<typeof buildCetakRows>[number], sel: Record<string, string | number | null>): BarisSumber => ({
+    kunci: `ra:${h.source.id}`,
+    label: h.source.indikator,
+    indent: s.mode === 'flat' ? 0 : KEDALAMAN[h.source.level],
+    jejak: jejakDi(h.source),
+    programCocok: programDi(h.source),
+    cocokPath: h.source.level === 'program' ? [h.source.program]
+      : h.source.level === 'kegiatan' ? [h.source.program, h.source.kegiatan ?? '']
+      : h.source.level === 'sub-kegiatan' ? [h.source.program, h.source.kegiatan ?? '', h.source.sub_kegiatan ?? '']
+      : undefined,
+    sel,
+  });
+  const selDasarDi = (h: ReturnType<typeof buildCetakRows>[number]) =>
+    Object.fromEntries(spekKolom.map(c => [c.key, isiSel(h, rollup, c)]));
+  const susunDuaLajur = (): BarisSumber[] => {
+    const kedalamanKiri = KEDALAMAN[s.duaLajur.kiri];
+    const kanan = new Set<string>(s.duaLajur.kanan);
+    const baris: BarisSumber[] = [];
+    let induk: BarisSumber | null = null;
+    for (const h of hier) {
+      const level = h.source.level;
+      const dalam = KEDALAMAN[level];
+      if (level === s.duaLajur.kiri) {
+        induk = { ...barisSatuTahun(h, selDasarDi(h)), anak: [] };
+        baris.push(induk);
+      } else if (dalam < kedalamanKiri) {
+        induk = null;
+      } else if (induk && kanan.has(level)) {
+        induk.anak!.push(barisSatuTahun(h, selDasarDi(h)));
+      }
+    }
+    return baris;
+  };
   return {
     kolom: kolomRenaksi(s),
-    baris: hier.map(h => {
-      const selDasar = Object.fromEntries(spekKolom.map(c => [c.key, isiSel(h, rollup, c)]));
-      if (!multiTahun) {
-        return {
-          kunci: `ra:${h.source.id}`,
-          label: h.source.indikator,
-          indent: s.mode === 'flat' ? 0 : KEDALAMAN[h.source.level],
-          jejak: jejakDi(h.source),
-          programCocok: programDi(h.source),
-          cocokPath: h.source.level === 'program' ? [h.source.program]
-            : h.source.level === 'kegiatan' ? [h.source.program, h.source.kegiatan ?? '']
-            : h.source.level === 'sub-kegiatan' ? [h.source.program, h.source.kegiatan ?? '', h.source.sub_kegiatan ?? '']
-            : undefined,
-          sel: selDasar,
-        };
-      }
+    baris: dua ? susunDuaLajur() : hier.map(h => {
+      const selDasar = selDasarDi(h);
+      if (!multiTahun) return barisSatuTahun(h, selDasar);
       const sel: Record<string, string | number | null> = {};
       for (const c of spekKolom) if (KOLOM_IDENTITAS.has(c.key)) sel[c.key] = selDasar[c.key];
       tahunList.forEach((tahun, idx) => {
@@ -303,18 +358,7 @@ export async function tarikRenaksiCetak(s: SetelanRenaksiCetak, ambil: AmbilJson
           sel[`y${idx}:${c.key}`] = c.realisasi && v == null ? KOSONG : v;
         }
       });
-      return {
-        kunci: `ra:${h.source.id}`,
-        label: h.source.indikator,
-        indent: s.mode === 'flat' ? 0 : KEDALAMAN[h.source.level],
-        jejak: jejakDi(h.source),
-        programCocok: programDi(h.source),
-        cocokPath: h.source.level === 'program' ? [h.source.program]
-          : h.source.level === 'kegiatan' ? [h.source.program, h.source.kegiatan ?? '']
-          : h.source.level === 'sub-kegiatan' ? [h.source.program, h.source.kegiatan ?? '', h.source.sub_kegiatan ?? '']
-          : undefined,
-        sel,
-      };
+      return barisSatuTahun(h, sel);
     }),
     catatan,
     ringkas: `Renaksi · Cetak ${s.tahun}${multiTahun ? ` (tahun ${tahunList.join(', ')})` : ''} · ${levelTampil}${fokus ? ` · fokus "${fokus}"` : ''}`,

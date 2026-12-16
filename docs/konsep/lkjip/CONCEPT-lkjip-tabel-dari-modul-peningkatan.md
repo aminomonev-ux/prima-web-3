@@ -31,7 +31,7 @@ Lanjutan `CONCEPT-lkjip-tabel-dari-modul.md` (§ salin/tempel dari modul) dan
 | 18 Perbandingan Instansi Sejenis | Sasaran · Indikator · 3 instansi × (Target · Realisasi · Capaian) | Data luar — manual | Templat manual ber-Isian tangan |
 | 19 Analisis Penyebab | No · Tujuan/Sasaran · Indikator · Target · Realisasi · % Capaian · Kategori · Analisis · Solusi | Renaksi + 3 **Isian tangan** | Templat baru; cek bungkus teks panjang di Word |
 | 20 Efisiensi Sumber Daya | No · Tujuan/Sasaran · Indikator (Target · Realisasi · % Capaian) · Anggaran (Rp) · Realisasi (Rp) · % Capaian · Tingkat Efisiensi | Renaksi + sumber kedua E-Anggaran Rekap; Tingkat Efisiensi = kolom rumus | **Hampir jadi** (§3); perlu aturan indikator semua level |
-| 21 Program/Kegiatan Menunjang | Kiri: Tujuan/Sasaran · Indikator · % Capaian. Kanan: Program/Kegiatan · Indikator Kinerja · % Capaian · Menunjang/Tidak Menunjang | Kiri & kanan dari Renaksi (induk–anak, sampai Sub Kegiatan); Menunjang = Isian tangan | **Mode baru "dua lajur induk–anak"** (§4) |
+| 21 Program/Kegiatan Menunjang | Kiri: Tujuan/Sasaran · Indikator · % Capaian. Kanan: Program/Kegiatan · Indikator Kinerja · % Capaian · Menunjang/Tidak Menunjang | Kiri & kanan dari Renaksi (induk–anak, sampai Sub Kegiatan); Menunjang = Isian tangan | **Selesai — mode "dua lajur induk–anak"** (§4) |
 | 22–24 Program & Kegiatan dengan Anggaran | No · Program/Kegiatan · Anggaran (Rp) · Realisasi (Rp) · % Capaian | E-Anggaran Rekap (kedalaman Kegiatan/Subkegiatan) atau BLUD Realisasi | Sudah ada; tambah templat kedalaman kegiatan/BLUD |
 | 25–28 Belanja per Jenis | No · Jenis Belanja · Anggaran · Realisasi · % | BLUD Realisasi / E-Anggaran Rekap | Sudah ada; tambah templat |
 | 29 Kinerja Pendapatan per Bulan | Bulan · Target · Realisasi · % | E-Anggaran Laporan tampilan `bulanan` | Sumber sudah ada; tambah templat |
@@ -276,46 +276,41 @@ diam-diam pindah. Semua jalur tulis lama (Init, import Master, edit massal, pind
 3. Apakah perlu peringatan bila pagu Renaksi per indikator ≠ pagu E-Anggaran bertanda indikator
    yang sama?
 
-## 11. Tampilkan sebagian anak, jumlah induk tetap utuh
+## 11. Tampilkan sebagian anak: induk dihitung dari anak yang tampil
 
-Permintaan pemilik (2026-12-15): program aslinya punya **2 kegiatan**, tetapi di tabel ingin
-**salah satunya saja** yang tampil. Anggaran/Realisasi/% pada baris program **harus tetap jumlah
-dari kedua kegiatan** (contoh gambar: PROGRAM PENUNJANG URUSAN PEMERINTAHAN DAERAH PROVINSI = Rp
-136.272.272.000 · Rp 114.985.508.169 · 84,38% walau hanya Administrasi Keuangan Perangkat Daerah
-= Rp 59.126.735.000 · Rp 58.708.413.457 · 99,29% yang ditampilkan).
+Keputusan pemilik (2026-12-15): bila induk punya **2 anak** dan yang tampil hanya **satu**, induk
+dihitung dari **satu anak itu** — nominal induk harus sama dengan anak yang tampil. Aturan lama yang
+menahan jumlah induk dari seluruh anak (termasuk yang tidak tampil) dibatalkan.
 
 ### 11.1 Aturan
 
-- **Pilihan baris TAMPIL dan lingkup HITUNG dipisah.** Menyembunyikan/menyaring baris hanya
-  mengubah baris yang tampil; angka induk (program/sasaran/kegiatan) selalu dihitung dari
-  **SELURUH anaknya** pada tahun itu, termasuk anak yang disembunyikan atau tidak dicentang.
-- Menyembunyikan satu kegiatan tidak mengurangi angka program; baris program tetap tampil walau
-  semua kegiatan di bawahnya disembunyikan (kalau programnya juga mau hilang, sembunyikan
-  programnya sendiri).
-- Baris anak yang tidak ditampilkan tidak ikut dijumlah dua kali dan tidak mengubah % induk: %
-  induk tetap diturunkan dari jumlah mentah seluruh anak (pola `nilaiKedua`/`hitungAngka`, L89).
-- Berlaku sama di semua sumber dan templat: E-Anggaran Rekap, Renaksi Cetak, Tabel 20 (sasaran =
-  jumlah semua program di bawahnya), Tabel 21 dua lajur (pilih 1 kegiatan dari 2 → baris kiri dan
-  % induk tetap dari keduanya; lihat §4), dan Tabel 22–24 (program/kegiatan dengan anggaran).
+- **Pilihan/fokus membatasi baris TAMPIL sekaligus lingkup HITUNG.** Angka induk
+  (program/kegiatan/sasaran/tujuan/grand total) = jumlah anak yang lolos saringan.
+- Saringan yang lebih dalam dari kedalaman tampil tetap memotong hitungan: mis. Kedalaman Program +
+  fokus Kegiatan 1 → baris Program 1 memakai angka Kegiatan 1 saja, bukan total semua kegiatan.
+- Saringan di tingkat program memilih seluruh cabang program itu; semua kegiatan di bawah program
+  terpilih tetap ikut dihitung.
+- Sumber kedua Tabel 20 memakai baris hasil yang sudah tersaring; tidak ada baris penuh tersembunyi
+  yang diselipkan ke pencocokan. Tabel 21 dua lajur ikut aturan yang sama untuk baris anak yang
+  dipilih.
+- Berlaku sama di semua sumber dan templat: E-Anggaran Rekap, Renaksi Cetak (layar, PDF, Excel,
+  LKJIP), Tabel 20, Tabel 21 dua lajur, dan Tabel 22–24.
+- Menyembunyikan baris lewat `sembunyi` (klik kanan → Sembunyikan baris) tetap hanya menyembunyikan
+  tampilan di tabel tertaut; angka induk dihitung ulang lewat saringan/fokus setelan sumber.
 
-### 11.2 Yang perlu diubah
+### 11.2 Pelaksanaan
 
-- **Renaksi Cetak**: `cetakRollupBase(allRows, f)` sekarang memakai `applyFocus(allRows, f)` — fokus
-  memotong baris tampil sekaligus dasar rollup, jadi memilih satu kegiatan membuat anggaran
-  program hanya kegiatan itu. Perbaiki: `buildCetakRows` memakai `applyFocus` untuk **baris tampil**;
-  rollup memakai **semua baris tahun itu** (tanpa fokus baris), atau hanya disaring level anggaran
-  yang dipilih pemilik bila nanti ada opsi "fokus anggaran".
-- **E-Anggaran Rekap**: `hitungRekap` sudah menjumlah semua data; penyaring entitas (program /
-  kegiatan / sub kegiatan, centang semua/beberapa/satu — sama seperti fokus Renaksi §4/§6) hanya
-  diterapkan pada **daftar baris hasil** sesudah rekap dihitung, bukan pada bahan sebelum dihitung.
-  `muatBahanRekap`/`hitungRekap` tidak boleh menerima daftar saring sebagai pengurang total.
-- **Tabel tertaut**: `sembunyi` (klik kanan → Sembunyikan baris) sudah hanya menyembunyikan baris
-  tanpa mengubah angka sumber. Yang perlu dijaga: saringan setelan sumber (fokus/centang) juga hanya
-  memengaruhi baris; dan `Perbarui`/`Periksa` membandingkan angka induk dari dasar penuh yang sama.
-- **Pilihan "jumlahkan hanya baris yang tampil"** (opsional, mati secara bawaan): kalau suatu saat
-  memang ingin angka induk = jumlah baris yang tampil, sediakan sakelar terpisah yang dinyatakan di
-  modal (`Hitung hanya baris yang tampil`) — jangan dijadikan perilaku tersembunyi.
-- Regresi: tambah uji "fokus 1 dari 2 kegiatan → baris program tetap total keduanya, % dari jumlah mentah"; uji `test-renaksi-cetak-kolom`/`test-lkjip-tabel-tertaut` disesuaikan bila ada yang mengunci perilaku fokus lama.
+- **Renaksi Cetak**: `cetakRollupBase(allRows, f)` memakai `applyFocus(allRows, f)` sehingga rollup
+  mengikuti baris fokus; `buildCetakRows`, `dokGabungan`, dan `tarikRenaksiCetak` memakai sumber yang
+  sama. Memilih satu kegiatan membuat anggaran program = kegiatan itu.
+- **E-Anggaran Rekap**: `saringItemRekap` memilih item SSK (tingkat terdalam menang: sub > kegiatan >
+  program); `tarikKinerjaRekap` menyaring baris realisasi ke canonical_id terpilih lalu menjalankan
+  `hitungRekap` pada bahan tersaring. Daftar pilihan (`pilihan`) tetap dari bahan penuh. `semuaBaris`
+  dihapus.
+- **Tabel tertaut**: `bangunBadan` mencocokkan sumber kedua memakai `hasil.baris` (baris tampil) saja,
+  jadi induk Tujuan/Sasaran di Tabel 20 = jumlah program yang tampil di sumber kedua.
+- Regresi: `test-lkjip-tabel-tertaut` H13–H20, `test-lkjip-tahap123` B6 & E17–E19, `test-renaksi-cetak-kolom`
+  M1–M7.
 
 ## 12. Status pelaksanaan (2026-12-15)
 
@@ -323,5 +318,6 @@ dari kedua kegiatan** (contoh gambar: PROGRAM PENUNJANG URUSAN PEMERINTAHAN DAER
 - **Tahap 2 selesai**: `timpaan` dan `gayaBaris` ada di `Tautan` dan `TautanSchema`; `bangunBadan` menerapkannya sesudah nilai sumber; `nilaiPerbarui` mempertahankannya, membuang yang yatim, dan menghitung `disunting`; editor membuka isi sel sumber/sumber2 (nomor, nomor bertingkat, rumus tetap terkunci), format/desimal masuk timpaan, tebal & latar baris lewat `gayaBaris`, menu "Kembalikan ke angka sumber"; modal memetakan timpaan saat kolom digeser/dihapus.
 - **Tahap 3 selesai**: `nomorTingkat` memakai jalur entitas (`jejak` Tujuan/Sasaran/Program/Kegiatan/Sub Kegiatan di `BarisSumber`), jadi templat flat tetap menghasilkan `1, 1.1, 2, 2.1`; baris flat Renaksi dikelompokkan mengikuti pohon (anak di bawah induknya). Setelan Sumber Renaksi punya pilihan jumlah tahun 1/2/3 (`multiTahun`), kolom ber-prefix `y<n>:`, `Tabel 16` membangun ulang kolom & kepala kelompok mengikuti pilihan tahun (2 tahun = 8 kolom, 3 tahun = 11 kolom) lewat `kolomUntuk`/`kelompokUntuk`; header Word berulang sudah ada di `docgen.ts`. Tabel 18 tetap manual (templat tertaut selalu punya sumber; tabel manual dibuat lewat tabel biasa). Uji layar Tabel 16 (2 & 3 tahun) dan Tabel 20 (nomor 1/1.1/2/2.1/2.2) dilakukan di peramban.
 - **Keputusan yang diambil agen** (menunggu pemilik bila ingin lain): nomor bertingkat otomatis dipakai templat (bukan manual); suntingan sel diingat (`timpaan`) dan user tetap bisa mengembalikannya; tahun multi dipilih sebagai jendela 2 atau 3 tahun berurutan (termasuk tahun dokumen) alih-alih pilihan bebas per tahun.
-- **Belum (Tahap 4–5)**: mode dua lajur induk–anak Tabel 21 dan penanda indikator E-Anggaran.
-- Regresi Tahap 1–3: `npx tsx scripts/test-lkjip-tahap123.mts`.
+- **Tahap 4 selesai**: mode `dua-lajur` pada sumber Renaksi Cetak (baris kiri Tujuan/Sasaran dengan `anak` Program/Kegiatan/Sub Kegiatan; fokus `fProgram`/`fKegiatan`/`fSubKegiatan` menyaring anak sekaligus memangkas sasaran/indikator leluhur yang tidak menaungi baris terpilih, dan angka rollup mengikuti anak yang dipilih — §11). Setelan `duaLajur` (`kiri`, `kanan`, `batasKolom`, `tampilKosong`) disimpan di `Tautan.setelan` lewat `setelanRenaksiCetak`; mode ini mengabaikan multi-tahun. `bangunBadan` mengulang baris kanan, menggabungkan sel kiri dengan `rowSpan`/`h` (baris tangan di antara anak ikut dihitung saat Perbarui, baris tangan sesudah anak terakhir tetap di luar gabungan), mengisi "—" untuk induk tanpa anak, dan menempelkan isian tangan/timpaan/gaya pada kunci anak. Templat `tabel-21-program-kegiatan-menunjang` (8 kolom, 4 kiri + 4 kanan + Menunjang/Tidak Menunjang) dan kontrol setelan di modal Tautan ditambahkan; sembunyikan/sisip baris tangan ikut merapikan `rowSpan` kiri. Uji layar peramban Tabel 20/21 (fokus kegiatan, isian Menunjang, sembunyi/sisip baris, Perbarui) dilakukan 2026-12-15.
+- **Belum (Tahap 5)**: penanda indikator E-Anggaran.
+- Regresi Tahap 1–4: `npx tsx scripts/test-lkjip-tahap123.mts`.

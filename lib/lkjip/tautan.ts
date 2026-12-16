@@ -51,6 +51,8 @@ export interface BarisSumber {
   cocokPath?: string[];
   /** Jalur Tujuan→Sasaran→Program→Kegiatan→Sub Kegiatan untuk nomor bertingkat, termasuk saat mode flat. */
   jejak?: string[];
+  /** Mode dua lajur: baris kanan (anak) di bawah baris induk ini; `undefined` = sumber biasa. */
+  anak?: BarisSumber[];
 }
 export interface HasilTarik {
   kolom:   KolomSumber[];
@@ -405,9 +407,10 @@ function hitungRumusBaris(baris: TabelCell[], kolom: KolomTaut[]): void {
  * berbeda tidak tergabung. Dihitung ulang tiap Perbarui, jadi tidak bisa salah tempat seperti
  * gabungan manual "baris 1 s/d 3".
  */
-function gabungOtomatis(rows: TabelCell[][], kolom: KolomTaut[]): void {
+function gabungOtomatis(rows: TabelCell[][], kolom: KolomTaut[], mulai = 0): void {
   let segmen: [number, number][] = rows.length ? [[0, rows.length]] : [];
   kolom.forEach((k, c) => {
+    if (c < mulai) return;
     // Isian tangan tidak digabung: sel yang tertutup gabungan akan kehilangan ketikannya.
     if (!k.gabungSama || k.isi.jenis === 'tangan') return;
     const baru: [number, number][] = [];
@@ -440,6 +443,8 @@ export interface HasilBadan {
 }
 
 type BarisBadan = { jenis: 'sumber'; b: BarisSumber } | { jenis: 'tangan'; t: BarisTangan };
+type BarisDua = { jenis: 'dua'; kiri: BarisSumber; kanan: BarisSumber | null; ke: number; jumlah: number };
+type BarisTampil = BarisBadan | BarisDua;
 
 /**
  * Urutan badan: baris tangan berjangkar `null` paling atas, lalu tiap baris sumber diikuti baris
@@ -459,6 +464,91 @@ function urutanBadan(hasil: HasilTarik, sembunyi: Set<string>, tangan: readonly 
   const yatim = tangan.filter(t => t.setelah !== null && !ada.has(t.setelah));
   urut.push(...yatim.map(t => ({ jenis: 'tangan' as const, t })));
   return { urut, pindah: yatim.map(t => t.id) };
+}
+
+interface KonfigurasiDuaLajur { batasKolom: number; tampilKosong: boolean }
+
+function bacaKonfigurasiDuaLajur(setelan: Record<string, unknown> | undefined, ncol: number): KonfigurasiDuaLajur {
+  const mentah = setelan?.duaLajur;
+  const o = (mentah && typeof mentah === 'object' ? mentah : {}) as Record<string, unknown>;
+  const batas = typeof o.batasKolom === 'number' && Number.isFinite(o.batasKolom)
+    ? Math.max(0, Math.min(ncol, Math.floor(o.batasKolom))) : Math.min(4, ncol);
+  return { batasKolom: batas, tampilKosong: o.tampilKosong !== false };
+}
+
+/** Dua lajur: tiap baris kiri diulang sebanyak anaknya; baris tangan tetap menempel pada kunci anak. */
+function urutanBadanDua(
+  hasil: HasilTarik, sembunyi: Set<string>, tangan: readonly BarisTangan[], tampilKosong: boolean,
+): { urut: BarisTampil[]; pindah: string[] } {
+  const perJangkar = new Map<string | null, BarisTangan[]>();
+  for (const t of tangan) perJangkar.set(t.setelah, [...(perJangkar.get(t.setelah) ?? []), t]);
+  const ikut = (k: string | null) => (perJangkar.get(k) ?? []).map(t => ({ jenis: 'tangan' as const, t }));
+  const urut: BarisTampil[] = [...ikut(null)];
+  const ada = new Set<string>();
+  for (const b of hasil.baris) {
+    ada.add(b.kunci);
+    for (const a of b.anak ?? []) ada.add(a.kunci);
+  }
+  for (const b of hasil.baris) {
+    const anak = b.anak ?? [];
+    const tampak = anak.filter(a => !sembunyi.has(a.kunci));
+    if (!sembunyi.has(b.kunci)) {
+      if (tampak.length) {
+        // Baris tangan di antara anak ikut dihitung di blok kiri; yang menempel sesudah anak
+        // terakhir tetap di luar gabungan. Tanpa ini rowSpan kurang dan anak terakhir lepas saat Perbarui.
+        const ikutAnak = tampak.map(a => ikut(a.kunci));
+        const jumlah = ikutAnak.reduce((n, t, i) => n + 1 + (i < ikutAnak.length - 1 ? t.length : 0), 0);
+        tampak.forEach((a, i) => {
+          urut.push({ jenis: 'dua', kiri: b, kanan: a, ke: i, jumlah });
+          urut.push(...ikutAnak[i]);
+        });
+      } else if (tampilKosong) {
+        urut.push({ jenis: 'dua', kiri: b, kanan: null, ke: 0, jumlah: 1 });
+      }
+    }
+    for (const a of anak) if (sembunyi.has(a.kunci)) urut.push(...ikut(a.kunci));
+    urut.push(...ikut(b.kunci));
+  }
+  const yatim = tangan.filter(t => t.setelah !== null && !ada.has(t.setelah));
+  urut.push(...yatim.map(t => ({ jenis: 'tangan' as const, t })));
+  return { urut, pindah: yatim.map(t => t.id) };
+}
+
+function petaNomorTingkat(
+  daftar: readonly (BarisSumber | null)[], jejakBaris: (b: BarisSumber) => string[],
+): Map<number, string> {
+  const keluar = new Map<number, string>();
+  if (daftar.some(b => b && jejakBaris(b).length > 0)) {
+    const nomorJalur = new Map<string, string>();
+    const hitungJalur = new Map<string, number>();
+    daftar.forEach((b, urut) => {
+      if (!b) { keluar.set(urut, ''); return; }
+      const jalur = jejakBaris(b);
+      if (!jalur.length) { keluar.set(urut, ''); return; }
+      const kunciJalur = JSON.stringify(jalur);
+      let nomor = nomorJalur.get(kunciJalur);
+      if (!nomor) {
+        const kunciInduk = JSON.stringify(jalur.slice(0, -1));
+        const n = (hitungJalur.get(kunciInduk) ?? 0) + 1;
+        hitungJalur.set(kunciInduk, n);
+        const nomorInduk = jalur.length > 1 ? nomorJalur.get(kunciInduk) ?? '' : '';
+        nomor = nomorInduk ? `${nomorInduk}.${n}` : String(n);
+        nomorJalur.set(kunciJalur, nomor);
+      }
+      keluar.set(urut, nomor);
+    });
+  } else {
+    const penghitung: number[] = [];
+    daftar.forEach((b, urut) => {
+      if (!b) { keluar.set(urut, ''); return; }
+      const d = Math.max(0, b.indent ?? 0);
+      penghitung.length = Math.max(penghitung.length, d + 1);
+      penghitung[d] = (penghitung[d] ?? 0) + 1;
+      for (let i = d + 1; i < penghitung.length; i++) penghitung[i] = 0;
+      keluar.set(urut, penghitung.slice(0, d + 1).join('.'));
+    });
+  }
+  return keluar;
 }
 
 /**
@@ -503,7 +593,7 @@ function kunciEntitasIndikator(b: BarisSumber): string | null {
 
 export function bangunBadan(
   hasil: HasilTarik,
-  resep: Pick<Tautan, 'kolom' | 'sembunyi' | 'tebalInduk' | 'barisTangan' | 'timpaan' | 'gayaBaris'>,
+  resep: Pick<Tautan, 'kolom' | 'sembunyi' | 'tebalInduk' | 'barisTangan' | 'timpaan' | 'gayaBaris'> & { setelan?: Record<string, unknown> },
   kedua?: TarikanKedua | null,
 ): HasilBadan {
   const ncol = resep.kolom.length;
@@ -519,6 +609,8 @@ export function bangunBadan(
     if (d) d.push(b); else peta.set(k, [b]);
   };
   let tumpuk: string[] = [];
+  // Cocokkan hanya baris yang tampil: saringan sumber kedua memotong baris sekaligus angka induknya,
+  // jadi jumlah Tujuan/Sasaran sama dengan anak yang tampil (§11).
   for (const b of kedua?.hasil.baris ?? []) {
     const k = kunciCocokBaris(b, kedua!.cocok, 'kunci2');
     if (k) dorong(peta2, k, b);
@@ -556,7 +648,11 @@ export function bangunBadan(
     return satu ? [satu[0]] : [];
   };
   const sembunyi = new Set(resep.sembunyi);
-  const { urut: tampil, pindah } = urutanBadan(hasil, sembunyi, resep.barisTangan ?? []);
+  const adaDua = hasil.baris.some(b => b.anak !== undefined);
+  const dua = adaDua ? bacaKonfigurasiDuaLajur(resep.setelan, ncol) : null;
+  const { urut: tampil, pindah }: { urut: BarisTampil[]; pindah: string[] } = dua
+    ? urutanBadanDua(hasil, sembunyi, resep.barisTangan ?? [], dua.tampilKosong)
+    : urutanBadan(hasil, sembunyi, resep.barisTangan ?? []);
   const kolomHilang: number[] = [];
   const galatRumus: HasilBadan['galatRumus'] = [];
   resep.kolom.forEach((k, i) => {
@@ -567,7 +663,8 @@ export function bangunBadan(
       if ('galat' in p) galatRumus.push({ kolom: i, pesan: p.galat });
     }
   });
-  const kunciBaris = tampil.map(x => (x.jenis === 'tangan' ? kunciBarisTangan(x.t.id) : x.b.kunci));
+  const kunciBaris = tampil.map(x => (x.jenis === 'tangan' ? kunciBarisTangan(x.t.id)
+    : x.jenis === 'dua' ? (x.kanan?.kunci ?? x.kiri.kunci) : x.b.kunci));
   const nomorSumber = resep.kolom.map(k => (k.isi.jenis === 'sumber' && kolomNomorUrutSumber(k.isi.kunci)));
   // Program berindikator banyak: rupiah E-Anggaran menempel ke indikator yang memang beranggaran di
   // sumber utama (anggaran per indikator Renaksi); saudaranya ditulis "—" supaya satu pagu program
@@ -578,14 +675,28 @@ export function bangunBadan(
     const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
     return Number.isFinite(n) && n > 0;
   };
-  if (kedua && hasil.kolom.some(k => k.kunci === 'anggaran')) {
-    const perEntitas = new Map<string, BarisSumber[]>();
+  const barisSumberTampil = (): BarisSumber[] => {
+    const peta = new Map<string, BarisSumber>();
     for (const x of tampil) {
-      if (x.jenis !== 'sumber') continue;
-      const kunci = kunciEntitasIndikator(x.b);
+      if (x.jenis === 'sumber') peta.set(x.b.kunci, x.b);
+      else if (x.jenis === 'dua') {
+        peta.set(x.kiri.kunci, x.kiri);
+        if (x.kanan) peta.set(x.kanan.kunci, x.kanan);
+      }
+    }
+    return [...peta.values()];
+  };
+  // Hanya bermakna bila baris yang TAMPIL memang punya anggaran sendiri: tabel Tujuan/Sasaran (Tabel 20)
+  // memakai kolom anggaran katalog tanpa nilainya, jadi aturan ini tak boleh menyembunyikan angka E-Anggaran.
+  const barisSumber = barisSumberTampil();
+  const adaAnggaranUtama = barisSumber.some(beranggaranSendiri);
+  if (kedua && adaAnggaranUtama) {
+    const perEntitas = new Map<string, BarisSumber[]>();
+    for (const b of barisSumber) {
+      const kunci = kunciEntitasIndikator(b);
       if (!kunci) continue;
       const d = perEntitas.get(kunci);
-      if (d) d.push(x.b); else perEntitas.set(kunci, [x.b]);
+      if (d) d.push(b); else perEntitas.set(kunci, [b]);
     }
     for (const isi of perEntitas.values()) {
       const pemilik = isi.filter(beranggaranSendiri);
@@ -601,7 +712,6 @@ export function bangunBadan(
   const timpaan = resep.timpaan ?? {};
   const gayaBaris = resep.gayaBaris ?? {};
   let nomorBerjalan = 0;
-  const hitungNomorTingkat = new Map<number, string>();
   const jejakBaris = (b: BarisSumber): string[] => {
     if (b.jejak?.length) return b.jejak;
     const hasil: string[] = [];
@@ -611,37 +721,57 @@ export function bangunBadan(
     }
     return hasil;
   };
-  if (tampil.some(x => x.jenis === 'sumber' && jejakBaris(x.b).length > 0)) {
-    const nomorJalur = new Map<string, string>();
-    const hitungJalur = new Map<string, number>();
-    tampil.forEach((x, urut) => {
-      if (x.jenis === 'tangan') { hitungNomorTingkat.set(urut, ''); return; }
-      const jalur = jejakBaris(x.b);
-      if (!jalur.length) { hitungNomorTingkat.set(urut, ''); return; }
-      const kunciJalur = JSON.stringify(jalur);
-      let nomor = nomorJalur.get(kunciJalur);
-      if (!nomor) {
-        const kunciInduk = JSON.stringify(jalur.slice(0, -1));
-        const n = (hitungJalur.get(kunciInduk) ?? 0) + 1;
-        hitungJalur.set(kunciInduk, n);
-        const nomorInduk = jalur.length > 1 ? nomorJalur.get(kunciInduk) ?? '' : '';
-        nomor = nomorInduk ? `${nomorInduk}.${n}` : String(n);
-        nomorJalur.set(kunciJalur, nomor);
+  const nomorTingkat = petaNomorTingkat(tampil.map(x => x.jenis === 'sumber' ? x.b : null), jejakBaris);
+  const nomorTingkatKiri = dua
+    ? petaNomorTingkat(tampil.map(x => x.jenis === 'dua' ? x.kiri : x.jenis === 'sumber' ? x.b : null), jejakBaris)
+    : nomorTingkat;
+  const nomorTingkatKanan = dua
+    ? petaNomorTingkat(tampil.map(x => x.jenis === 'dua' ? x.kanan : null), jejakBaris)
+    : nomorTingkat;
+  const isiSelSumber = (b: BarisSumber, k: KolomTaut, c: number, nomorTingkatNilai: string, urut: number): TabelCell => {
+    if (k.isi.jenis === 'nomor') return { v: String(urut + 1) };
+    if (k.isi.jenis === 'nomorTingkat') return { v: nomorTingkatNilai };
+    if (k.isi.jenis === 'rumus') return { v: '' };
+    if (k.isi.jenis === 'tangan') return { v: k.isi.nilai[b.kunci] ?? '' };
+    let sel: TabelCell;
+    if (k.isi.jenis === 'sumber2') {
+      const ks2 = sumber2.get(k.isi.kunci);
+      if (!ks2) sel = { v: KOSONG };
+      else if (tanpaRupiah.has(b.kunci) && ks2.jenis !== 'teks') sel = { v: KOSONG };
+      else {
+        const nilai = nilaiKedua(ks2, cocokUntuk(b));
+        sel = nilai === null ? { v: KOSONG } : selDariNilai(nilai, ks2.jenis, k.format ?? formatBawaan(ks2.jenis), k.desimal);
       }
-      hitungNomorTingkat.set(urut, nomor);
-    });
-  } else {
-    const penghitung: number[] = [];
-    tampil.forEach((x, urut) => {
-      if (x.jenis === 'tangan') { hitungNomorTingkat.set(urut, ''); return; }
-      const d = Math.max(0, x.b.indent ?? 0);
-      penghitung.length = Math.max(penghitung.length, d + 1);
-      penghitung[d] = (penghitung[d] ?? 0) + 1;
-      for (let i = d + 1; i < penghitung.length; i++) penghitung[i] = 0;
-      hitungNomorTingkat.set(urut, penghitung.slice(0, d + 1).join('.'));
-    });
-  }
-  const rows = tampil.map((x, urut) => {
+    } else {
+      const ks = sumber.get(k.isi.kunci);
+      if (!ks) sel = { v: '' };
+      else if (kolomNomorUrutSumber(ks.kunci)) {
+        // Nomor sumber hanya penanda "baris ini bernomor" — angkanya milik urutan baris yang tampil.
+        sel = String(b.sel[ks.kunci] ?? '').trim() === '' ? { v: '' } : { v: String(++nomorBerjalan) };
+      } else {
+        sel = selDariNilai(b.sel[ks.kunci], ks.jenis, k.format ?? formatBawaan(ks.jenis), k.desimal);
+        // Kolom gabungan (Program/Kegiatan): nilai pertama yang terisi yang dipakai, urut sesuai resep.
+        for (const lain of k.isi.kunciLain ?? []) {
+          if (sel.v !== '' && sel.v !== KOSONG) break;
+          const kl = sumber.get(lain);
+          if (!kl) continue;
+          const s2 = selDariNilai(b.sel[kl.kunci], kl.jenis, k.format ?? formatBawaan(kl.jenis), k.desimal);
+          if (s2.v !== '' && s2.v !== KOSONG) sel = s2;
+        }
+        if (k.bertingkat && b.indent && !sel.nf && sel.v) sel.v = INDENT.repeat(b.indent) + sel.v;
+      }
+    }
+    const tp = timpaan[b.kunci]?.[c];
+    if (tp) {
+      sel = { ...sel };
+      if (tp.v !== undefined) sel.v = tp.v;
+      if (tp.nf !== undefined) sel.nf = tp.nf;
+      if (tp.dec !== undefined) sel.dec = tp.dec;
+      else if (tp.nf !== undefined) delete sel.dec;
+    }
+    return sel;
+  };
+  const rows = tampil.map((x, urut): TabelCell[] => {
     if (x.jenis === 'tangan') {
       return resep.kolom.map((k, c): TabelCell => (
         k.isi.jenis === 'nomor' ? { v: String(urut + 1) }
@@ -649,50 +779,48 @@ export function bangunBadan(
           : nomorSumber[c] ? { v: String(++nomorBerjalan) }
             : k.isi.jenis === 'rumus' ? { v: '' } : { v: x.t.sel[c] ?? '' }));
     }
-    const b = x.b;
-    const baris: TabelCell[] = resep.kolom.map((k, c) => {
-      if (k.isi.jenis === 'nomor') return { v: String(urut + 1) };
-      if (k.isi.jenis === 'nomorTingkat') return { v: hitungNomorTingkat.get(urut) ?? '' };
-      if (k.isi.jenis === 'rumus') return { v: '' };
-      if (k.isi.jenis === 'tangan') return { v: k.isi.nilai[b.kunci] ?? '' };
-      let sel: TabelCell;
-      if (k.isi.jenis === 'sumber2') {
-        const ks2 = sumber2.get(k.isi.kunci);
-        if (!ks2) sel = { v: KOSONG };
-        else if (tanpaRupiah.has(b.kunci) && ks2.jenis !== 'teks') sel = { v: KOSONG };
-        else {
-          const nilai = nilaiKedua(ks2, cocokUntuk(b));
-          sel = nilai === null ? { v: KOSONG } : selDariNilai(nilai, ks2.jenis, k.format ?? formatBawaan(ks2.jenis), k.desimal);
-        }
-      } else {
-        const ks = sumber.get(k.isi.kunci);
-        if (!ks) sel = { v: '' };
-        else if (kolomNomorUrutSumber(ks.kunci)) {
-          // Nomor sumber hanya penanda "baris ini bernomor" — angkanya milik urutan baris yang tampil.
-          sel = String(b.sel[ks.kunci] ?? '').trim() === '' ? { v: '' } : { v: String(++nomorBerjalan) };
-        } else {
-          sel = selDariNilai(b.sel[ks.kunci], ks.jenis, k.format ?? formatBawaan(ks.jenis), k.desimal);
-          // Kolom gabungan (Program/Kegiatan): nilai pertama yang terisi yang dipakai, urut sesuai resep.
-          for (const lain of k.isi.kunciLain ?? []) {
-            if (sel.v !== '' && sel.v !== KOSONG) break;
-            const kl = sumber.get(lain);
-            if (!kl) continue;
-            const s2 = selDariNilai(b.sel[kl.kunci], kl.jenis, k.format ?? formatBawaan(kl.jenis), k.desimal);
-            if (s2.v !== '' && s2.v !== KOSONG) sel = s2;
+    if (x.jenis === 'dua') {
+      const { kiri, kanan, ke, jumlah } = x;
+      const batas = dua?.batasKolom ?? ncol;
+      if (kanan === null) {
+        const baris = resep.kolom.map((k, c): TabelCell => {
+          if (c < batas) return isiSelSumber(kiri, k, c, nomorTingkatKiri.get(urut) ?? '', urut);
+          if (k.isi.jenis === 'nomor') return { v: String(urut + 1) };
+          if (k.isi.jenis === 'nomorTingkat') return { v: '' };
+          if (k.isi.jenis === 'rumus') return { v: '' };
+          if (k.isi.jenis === 'tangan') return { v: k.isi.nilai[kiri.kunci] ?? '' };
+          const sel: TabelCell = { v: KOSONG };
+          const tp = timpaan[kiri.kunci]?.[c];
+          if (tp) {
+            if (tp.v !== undefined) sel.v = tp.v;
+            if (tp.nf !== undefined) sel.nf = tp.nf;
+            if (tp.dec !== undefined) sel.dec = tp.dec;
           }
-          if (k.bertingkat && b.indent && !sel.nf && sel.v) sel.v = INDENT.repeat(b.indent) + sel.v;
-        }
+          return sel;
+        });
+        hitungRumusBaris(baris, resep.kolom);
+        if (resep.tebalInduk && kiri.tebal) baris.forEach(s => { s.b = true; });
+        const gaya = gayaBaris[kiri.kunci];
+        if (gaya) baris.forEach(s => { if (gaya.b) s.b = true; if (gaya.bg) s.bg = gaya.bg; });
+        return baris;
       }
-      const tp = timpaan[b.kunci]?.[c];
-      if (tp) {
-        sel = { ...sel };
-        if (tp.v !== undefined) sel.v = tp.v;
-        if (tp.nf !== undefined) sel.nf = tp.nf;
-        if (tp.dec !== undefined) sel.dec = tp.dec;
-        else if (tp.nf !== undefined) delete sel.dec;
-      }
-      return sel;
-    });
+      const baris = resep.kolom.map((k, c): TabelCell => {
+        if (c < batas) return ke > 0 ? { v: '', h: true } : isiSelSumber(kiri, k, c, nomorTingkatKiri.get(urut) ?? '', urut);
+        return isiSelSumber(kanan, k, c, nomorTingkatKanan.get(urut) ?? '', urut);
+      });
+      hitungRumusBaris(baris, resep.kolom);
+      if (ke > 0) for (let c = 0; c < batas; c++) baris[c] = { v: '', h: true };
+      if (ke === 0 && jumlah > 1) for (let c = 0; c < batas; c++) if (!baris[c].h) baris[c] = { ...baris[c], rs: jumlah };
+      if (resep.tebalInduk && kiri.tebal) for (let c = 0; c < batas; c++) if (!baris[c].h) baris[c].b = true;
+      if (resep.tebalInduk && kanan.tebal) for (let c = batas; c < ncol; c++) baris[c].b = true;
+      const gayaKiri = gayaBaris[kiri.kunci];
+      if (gayaKiri) for (let c = 0; c < batas; c++) if (!baris[c].h) { if (gayaKiri.b) baris[c].b = true; if (gayaKiri.bg) baris[c].bg = gayaKiri.bg; }
+      const gayaKanan = gayaBaris[kanan.kunci];
+      if (gayaKanan) for (let c = batas; c < ncol; c++) { if (gayaKanan.b) baris[c].b = true; if (gayaKanan.bg) baris[c].bg = gayaKanan.bg; }
+      return baris;
+    }
+    const b = x.b;
+    const baris = resep.kolom.map((k, c) => isiSelSumber(b, k, c, nomorTingkat.get(urut) ?? '', urut));
     hitungRumusBaris(baris, resep.kolom);
     if (resep.tebalInduk && b.tebal) baris.forEach(s => { s.b = true; });
     const gaya = gayaBaris[b.kunci];
@@ -701,7 +829,7 @@ export function bangunBadan(
   });
   pasangFormatTangan(rows, kunciBaris, resep.kolom);
   rows.forEach((r, i) => { if (adalahBarisTangan(kunciBaris[i])) hitungRumusBaris(r, resep.kolom); });
-  gabungOtomatis(rows, resep.kolom);
+  gabungOtomatis(rows, resep.kolom, dua?.batasKolom ?? 0);
   return { rows, kolomHilang, galatRumus, barisTanganPindah: pindah, kunciBaris };
 }
 
@@ -937,7 +1065,11 @@ export function nilaiPerbarui(payload: PayloadTabel & { tautan: Tautan }, hasil:
   const badan = bangunBadan(hasil, t, kedua);
   const ringkas = bandingPerbarui({ rows: badanLama, kunciBaris: t.kunciBaris }, badan, t.kolom);
   const metaSama = hasil.ringkas === t.ringkas && JSON.stringify(hasil.catatan) === JSON.stringify(t.catatan);
-  const kunciSumber = new Set(hasil.baris.map(b => b.kunci));
+  const kunciSumber = new Set<string>();
+  for (const b of hasil.baris) {
+    kunciSumber.add(b.kunci);
+    for (const a of b.anak ?? []) kunciSumber.add(a.kunci);
+  }
   const yatim = isianYatim(t, kunciSumber);
   // Baris tangan yang jangkarnya hilang ditambatkan ulang ke baris sumber terakhir — posisinya
   // (akhir badan) tetap sama, dan Perbarui berikutnya tidak menyebutnya lagi.
@@ -996,9 +1128,9 @@ export const kalimatBarisTanganPindah = (n: number) =>
   `${n} baris tangan kehilangan baris tambatannya dan dipindah ke akhir tabel`;
 
 /** Kebalikan `gabungOtomatis`: sel tertutup diisi lagi isi puncaknya supaya baris bisa disisip/dibuang. */
-function bukaGabungOtomatis(rows: TabelCell[][], kolom: KolomTaut[]): void {
+function bukaGabungOtomatis(rows: TabelCell[][], kolom: KolomTaut[], mulai = 0): void {
   kolom.forEach((k, c) => {
-    if (!k.gabungSama || k.isi.jenis === 'tangan') return;
+    if (c < mulai || !k.gabungSama || k.isi.jenis === 'tangan') return;
     let puncak = '', sisa = 0;
     for (const r of rows) {
       const s = r[c];
@@ -1009,19 +1141,71 @@ function bukaGabungOtomatis(rows: TabelCell[][], kolom: KolomTaut[]): void {
   });
 }
 
-function rapikanBadan(rows: TabelCell[][], kolom: KolomTaut[]): void {
+function rapikanBadan(rows: TabelCell[][], kolom: KolomTaut[], mulai = 0): void {
   rows.forEach((r, i) => kolom.forEach((k, c) => { if (k.isi.jenis === 'nomor') r[c] = { ...r[c], v: String(i + 1) }; }));
-  gabungOtomatis(rows, kolom);
+  gabungOtomatis(rows, kolom, mulai);
+}
+
+/** Batas kolom kiri dua lajur (null bila tabel bukan mode dua lajur). */
+function batasDuaPayload(p: Pick<PayloadTertaut, 'tautan'>): number | null {
+  const s = p.tautan.setelan as Record<string, unknown> | undefined;
+  if (s?.mode !== 'dua-lajur') return null;
+  const o = s.duaLajur && typeof s.duaLajur === 'object' ? s.duaLajur as Record<string, unknown> : {};
+  const ncol = p.tautan.kolom.length;
+  const b = typeof o.batasKolom === 'number' && Number.isFinite(o.batasKolom) ? Math.floor(o.batasKolom) : Math.min(4, ncol);
+  return Math.max(0, Math.min(ncol, b));
+}
+
+/** Buang baris pada dua lajur: rowSpan/gabung kolom kiri ikut menyusut, bukan meninggalkan sel yatim. */
+function buangBarisDua(rows: TabelCell[][], i: number, batas: number): void {
+  const row = rows[i];
+  if (!row || batas <= 0) { rows.splice(i, 1); return; }
+  if (row.slice(0, batas).some(s => s?.h)) {
+    let top = i - 1;
+    while (top >= 0 && rows[top].slice(0, batas).some(s => s?.h)) top--;
+    if (top >= 0) {
+      rows[top] = rows[top].map((s, c) => {
+        if (c >= batas || (s.rs ?? 1) <= 1) return s;
+        if ((s.rs ?? 1) === 2) { const sisa = { ...s }; delete sisa.rs; return sisa; }
+        return { ...s, rs: (s.rs ?? 1) - 1 };
+      });
+    }
+    rows.splice(i, 1);
+    return;
+  }
+  const rs = Math.max(1, ...row.slice(0, batas).map(s => s?.rs ?? 1));
+  if (rs > 1 && rows[i + 1]) {
+    rows[i + 1] = rows[i + 1].map((s, c) => {
+      if (c >= batas) return s;
+      const sel: TabelCell = { ...row[c] };
+      if (rs - 1 > 1) sel.rs = rs - 1; else delete sel.rs;
+      delete sel.h;
+      return sel;
+    });
+  }
+  rows.splice(i, 1);
+}
+
+/** Sisip baris pada dua lajur: di tengah blok kiri, baris baru ikut digabung & rowSpan bertambah. */
+function sisipBarisDua(rows: TabelCell[][], pos: number, baru: TabelCell[], batas: number): void {
+  if (batas <= 0 || pos <= 0 || pos >= rows.length) return;
+  if (!rows[pos].slice(0, batas).some(s => s?.h)) return;
+  let top = pos - 1;
+  while (top >= 0 && rows[top].slice(0, batas).some(s => s?.h)) top--;
+  if (top < 0) return;
+  rows[top] = rows[top].map((s, c) => (c < batas && !s?.h ? { ...s, rs: (s.rs ?? 1) + 1 } : s));
+  for (let c = 0; c < batas; c++) baru[c] = { v: '', h: true };
 }
 
 function ubahBadan(p: PayloadTertaut, ubah: (badan: TabelCell[][], kunci: string[]) => void): { rows: TabelCell[][]; kunciBaris: string[] } {
   const hr = jumlahBarisKepala(p);
   const badan = p.rows.slice(hr).map(r => r.map(s => ({ ...s })));
   const kunci = [...p.tautan.kunciBaris];
-  bukaGabungOtomatis(badan, p.tautan.kolom);
+  const batas = batasDuaPayload(p);
+  bukaGabungOtomatis(badan, p.tautan.kolom, batas ?? 0);
   ubah(badan, kunci);
   pasangFormatTangan(badan, kunci, p.tautan.kolom);
-  rapikanBadan(badan, p.tautan.kolom);
+  rapikanBadan(badan, p.tautan.kolom, batas ?? 0);
   return { rows: [...p.rows.slice(0, hr), ...badan], kunciBaris: kunci };
 }
 
@@ -1046,9 +1230,11 @@ export function sisipBarisTangan(p: PayloadTertaut, iBadan: number, id: string):
   const pertama = daftar.findIndex(b => b.setelah === setelah);
   const di = asal >= 0 ? asal + 1 : pertama >= 0 ? pertama : daftar.length;
   daftar.splice(di, 0, { id, setelah, sel: t.kolom.map(() => '') });
+  const batas = batasDuaPayload(p);
   const { rows, kunciBaris } = ubahBadan({ ...p, tautan: t }, (badan, k) => {
     const baru: TabelCell[] = t.kolom.map(() => ({ v: '' }));
     hitungRumusBaris(baru, t.kolom);
+    if (batas !== null) sisipBarisDua(badan, iBadan + 1, baru, batas);
     badan.splice(iBadan + 1, 0, baru);
     k.splice(iBadan + 1, 0, kunciBarisTangan(id));
   });
@@ -1061,7 +1247,11 @@ export function buangBarisTertaut(p: PayloadTertaut, iBadan: number): PayloadTer
   const kunci = t.kunciBaris[iBadan];
   if (kunci === undefined) return p;
   const tangan = adalahBarisTangan(kunci);
-  const { rows, kunciBaris } = ubahBadan({ ...p, tautan: t }, (badan, k) => { badan.splice(iBadan, 1); k.splice(iBadan, 1); });
+  const batas = batasDuaPayload(p);
+  const { rows, kunciBaris } = ubahBadan({ ...p, tautan: t }, (badan, k) => {
+    if (batas !== null) buangBarisDua(badan, iBadan, batas); else badan.splice(iBadan, 1);
+    k.splice(iBadan, 1);
+  });
   return {
     ...p, rows,
     tautan: tangan

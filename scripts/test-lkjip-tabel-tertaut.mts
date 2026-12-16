@@ -321,9 +321,9 @@ const labelKinFokus = tKinFokus.baris.map(b => b.label)
 ok('H13 saring kegiatan: hanya Kegiatan 1 + induknya yang tampil',
   labelKinFokus.includes('Program 1') && labelKinFokus.includes('Kegiatan 1') && !labelKinFokus.includes('Kegiatan 1B') && !labelKinFokus.includes('Program 2'),
   labelKinFokus.join(' | '))
-ok('H14 angka program tetap jumlah KEDUA kegiatan (1.800.000 / 1.320.000)',
-  tKinFokus.baris.find(b => b.label === 'Program 1')?.sel.pagu === 1_800_000
-  && tKinFokus.baris.find(b => b.label === 'Program 1')?.sel.realKeu === 1_320_000,
+ok('H14 angka program = jumlah anak yang tampil (1.200.000 / 960.000)',
+  tKinFokus.baris.find(b => b.label === 'Program 1')?.sel.pagu === 1_200_000
+  && tKinFokus.baris.find(b => b.label === 'Program 1')?.sel.realKeu === 960_000,
   JSON.stringify(tKinFokus.baris.find(b => b.label === 'Program 1')?.sel))
 ok('H15 baris kegiatan terpilih tetap angka miliknya (1.200.000 / 960.000)',
   tKinFokus.baris.find(b => b.label === 'Kegiatan 1')?.sel.pagu === 1_200_000
@@ -336,6 +336,16 @@ ok('H17 tanpa fokus: semua baris tetap tampil (tidak ada yang terpotong)',
     === (await tarikKinerjaRekap({ ...setelanKinerjaRekap({ tahun: 2099, kedalaman: 'kegiatan', fProgram: [] }, 2099) }, ambilDua)).baris.length)
 ok('H18 setelan fokus lama berbentuk teks tunggal tetap terbaca sebagai daftar',
   JSON.stringify(setelanKinerjaRekap({ fKegiatan: 'Kegiatan 1' }, 2099).fKegiatan) === JSON.stringify(['Kegiatan 1']))
+// Saringan lebih dalam dari kedalaman (Kedalaman Program + saring Kegiatan): induk program tampil
+// dengan angka anak terpilih saja, dan tidak ada baris penuh di baliknya.
+const tKinDangkal = await tarikKinerjaRekap(setelanKinerjaRekap({ tahun: 2099, kedalaman: 'program', fKegiatan: ['Kegiatan 1'] }, 2099), ambilDua)
+ok('H19 saring kegiatan pada kedalaman program: Program 1 = anak terpilih (1.200.000 / 960.000)',
+  tKinDangkal.baris.length === 2 && tKinDangkal.baris[1].label === 'Program 1'
+  && tKinDangkal.baris[1].sel.pagu === 1_200_000 && tKinDangkal.baris[1].sel.realKeu === 960_000,
+  tKinDangkal.baris.map(b => `${b.label}:${b.sel.pagu}/${b.sel.realKeu}`).join(' | '))
+ok('H20 Program 2 tidak ikut & tidak ada baris penuh di baliknya',
+  !tKinDangkal.baris.some(b => b.label === 'Program 2') && !('semuaBaris' in tKinDangkal),
+  tKinDangkal.baris.map(b => b.label).join(' | '))
 const tolak = (status: number) => ambilTiruan(() => ({ ok: false, status, message: 'x' }))
 let pesan403 = ''
 try { await tarikKinerjaRekap(sKin, tolak(403)) } catch (e) { pesan403 = (e as Error).message }
@@ -535,7 +545,7 @@ ok('K12b grafik membaca ANGKA sel (bukan teks tampil) & melewati baris kepala',
   && !/parseFloat\(String\(displayValue\(/.test(ed))
 const kin = kode('lib/lkjip/sumber/kinerja-rekap.ts')
 ok('K13 penghubung E-Anggaran memakai pemuat & hitungan layar Cetak, judul unduhan',
-  kin.includes('await muatBahanRekap(') && kin.includes('hitungRekap(bahan.rows, bahan.items') && kin.includes('label: REKAP_HEADER[i]'))
+  kin.includes('await muatBahanRekap(') && kin.includes('saringItemRekap(bahan.items') && kin.includes('hitungRekap(rows, items,') && kin.includes('label: REKAP_HEADER[i]'))
 const ra = kode('lib/lkjip/sumber/renaksi-cetak.ts')
 ok('K14 penghubung Renaksi memakai buildCetakRows & cetakHeader layar Cetak',
   ra.includes('buildCetakRows(semua, filter)') && ra.includes('cetakHeader({ ...DEFAULT_CETAK_FILTER, ...FILTER_KOLOM }).flat')

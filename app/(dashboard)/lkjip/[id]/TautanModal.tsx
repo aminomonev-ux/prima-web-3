@@ -359,12 +359,12 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const barisTangan = useMemo(() => (payload.tautan?.barisTangan ?? []).map(b => ({
     ...b, sel: kolom.map(k => (k.asal !== null && k.asal !== undefined ? b.sel[k.asal] ?? '' : '')),
   })), [payload.tautan?.barisTangan, kolom]);
-  const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, barisTangan, timpaan, gayaBaris } : null;
+  const resep = lengkap ? { kolom: kolom.map(k => k.taut!), sembunyi, tebalInduk, barisTangan, timpaan, gayaBaris, setelan } : null;
   const badan = useMemo(() => (hasil && resep
     ? bangunBadan(hasil, resep, hasil2 && kedua ? { hasil: hasil2, cocok: kedua.cocok } : null)
     : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `resep` lahir baru tiap render; isinya = kolom/sembunyi/tebalInduk/barisTangan/timpaan/gayaBaris
-    [hasil, hasil2, kedua, kolom, sembunyi, tebalInduk, barisTangan, timpaan, gayaBaris]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `resep` lahir baru tiap render; isinya = kolom/sembunyi/tebalInduk/barisTangan/timpaan/gayaBaris/setelan
+    [hasil, hasil2, kedua, kolom, sembunyi, tebalInduk, barisTangan, timpaan, gayaBaris, setelan]);
 
   const hr = kepala.length;
   // E2: nama kolom = judul di sel miliknya (grafik memilih seri lewat nama kolom).

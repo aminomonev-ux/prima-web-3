@@ -329,36 +329,27 @@ export interface SaringanRekap {
 }
 
 /**
- * Saring BARIS yang tampil sesudah rekap dihitung. Angka induk tidak dihitung ulang dari baris
- * tersaring — program tetap jumlah seluruh kegiatannya walau hanya satu kegiatan ditampilkan.
- * Tingkat terdalam yang dipilih menang (sub > kegiatan > program), sama seperti fokus Renaksi.
+ * Pilih item SSK menurut saringan fokus. Saringan memotong lingkup HITUNG juga, supaya nominal
+ * induk sama dengan jumlah anak yang tampil (§11). Tingkat terdalam yang dipilih menang
+ * (sub > kegiatan > program), sama seperti fokus Renaksi.
  */
-export function saringBarisRekap(baris: readonly BarisRekap[], s: SaringanRekap): BarisRekap[] {
+export function saringItemRekap(items: readonly ItemSskAktif[], s: SaringanRekap): ItemSskAktif[] {
   const sub = (s.subkegiatan ?? []).filter(Boolean);
-  const keg = (s.kegiatan ?? []).filter(Boolean);
-  const prog = (s.program ?? []).filter(Boolean);
-  if (!sub.length && !keg.length && !prog.length) return [...baris];
-  const level = sub.length ? 2 : keg.length ? 1 : 0;
-  const nama = new Set(level === 2 ? sub : level === 1 ? keg : prog);
-  const jalur = (b: BarisRekap): string[] | null => {
-    try {
-      const p: unknown = JSON.parse(b.kunci);
-      return Array.isArray(p) && p[0] === 'P' ? p.slice(1).map(String) : null;
-    } catch { return null; }
-  };
-  const terpilih = new Set<string>();
-  for (const b of baris) {
-    const j = jalur(b);
-    if (j && nama.has(j[level] ?? '')) terpilih.add(JSON.stringify(j.slice(0, level + 1)));
+  if (sub.length) {
+    const nama = new Set(sub);
+    return items.filter(it => nama.has(it.subkegiatan));
   }
-  const awalan = [...terpilih].map(k => JSON.parse(k) as string[]);
-  return baris.filter(b => {
-    const j = jalur(b);
-    if (!j) return true;
-    return awalan.some(p =>
-      JSON.stringify(j.slice(0, p.length)) === JSON.stringify(p)
-      || JSON.stringify(p.slice(0, j.length)) === JSON.stringify(j));
-  });
+  const keg = (s.kegiatan ?? []).filter(Boolean);
+  if (keg.length) {
+    const nama = new Set(keg);
+    return items.filter(it => nama.has(it.kegiatan));
+  }
+  const prog = (s.program ?? []).filter(Boolean);
+  if (prog.length) {
+    const nama = new Set(prog);
+    return items.filter(it => nama.has(it.program));
+  }
+  return [...items];
 }
 
 export function hitungRekap(

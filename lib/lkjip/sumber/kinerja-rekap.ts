@@ -5,7 +5,7 @@
 // diambil dari unduhan Rekap (`REKAP_HEADER`, `catatan*`), bukan ditulis ulang.
 
 import { muatBahanRekap } from '@/lib/kinerja/muat-rekap';
-import { hitungRekap, saringBarisRekap, type KedalamanRekap, type BarisRekap } from '@/lib/kinerja/rekap';
+import { hitungRekap, saringItemRekap, type KedalamanRekap, type BarisRekap } from '@/lib/kinerja/rekap';
 import { ringkasVersiRekap, kalimatVersiLebihBaru, type PilihanVersiRekap } from '@/lib/kinerja/versi';
 import { SUMBER_LIST, CRR_BULAN_LABELS } from '@/app/(dashboard)/kinerja/_utils';
 import { REKAP_HEADER, LABEL_TOTAL_REKAP, catatanDinolkan, catatanTanpaRealisasi, catatanYatim } from '@/app/(dashboard)/kinerja/_exports';
@@ -18,7 +18,7 @@ export interface SetelanKinerjaRekap {
   sdBulan:   number;
   versi:     PilihanVersiRekap;
   kedalaman: KedalamanRekap;
-  /** Penyaring BARIS tampil (bukan pengurang angka induk). Kosong = semua baris. */
+  /** Penyaring baris tampil sekaligus lingkup hitung — induk = jumlah anak yang tampil (§11). Kosong = semua. */
   fProgram?: string[];
   fKegiatan?: string[];
   fSubKegiatan?: string[];
@@ -72,9 +72,15 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
     throw new GagalTarik(pesanDitolak('E-Anggaran', g?.status, g?.message ?? ''));
   }
   const namaBulan = CRR_BULAN_LABELS[s.sdBulan - 1];
-  const rekap = hitungRekap(bahan.rows, bahan.items, s.sdBulan, s.kedalaman, LABEL_TOTAL_REKAP);
-  // Saringan hanya membuang baris tampil SESUDAH angka dihitung — induk tetap jumlah seluruh anak.
-  const tampil = saringBarisRekap(rekap.baris, { program: s.fProgram, kegiatan: s.fKegiatan, subkegiatan: s.fSubKegiatan });
+  const adaSaring = [s.fProgram, s.fKegiatan, s.fSubKegiatan].some(v => (v ?? []).some(Boolean));
+  const items = saringItemRekap(bahan.items, { program: s.fProgram, kegiatan: s.fKegiatan, subkegiatan: s.fSubKegiatan });
+  const cidPilih = new Set(items.map(i => i.canonical_id));
+  const rows = adaSaring ? bahan.rows.filter(r => cidPilih.has(r.ssk_canonical_id || '')) : bahan.rows;
+  const rekap = hitungRekap(rows, items, s.sdBulan, s.kedalaman, LABEL_TOTAL_REKAP);
+  const keBaris = (b: BarisRekap) => ({
+    kunci: b.kunci, label: b.label, indent: b.indent, tebal: b.tebal,
+    sel: Object.fromEntries(KOLOM.map(k => [k.kunci, b[k.kunci] as string | number | null])),
+  });
   const namaUnik = (ambil: (i: (typeof bahan.items)[number]) => string) =>
     [...new Set(bahan.items.map(ambil).filter(v => v && v !== '-'))].sort((a, b) => a.localeCompare(b));
   const fokus = [...(s.fSubKegiatan ?? []), ...(s.fKegiatan ?? []), ...(s.fProgram ?? [])].join(', ');
@@ -89,10 +95,7 @@ export async function tarikKinerjaRekap(s: SetelanKinerjaRekap, ambil: AmbilJson
   ].filter((c): c is string => c !== null);
   return {
     kolom: KOLOM_KINERJA_REKAP,
-    baris: tampil.map(b => ({
-      kunci: b.kunci, label: b.label, indent: b.indent, tebal: b.tebal,
-      sel: Object.fromEntries(KOLOM.map(k => [k.kunci, b[k.kunci] as string | number | null])),
-    })),
+    baris: rekap.baris.map(keBaris),
     catatan,
     ringkas: `E-Anggaran · Rekap s/d ${namaBulan} ${tahun} · ${LABEL_KEDALAMAN[s.kedalaman]} · ${ringkasVersiRekap(bahan.versiRekap, s.versi)}${fokus ? ` · fokus "${fokus}"` : ''}`,
     info: [kalimatVersiLebihBaru(bahan.versiLebihBaru, 'versi Murni')].filter((c): c is string => c !== null),

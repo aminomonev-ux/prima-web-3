@@ -187,6 +187,27 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
     ],
   },
   {
+    id: 'tabel-21-program-kegiatan-menunjang',
+    label: 'Tabel 21 · Program/Kegiatan Menunjang',
+    keterangan: 'Dua lajur: Tujuan/Sasaran · indikator · % capaian (kiri, digabung) dan Program/Kegiatan · indikator · % capaian · Menunjang/Tidak Menunjang (kanan); atur level & entitas kanan di setelan',
+    sumber: 'renaksi-cetak',
+    setelan: {
+      mode: 'dua-lajur',
+      levels: { tujuan: false, sasaran: true, program: true, kegiatan: true, 'sub-kegiatan': true },
+      duaLajur: { kiri: 'sasaran', kanan: ['program', 'kegiatan', 'sub-kegiatan'], batasKolom: 4, tampilKosong: true },
+    },
+    kolom: [
+      { judul: 'No', align: 'center', taut: { isi: { jenis: 'nomorTingkat' } } },
+      { judul: 'Tujuan/Sasaran', align: 'left', taut: sumber('sasaran', { isiLain: ['tujuan'] }) },
+      { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+      { judul: '% Capaian', align: 'right', taut: sumber('capaian') },
+      { judul: 'Program/Kegiatan', align: 'left', taut: sumber('program', { isiLain: ['kegiatan', 'sub_kegiatan'] }) },
+      { judul: 'Indikator Kinerja', align: 'left', taut: sumber('indikator') },
+      { judul: '% Capaian', align: 'right', taut: sumber('capaian') },
+      { judul: 'Menunjang/Tidak Menunjang', align: 'left', taut: { isi: { jenis: 'tangan', nilai: {} } } },
+    ],
+  },
+  {
     id: 'anggaran-kegiatan',
     label: 'Program/Kegiatan dengan Anggaran',
     keterangan: 'Pagu · realisasi · persen per kegiatan, s/d Desember (E-Anggaran Rekap)',

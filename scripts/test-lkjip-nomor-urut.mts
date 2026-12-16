@@ -122,8 +122,8 @@ const ambilRa: AmbilJson = async url => {
 }
 const setelanGabung = setelanRenaksiCetak({ tahun: 2099, mode: 'gabung',
   levels: { tujuan: false, sasaran: false, program: true, kegiatan: true, 'sub-kegiatan': false } }, 2099)
-ok('D1 pilihan Tampilan memuat tiga bentuk, gabung terbaca dari setelan',
-  Object.keys(LABEL_MODE_RENAKSI).join(',') === 'hirarki,flat,gabung' && setelanGabung.mode === 'gabung')
+ok('D1 pilihan Tampilan memuat empat bentuk, gabung terbaca dari setelan',
+  Object.keys(LABEL_MODE_RENAKSI).join(',') === 'hirarki,flat,gabung,dua-lajur' && setelanGabung.mode === 'gabung')
 const tPohon = await tarikRenaksiCetak({ ...setelanGabung, mode: 'hirarki' }, ambilRa)
 ok('D2 pohon biasa: baris PROGRAM A terselang kegiatan (dua baris program sama)',
   tPohon.baris.map(b => String(b.sel.program || b.sel.kegiatan)).join('|') === 'PROGRAM A|KEGIATAN 1|KEGIATAN 3|PROGRAM A|KEGIATAN 2',

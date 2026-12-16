@@ -7,6 +7,7 @@ import { buildHierarchyRows, outcomeOf, realisasiAkhirTahun, anggaranRollup, cap
 import { tulisDesimal, tulisPersen } from '@/lib/shared/desimal';
 import { nomorIndikator, rapikanNamaEntitas, tampilIndikator, tampilNama } from '@/lib/shared/nama-resmi';
 import { daftarBelumTertaut, paguBaris, tulisPerSumber } from '@/lib/renaksi/pagu';
+import { anakMilikIndikator } from '@/lib/renaksi/rantai';
 
 export type ColMode = 'both' | 'target' | 'realisasi';
 
@@ -55,6 +56,44 @@ export const DEFAULT_CETAK_FILTER: CetakFilter = {
  */
 const dipilih = (v: readonly string[] | undefined) => (v ?? []).filter(Boolean);
 
+const TINGKAT: RaLevel[] = ['tujuan', 'sasaran', 'program', 'kegiatan', 'sub-kegiatan'];
+
+const cocokAnakLangsung = (anak: RaRow, induk: RaRow): boolean => {
+  if (anak.level === 'sasaran') return induk.level === 'tujuan' && anak.tujuan === induk.program;
+  if (anak.level === 'program') return induk.level === 'sasaran' && anak.sasaran === induk.program;
+  if (anak.level === 'kegiatan') return induk.level === 'program' && anak.program === induk.program;
+  if (anak.level === 'sub-kegiatan') {
+    return induk.level === 'kegiatan' && anak.program === induk.program && anak.kegiatan === induk.kegiatan;
+  }
+  return false;
+};
+
+const saudaraInduk = (semua: RaRow[], induk: RaRow): Set<number> => {
+  const sama = (r: RaRow) => r.level === induk.level && r.program === induk.program
+    && (induk.level !== 'kegiatan' || r.kegiatan === induk.kegiatan);
+  return new Set(semua.filter(sama).map(r => r.id));
+};
+
+/**
+ * Fokus pada tingkat lebih dalam hanya menyisakan indikator leluhur yang menaungi baris terpilih —
+ * indikator program/sasaran saudara yang tidak punya anak terpilih tidak ikut tampil. Tautan
+ * `induk_indikator_id` NULL tetap mempertahankan semua saudara (aturan rantai Renaksi).
+ */
+function sempitkanLeluhur(terpilih: RaRow[], semua: RaRow[], levelFokus: RaLevel): RaRow[] {
+  let hasil = terpilih;
+  for (let i = TINGKAT.indexOf(levelFokus) - 1; i >= 0; i--) {
+    const level = TINGKAT[i];
+    const anak = hasil.filter(r => r.level === TINGKAT[i + 1]);
+    const calon = hasil.filter(r => r.level === level);
+    const simpul = new Set(calon
+      .filter(p => anak.some(a => cocokAnakLangsung(a, p)
+        && anakMilikIndikator(a.induk_indikator_id, p.id, saudaraInduk(semua, p))))
+      .map(p => p.id));
+    hasil = hasil.filter(r => r.level !== level || simpul.has(r.id));
+  }
+  return hasil;
+}
+
 export function applyFocus(allRows: RaRow[], f: CetakFilter): RaRow[] {
   const fProgram = dipilih(f.fProgram);
   const fSasaran = dipilih(f.fSasaran);
@@ -77,13 +116,13 @@ export function applyFocus(allRows: RaRow[], f: CetakFilter): RaRow[] {
     const keg = pasangan(subRows);
     const progNames = new Set(subRows.map(r => r.program));
     const { sasNames, tujNames } = leluhur(progNames);
-    return allRows.filter(r =>
+    return sempitkanLeluhur(allRows.filter(r =>
       (r.level === 'sub-kegiatan' && sub.has(r.sub_kegiatan ?? '')) ||
       (r.level === 'kegiatan' && keg.has(`${r.program}\u0000${r.kegiatan ?? ''}`)) ||
       (r.level === 'program' && progNames.has(r.program)) ||
       (r.level === 'sasaran' && sasNames.has(r.program)) ||
       (r.level === 'tujuan' && tujNames.has(r.program)),
-    );
+    ), allRows, 'sub-kegiatan');
   }
   if (fKegiatan.length) {
     const kegNames = new Set(fKegiatan);
@@ -91,13 +130,13 @@ export function applyFocus(allRows: RaRow[], f: CetakFilter): RaRow[] {
     const keg = pasangan(kegRows);
     const progNames = new Set(kegRows.map(r => r.program));
     const { sasNames, tujNames } = leluhur(progNames);
-    return allRows.filter(r =>
+    return sempitkanLeluhur(allRows.filter(r =>
       (r.level === 'kegiatan' && kegNames.has(r.kegiatan ?? '') && progNames.has(r.program)) ||
       (r.level === 'sub-kegiatan' && keg.has(`${r.program}\u0000${r.kegiatan ?? ''}`)) ||
       (r.level === 'program' && progNames.has(r.program)) ||
       (r.level === 'sasaran' && sasNames.has(r.program)) ||
       (r.level === 'tujuan' && tujNames.has(r.program)),
-    );
+    ), allRows, 'kegiatan');
   }
   if (fProgram.length) {
     const prog = new Set(fProgram);
@@ -107,24 +146,24 @@ export function applyFocus(allRows: RaRow[], f: CetakFilter): RaRow[] {
       allRows.filter(r => r.level === 'sasaran' && sasNames.has(r.program))
         .map(r => r.tujuan).filter((t): t is string => !!t),
     );
-    return allRows.filter(r =>
+    return sempitkanLeluhur(allRows.filter(r =>
       (r.level === 'program' && prog.has(r.program)) ||
       ((r.level === 'kegiatan' || r.level === 'sub-kegiatan') && prog.has(r.program)) ||
       (r.level === 'sasaran' && sasNames.has(r.program)) ||
       (r.level === 'tujuan' && tujNames.has(r.program)),
-    );
+    ), allRows, 'program');
   }
   if (fSasaran.length) {
     const sas = new Set(fSasaran);
     const sasRows = allRows.filter(r => r.level === 'sasaran' && sas.has(r.program));
     const progNames = new Set(allRows.filter(r => r.level === 'program' && r.sasaran != null && sas.has(r.sasaran)).map(r => r.program));
     const tujNames = new Set(sasRows.map(r => r.tujuan).filter((t): t is string => !!t));
-    return allRows.filter(r =>
+    return sempitkanLeluhur(allRows.filter(r =>
       (r.level === 'sasaran' && sas.has(r.program)) ||
       (r.level === 'program' && r.sasaran != null && sas.has(r.sasaran)) ||
       ((r.level === 'kegiatan' || r.level === 'sub-kegiatan') && progNames.has(r.program)) ||
       (r.level === 'tujuan' && tujNames.has(r.program)),
-    );
+    ), allRows, 'sasaran');
   }
   if (fTujuan.length) {
     const tuj = new Set(fTujuan);
@@ -199,11 +238,11 @@ function susunCetakRows(allRows: RaRow[], f: CetakFilter): HierarchyRow[] {
 }
 
 /**
- * Base rows utk roll-up anggaran. Fokus hanya menyaring BARIS TAMPIL — jumlah induk selalu dari
- * seluruh anak setahun, jadi menyembunyikan/memilih sebagian kegiatan tidak memotong anggaran program.
+ * Base rows utk roll-up anggaran: mengikuti fokus yang sama dengan baris tampil, jadi nominal induk
+ * = jumlah anak yang ditampilkan (§11).
  */
-export function cetakRollupBase(allRows: RaRow[], _f?: CetakFilter): RaRow[] {
-  return allRows;
+export function cetakRollupBase(allRows: RaRow[], f: CetakFilter): RaRow[] {
+  return applyFocus(allRows, f);
 }
 
 // ─── Kolom spec (dipakai export PDF/Excel; layar render JSX terpisah) ────────

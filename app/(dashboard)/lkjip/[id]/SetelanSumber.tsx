@@ -54,6 +54,16 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
   // Sebabnya dijelaskan di dekat tombol Tarik (TautanModal/AngkaModal), bukan di sini — sekali saja.
   const renaksi = sumberId === 'renaksi-cetak';
   const tahunSetelan = Number(setelan.tahun);
+  const modeDua = renaksi && setelan.mode === 'dua-lajur';
+  const dualRaw = (setelan.duaLajur && typeof setelan.duaLajur === 'object' ? setelan.duaLajur : {}) as Record<string, unknown>;
+  const dualKiri = dualRaw.kiri === 'tujuan' ? 'tujuan' : 'sasaran';
+  const dualKanan: string[] = Array.isArray(dualRaw.kanan)
+    ? dualRaw.kanan.filter(x => x === 'program' || x === 'kegiatan' || x === 'sub-kegiatan')
+    : ['program', 'kegiatan', 'sub-kegiatan'];
+  const dualBatas = typeof dualRaw.batasKolom === 'number' && Number.isFinite(dualRaw.batasKolom)
+    ? Math.max(1, Math.min(12, Math.floor(dualRaw.batasKolom))) : 4;
+  const dualKosong = dualRaw.tampilKosong !== false;
+  const ubahDua = (patch: Record<string, unknown>) => onUbah('duaLajur', { ...dualRaw, ...patch });
   return (
     <div className="lk-taut-grid">
       {!tanpaSumber && (
@@ -101,7 +111,7 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               </div>
             );
           })}
-          <p className="lk-hint">Pilihan baris hanya menyaring yang tampil — angka program tetap jumlah seluruh kegiatannya.</p>
+          <p className="lk-hint">Pilihan baris membatasi yang tampil dan hitungannya — angka induk = jumlah anak yang dipilih.</p>
         </>
       ) : sumberId === 'kinerja-laporan' ? (
         <>
@@ -199,32 +209,70 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
         </>
       ) : (
         <>
-          <label>Jumlah tahun tabel
-            <select value={typeof setelan.multiTahun === 'number' && setelan.multiTahun >= 2 ? String(setelan.multiTahun) : '1'}
-              onChange={e => onUbah('multiTahun', Number(e.target.value) >= 2 ? Number(e.target.value) : 0)}>
-              <option value="1">1 tahun</option>
-              <option value="2">2 tahun</option>
-              <option value="3">3 tahun</option>
-            </select>
-          </label>
+          {!modeDua && (
+            <label>Jumlah tahun tabel
+              <select value={typeof setelan.multiTahun === 'number' && setelan.multiTahun >= 2 ? String(setelan.multiTahun) : '1'}
+                onChange={e => onUbah('multiTahun', Number(e.target.value) >= 2 ? Number(e.target.value) : 0)}>
+                <option value="1">1 tahun</option>
+                <option value="2">2 tahun</option>
+                <option value="3">3 tahun</option>
+              </select>
+            </label>
+          )}
           <label>Tampilan
             <select value={String(setelan.mode)} onChange={e => onUbah('mode', e.target.value)}>
               {Object.entries(LABEL_MODE_RENAKSI).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           </label>
-          <div className="lk-taut-cek">Level
-            <span>
-              {ALL_LEVELS.map(l => {
-                const lv = setelan.levels as Record<RaLevel, boolean>;
-                return (
-                  <label key={l} className="lk-taut-inline">
-                    <input type="checkbox" checked={!!lv?.[l]} onChange={e => onUbah('levels', { ...lv, [l]: e.target.checked })} />
-                    {LABEL_LEVEL[l]}
+          {modeDua ? (
+            <>
+              <label>Level kiri
+                <select value={dualKiri} onChange={e => ubahDua({ kiri: e.target.value })}>
+                  <option value="tujuan">Tujuan</option>
+                  <option value="sasaran">Sasaran</option>
+                </select>
+              </label>
+              <div className="lk-taut-cek">Level kanan
+                <span>
+                  {(['program', 'kegiatan', 'sub-kegiatan'] as const).map(l => (
+                    <label key={l} className="lk-taut-inline">
+                      <input type="checkbox" checked={dualKanan.includes(l)} onChange={e => {
+                        const baru = e.target.checked ? [...dualKanan, l] : dualKanan.filter(x => x !== l);
+                        ubahDua({ kanan: baru.length ? baru : ['program', 'kegiatan', 'sub-kegiatan'] });
+                      }} />
+                      {LABEL_LEVEL[l]}
+                    </label>
+                  ))}
+                </span>
+              </div>
+              <label>Jumlah kolom kiri
+                <input type="number" min={1} max={12} value={dualBatas}
+                  onChange={e => ubahDua({ batasKolom: Math.max(1, Math.min(12, Number(e.target.value) || 1)) })} />
+              </label>
+              <div className="lk-taut-cek">Baris kanan kosong
+                <span>
+                  <label className="lk-taut-inline">
+                    <input type="checkbox" checked={dualKosong} onChange={e => ubahDua({ tampilKosong: e.target.checked })} />
+                    Tampilkan baris kanan &quot;—&quot; untuk induk tanpa anak
                   </label>
-                );
-              })}
-            </span>
-          </div>
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="lk-taut-cek">Level
+              <span>
+                {ALL_LEVELS.map(l => {
+                  const lv = setelan.levels as Record<RaLevel, boolean>;
+                  return (
+                    <label key={l} className="lk-taut-inline">
+                      <input type="checkbox" checked={!!lv?.[l]} onChange={e => onUbah('levels', { ...lv, [l]: e.target.checked })} />
+                      {LABEL_LEVEL[l]}
+                    </label>
+                  );
+                })}
+              </span>
+            </div>
+          )}
           <div className="lk-taut-cek">Kolom
             <span>
               <label className="lk-taut-inline">
