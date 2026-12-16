@@ -92,7 +92,7 @@ export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): Setelan
   } else if (multi >= 2) {
     tahunList = tahunListDari(tahun, multi);
     if (!tahunList.includes(tahun)) tahunList = [...new Set([tahun, ...tahunList])].slice(0, 3);
-  } else if (mentah.length) {
+  } else if (mentah.includes(tahun)) {
     tahunList = [...new Set([tahun, ...mentah])].slice(0, 3);
   } else {
     tahunList = [tahun];

@@ -173,6 +173,8 @@ console.log('\nD. Tahap 3 — nomor bertingkat & multi-tahun')
 
   const s3 = setelanRenaksiCetak({ tahun: 2027, multiTahun: 3 }, 2027)
   ok('D2 setelan multi-tahun menghasilkan 3 tahun berurutan', JSON.stringify(s3.tahunList) === JSON.stringify([2026, 2027, 2028]), JSON.stringify(s3.tahunList))
+  const sGanti = setelanRenaksiCetak({ tahun: 2026, tahunList: [2099] }, 2099)
+  ok('D2b ganti tahun membuang tahun lama dari tahunList', JSON.stringify(sGanti.tahunList) === JSON.stringify([2026]), JSON.stringify(sGanti.tahunList))
   const k3 = kolomRenaksi(s3)
   ok('D3 katalog multi-tahun memuat kolom ber-prefix tahun', k3.some(k => k.kunci === 'y0:tahunan' && k.label.includes('2026'))
     && k3.some(k => k.kunci === 'y2:akhir' && k.label.includes('2028')) && k3.some(k => k.kunci === 'indikator'))
