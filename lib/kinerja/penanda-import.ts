@@ -2,7 +2,7 @@
 import type ExcelJS from 'exceljs';
 import { polosSelExcel } from '@/lib/shared/excel-sel';
 
-export type BarisPenanda = { nama: string; indikator: string };
+export type BarisPenanda = { baris: number; nama: string; indikator: string };
 
 const teks = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
 
@@ -27,7 +27,7 @@ export function bacaBarisPenanda(ws: ExcelJS.Worksheet, batas = 5000): BarisPena
     // Baris judul yang diulang di tengah berkas dilewati; data yang kebetulan berawalan
     // "Uraian"/"Indikator" tetap dibaca.
     if (nama.toLowerCase() === labelNama && indikator.toLowerCase() === labelInd) continue;
-    barisData.push({ nama, indikator });
+    barisData.push({ baris: r, nama, indikator });
   }
   return barisData;
 }

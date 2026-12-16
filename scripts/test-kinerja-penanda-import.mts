@@ -32,6 +32,7 @@ ok('A2 baris data "Uraian SSK Kegiatan A" tidak dilewati sebagai header',
 ok('A3 baris data "Uraian Biaya" dan "Indikator Sub B1" tidak dilewati',
   hasilA[1]?.nama === 'Uraian Biaya' && hasilA[1]?.indikator === 'Indikator Sub B1', JSON.stringify(hasilA[1]));
 ok('A4 id indikator numerik tetap terbaca', hasilA[2]?.nama === 'Uraian Lain' && hasilA[2]?.indikator === '12', JSON.stringify(hasilA[2]));
+ok('A5 nomor baris asli ikut terbaca', hasilA.map(b => b.baris).join(',') === '2,3,4', JSON.stringify(hasilA.map(b => b.baris)));
 
 // B) Header berlabel "Nama Uraian SSK"/"Indikator Renaksi" + judul diulang di tengah:
 //    hanya baris yang PERSIS sama dengan header yang dilewati.
@@ -43,6 +44,7 @@ const hasilB = bacaBarisPenanda(lembar([
 ]));
 ok('B1 kolom A/B tetap dipakai saat header menyebut nama kolom eksplisit', hasilB.length === 2, JSON.stringify(hasilB));
 ok('B2 judul yang diulang persis di tengah dilewati', hasilB[1]?.nama === 'Uraian Kedua', JSON.stringify(hasilB[1]));
+ok('B3 nomor baris melompati judul berulang', hasilB.map(b => b.baris).join(',') === '2,4', JSON.stringify(hasilB.map(b => b.baris)));
 
 // C) Baris data yang hanya mirip header (prefix, bukan sama persis) tetap dibaca.
 const hasilC = bacaBarisPenanda(lembar([
@@ -51,6 +53,16 @@ const hasilC = bacaBarisPenanda(lembar([
 ]));
 ok('C1 data berawalan label header tetap dibaca', hasilC.length === 1
   && hasilC[0].nama === 'Nama Uraian SSK Tambahan' && hasilC[0].indikator === 'Indikator Renaksi Tambahan', JSON.stringify(hasilC));
+
+// C2) Header tidak di baris pertama: nomor baris tetap mengikuti baris Excel.
+const hasilC2 = bacaBarisPenanda(lembar([
+  ['Laporan Penanda Indikator'],
+  ['Tahun 2026'],
+  ['Nama Uraian SSK', 'Indikator Renaksi'],
+  ['Uraian SSK Nyata', 'Indikator Renaksi Nyata'],
+]));
+ok('C2 header di baris 3: data terbaca dengan nomor baris 4', hasilC2.length === 1
+  && hasilC2[0].nama === 'Uraian SSK Nyata' && hasilC2[0].baris === 4, JSON.stringify(hasilC2));
 
 // D) Urutan kolom terbalik & baris kosong.
 const hasilD = bacaBarisPenanda(lembar([
@@ -68,7 +80,7 @@ const hasilE = bacaBarisPenanda(lembar([
   ['Kegiatan Kedua', 'Program Kedua'],
   ['Kegiatan Ketiga', 'Program Ketiga'],
 ]), 2);
-ok('E1 tanpa header dibaca mulai baris 1', hasilE[0]?.nama === 'Kegiatan Pertama', JSON.stringify(hasilE));
+ok('E1 tanpa header dibaca mulai baris 1', hasilE[0]?.nama === 'Kegiatan Pertama' && hasilE[0]?.baris === 1, JSON.stringify(hasilE));
 ok('E2 batas baris data dihormati', hasilE.length === 2, JSON.stringify(hasilE));
 
 // F) Sel rumus bernilai 0 tidak berubah jadi objek (lewat polosSelExcel).

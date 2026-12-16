@@ -71,14 +71,14 @@ export async function POST(req: NextRequest) {
   const cocok: { id: number; nama: string; indikator_id: number; indikator: string }[] = [];
   const tidakCocok: { baris: number; nama: string; alasan: string }[] = [];
   const sudah = new Set<number>();
-  barisData.forEach((b, i) => {
+  barisData.forEach(b => {
     const id = masterPerNama.get(teks(b.nama).toLowerCase());
-    if (!id) { tidakCocok.push({ baris: i + 2, nama: b.nama || '(kosong)', alasan: 'Uraian SSK tidak ditemukan di Master tahun ini.' }); return; }
+    if (!id) { tidakCocok.push({ baris: b.baris, nama: b.nama || '(kosong)', alasan: 'Uraian SSK tidak ditemukan di Master tahun ini.' }); return; }
     let indId: number | undefined;
     if (/^\d+$/.test(b.indikator)) indId = indPerId.has(Number(b.indikator)) ? Number(b.indikator) : undefined;
     else indId = indPerNama.get(teks(b.indikator).toLowerCase());
-    if (!indId) { tidakCocok.push({ baris: i + 2, nama: b.nama, alasan: `Indikator "${b.indikator}" tidak ditemukan di Renaksi tahun ini.` }); return; }
-    if (sudah.has(id)) { tidakCocok.push({ baris: i + 2, nama: b.nama, alasan: 'Uraian SSK muncul lebih dari sekali di berkas.' }); return; }
+    if (!indId) { tidakCocok.push({ baris: b.baris, nama: b.nama, alasan: `Indikator "${b.indikator}" tidak ditemukan di Renaksi tahun ini.` }); return; }
+    if (sudah.has(id)) { tidakCocok.push({ baris: b.baris, nama: b.nama, alasan: 'Uraian SSK muncul lebih dari sekali di berkas.' }); return; }
     sudah.add(id);
     cocok.push({ id, nama: b.nama, indikator_id: indId, indikator: indPerId.get(indId) ?? '' });
   });
