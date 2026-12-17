@@ -36,15 +36,19 @@ Route baca baru `GET /api/lkjip/basi?tahun=&status=` memakai izin baca LKJIP (`l
 Dokumen yang tidak boleh dibaca pengguna tidak masuk daftar (pemeriksaan jalan dengan hak
 pengguna itu, sama dengan penarikan di layar).
 
-### 4.3 Beban
+### 4.3 Beban dan tahun
 
-Satu dokumen LKJIP bisa punya belasan tabel tertaut. Bila semua dokumen setahun dibuka sekaligus,
-penarikan bisa berat. Usulan pagar:
+Satu dokumen LKJIP bisa punya belasan tabel tertaut. Pemeriksaan memakai `penarikBersama` per
+dokumen dan hanya memproses dokumen yang punya minimal satu blok tertaut/angka tertaut.
 
-- hanya dokumen yang **punya minimal satu blok tertaut/angka tertaut** yang diperiksa;
-- urutan: dokumen yang baru diubah lebih dulu; jika dokumen > 15, kirim hasil bertahap atau
-  batasi ke 15 dokumen terbaru dan sebut "n dokumen lain belum diperiksa";
-- tanpa polling: diperiksa saat halaman dibuka, sama seperti dokumen.
+- **Semua dokumen** pada tahun terpilih diperiksa, urut dari yang baru diubah. Tidak ada lagi
+  batas 15 dokumen terbaru — data nyata per tahun jauh di bawah itu, dan lencana menu tidak boleh
+  diam-diam melewatkan dokumen lama.
+- Halaman membaca `?tahun=YYYY` (dibatasi 2020–2100). Tanpa parameter atau nilai tidak sah,
+  tahun awal diambil dari tanggal WIB di server, bukan jam peramban.
+- Tanpa polling: diperiksa saat halaman dibuka, sama seperti dokumen.
+- Cache lencana menu dibersihkan setiap mutasi blok/dokumen/versi LKJIP, jadi angka sesudah
+  Perbarui atau hapus blok tidak menunggu masa simpan habis.
 
 ### 4.4 Berkas & uji
 
@@ -53,7 +57,8 @@ penarikan bisa berat. Usulan pagar:
 | `lib/lkjip/kesegaran.ts` | fungsi murni `ringkasKesegaranDokumen(daftarHasil, blok)` → baris siap tampil |
 | `app/api/lkjip/basi/route.ts` | route baca baru |
 | `app/(dashboard)/lkjip/basi/page.tsx` + klien | halaman & penyaring |
-| `scripts/test-lkjip-basi.mts` | uji murni penggabungan hasil + route |
+| `lib/lkjip/basi-cache.ts` | cache lencana per pengguna × tahun + pembersih |
+| `scripts/test-lkjip-basi.mts` | uji cache, tahun URL/WIB, tanpa batas 15, pembersihan cache |
 
 Nol migrasi, nol kolom, nol tulisan.
 

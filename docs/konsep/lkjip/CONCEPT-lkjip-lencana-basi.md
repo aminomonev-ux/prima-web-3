@@ -21,13 +21,15 @@ di E-Anggaran (spanduk Master/Rekening), jadi pengguna terbiasa.
   dengan halaman butir 4: `kumpulkanTabelTertaut` + `kumpulkanNarasiTertaut` + `periksaSemua`
   dengan `penarikBersama` per dokumen).
 - **Disimpan singkat (cache)**: hasil per pengguna × tahun disimpan di memori proses ±15
-  menit; sesudah itu dihitung ulang saat menu dimuat atau tab kembali aktif (pola
-  `SELANG_PERIKSA_ULANG_MS`). Tanpa polling.
-- Batas kerja sama dengan halaman butir 4: hanya dokumen yang punya blok tertaut/angka tertaut,
-  maks. 15 dokumen terbaru; blok `gagal` tidak dihitung. Bila pemeriksaan tidak bisa jalan
-  (tanpa tahun, tanpa dokumen, galat) → angka tidak tampil (diam), bukan 0 yang menyesatkan.
-- Tahun yang dipakai: tahun dokumen aktif (bila ada pemilih tahun di shell) atau tahun berjalan
-  — disamakan dengan cara halaman butir 4 membuka.
+  menit (`lib/lkjip/basi-cache.ts`); sesudah itu dihitung ulang saat menu dimuat. Cache
+  dibersihkan setiap mutasi blok/dokumen/versi LKJIP sehingga lencana langsung segar sesudah
+  Perbarui, tambah, atau hapus blok. Tanpa polling.
+- Sumber angka memakai mesin yang sama dengan halaman butir 4: **semua** dokumen tahun itu yang
+  punya blok tertaut/angka tertaut diperiksa (tanpa batas 15); blok `gagal` tidak dihitung. Bila
+  pemeriksaan tidak bisa jalan (tanpa tahun, tanpa dokumen, galat) → angka tidak tampil (diam),
+  bukan 0 yang menyesatkan.
+- Tahun yang dipakai: tahun berjalan menurut WIB (`tanggalHariIniWIB`), sama dengan bawaan
+  halaman butir 4; halaman itu juga menerima `?tahun=` untuk tautan langsung.
 
 ## Batas
 
@@ -43,8 +45,9 @@ di E-Anggaran (spanduk Master/Rekening), jadi pengguna terbiasa.
 | Berkas | Perubahan |
 |---|---|
 | `app/api/lkjip/basi/ringkas/route.ts` | route baca angka ringkas + cache memori |
+| `lib/lkjip/basi-cache.ts` | cache lencana + pembersih saat isi LKJIP berubah |
 | komponen menu/sidebar LKJIP | lencana angka (pola angka E-Anggaran) |
-| `scripts/test-lkjip-basi.mts` | perluasan: hitungan dokumen, tanpa akses = nol, cache |
+| `scripts/test-lkjip-basi.mts` | uji cache, tahun URL/WIB, tanpa batas 15, pembersihan cache |
 
 Nol migrasi.
 

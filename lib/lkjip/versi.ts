@@ -7,6 +7,7 @@ import type { StyleConfig } from './schemas';
 import { judulBabWajib } from './aturan-bab';
 import { bandingVersi, type RingkasBandingVersi, type SnapshotBanding } from './banding-versi';
 import { toDatetimeStr } from '@/lib/shared/waktu-wib';
+import { bersihkanCacheBasi } from './basi-cache';
 
 const RETENTION = 20; // simpan N versi terakhir per dokumen (prune otomatis)
 
@@ -260,4 +261,5 @@ export async function restoreVersi(versiId: number, dokumenId: number, expectedV
       await tx`UPDATE lkjip_block SET payload = ${JSON.stringify(u.payload)} WHERE id = ${u.id}`;
     }
   });
+  bersihkanCacheBasi();
 }

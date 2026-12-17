@@ -14,6 +14,7 @@ import { JUDUL_BAB_WAJIB, ALASAN_BAB, putusanPindah } from './aturan-bab';
 import { alasanTolakHapus, type IsianHapus, type TolakHapus } from './hapus-dokumen';
 import { gantiDiDokumen, type HasilGanti, type OpsiCari, type TempatTemuan } from './cari-ganti';
 import { toDatetimeStr } from '@/lib/shared/waktu-wib';
+import { bersihkanCacheBasi } from './basi-cache';
 
 export class LkjipVersionConflictError extends Error {
   constructor() { super('Dokumen sudah diubah pengguna lain. Memuat versi terbaru.'); this.name = 'LkjipVersionConflictError'; }
@@ -194,7 +195,7 @@ async function tulisPohonImpor(tx: TxSql, conn: PoolConnection, dokumenId: numbe
 export async function createDokumen(tahun: number, judul: string | undefined, userId: number, template: 'standar' | 'kosong' = 'standar', impor?: IsiImpor): Promise<{ id: number; canonical_id: string }> {
   const finalJudul = judul && judul.trim() ? judul.trim() : `Laporan Kinerja Instansi Pemerintah Tahun ${tahun}`;
   const styleJson = impor ? JSON.stringify(StyleConfigSchema.parse(impor.style)) : null;
-  return withTransaction(async ({ tx, conn }) => {
+  const hasil = await withTransaction(async ({ tx, conn }) => {
     const res = await tx`
       INSERT INTO lkjip_dokumen (canonical_id, tahun, judul, jenis, status, style_config, created_by, updated_by)
       VALUES ('', ${tahun}, ${finalJudul}, 'LKJIP', 'DRAFT', ${styleJson}, ${userId}, ${userId})
@@ -231,6 +232,8 @@ export async function createDokumen(tahun: number, judul: string | undefined, us
     }
     return { id, canonical_id };
   });
+  bersihkanCacheBasi();
+  return hasil;
 }
 
 function assertCas(res: unknown): void {
@@ -256,6 +259,7 @@ export async function updateDokumenHeader(
     WHERE id = ${id} AND version = ${expectedVersion}
   `;
   assertCas(res);
+  bersihkanCacheBasi();
 }
 
 export async function finalizeDokumen(id: number, expectedVersion: number, userId: number): Promise<{
@@ -273,6 +277,7 @@ export async function finalizeDokumen(id: number, expectedVersion: number, userI
     WHERE id = ${id} AND version = ${expectedVersion} AND status = 'DRAFT'
   `;
   assertCas(res);
+  bersihkanCacheBasi();
   // Versi SESUDAH kenaikan, bukan `doc.version` yang dibaca sebelum UPDATE: jejak audit
   // harus menyebut versi yang benar-benar dikunci, dan baris dokumennya bisa hilang nanti.
   return { id: doc.id, canonical_id: doc.canonical_id, judul: doc.judul, version: doc.version + 1 };
@@ -286,7 +291,7 @@ export type HasilHapusDokumen =
   | { jenis: 'TERHAPUS'; dokumen: Pick<LkjipDokumen, 'id' | 'canonical_id' | 'judul' | 'status'> };
 
 export async function hapusDokumen(id: number, isian: IsianHapus): Promise<HasilHapusDokumen> {
-  return withTransaction(async ({ tx }): Promise<HasilHapusDokumen> => {
+  const hasil = await withTransaction(async ({ tx }): Promise<HasilHapusDokumen> => {
     // Status dinilai di bawah kunci baris (L69-a): Finalisasi yang menyelip harus menunggu, jadi dokumen yang
     // baru saja FINAL tidak bisa hilang tanpa alasan lewat penilaian yang dibaca sebelum Finalisasi itu.
     const rows = await tx`
@@ -300,6 +305,8 @@ export async function hapusDokumen(id: number, isian: IsianHapus): Promise<Hasil
     await tx`DELETE FROM lkjip_dokumen WHERE id = ${id}`;
     return { jenis: 'TERHAPUS', dokumen };
   });
+  if (hasil.jenis === 'TERHAPUS') bersihkanCacheBasi();
+  return hasil;
 }
 
 // ── Guard DRAFT ──────────────────────────────────────────────────
@@ -338,6 +345,7 @@ export async function addSection(input: SectionCreate): Promise<{ id: number }> 
     INSERT INTO lkjip_section (dokumen_id, parent_id, depth, urutan, judul, locked)
     VALUES (${input.dokumen_id}, ${input.parent_id ?? null}, ${depth}, ${urutan}, ${input.judul}, 0)
   ` as unknown as Array<{ insertId: number }>;
+  bersihkanCacheBasi();
   return { id: Number(res[0]?.insertId ?? 0) };
 }
 
@@ -346,6 +354,7 @@ export async function renameSection(id: number, judul: string): Promise<void> {
   if (!info) throw new LkjipNotFoundError();
   if (info.status === 'FINAL') throw new LkjipFinalError();
   await sql`UPDATE lkjip_section SET judul = ${judul} WHERE id = ${id}`;
+  bersihkanCacheBasi();
 }
 
 /**
@@ -376,6 +385,7 @@ export async function deleteSection(id: number): Promise<void> {
     // blocks ikut CASCADE via FK section_id saat section dihapus.
     await tx`DELETE FROM lkjip_section WHERE id = ${id}`;
   });
+  bersihkanCacheBasi();
 }
 
 function collectSubtree(rootId: number, all: { id: number; parent_id: number | null }[]): number[] {
@@ -461,6 +471,7 @@ export async function moveSection(input: SectionMove): Promise<void> {
       await tx`UPDATE lkjip_section SET urutan = ${i} WHERE id = ${newSiblings[i]}`;
     }
   });
+  bersihkanCacheBasi();
 }
 
 // ── Block ops ────────────────────────────────────────────────────
@@ -475,6 +486,7 @@ export async function addBlock(sectionId: number, tipe: BlockTipe, rawPayload: u
     INSERT INTO lkjip_block (section_id, urutan, tipe, payload)
     VALUES (${sectionId}, ${urutan}, ${tipe}, ${JSON.stringify(payload)})
   ` as unknown as Array<{ insertId: number }>;
+  bersihkanCacheBasi();
   return { id: Number(res[0]?.insertId ?? 0) };
 }
 
@@ -490,6 +502,7 @@ export async function updateBlock(id: number, rawPayload: unknown): Promise<void
   if (row.status === 'FINAL') throw new LkjipFinalError();
   const payload = parseBlockPayload(row.tipe, rawPayload);
   await sql`UPDATE lkjip_block SET payload = ${JSON.stringify(payload)} WHERE id = ${id}`;
+  bersihkanCacheBasi();
 }
 
 /**
@@ -497,7 +510,7 @@ export async function updateBlock(id: number, rawPayload: unknown): Promise<void
  * di bawah kunci itu, dan tiap blok lewat skema simpan yang sama. Satu blok tak lolos = semuanya batal.
  */
 export async function gantiTeksDokumen(id: number, opsi: OpsiCari, dengan: string, sasaran: { tempat: TempatTemuan; ke: number } | undefined, userId: number): Promise<HasilGanti> {
-  return withTransaction(async ({ tx }) => {
+  const hasil = await withTransaction(async ({ tx }) => {
     await kunciDokumenDraft(tx, id);
     const dok = await tx`SELECT style_config FROM lkjip_dokumen WHERE id = ${id}` as Array<{ style_config: unknown }>;
     const cfgMentah = dok[0]?.style_config;
@@ -532,6 +545,8 @@ export async function gantiTeksDokumen(id: number, opsi: OpsiCari, dengan: strin
     await tx`UPDATE lkjip_dokumen SET style_config = COALESCE(${gayaBaru}, style_config), version = version + 1, updated_by = ${userId} WHERE id = ${id}`;
     return hasil;
   });
+  if (hasil.jumlah) bersihkanCacheBasi();
+  return hasil;
 }
 
 export async function reorderBlocks(sectionId: number, order: number[]): Promise<void> {
@@ -543,6 +558,7 @@ export async function reorderBlocks(sectionId: number, order: number[]): Promise
       await tx`UPDATE lkjip_block SET urutan = ${i} WHERE id = ${order[i]} AND section_id = ${sectionId}`;
     }
   });
+  bersihkanCacheBasi();
 }
 
 export async function deleteBlock(id: number): Promise<void> {
@@ -555,4 +571,5 @@ export async function deleteBlock(id: number): Promise<void> {
   if (!row) throw new LkjipNotFoundError('Blok tidak ditemukan.');
   if (row.status === 'FINAL') throw new LkjipFinalError();
   await sql`DELETE FROM lkjip_block WHERE id = ${id}`;
+  bersihkanCacheBasi();
 }

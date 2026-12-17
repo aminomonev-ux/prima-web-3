@@ -1,5 +1,5 @@
 'use client'
-// Tooltip portal untuk satu modul (LKJIP): setiap `[data-tooltip]` di layar ditampilkan lewat
+// Tooltip portal untuk satu modul (LKJIP, IKI): setiap `[data-tooltip]` di layar ditampilkan lewat
 // `TipLayang` + `letakTip`, lalu tooltip pseudo miliknya dimatikan.
 //
 // Sebabnya: pseudo `::after` hidup di dalam pemiliknya, jadi apa pun yang punya `overflow`

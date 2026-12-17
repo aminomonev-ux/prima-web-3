@@ -12,6 +12,7 @@ import {
 import { APP_NAME, APP_INSTANSI, ROLE_LABELS, ADMIN_ROLES } from '@/lib/constants';
 import { formatSampai, LABEL_KEADAAN, urlPemeliharaan } from '@/lib/registry/apps';
 import { fetchJson } from '@/lib/shared/api';
+import { tanggalHariIniWIB } from '@/lib/shared/waktu-wib';
 import { useKabarInsiden, useMerahSistem } from '@/lib/shared/kabar-sa';
 import PrimaButton from '@/components/ui/PrimaButton';
 import {
@@ -216,7 +217,7 @@ export default function MenuClient({ userId: _userId, role, username, themePrefe
     let alive = true;
     (async () => {
       try {
-        const res = await fetch(`/api/lkjip/basi/ringkas?tahun=${new Date().getFullYear()}`);
+        const res = await fetch(`/api/lkjip/basi/ringkas?tahun=${tanggalHariIniWIB().slice(0, 4)}`);
         const json = await res.json() as { ok?: boolean; jumlah?: number | null };
         if (alive && json.ok && typeof json.jumlah === 'number') setLkjipBasi(json.jumlah);
       } catch { /* tanpa angka = lencana tidak tampil */ }

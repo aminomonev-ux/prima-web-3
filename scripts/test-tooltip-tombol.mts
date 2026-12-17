@@ -132,5 +132,10 @@ cek('premis: semua sel tabel v2 dipaksa transparan (!important)',
     && (blok(css, '[data-theme="light"] .blud-scroll-wrapper.v2 tbody tr.lv-l1:hover td') ?? '').includes('background: #F1F5F9 !important;'))
 }
 
+// ─── D. Tooltip portal modul IKI ─────────────────────────────────────────────
+console.log('\nD · tooltip IKI lewat portal (panel ber-overflow hidden)')
+cek('layout IKI memasang TipOtomatis',
+  baca('app/(dashboard)/iki/layout.tsx').includes('<TipOtomatis />'))
+
 console.log(`\n${lulus + gagal} pemeriksaan · ${lulus} lulus · ${gagal} gagal`)
 if (gagal) process.exit(1)

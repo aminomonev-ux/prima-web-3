@@ -8,15 +8,14 @@ import ThemeToggle from '@/components/ui/ThemeToggle';
 import UserBadge from '@/components/ui/UserBadge';
 import type { BarisBasi } from '@/lib/lkjip/kesegaran';
 
-interface Props { username: string; role: string; themePreference: 'dark' | 'light' }
+interface Props { username: string; role: string; themePreference: 'dark' | 'light'; initialTahun: number }
 
-export default function BasiClient({ username, role, themePreference }: Props) {
+export default function BasiClient({ username, role, themePreference, initialTahun }: Props) {
   const router = useRouter();
-  const [tahun, setTahun] = useState(() => new Date().getFullYear());
+  const [tahun, setTahun] = useState(initialTahun);
   const [status, setStatus] = useState<'semua' | 'DRAFT' | 'FINAL'>('semua');
   const [baris, setBaris] = useState<BarisBasi[]>([]);
   const [jumlahDokumen, setJumlahDokumen] = useState(0);
-  const [catatan, setCatatan] = useState<string[]>([]);
   const [galat, setGalat] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(false);
 
@@ -25,14 +24,11 @@ export default function BasiClient({ username, role, themePreference }: Props) {
     setGalat(null);
     try {
       const res = await fetch(`/api/lkjip/basi?tahun=${thn}&status=${st}`);
-      let json: { ok?: boolean; msg?: string; baris?: BarisBasi[]; jumlahDokumen?: number; lainBelumDiperiksa?: number } = {};
+      let json: { ok?: boolean; msg?: string; baris?: BarisBasi[]; jumlahDokumen?: number } = {};
       try { json = await res.json(); } catch { /* bukan JSON */ }
       if (!res.ok || !json.ok) { setGalat(json.msg ?? 'Gagal memeriksa data modul.'); setBaris([]); setJumlahDokumen(0); return; }
       setBaris(json.baris ?? []);
       setJumlahDokumen(json.jumlahDokumen ?? 0);
-      const c: string[] = [];
-      if (json.lainBelumDiperiksa) c.push(`${json.lainBelumDiperiksa} dokumen lain belum diperiksa — batas 15 dokumen terbaru.`);
-      setCatatan(c);
     } catch { setGalat('Gagal terhubung ke server.'); }
     finally { setMemuat(false); }
   }, []);
@@ -78,7 +74,6 @@ export default function BasiClient({ username, role, themePreference }: Props) {
           {memuat && <Loader2 size={15} className="prima-dock-putar" />}
         </div>
         {galat && <div style={{ padding: '10px 14px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--card)', marginBottom: 12, fontSize: 13 }}>{galat}</div>}
-        {catatan.map((c, i) => <p key={i} style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--muted-foreground)' }}>{c}</p>)}
         <p style={{ margin: '0 0 14px', fontSize: 12, color: 'var(--muted-foreground)' }}>Perbarui tetap dilakukan di dalam dokumen — halaman ini tidak mengubah apa pun.</p>
 
         {baris.length === 0 && !memuat ? (

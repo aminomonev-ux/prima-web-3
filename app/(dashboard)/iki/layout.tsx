@@ -5,10 +5,16 @@
 // penjaga di halaman daftar tidak menutup pintu editor. Alasan & urutannya (sesi →
 // akses → sakelar) ditulis sekali di `jagaLayarModul`.
 import { jagaLayarModul } from '@/lib/security/penjaga-layar';
+import TipOtomatis from '@/components/ui/TipOtomatis';
 
 export const dynamic = 'force-dynamic';
 
 export default async function IkiLayout({ children }: { children: React.ReactNode }) {
   await jagaLayarModul('iki');
-  return <>{children}</>;
+  return (
+    <>
+      <TipOtomatis />
+      {children}
+    </>
+  );
 }

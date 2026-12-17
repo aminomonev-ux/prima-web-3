@@ -1,7 +1,7 @@
 // lib/lkjip/basi-server.ts — pemeriksa Data Modul Basi (butir 4/23) di server.
 // Sumber pemeriksaan sama dengan lencana di dokumen: kumpulkanTabelTertaut + kumpulkanNarasiTertaut +
 // periksaSemua. Tarikan lewat route internal modul sumber dengan cookie pengguna.
-import { sql, queryMany, sqlInt } from '@/lib/data/db';
+import { sql, queryMany } from '@/lib/data/db';
 import { getDokumenDetail } from './data';
 import type { SectionNode } from './numbering';
 import {
@@ -15,7 +15,6 @@ export interface HasilBasi {
   baris: BarisBasi[];
   jumlahDokumen: number;
   diperiksa: number;
-  lainBelumDiperiksa: number;
 }
 
 function ratakan(node: SectionNode[]): SectionNode[] {
@@ -45,19 +44,15 @@ export async function hitungBasi(opts: {
   status?: 'semua' | 'DRAFT' | 'FINAL';
   origin: string;
   cookie: string;
-  batas?: number;
 }): Promise<HasilBasi> {
-  const batas = opts.batas ?? 15;
   const status = opts.status ?? 'semua';
   const rows = await queryMany<{ id: number; judul: string; tahun: string | number; status: string }>(sql`
     SELECT id, judul, tahun, status FROM lkjip_dokumen
     WHERE tahun = ${String(opts.tahun)}
       ${status === 'semua' ? sql`` : sql`AND status = ${status}`}
     ORDER BY updated_at DESC, id DESC
-    LIMIT ${sqlInt(batas + 1)}
   `);
-  const lainBelumDiperiksa = Math.max(0, rows.length - batas);
-  const dokumen: DokumenBasi[] = rows.slice(0, batas).map(r => ({
+  const dokumen: DokumenBasi[] = rows.map(r => ({
     id: Number(r.id), judul: String(r.judul), tahun: r.tahun, status: String(r.status),
   }));
   const hasilSemua: HasilBasiBlok[] = [];
@@ -82,5 +77,5 @@ export async function hitungBasi(opts: {
     });
   }
   const { baris, jumlahDokumen } = ringkasKesegaranDokumen(dokumen, hasilSemua);
-  return { baris, jumlahDokumen, diperiksa, lainBelumDiperiksa };
+  return { baris, jumlahDokumen, diperiksa };
 }
