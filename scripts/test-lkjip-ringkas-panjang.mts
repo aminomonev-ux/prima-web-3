@@ -2,6 +2,7 @@
 // Uji: ringkasan sumber panjang (>500) tidak lagi menolak Simpan blok LKJIP (temuan template E-Anggaran).
 import { TautanSchema, TabelPayloadSchema } from '../lib/lkjip/schemas';
 import { DAFTAR_TEMPLAT } from '../lib/lkjip/sumber/templat';
+import { nilaiPerbarui, potongRingkas } from '../lib/lkjip/tautan';
 
 let lulus = 0, gagal = 0;
 const cek = (n: string, ok: boolean, info = '') => { if (ok) { lulus++; console.log(`  ok   ${n}`); } else { gagal++; console.log(`  GAGAL ${n}${info ? ' — ' + info : ''}`); } };
@@ -23,6 +24,23 @@ const normal = TautanSchema.safeParse({ ...dasar, ringkas: 'Ringkas biasa' });
 cek('ringkasan pendek tidak berubah', normal.success && normal.data.ringkas === 'Ringkas biasa');
 const raksasa = TautanSchema.safeParse({ ...dasar, ringkas: 'x'.repeat(5000) });
 cek('ringkasan ekstrem (>4000) tetap ditolak', !raksasa.success);
+
+// Regresi 17-12-2026: ringkas >500 dipotong saat Simpan, jadi Periksa berikutnya harus membandingkan
+// versi terpotong; kalau tidak, blok selalu dianggap basi sesudah Perbarui.
+const tautanPanjang = TautanSchema.parse({ ...dasar, ringkas: panjang });
+const payloadUji = {
+  judul: '', kolom: ['Uraian'], headerRows: 0, rows: [[{ v: 'A' }]], tautan: tautanPanjang,
+} as unknown as Parameters<typeof nilaiPerbarui>[0];
+const hasilUji = {
+  kolom: [{ kunci: 'label', label: 'Uraian', jenis: 'teks' as const }],
+  baris: [{ kunci: 'a', label: 'A', sel: { label: 'A' } }],
+  catatan: [], ringkas: panjang,
+};
+const nilai1 = nilaiPerbarui(payloadUji, hasilUji);
+cek('ringkas panjang: sesudah Perbarui tidak dianggap basi lagi', nilai1.sama && nilai1.metaSama);
+const tautanBaru = TautanSchema.parse(JSON.parse(JSON.stringify(nilai1.tautanBaru)));
+const nilai2 = nilaiPerbarui({ ...payloadUji, tautan: tautanBaru }, hasilUji);
+cek('ringkas panjang: tautanBaru tersimpan cocok dengan sumber (stabil)', nilai2.sama && tautanBaru.ringkas === potongRingkas(panjang));
 
 // Semua templat "Tabel dari Modul": penanda yang dibawa templat tetap muat skema setelah ringkas panjang.
 for (const t of DAFTAR_TEMPLAT) {

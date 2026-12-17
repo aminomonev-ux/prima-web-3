@@ -17,6 +17,9 @@ export const BATAS_KOLOM = BATAS_KOLOM_TABEL;
 export const BATAS_BARIS = BATAS_BARIS_TABEL;
 /** Batas skema `barisTangan` — layar menolak sisipan ke-201, bukan server sesudah barisnya terlanjur tampil. */
 export const BATAS_BARIS_TANGAN = 200;
+/** Batas `tautan.ringkas` tersimpan — harus sama dgn `TeksRingkasSchema` supaya `metaSama` tidak selalu salah. */
+export const RINGKAS_MAKS = 500;
+export const potongRingkas = (s: string) => (s.length > RINGKAS_MAKS ? `${s.slice(0, RINGKAS_MAKS - 1)}…` : s);
 /** Sel yang tidak bisa dihitung: Progres Negatif belum diisi, rumus gagal (bagi nol, kolom kosong). */
 export const KOSONG = '—';
 const INDENT = '    ';
@@ -1134,7 +1137,7 @@ export function nilaiPerbarui(payload: PayloadTabel & { tautan: Tautan }, hasil:
   const t = ambilIsianTangan(payload.tautan, badanLama);
   const badan = bangunBadan(hasil, t, kedua);
   const ringkas = bandingPerbarui({ rows: badanLama, kunciBaris: t.kunciBaris }, badan, t.kolom);
-  const metaSama = hasil.ringkas === t.ringkas && JSON.stringify(hasil.catatan) === JSON.stringify(t.catatan);
+  const metaSama = potongRingkas(hasil.ringkas) === t.ringkas && JSON.stringify(hasil.catatan) === JSON.stringify(t.catatan);
   const kunciSumber = new Set<string>();
   for (const b of hasil.baris) {
     kunciSumber.add(b.kunci);
@@ -1158,7 +1161,7 @@ export function nilaiPerbarui(payload: PayloadTabel & { tautan: Tautan }, hasil:
       ...buangIsianYatim(t, kunciSumber), ...(barisTangan ? { barisTangan } : {}),
       ...(timpaan && Object.keys(timpaan).length ? { timpaan } : {}),
       ...(gayaBaris && Object.keys(gayaBaris).length ? { gayaBaris } : {}),
-      kunciBaris: badan.kunciBaris, ringkas: hasil.ringkas, catatan: hasil.catatan,
+      kunciBaris: badan.kunciBaris, ringkas: potongRingkas(hasil.ringkas), catatan: hasil.catatan,
     },
   };
 }
