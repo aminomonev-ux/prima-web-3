@@ -163,7 +163,7 @@ export async function createDokumen(input: {
 }
 
 /** Baris RHK atasan untuk kaskade (Ambil dari IKI Atasan & penaut Impor Excel). */
-export type RhkAtasanRow = { atasan_rhk_id: number | null; /** Baris Renaksi sumber RHK atasan — saringan Isi dari Renaksi bawahan. */ renaksi_id: number | null; no_urut: number; rhk: string; indikator: string; target_tahunan: string; aspek_b: string };
+export type RhkAtasanRow = { atasan_rhk_id: number | null; /** Baris Renaksi sumber RHK atasan — saringan Isi dari Renaksi bawahan. */ renaksi_id: number | null; no_urut: number; rhk: string; indikator: string; target_tahunan: string; aspek_b: string; /** Target TW I–IV (butir 20) — kosong untuk atasan CUSTOM. */ target_tw?: string[] };
 export type RhkAtasanHasil = { atasan: { id: number; nama: string; jabatan: string; tahun: string; varian: IkiVarian }; rows: RhkAtasanRow[]; catatan: string | null };
 
 /**
@@ -188,7 +188,26 @@ export async function getRhkAtasan(dokumenId: number): Promise<RhkAtasanHasil | 
     SELECT id AS atasan_rhk_id, renaksi_id, no_urut, rhk, indikator, target_tahunan, aspek_b
     FROM iki_rhk WHERE dokumen_id = ${kepala.id}
     ORDER BY no_urut ASC, urutan ASC`);
-  return { atasan: kepala, rows, catatan: null };
+  // Target TW ikut dibaca untuk pembanding atasan (butir 20) — satu kueri, bukan N kueri.
+  const twRows = rows.length
+    ? await queryMany<{ rhk_id: number; triwulan: number; target_tw: string }>(sql`
+        SELECT t.rhk_id, t.triwulan, t.target_tw
+        FROM iki_rhk_triwulan t JOIN iki_rhk r ON r.id = t.rhk_id
+        WHERE r.dokumen_id = ${kepala.id}`)
+    : [];
+  const twPer = new Map<number, Map<number, string>>();
+  for (const t of twRows) {
+    const m = twPer.get(t.rhk_id) ?? new Map<number, string>();
+    m.set(Number(t.triwulan), t.target_tw);
+    twPer.set(t.rhk_id, m);
+  }
+  return {
+    atasan: kepala, catatan: null,
+    rows: rows.map(r => ({
+      ...r,
+      target_tw: [1, 2, 3, 4].map(q => twPer.get(r.atasan_rhk_id ?? -1)?.get(q) ?? ''),
+    })),
+  };
 }
 
 export async function getDokumen(id: number): Promise<IkiDokumenDetail | null> {
@@ -242,7 +261,8 @@ export async function getDokumen(id: number): Promise<IkiDokumenDetail | null> {
 
 /**
  * Duplikasi dokumen: header + seluruh RHK & triwulan disalin, status/version/tanggal_ttd
- * di-reset. renaksi_id & atasan_rhk_id di-NULL-kan (id milik tahun lama, pasti basi).
+ * di-reset. renaksi_id dibawa hanya untuk salinan TAHUN SAMA (Murni→Perubahan) yang baris
+ * Renaksinya masih ada; lintas tahun di-NULL-kan. atasan_rhk_id selalu di-NULL-kan.
  * atasan_dokumen_id di-resolve best-effort via NIP dokumen atasan lama di tahun target.
  *
  * `jenisTarget` (konsep beranda §6): tanpa itu jenis ikut sumbernya, seperti dulu. Tahun
@@ -260,6 +280,18 @@ export async function duplicateDokumen(
     sql`SELECT id FROM iki_dokumen WHERE nip = ${src.nip} AND tahun = ${tahunTarget} AND jabatan = ${src.jabatan} AND jenis = ${jenis} LIMIT 1`,
   );
   if (dup) throw new Error(`Dokumen IKI ${jenis === 'PERUBAHAN' ? 'Perubahan' : 'Murni'} untuk NIP ${src.nip} jabatan ${src.jabatan} tahun ${tahunTarget} sudah ada.`);
+
+  // Salin Murni→Perubahan tahun yang sama: baris Renaksi tahun itu masih sah. Lintas tahun tetap NULL.
+  const renaksiSah = new Set<number>();
+  if (src.tahun === tahunTarget && src.varian !== 'CUSTOM') {
+    const renaksiIds = [...new Set(src.rhk.map(r => r.renaksi_id).filter((v): v is number => v != null))];
+    if (renaksiIds.length) {
+      const found = await queryMany<{ id: number }>(
+        sql`SELECT id FROM rencana_aksi WHERE tahun = ${tahunTarget} AND id IN (${renaksiIds})`,
+      );
+      for (const f of found) renaksiSah.add(Number(f.id));
+    }
+  }
 
   let atasanTarget: number | null = null;
   if (src.atasan_dokumen_id) {
@@ -294,7 +326,8 @@ export async function duplicateDokumen(
       if (src.rhk.length > 0) {
         const rhkRows = src.rhk.map((r, i) => [
           newId, r.no_urut, r.rhk_intervensi, r.rhk, r.aspek_a, r.aspek_b, r.aspek_c,
-          r.indikator, r.target_tahunan, r.formulasi, r.ekspektasi, null, null, i,
+          r.indikator, r.target_tahunan, r.formulasi, r.ekspektasi,
+          r.renaksi_id != null && renaksiSah.has(r.renaksi_id) ? r.renaksi_id : null, null, i,
         ]);
         await bulkInsert('iki_rhk', [
           'dokumen_id', 'no_urut', 'rhk_intervensi', 'rhk', 'aspek_a', 'aspek_b', 'aspek_c',
@@ -714,4 +747,100 @@ export async function hapusTemplat(id: number): Promise<string> {
   if (!t) throw new IkiTemplatTidakAdaError();
   await execWrite(sql`DELETE FROM iki_templat WHERE id = ${id}`);
   return t.nama;
+}
+
+// ─── Rekap IKI per unit (butir 21) ───────────────────────────────────────────
+
+export interface BarisRekapIki {
+  rhk_id: number;
+  dokumen_id: number;
+  tahun: string;
+  opd: string;
+  nama: string;
+  nip: string;
+  jabatan: string;
+  varian: string;
+  jenis: string;
+  status: string;
+  no_urut: number;
+  rhk_intervensi: string | null;
+  rhk: string;
+  aspek_b: string;
+  indikator: string;
+  target_tahunan: string;
+  target_tw: [string, string, string, string];
+  renaksi_id: number | null;
+}
+
+/**
+ * Semua kartu RHK IKI setahun (butir 21) dalam tiga kueri — bukan N panggilan detail.
+ * CUSTOM dilewati dan disebut di catatan; batas 1000 baris dengan catatan "persempit".
+ */
+export async function rekapIki(filter: {
+  tahun: string; opd?: string; varian?: string; jenis?: string; status?: string;
+}): Promise<{ rows: BarisRekapIki[]; catatan: string[] }> {
+  const docs = await queryMany<{
+    id: number; tahun: string; opd: string; nama: string; nip: string; jabatan: string; varian: string; jenis: string; status: string;
+  }>(sql`
+    SELECT id, tahun, opd, nama, nip, jabatan, varian, jenis, status
+    FROM iki_dokumen
+    WHERE tahun = ${filter.tahun}
+      ${filter.opd ? sql`AND opd LIKE ${'%' + filter.opd + '%'}` : sql``}
+      ${filter.varian ? sql`AND varian = ${filter.varian}` : sql``}
+      ${filter.jenis ? sql`AND jenis = ${filter.jenis}` : sql``}
+      ${filter.status ? sql`AND status = ${filter.status}` : sql``}
+    ORDER BY varian = 'DIREKTUR' DESC, jabatan ASC, jenis ASC, nama ASC, id ASC
+  `);
+  const catatan: string[] = [];
+  const custom = docs.filter(d => d.varian === 'CUSTOM').length;
+  if (custom > 0) catatan.push(`${custom} dokumen CUSTOM dilewati — tabel bebas tidak punya baris RHK yang seragam.`);
+  const sah = docs.filter(d => d.varian !== 'CUSTOM');
+  if (!sah.length) {
+    if (docs.length === 0) catatan.push('Tidak ada dokumen IKI yang cocok dengan saringan ini.');
+    return { rows: [], catatan };
+  }
+  const ids = sah.map(d => Number(d.id));
+  const rhk = await queryMany<{
+    id: number; dokumen_id: number; no_urut: number; rhk_intervensi: string | null; rhk: string;
+    aspek_b: string; indikator: string; target_tahunan: string; renaksi_id: number | null;
+  }>(sql`
+    SELECT id, dokumen_id, no_urut, rhk_intervensi, rhk, aspek_b, indikator, target_tahunan, renaksi_id
+    FROM iki_rhk WHERE dokumen_id IN (${ids})
+    ORDER BY dokumen_id ASC, no_urut ASC, urutan ASC, id ASC
+  `);
+  const twRows = rhk.length
+    ? await queryMany<{ rhk_id: number; triwulan: number; target_tw: string }>(sql`
+        SELECT t.rhk_id, t.triwulan, t.target_tw
+        FROM iki_rhk_triwulan t JOIN iki_rhk r ON r.id = t.rhk_id
+        WHERE r.dokumen_id IN (${ids})
+      `)
+    : [];
+  const twPer = new Map<number, Map<number, string>>();
+  for (const t of twRows) {
+    const m = twPer.get(Number(t.rhk_id)) ?? new Map<number, string>();
+    m.set(Number(t.triwulan), t.target_tw);
+    twPer.set(Number(t.rhk_id), m);
+  }
+  const urutDok = new Map(sah.map((d, i) => [Number(d.id), i]));
+  const dokPer = new Map(sah.map(d => [Number(d.id), d]));
+  const semua: BarisRekapIki[] = [...rhk]
+    .sort((a, b) => (urutDok.get(Number(a.dokumen_id)) ?? 0) - (urutDok.get(Number(b.dokumen_id)) ?? 0)
+      || Number(a.no_urut) - Number(b.no_urut) || Number(a.id) - Number(b.id))
+    .map(r => {
+      const d = dokPer.get(Number(r.dokumen_id))!;
+      const tw = twPer.get(Number(r.id));
+      return {
+        rhk_id: Number(r.id), dokumen_id: Number(r.dokumen_id), tahun: d.tahun, opd: d.opd,
+        nama: d.nama, nip: d.nip, jabatan: d.jabatan, varian: d.varian, jenis: d.jenis, status: d.status,
+        no_urut: Number(r.no_urut), rhk_intervensi: r.rhk_intervensi, rhk: r.rhk, aspek_b: r.aspek_b,
+        indikator: r.indikator, target_tahunan: r.target_tahunan,
+        target_tw: [1, 2, 3, 4].map(q => tw?.get(q) ?? '') as [string, string, string, string],
+        renaksi_id: r.renaksi_id == null ? null : Number(r.renaksi_id),
+      };
+    });
+  if (semua.length > 1000) {
+    catatan.push(`Hanya 1000 baris pertama yang ditampilkan (total ${semua.length}) — persempit OPD/varian/jenis.`);
+    return { rows: semua.slice(0, 1000), catatan };
+  }
+  return { rows: semua, catatan };
 }

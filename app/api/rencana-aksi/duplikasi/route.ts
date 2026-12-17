@@ -41,7 +41,8 @@ export async function POST(req: NextRequest) {
       detail: `Duplikasi Rencana Aksi ${dari_tahun} → ${ke_tahun}: ${inserted} indikator (realisasi kosong)`
         + (rab ? `; ${rab.dokumen} dokumen RAB ikut disalin sebagai draf (${rab.baris} baris, pagu dokumen dikosongkan${rab.dilewati ? `; ${rab.dilewati} dilewati` : ''})` : ''),
     });
-    return NextResponse.json({ ok: true, inserted, rab });
+    const catatan = `Modul lain (E-Anggaran, PK, IKI) belum menarik data tahun ${ke_tahun}; tarik lewat menu masing-masing.`;
+    return NextResponse.json({ ok: true, inserted, rab, catatan });
   } catch (e) {
     if (e instanceof RaTahunTujuanBerisiError) {
       return NextResponse.json({ ok: false, error: e.message }, { status: 400 });

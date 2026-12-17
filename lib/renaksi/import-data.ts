@@ -70,6 +70,8 @@ export interface CommitResult {
   paguBersumberDilewati: string[];
   /** Sub kegiatan yang RKO-nya melampaui pagu sesudah impor, diteruskan dengan alasan (audit). */
   paguDitembus: PelanggaranPagu[];
+  /** Mode 'ganti': id baris yang dihapus lalu ditulis ulang — untuk hitungan tautan modul lain. */
+  idsTerhapus: number[];
 }
 
 /**
@@ -247,7 +249,7 @@ export async function commitImportRenaksi(
     const { tersimpan, layak, ditahan, disesuaikan, levelsDiFile, gantiNama, dampak } = siap;
 
     if (layak.length === 0) {
-      return { disimpan: 0, ditambah: 0, diperbarui: 0, dilewati: 0, ditahan, disesuaikan: 0, perLevel: {}, gantiNama: [], tautanDiisi: 0, tautanTakDikenal: [], turunanDijalarkan: 0, paguBersumberDilewati: [], paguDitembus: [] };
+      return { disimpan: 0, ditambah: 0, diperbarui: 0, dilewati: 0, ditahan, disesuaikan: 0, perLevel: {}, gantiNama: [], tautanDiisi: 0, tautanTakDikenal: [], turunanDijalarkan: 0, paguBersumberDilewati: [], paguDitembus: [], idsTerhapus: [] };
     }
 
     // Kunci unik (tahun, level, indikator) — hitung mana yang sudah ada supaya
@@ -277,7 +279,12 @@ export async function commitImportRenaksi(
     let tautanDiisi = 0;
     const tautanTakDikenal: string[] = [];
 
+    let idsTerhapus: number[] = [];
     if (mode === 'ganti') {
+      const akanDihapus = await tx`
+        SELECT id FROM rencana_aksi WHERE tahun = ${tahun} AND level IN (${levelsDiFile})
+      ` as Array<{ id: number }>;
+      idsTerhapus = akanDihapus.map(r => Number(r.id));
       for (const lv of levelsDiFile) {
         // Tautan indikator induk menunjuk ID baris. Menghapus satu tingkat meninggalkan id
         // yang tidak ada lagi (soft-FK diam saja), dan layar lalu menawarkan pilihan hantu —
@@ -343,6 +350,7 @@ export async function commitImportRenaksi(
       disimpan: akanTulis.length, ditambah, diperbarui, dilewati, ditahan, disesuaikan, perLevel, gantiNama, tautanDiisi, tautanTakDikenal,
       turunanDijalarkan: dijalarkan.reduce((s, d) => s + d.turunan, 0),
       paguBersumberDilewati,
+      idsTerhapus,
     };
   });
 }

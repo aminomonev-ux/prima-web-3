@@ -198,6 +198,53 @@ export async function periksaSemua(tabel: TabelTertaut[], narasi: NarasiTertaut[
 // ── Pemeriksaan otomatis saat dokumen dibuka (konsep pengingat-data-modul) ────────────────────
 
 /** Diulang saat tab kembali dibuka kalau pemeriksaan terakhir sudah selama ini. */
+// ── Halaman "Data Modul Basi" (butir 4) ─────────────────────────────────────
+
+export interface DokumenBasi {
+  id: number;
+  judul: string;
+  tahun: number | string;
+  status: string;
+}
+export interface HasilBasiBlok {
+  dokumenId: number;
+  blockId: number;
+  letak?: string;
+  judul: string;
+  ringkas?: string;
+  hasil: HasilPeriksa;
+}
+export interface BarisBasi {
+  dokumenId: number;
+  judulDokumen: string;
+  tahun: number | string;
+  status: string;
+  blockId: number;
+  letak: string;
+  judulBlok: string;
+  ringkas: string;
+}
+
+/** Murni: gabungkan hasil periksa per blok menjadi baris halaman Data Modul Basi + jumlah dokumen. */
+export function ringkasKesegaranDokumen(
+  dokumen: readonly DokumenBasi[],
+  hasil: readonly HasilBasiBlok[],
+): { baris: BarisBasi[]; jumlahDokumen: number } {
+  const perId = new Map(dokumen.map(d => [Number(d.id), d]));
+  const baris: BarisBasi[] = [];
+  for (const h of hasil) {
+    if (h.hasil.status !== 'berubah') continue;
+    const d = perId.get(Number(h.dokumenId));
+    if (!d) continue;
+    baris.push({
+      dokumenId: d.id, judulDokumen: d.judul, tahun: d.tahun, status: d.status,
+      blockId: h.blockId, letak: h.letak ?? '', judulBlok: h.judul,
+      ringkas: h.hasil.ringkas || h.ringkas || '',
+    });
+  }
+  return { baris, jumlahDokumen: new Set(baris.map(b => b.dokumenId)).size };
+}
+
 export const SELANG_PERIKSA_ULANG_MS = 15 * 60_000;
 
 export const perluPeriksaUlang = (terakhir: number | null, sekarang: number) =>

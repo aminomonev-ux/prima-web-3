@@ -66,6 +66,11 @@ ok('C5 mode pantau pulang sebelum audit; impor biasa tetap diaudit',
   RT.indexOf('if (pantau) return NextResponse.json') > 0 && RT.indexOf('if (pantau) return NextResponse.json') < RT.indexOf("eventType: 'IKI_IMPORT_RENAKSI'"))
 const EXP = ['lib/iki/export-pdf.ts', 'lib/iki/export-excel.ts', 'lib/iki/layout.ts'].map(sumber).join('\n')
 ok('C6 PDF/Excel IKI tidak menyentuh lencana', !/LencanaRenaksi|renaksi_id/.test(EXP))
+const DATA = sumber('lib/data/iki.ts')
+ok('C7 salin Murni→Perubahan tahun sama membawa renaksi_id yang masih sah; lintas tahun NULL',
+  DATA.includes('src.tahun === tahunTarget && src.varian !== \'CUSTOM\'') && DATA.includes('renaksiSah.has(r.renaksi_id) ? r.renaksi_id : null'))
+ok('C8 Finalisasi IKI menyebut perbedaan Renaksi di dialog dan audit',
+  ED.includes('const warnRa = isiBeda.length') && sumber('app/api/iki/[id]/finalize/route.ts').includes('kartu berbeda dari Renaksi'))
 
 console.log(`\n${lulus} lulus, ${gagal.length} gagal`)
 if (gagal.length) { console.log(gagal.map(g => `  - ${g}`).join('\n')); process.exit(1) }

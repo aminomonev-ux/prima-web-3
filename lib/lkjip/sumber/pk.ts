@@ -8,6 +8,7 @@
 import type { BarisSumber, HasilTarik, JenisKolomSumber, KolomSumber } from '../tautan';
 import { GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
 import { gabungTargetSatuan } from '@/lib/shared/target-renaksi';
+import type { SalinanModul } from '../salinan-modul';
 
 export type TampilanPk = 'kinerja' | 'anggaran';
 export interface SetelanPk {
@@ -16,6 +17,10 @@ export interface SetelanPk {
   pihak:    string;
   versi:    'berlaku' | 'murni';
   tampilan: TampilanPk;
+  /** Status dokumen yang ditarik — bawaan FINAL; DRAFT untuk salinan dari layar Form (butir 2). */
+  status:   'FINAL' | 'DRAFT';
+  /** 0 = tanpa; id dokumen tertentu (dipakai salinan dari layar Form agar dokumen yang sedang dibuka yang ditarik). */
+  dokumen_id?: number;
 }
 
 const MODUL = 'Perjanjian Kinerja';
@@ -45,6 +50,8 @@ export function setelanPk(raw: unknown, tahunDokumen: number): SetelanPk {
     pihak:    typeof o.pihak === 'string' ? o.pihak.slice(0, 255) : '',
     versi:    o.versi === 'murni' ? 'murni' : 'berlaku',
     tampilan: o.tampilan === 'anggaran' ? 'anggaran' : 'kinerja',
+    status:   o.status === 'DRAFT' ? 'DRAFT' : 'FINAL',
+    ...(Number.isInteger(Number(o.dokumen_id)) && Number(o.dokumen_id) > 0 ? { dokumen_id: Number(o.dokumen_id) } : {}),
   };
 }
 
@@ -86,19 +93,24 @@ function kunciUnik(dipakai: Map<string, number>, dasar: string): string {
 }
 
 export async function tarikPk(s: SetelanPk, ambil: AmbilJson): Promise<HasilTarik> {
-  const final = await daftar(ambil, s.tahun, 'FINAL');
+  const final = await daftar(ambil, s.tahun, s.status);
   const pihak = [...new Set(final.map(d => d.unit_pertama))].sort((a, b) => a.localeCompare(b, 'id'));
   const kolom = kolomPk(s);
   const pilihan = { pihak };
   const kosong = (catatan: string): HasilTarik => ({ kolom, baris: [], catatan: [catatan], ringkas: `PK ${s.tahun}`, pilihan });
 
   if (!final.length) {
-    return kosong(`Tidak ada PK FINAL tahun ${s.tahun} yang bisa Anda lihat. Akun non-admin hanya melihat PK buatannya sendiri.`);
+    return kosong(`Tidak ada PK ${s.status} tahun ${s.tahun} yang bisa Anda lihat. Akun non-admin hanya melihat PK buatannya sendiri.`);
   }
-  if (!s.pihak) return kosong('Pilih Pihak Pertama dulu, lalu tarik ulang.');
+  if (!s.pihak && !s.dokumen_id) return kosong('Pilih Pihak Pertama dulu, lalu tarik ulang.');
 
-  const dok = pilihDokumenPk(final, s.pihak, s.versi);
+  const dok = s.dokumen_id
+    ? (final.find(d => d.id === s.dokumen_id) ?? null)
+    : pilihDokumenPk(final, s.pihak, s.versi);
   if (!dok) {
+    if (s.status === 'DRAFT') {
+      throw new GagalTarik(`Dokumen PK yang dipilih tidak ada atau sudah tidak berstatus DRAFT.`);
+    }
     const draf = await daftar(ambil, s.tahun, 'DRAFT').catch(() => [] as DokumenPk[]);
     const adaDraf = draf.some(d => d.unit_pertama === s.pihak && (s.versi === 'berlaku' || d.jenis_pk === 'MURNI'));
     throw new GagalTarik(adaDraf
@@ -143,9 +155,20 @@ export async function tarikPk(s: SetelanPk, ambil: AmbilJson): Promise<HasilTari
   }
   if (!mentah.length) catatan.push(`PK ${s.pihak} tidak memuat ${s.tampilan === 'anggaran' ? 'rincian anggaran' : 'sasaran/indikator'}.`);
   if (dok.jenis_pk === 'PERUBAHAN') catatan.push(`Memakai PK Perubahan tanggal ${dok.tanggal_dokumen}.`);
+  if (dok.status === 'DRAFT') catatan.push('Dokumen PK masih DRAFT — isinya bisa berubah sebelum finalisasi.');
 
   return {
     kolom, baris, catatan, pilihan,
-    ringkas: `PK · ${s.pihak} ${s.tahun} · ${dok.jenis_pk === 'PERUBAHAN' ? 'Perubahan' : 'Murni'} ${dok.tanggal_dokumen} · ${s.tampilan === 'anggaran' ? 'anggaran' : 'sasaran & indikator'}`,
+    ringkas: `PK · ${dok.unit_pertama} ${s.tahun} · ${dok.jenis_pk === 'PERUBAHAN' ? 'Perubahan' : 'Murni'} ${dok.tanggal_dokumen} · ${s.tampilan === 'anggaran' ? 'anggaran' : 'sasaran & indikator'}${dok.status === 'DRAFT' ? ' · draf' : ''}`,
+  };
+}
+
+/** Resep "Salin ke LKJIP" dari layar PK yang sedang dibuka (butir 2). */
+export function salinanPk(s: SetelanPk): SalinanModul {
+  const katalog = kolomPk(s);
+  return {
+    v: 1, sumber: 'pk', setelan: { ...s },
+    kolom: katalog.map(k => k.kunci), judulKolom: katalog.map(k => k.label),
+    judul: `PK ${s.pihak || 'Pihak Pertama'} ${s.tahun} — ${s.tampilan === 'anggaran' ? 'Anggaran' : 'Sasaran & Indikator'}`,
   };
 }

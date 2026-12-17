@@ -2144,9 +2144,12 @@ CREATE TABLE IF NOT EXISTS pk_dokumen_lampiran (
   indikator    VARCHAR(500),
   target       VARCHAR(255),
   satuan       VARCHAR(50),
+  -- Tautan indikator Renaksi (migration-pk-lampiran-renaksi.sql), soft-FK ke rencana_aksi.id
+  renaksi_id   INT NULL,
   urutan       INT DEFAULT 0,
   FOREIGN KEY (dokumen_id) REFERENCES pk_dokumen(id) ON DELETE CASCADE,
-  INDEX idx_pk_lampiran_dokumen (dokumen_id, urutan)
+  INDEX idx_pk_lampiran_dokumen (dokumen_id, urutan),
+  INDEX idx_pk_lampiran_renaksi (renaksi_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ─── pk_dokumen_anggaran ─────────────────────────────────────────────────────

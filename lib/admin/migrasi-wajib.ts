@@ -54,6 +54,7 @@ export const MIGRASI_WAJIB: readonly MigrasiWajib[] = [
   { berkas: 'migration-renaksi-rab.sql', penanda: [{ tabel: 'renaksi_rab' }, { tabel: 'renaksi_rab_baris' }] },
   { berkas: 'migration-renaksi-rab-uid-tingkat.sql', penanda: [{ tabel: 'renaksi_rab_baris', kolom: 'uid' }, { tabel: 'renaksi_rab_baris', kolom: 'tingkat' }, { tabel: 'renaksi_rab_baris', indeks: 'uq_rab_baris_uid' }] },
   { berkas: 'migration-kinerja-indikator-renaksi.sql', penanda: [{ tabel: 'kinerja_master', kolom: 'renaksi_indikator_id', bolehNull: true }] },
+  { berkas: 'migration-pk-lampiran-renaksi.sql', penanda: [{ tabel: 'pk_dokumen_lampiran', kolom: 'renaksi_id', bolehNull: true }, { tabel: 'pk_dokumen_lampiran', indeks: 'idx_pk_lampiran_renaksi' }] },
 ];
 
 /** Hasil `information_schema` untuk skema yang sedang dipakai. Kunci kolom/indeks = 'tabel.nama', huruf kecil. */

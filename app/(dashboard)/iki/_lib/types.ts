@@ -117,6 +117,8 @@ export type AtasanRhkRow = {
   indikator: string;
   target_tahunan: string;
   aspek_b: IkiAspekB;
+  /** Target TW I–IV (butir 20) — kosong untuk atasan CUSTOM. */
+  target_tw?: string[];
 };
 
 /** Label option datalist — unik per orang+jabatan (1 orang bisa 2 jabatan: asli + Plt.) */

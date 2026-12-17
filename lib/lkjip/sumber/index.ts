@@ -8,6 +8,8 @@ import { setelanKinerjaLaporan, tarikKinerjaLaporan, kolomBawaanLaporan, kolomLa
 import { setelanKinerjaDetail, tarikKinerjaDetail, KOLOM_KINERJA_DETAIL, KOLOM_BAWAAN_DETAIL } from './kinerja-detail';
 import { setelanRenaksiCetak, tarikRenaksiCetak, KOLOM_BAWAAN_RENAKSI, kolomRenaksi } from './renaksi-cetak';
 import { setelanPk, tarikPk, kolomPk, kolomBawaanPk } from './pk';
+import { setelanIki, tarikIki, kolomIki, KOLOM_BAWAAN_IKI } from './iki';
+import { setelanIkiRekap, tarikIkiRekap, kolomIkiRekap, KOLOM_BAWAAN_IKI_REKAP } from './iki-rekap';
 import { setelanRenaksiRab, tarikRenaksiRab, KOLOM_RENAKSI_RAB, KOLOM_BAWAAN_RENAKSI_RAB } from './renaksi-rab';
 import { setelanBludRealisasi, tarikBludRealisasi, kolomBlud, kolomBawaanBlud } from './blud-realisasi';
 import type { KolomSumber } from '../tautan';
@@ -91,6 +93,24 @@ export const DAFTAR_SUMBER: Record<IdSumber, SumberTabel> = {
     kolom: s => kolomPk(s),
     kolomBawaan: s => kolomBawaanPk(s),
   },
+  'iki': {
+    id: 'iki',
+    label: 'IKI · Indikator Kinerja Individu',
+    modul: 'IKI',
+    setelan: (raw, tahun) => ({ ...setelanIki(raw, tahun) }),
+    tarik: (s, ambil, tahun) => tarikIki(setelanIki(s, tahun), ambil),
+    kolom: () => kolomIki(),
+    kolomBawaan: () => KOLOM_BAWAAN_IKI,
+  },
+  'iki-rekap': {
+    id: 'iki-rekap',
+    label: 'IKI · Rekap per Unit',
+    modul: 'IKI',
+    setelan: (raw, tahun) => ({ ...setelanIkiRekap(raw, tahun) }),
+    tarik: (s, ambil, tahun) => tarikIkiRekap(setelanIkiRekap(s, tahun), ambil),
+    kolom: () => kolomIkiRekap(),
+    kolomBawaan: () => KOLOM_BAWAAN_IKI_REKAP,
+  },
 };
 
-export const URUTAN_SUMBER: IdSumber[] = ['kinerja-rekap', 'kinerja-laporan', 'kinerja-detail', 'renaksi-cetak', 'renaksi-rab', 'blud-realisasi', 'pk'];
+export const URUTAN_SUMBER: IdSumber[] = ['kinerja-rekap', 'kinerja-laporan', 'kinerja-detail', 'renaksi-cetak', 'renaksi-rab', 'blud-realisasi', 'pk', 'iki', 'iki-rekap'];

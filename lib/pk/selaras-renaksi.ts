@@ -130,6 +130,10 @@ export interface BarisSasaranPk {
   target_subkegiatan: string | null;
   satuan_subkegiatan?: string | null;
   asal?: AsalMaster;
+  /** Id baris rencana_aksi asal (butir 19) — tidak ikut disimpan ke pk_sasaran. */
+  renaksi_id_program?: number | null;
+  renaksi_id_kegiatan?: number | null;
+  renaksi_id_subkegiatan?: number | null;
 }
 
 /** Baris `rencana_aksi` yang dibaca Import Renaksi Master Sasaran. */
@@ -150,15 +154,18 @@ export interface RaSasaranSrc {
   induk_indikator_id?: number | null;
 }
 
-const KOSONG_KEGIATAN = { kegiatan: null, indikator_kegiatan: null, target_kegiatan: null, satuan_kegiatan: null };
-const KOSONG_SUB = { subkegiatan: null, indikator_subkegiatan: null, target_subkegiatan: null, satuan_subkegiatan: null };
+const KOSONG_KEGIATAN = { kegiatan: null, indikator_kegiatan: null, target_kegiatan: null, satuan_kegiatan: null, renaksi_id_kegiatan: null };
+const KOSONG_SUB = { subkegiatan: null, indikator_subkegiatan: null, target_subkegiatan: null, satuan_subkegiatan: null, renaksi_id_subkegiatan: null };
 
+const idRenaksi = (r: RaSasaranSrc): number | null =>
+  typeof r.id === 'number' && Number.isInteger(r.id) && r.id > 0 ? r.id : null;
 function bagianProgram(r: RaSasaranSrc) {
   return {
     program: rapikanNamaEntitas(r.outcome_program ?? r.program),
     indikator_program: rapikanIndikator(r.indikator),
     target_program: angkaTarget(String(r.target_tahunan)),
     satuan_program: satuanTarget(r.satuan) || null,
+    renaksi_id_program: idRenaksi(r),
   };
 }
 function bagianKegiatan(r: RaSasaranSrc) {
@@ -168,6 +175,7 @@ function bagianKegiatan(r: RaSasaranSrc) {
     indikator_kegiatan: rapikanIndikator(r.indikator),
     target_kegiatan: angkaTarget(String(r.target_tahunan)),
     satuan_kegiatan: satuanTarget(r.satuan) || null,
+    renaksi_id_kegiatan: idRenaksi(r),
   };
 }
 function bagianSub(r: RaSasaranSrc) {
@@ -177,6 +185,7 @@ function bagianSub(r: RaSasaranSrc) {
     indikator_subkegiatan: rapikanIndikator(r.indikator),
     target_subkegiatan: angkaTarget(String(r.target_tahunan)),
     satuan_subkegiatan: satuanTarget(r.satuan) || null,
+    renaksi_id_subkegiatan: idRenaksi(r),
   };
 }
 

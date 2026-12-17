@@ -191,6 +191,8 @@ export const DokumenCreateBodySchema = z.object({
     indikator:   z.string().trim().max(500).optional().nullable(),
     target:      z.string().trim().max(255).optional().nullable(),
     satuan:      SatuanSchema,
+    /** Tautan indikator Renaksi (butir 19) — opsional, payload lama tersimpan NULL. */
+    renaksi_id:  z.number().int().positive().nullable().optional(),
     urutan:      z.number().int().nonnegative().default(0),
   })).max(100, 'Maks 100 lampiran per dokumen'),
   // Anggaran

@@ -11,6 +11,11 @@ import { kunciDokumenFinal, PkVersiKonflikError } from '@/lib/data/pk';
 import { bolehEditMenu, tolakEdit, pkMati } from '../../../_guard';
 import { ADMIN_ROLES } from '@/lib/constants';
 import { generatePkDocument } from '@/lib/pk/docgen';
+import {
+  bandingLampiran, jumlahBedaLampiran, sumberDariMaster, sumberDariRenaksi,
+  type BarisLampiranKonten, type BarisMasterLampiran,
+} from '@/lib/pk/banding-lampiran';
+import type { RaSasaranSrc } from '@/lib/pk/selaras-renaksi';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs'; // perlu fs untuk template file
@@ -30,7 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (id <= 0) return NextResponse.json({ ok: false, message: 'ID dokumen tidak valid' }, { status: 400 });
 
   // Ownership L2 SEC-C4
-  const rows = await sql`SELECT created_by, status FROM pk_dokumen WHERE id = ${id} LIMIT 1` as { created_by: number | null; status: string }[];
+  const rows = await sql`SELECT created_by, status, tahun, unit_pertama FROM pk_dokumen WHERE id = ${id} LIMIT 1` as { created_by: number | null; status: string; tahun: string; unit_pertama: string }[];
   if (!rows.length) return NextResponse.json({ ok: false, message: 'Dokumen tidak ditemukan' }, { status: 404 });
   const isAdmin = (ADMIN_ROLES as readonly string[]).includes(session.role);
   if (!isAdmin && rows[0].created_by !== session.userId) {
@@ -44,6 +49,40 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ ok: false, message: 'Data tidak valid: ' + parsed.error.issues[0].message }, { status: 400 });
   }
   const expectedVersion = parsed.data.expected_version;
+
+  // Penjaga selaras (ide 18 bagian PK) — hitung lampiran yang masih berbeda dari Renaksi/Master.
+  // Tidak menolak finalisasi; jumlahnya dicatat di audit.
+  let bedaRenaksi = 0;
+  let bedaMaster = 0;
+  try {
+    const lampiran = await sql`
+      SELECT level, program, kegiatan, subkegiatan, uraian, indikator, target, satuan
+      FROM pk_dokumen_lampiran WHERE dokumen_id = ${id}
+    ` as BarisLampiranKonten[];
+    const unit = await sql`SELECT level FROM pk_unit_kerja WHERE nama_unit = ${rows[0].unit_pertama} LIMIT 1` as { level: string }[];
+    const unitLevel = unit[0]?.level;
+    if (lampiran.length && unitLevel) {
+      const tahun = rows[0].tahun;
+      const raRows = await sql`
+        SELECT id, level, outcome_program, outcome_kegiatan, outcome_sub_kegiatan,
+               program, kegiatan, sub_kegiatan, indikator, satuan, target_tahunan, induk_indikator_id
+        FROM rencana_aksi
+        WHERE tahun = ${Number(tahun)} AND level IN ('program','kegiatan','sub-kegiatan')
+      ` as RaSasaranSrc[];
+      bedaRenaksi = jumlahBedaLampiran(bandingLampiran(lampiran, sumberDariRenaksi(raRows).filter(r => r.level === unitLevel)));
+      const master = await sql`
+        SELECT program, indikator_program, target_program, satuan_program,
+               kegiatan, indikator_kegiatan, target_kegiatan, satuan_kegiatan,
+               subkegiatan, indikator_subkegiatan, target_subkegiatan, satuan_subkegiatan
+        FROM pk_sasaran WHERE tahun = ${tahun}
+      ` as BarisMasterLampiran[];
+      if (master.length) {
+        bedaMaster = jumlahBedaLampiran(bandingLampiran(lampiran, sumberDariMaster(master).filter(r => r.level === unitLevel)), false);
+      }
+    }
+  } catch {
+    // Pembanding gagal tidak boleh menghalangi finalisasi.
+  }
 
   // Generate Word (dynamic import + render docxtemplater)
   let buffer: Buffer;
@@ -70,7 +109,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     eventType: 'PK_DOKUMEN_FINALIZE',
     userId:    session.userId,
     username:  session.username,
-    detail:    `Finalize + generate Word PK id=${id}, file=${filename} (${(buffer.length / 1024).toFixed(1)}KB)`,
+    detail:    `Finalize + generate Word PK id=${id}, file=${filename} (${(buffer.length / 1024).toFixed(1)}KB)`
+      + (bedaRenaksi || bedaMaster ? ` — ${bedaRenaksi} baris berbeda dari Renaksi, ${bedaMaster} dari Master` : ''),
   });
 
   return NextResponse.json({
@@ -79,5 +119,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     status: 'FINAL',
     filename,
     filesize: buffer.length,
+    bedaRenaksi,
+    bedaMaster,
   });
 }

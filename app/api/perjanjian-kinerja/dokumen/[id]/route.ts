@@ -7,7 +7,7 @@ import { sql, safeInt } from '@/lib/data/db';
 import { getSession } from '@/lib/security/auth';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { pkRateLimit, DokumenUpdateBodySchema } from '@/lib/data/pk-schemas';
-import { gantiIsiDokumen, PkVersiKonflikError } from '@/lib/data/pk';
+import { gantiIsiDokumen, PkRenaksiTidakDitemukanError, PkVersiKonflikError, pastikanRenaksiLampiranSah } from '@/lib/data/pk';
 import { bolehEditMenu, bolehLihatSalahSatu, forbidden, tolakEdit, pkMati } from '../../_guard';
 import { ADMIN_ROLES } from '@/lib/constants';
 
@@ -73,7 +73,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const [lampiran, anggaran] = await Promise.all([
-    sql`SELECT id, unit_kerja, level, program, kegiatan, subkegiatan, uraian, indikator, target, satuan, urutan
+    sql`SELECT id, unit_kerja, level, program, kegiatan, subkegiatan, uraian, indikator, target, satuan, renaksi_id, urutan
         FROM pk_dokumen_lampiran WHERE dokumen_id = ${id} ORDER BY urutan, id`,
     sql`SELECT id, unit_kerja, level, program, kegiatan, subkegiatan, uraian, keterangan_sumber, nominal, urutan, auto_filled_from_blud
         FROM pk_dokumen_anggaran WHERE dokumen_id = ${id} ORDER BY urutan, id`,
@@ -122,6 +122,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ ok: false, message: 'Data tidak valid: ' + parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+
+  // Tautan Renaksi harus menunjuk baris tahun dokumen (L68).
+  try {
+    await pastikanRenaksiLampiranSah(d.tahun, d.lampiran);
+  } catch (err) {
+    if (err instanceof PkRenaksiTidakDitemukanError) {
+      return NextResponse.json({ ok: false, code: 'RENAKSI_TIDAK_DITEMUKAN', message: err.message }, { status: 400 });
+    }
+    throw err;
+  }
 
   // Replace pattern: UPDATE header + DELETE lampiran/anggaran + bulkInsert baru —
   // di lib/data/pk.ts, supaya kunci versinya (I4) bisa diuji terhadap DB sungguhan.

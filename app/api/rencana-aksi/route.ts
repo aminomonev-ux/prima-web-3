@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { writeAuditLog } from '@/lib/security/auditlog';
-import { pemakaiNamaRenaksi } from '@/lib/data/renaksi-pemakai';
+import { pemakaiNamaRenaksi, pemakaiIdRenaksi } from '@/lib/data/renaksi-pemakai';
 import { jumlahPenandaUntukIndikator } from '@/lib/data/kinerja-indikator';
 import { sql } from '@/lib/data/db';
 import { jenisPerubahan } from '@/lib/renaksi/pemakai';
@@ -157,6 +157,7 @@ export async function DELETE(req: NextRequest) {
     // Penanda indikator di E-Anggaran tidak ikut terhapus (soft-FK): laporkan baris yang
     // kehilangan tujuan agar bisa dipilih ulang di tab Master/Rekening.
     const penandaYatim = await jumlahPenandaUntukIndikator(sql, id);
+    const dipakaiId = await pemakaiIdRenaksi(Number(row.tahun), [id]).catch(() => null);
     await writeAuditLog({
       req,
       eventType: 'RA_DELETE',
@@ -172,7 +173,7 @@ export async function DELETE(req: NextRequest) {
         detail: `Hapus indikator Rencana Aksi ${row.tahun} "${row.indikator}": ${detailPaguDitembus(paguDitembus, alasanPagu)}`,
       });
     }
-    return NextResponse.json({ ok: true, lepas });
+    return NextResponse.json({ ok: true, lepas, dipakaiId });
   } catch (e) {
     if (e instanceof PaguRenaksiTerlampauiError) return jawabPaguTerlampaui(e, 'error');
     if (e instanceof RaPeriodLockedError) {

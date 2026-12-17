@@ -127,11 +127,12 @@ export async function tulisIsiDokumen(
   if (d.lampiran.length > 0) {
     await bulkInsert(
       'pk_dokumen_lampiran',
-      ['dokumen_id','unit_kerja','level','program','kegiatan','subkegiatan','uraian','indikator','target','satuan','urutan'],
+      ['dokumen_id','unit_kerja','level','program','kegiatan','subkegiatan','uraian','indikator','target','satuan','renaksi_id','urutan'],
       d.lampiran.map((l, i) => [
         id, l.unit_kerja, l.level,
         rapikanNamaAtauNull(l.program), rapikanNamaAtauNull(l.kegiatan), rapikanNamaAtauNull(l.subkegiatan),
         rapikanNamaEntitas(l.uraian), rapikanIndikatorAtauNull(l.indikator), l.target ?? null, l.satuan || null,
+        l.renaksi_id ?? null,
         l.urutan ?? i,
       ]),
       conn,
@@ -159,6 +160,34 @@ export async function tulisIsiDokumen(
 
 export class PkVersiKonflikError extends Error {
   constructor() { super(PESAN_VERSI_PK); this.name = 'PkVersiKonflikError'; }
+}
+
+/** Tautan indikator Renaksi pada lampiran menunjuk baris yang tidak ada di tahun dokumen (butir 19). */
+export class PkRenaksiTidakDitemukanError extends Error {
+  constructor(ids: number[]) {
+    super(`Indikator Renaksi tidak ditemukan di tahun dokumen (id: ${ids.join(', ')}).`);
+    this.name = 'PkRenaksiTidakDitemukanError';
+  }
+}
+
+/**
+ * Tolak Simpan bila `renaksi_id` lampiran menunjuk baris Renaksi tahun dokumen yang tidak ada
+ * (L68 — pintu tulis POST & PATCH sama). Payload tanpa id tetap sah.
+ */
+export async function pastikanRenaksiLampiranSah(
+  tahun: string | number,
+  lampiran: readonly { renaksi_id?: number | null }[],
+): Promise<void> {
+  const ids = [...new Set(lampiran
+    .map(l => l.renaksi_id)
+    .filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0))];
+  if (!ids.length) return;
+  const ada = await sql`
+    SELECT id FROM rencana_aksi WHERE tahun = ${Number(tahun)} AND id IN (${ids})
+  ` as Array<{ id: number }>;
+  const dikenal = new Set(ada.map(r => Number(r.id)));
+  const yatim = ids.filter(id => !dikenal.has(id));
+  if (yatim.length) throw new PkRenaksiTidakDitemukanError(yatim);
 }
 
 // ─── Salin dokumen FINAL jadi DRAFT baru ──────────────────────────────────────
@@ -211,7 +240,7 @@ export async function salinJadiDraft(id: number, userId: number): Promise<number
     // berdaftar kolom sendiri. Salinan = DRAFT, jadi bentuknya bentuk DRAFT sesudah
     // migration-pk-satuan langkah 4: target "765 Orang" dokumen FINAL lama dipisah.
     const lampiran = await tx`
-      SELECT unit_kerja, level, program, kegiatan, subkegiatan, uraian, indikator, target, satuan, urutan
+      SELECT unit_kerja, level, program, kegiatan, subkegiatan, uraian, indikator, target, satuan, renaksi_id, urutan
       FROM pk_dokumen_lampiran WHERE dokumen_id = ${id} ORDER BY urutan, id
     ` as DokumenCreateBody['lampiran'];
     const anggaran = await tx`

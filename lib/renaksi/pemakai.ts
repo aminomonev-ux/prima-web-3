@@ -32,3 +32,18 @@ export function kalimatPemakai(dipakai: readonly PemakaiNama[], jenis: JenisPeru
   const rinci = ada.map(d => `${d.modul} (${d.tempat}: ${d.jumlah})`).join(', ');
   return `${SUBJEK[jenis]} masih dipakai di ${rinci}. Perbarui dari layar masing-masing — spanduk "Rencana Aksi berubah" muncul di sana.`;
 }
+
+export interface PemakaiId {
+  kartuIki: number;
+  dokumenIki: number;
+  penandaEAnggaran: number;
+}
+
+/** Sesudah baris Renaksi dihapus: tautan lintas modul yang masih menunjuk id itu. */
+export function kalimatPemakaiId(p: PemakaiId | null | undefined): string | null {
+  if (!p) return null;
+  const bagian: string[] = [];
+  if (p.kartuIki > 0) bagian.push(`${p.kartuIki} kartu IKI di ${p.dokumenIki} dokumen masih menaut ke baris yang dihapus — buka dokumen IKI untuk melepas tautannya`);
+  if (p.penandaEAnggaran > 0) bagian.push(`${p.penandaEAnggaran} baris Master E-Anggaran kehilangan tujuan penanda indikator`);
+  return bagian.length ? `${bagian.join('; ')}.` : null;
+}

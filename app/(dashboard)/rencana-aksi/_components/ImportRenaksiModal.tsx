@@ -12,6 +12,7 @@ import { pilihDialog } from '@/components/ui/ConfirmDialog';
 import { tulisDesimal } from '@/lib/shared/desimal';
 import { LEVEL_LABELS, type RaLevel } from '../_lib/types';
 import { paguTerlampaui, tanyaAlasanPagu } from '@/components/renaksi/alasan-pagu';
+import { kalimatPemakai, kalimatPemakaiId, type JenisPerubahan, type PemakaiId, type PemakaiNama } from '@/lib/renaksi/pemakai';
 
 type ColSource = 'header' | 'isi' | 'manual' | 'tidak-ada';
 interface ColReport { field: string; col: number | null; header: string; sample: string; source: ColSource }
@@ -243,6 +244,10 @@ export default function ImportRenaksiModal({ tahun, levelHint = null, onClose, o
       } else {
         notify(pesan, 'success');
       }
+      const kalimat = kalimatPemakai((json.dipakai ?? []) as PemakaiNama[], (json.perubahan ?? 'nama') as JenisPerubahan);
+      if (kalimat) notify(kalimat, 'info');
+      const kalimatId = kalimatPemakaiId(json.dipakaiId as PemakaiId | null | undefined);
+      if (kalimatId) notify(kalimatId, 'info');
       onDone();
     } catch { notify('Gagal terhubung ke server', 'error'); }
     finally { setBusy(false); }

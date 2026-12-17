@@ -26,7 +26,7 @@ import {
 } from '@/lib/renaksi/pagu';
 import { kunciSub, terpakaiRkoSub } from '@/lib/kinerja/pagu-renaksi';
 import PaguSumberEditor from './PaguSumberEditor';
-import { kalimatPemakai } from '@/lib/renaksi/pemakai';
+import { kalimatPemakai, kalimatPemakaiId } from '@/lib/renaksi/pemakai';
 import { INDUK_LEVEL, namaEntitas, indikatorInduk, entitasAnak, indikatorEntitas, denganNilaiTersimpan } from '@/lib/renaksi/rantai';
 import { exportListPdf, exportListXlsx } from '../_lib/exports';
 import ImportRenaksiModal from './ImportRenaksiModal';
@@ -523,7 +523,7 @@ export default function DataEntryForm({ level, rows, selectedYear, onReload, not
     setBusy(true);
     // Menghapus indikator sub kegiatan ikut membuang pagunya — kalau RKO jadi melampaui, server
     // menahan dan layar menanyakan alasan (konsep renaksi-pagu-rko Tahap D). `null` = batal.
-    const hapus = async (lepasTautan: boolean): Promise<{ lepas: number } | null> => {
+    const hapus = async (lepasTautan: boolean): Promise<Awaited<ReturnType<typeof apiDelete>> | null> => {
       try {
         return await apiDelete(row.id, lepasTautan);
       } catch (e) {
@@ -535,10 +535,11 @@ export default function DataEntryForm({ level, rows, selectedYear, onReload, not
     };
     try {
       let lepas = 0;
+      let dipakaiId: Awaited<ReturnType<typeof apiDelete>>['dipakaiId'] = null;
       try {
         const h = await hapus(false);
         if (!h) return;
-        ({ lepas } = h);
+        ({ lepas, dipakaiId } = h);
       } catch (err) {
         if (!(err instanceof TautanAnakError)) throw err;
         setConfirmDelete(null);
@@ -560,9 +561,11 @@ export default function DataEntryForm({ level, rows, selectedYear, onReload, not
         if (!ok) return;
         const h = await hapus(true);
         if (!h) return;
-        ({ lepas } = h);
+        ({ lepas, dipakaiId } = h);
       }
       notify(lepas ? `Berhasil menghapus entri — tautan ${lepas} baris dilepas.` : 'Berhasil menghapus entri.', 'warning');
+      const kalimatId = kalimatPemakaiId(dipakaiId);
+      if (kalimatId) notify(kalimatId, 'info');
       if (editingId === row.id) resetForm();
       await onReload();
     } catch (err) {

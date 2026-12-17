@@ -16,6 +16,8 @@ import {
 } from '@/lib/data/rencana-aksi-schemas';
 import { parseRenaksiFile, type ColOverrides } from '@/lib/renaksi/import-renaksi';
 import { commitImportRenaksi, dampakTurunanImpor } from '@/lib/renaksi/import-data';
+import { pemakaiNamaRenaksi, pemakaiIdRenaksi } from '@/lib/data/renaksi-pemakai';
+import { jenisPerubahan, type JenisPerubahan, type PemakaiNama } from '@/lib/renaksi/pemakai';
 import { RaPeriodLockedError } from '@/lib/data/rencana-aksi';
 import { RaPaguError } from '@/lib/data/renaksi-pagu';
 import { RaRabJadiYatimError } from '@/lib/data/renaksi-rab-kait';
@@ -147,7 +149,23 @@ async function handleCommit(req: NextRequest, session: { userId: number; usernam
           ? ` — tautan indikator induk: ${result.tautanDiisi} diisi, ${result.tautanTakDikenal.length} tidak dikenali` : '')
         + (result.turunanDijalarkan ? ` — ${result.turunanDijalarkan} baris turunan ikut dipindah/diganti nama` : ''),
     });
-    return NextResponse.json({ ok: true, ...result });
+    // Keterangan sesudah commit (butir 16): modul lain yang masih memakai nama lama / baris
+    // yang dihapus. Hanya membaca — gagal membaca tidak menggagalkan impor.
+    const { idsTerhapus, ...hasil } = result;
+    const per = new Map<string, PemakaiNama>();
+    for (const g of result.gantiNama) {
+      for (const p of await pemakaiNamaRenaksi(tahun, g).catch(() => [] as PemakaiNama[])) {
+        if (p.jumlah <= 0) continue;
+        const kunci = `${p.modul}\u0000${p.tempat}`;
+        const ada = per.get(kunci);
+        if (ada) ada.jumlah += p.jumlah; else per.set(kunci, { ...p });
+      }
+    }
+    const dipakai = [...per.values()];
+    const jenis = [...new Set(result.gantiNama.map(g => jenisPerubahan(g)))];
+    const perubahan: JenisPerubahan | null = jenis.length ? (jenis.length === 1 ? jenis[0] : 'nama-induk') : null;
+    const dipakaiId = idsTerhapus.length ? await pemakaiIdRenaksi(tahun, idsTerhapus).catch(() => null) : null;
+    return NextResponse.json({ ok: true, ...hasil, dipakai, perubahan, dipakaiId });
   } catch (e) {
     // T2: mode 'ganti' bisa tertolak Kunci Periode. Pesannya menyebut sampai bulan
     // ke berapa terkunci — jauh lebih berguna daripada "Gagal menyimpan hasil

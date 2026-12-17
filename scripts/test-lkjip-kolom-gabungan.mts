@@ -127,5 +127,43 @@ ok('F1 kolom Program/Kegiatan tetap menggabung 3 baris indikator program walau S
 ok('F2 sel kosong di kolom Sasaran tidak ikut digabung (tetap kosong biasa)',
   fGabung.rows.every(r => r[0].v === '' && !r[0].rs && !r[0].h));
 
+console.log('\nG. Gabung sama mengikuti hierarki: nama sama berulang dengan celah baris anak tetap satu sel')
+const dataHierarki: HasilTarik = {
+  kolom: [
+    { kunci: 'program', label: 'Program', jenis: 'teks' },
+    { kunci: 'kegiatan', label: 'Kegiatan', jenis: 'teks' },
+    { kunci: 'indikator', label: 'Indikator', jenis: 'teks' },
+  ],
+  baris: [
+    { kunci: 'ra:1', label: 'ik p1', jejak: ['TUJUAN', 'SASARAN', 'PROGRAM A'], sel: { program: 'PROGRAM A', kegiatan: '', indikator: 'IK program 1' } },
+    { kunci: 'ra:2', label: 'ik k1', jejak: ['TUJUAN', 'SASARAN', 'PROGRAM A', 'KEGIATAN A1'], sel: { program: '', kegiatan: 'KEGIATAN A1', indikator: 'IK kegiatan 1' } },
+    { kunci: 'ra:3', label: 'ik p2', jejak: ['TUJUAN', 'SASARAN', 'PROGRAM A'], sel: { program: 'PROGRAM A', kegiatan: '', indikator: 'IK program 2' } },
+    { kunci: 'ra:4', label: 'ik k2', jejak: ['TUJUAN', 'SASARAN', 'PROGRAM A', 'KEGIATAN A2'], sel: { program: '', kegiatan: 'KEGIATAN A2', indikator: 'IK kegiatan 2' } },
+  ],
+  catatan: [], ringkas: 'uji',
+}
+const gGabung = bangunBadan(dataHierarki, resep([
+  kolom({ jenis: 'sumber', kunci: 'program', kunciLain: ['kegiatan'] }, { gabungSama: true }),
+  kolom({ jenis: 'sumber', kunci: 'indikator' }),
+]))
+ok('G1 dua baris indikator program yang sama (terpisah baris kegiatan) jadi satu sel rowSpan 2',
+  gGabung.rows[0][0].v === 'PROGRAM A' && gGabung.rows[0][0].rs === 2 && gGabung.rows[1][0].h === true,
+  gGabung.rows.map(r => `${r[0].v}/${r[0].rs ?? 1}${r[0].h ? 'h' : ''}|${r[1].v}`).join(' ; '))
+ok('G2 baris kegiatan tetap tampil sesudahnya dengan nama & indikatornya sendiri',
+  gGabung.rows[2][0].v === 'KEGIATAN A1' && gGabung.rows[3][0].v === 'KEGIATAN A2'
+  && gGabung.rows[2][1].v === 'IK kegiatan 1' && gGabung.rows[3][1].v === 'IK kegiatan 2')
+ok('G3 nama program sama di sasaran berbeda tidak ditarik melewati kegiatan sasaran lain',
+  (() => {
+    const h = bangunBadan({ ...dataHierarki, baris: [
+      { kunci: 'ra:1', label: 'a', jejak: ['T1', 'S1', 'PROGRAM A'], sel: { program: 'PROGRAM A', kegiatan: '', indikator: 'a' } },
+      { kunci: 'ra:2', label: 'b', jejak: ['T1', 'S1', 'PROGRAM A', 'K1'], sel: { program: '', kegiatan: 'K1', indikator: 'b' } },
+      { kunci: 'ra:3', label: 'c', jejak: ['T1', 'S2', 'PROGRAM A'], sel: { program: 'PROGRAM A', kegiatan: '', indikator: 'c' } },
+    ] }, resep([kolom({ jenis: 'sumber', kunci: 'program', kunciLain: ['kegiatan'] }, { gabungSama: true })]))
+    return !h.rows[0][0].rs && h.rows[1][0].v === 'K1' && h.rows[2][0].v === 'PROGRAM A'
+  })())
+ok('G4 baris tanpa jejak (sumber lain/lama) tidak diubah urutannya',
+  bangunBadan(hasil, resep([kolom({ jenis: 'sumber', kunci: 'program', kunciLain: ['kegiatan'] }, { gabungSama: true })]))
+    .rows.map(r => r[0].v).join('|') === 'PROGRAM A|KEGIATAN A1|KEGIATAN A2')
+
 console.log(`\n${lulus} lulus, ${gagal.length} gagal${gagal.length ? ': ' + gagal.join(', ') : ''}`)
 process.exit(gagal.length ? 1 : 0)

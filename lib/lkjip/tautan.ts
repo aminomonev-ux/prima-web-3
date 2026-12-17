@@ -109,7 +109,7 @@ export const AWALAN_BARIS_TANGAN = 'tangan:';
 export const kunciBarisTangan = (id: string) => AWALAN_BARIS_TANGAN + id;
 export const adalahBarisTangan = (kunci: string | undefined): boolean => !!kunci && kunci.startsWith(AWALAN_BARIS_TANGAN);
 
-export type SumberTaut = 'kinerja-rekap' | 'renaksi-cetak' | 'kinerja-laporan' | 'blud-realisasi' | 'pk' | 'kinerja-detail' | 'renaksi-rab';
+export type SumberTaut = 'kinerja-rekap' | 'renaksi-cetak' | 'kinerja-laporan' | 'blud-realisasi' | 'pk' | 'kinerja-detail' | 'renaksi-rab' | 'iki' | 'iki-rekap';
 
 /**
  * Sumber kedua: tabel boleh memuat kolom dari modul lain (mis. indikator Renaksi + anggaran E-Anggaran).
@@ -744,6 +744,53 @@ export function bangunBadan(
     }
     return hasil;
   };
+  // Gabung sama lintas celah hierarki: pohon Renaksi menaruh baris kegiatan di antara dua baris
+  // program (indikator program 1, kegiatannya, indikator program 2, …), jadi nama program yang sama
+  // tidak pernah bersebelahan dan Gabung sama diam. Baris sesama jalur yang namanya sama ditarik
+  // berurutan di atas anak-anaknya supaya jadi SATU sel (bentuk tabel hierarki biasa). Hanya berlaku
+  // bila baris di antaranya memang turunan baris itu — program lain di sasaran sama tidak ikut.
+  const kolomGabung = resep.kolom.map((k, c) => ({ k, c }))
+    .filter(({ k }) => k.gabungSama && k.isi.jenis === 'sumber' && !kolomNomorUrutSumber(k.isi.kunci));
+  if (kolomGabung.length && tampil.length > 1 && tampil.every(x => x.jenis === 'sumber')) {
+    const barisTampil = tampil.map(x => (x as { jenis: 'sumber'; b: BarisSumber }).b);
+    const jejak = barisTampil.map(jejakBaris);
+    if (jejak.some(j => j.length > 0)) {
+      const nilaiKolom = (b: BarisSumber, k: KolomTaut): string => {
+        if (k.isi.jenis !== 'sumber') return '';
+        for (const kunci of kunciSumberIsi(k.isi)) {
+          const v = b.sel[kunci];
+          if (v !== null && v !== undefined && String(v).trim() !== '') return String(v).trim();
+        }
+        return '';
+      };
+      const jalurSama = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+      const turunan = (anak: string[], induk: string[]) => anak.length > induk.length && induk.every((v, i) => anak[i] === v);
+      const pindahBaris = (dari: number, ke: number) => {
+        const [x] = tampil.splice(dari, 1); tampil.splice(ke, 0, x);
+        const [b] = barisTampil.splice(dari, 1); barisTampil.splice(ke, 0, b);
+        const [j] = jejak.splice(dari, 1); jejak.splice(ke, 0, j);
+      };
+      for (const { k, c } of kolomGabung) {
+        let i = 0;
+        while (i < tampil.length) {
+          const jt = jejak[i];
+          const vt = nilaiKolom(barisTampil[i], k);
+          if (!vt || !jt.length) { i++; continue; }
+          let pindah = -1;
+          for (let j = i + 1; j < tampil.length; j++) {
+            if (jalurSama(jejak[j], jt)) {
+              if (nilaiKolom(barisTampil[j], k) === vt) pindah = j;
+              break;
+            }
+            if (!turunan(jejak[j], jt)) break;
+          }
+          if (pindah < 0) { i++; continue; }
+          pindahBaris(pindah, i + 1);
+          i++;
+        }
+      }
+    }
+  }
   const nomorTingkat = petaNomorTingkat(tampil.map(x => x.jenis === 'sumber' ? x.b : null), jejakBaris);
   const nomorTingkatKiri = dua
     ? petaNomorTingkat(tampil.map(x => x.jenis === 'dua' ? x.kiri : x.jenis === 'sumber' ? x.b : null), jejakBaris)

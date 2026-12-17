@@ -24,6 +24,8 @@ import {
 import TabelEditor, { type FiturPeran, type TabelEditorHandle } from '@/components/tabel/TabelEditor';
 import { TABEL_CSS } from '@/components/tabel/tabel-css';
 import PrimaButton from '@/components/ui/PrimaButton';
+import SalinKeLkjip from '@/components/lkjip/SalinKeLkjip';
+import { salinanIki } from '@/lib/lkjip/sumber/iki';
 import DeleteIcon from '@/components/ui/DeleteIcon';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import ThemeToggle from '@/components/ui/ThemeToggle';
@@ -40,6 +42,7 @@ import {
 } from '../_lib/types';
 import { indukRenaksiGrup, isianRenaksi, isiGrupDariRenaksi, renaksiDipakai, saringRenaksiGrup } from '../_lib/isi-renaksi';
 import { bandingKartuRenaksi, terapkanBandingKartu, kunciKartu, kalimatSpandukKartu } from '../_lib/banding-renaksi';
+import { bandingAtasan, terapkanBandingAtasan, kunciAtasan as pilihanAtasan, kalimatSpandukAtasan } from '@/lib/iki/banding-atasan';
 import LencanaRenaksi from '@/components/renaksi/LencanaRenaksi';
 import { SpandukSelaras, DialogSelaras, type BagianSelaras } from '@/components/renaksi/SelarasRenaksi';
 import { fetchJson } from '@/lib/shared/api';
@@ -108,6 +111,8 @@ export default function EditorClient({ username, role, themePreference, initialD
   // CUSTOM tidak punya tautan per baris). Dibandingkan dengan ISI LAYAR lewat renaksi_id.
   const [renaksiKini, setRenaksiKini] = useState<{ tahun: string; rows: RenaksiImportRow[] } | null>(null);
   const [perbaruiBuka, setPerbaruiBuka] = useState(false);
+  const [perbaruiAtasanBuka, setPerbaruiAtasanBuka] = useState(false);
+  const [atasanKini, setAtasanKini] = useState<{ dokumenId: number; rows: AtasanRhkRow[] } | null>(null);
   const pantauRenaksi = !readOnly && !isCustom;
   useEffect(() => {
     if (!pantauRenaksi) return;
@@ -123,6 +128,28 @@ export default function EditorClient({ username, role, themePreference, initialD
     [pantauRenaksi, renaksiKini, doc.tahun, doc.rhk],
   );
   const kalimatRa = bandingRa ? kalimatSpandukKartu(bandingRa, doc.tahun) : null;
+
+  // Dokumen atasan berubah (butir 20): rincian kartu diambil hanya saat spanduk tampil (DRAFT,
+  // bukan CUSTOM, ada atasan tertaut). Gagal memuat = spanduk lama tanpa rincian tetap tampil.
+  useEffect(() => {
+    if (readOnly || isCustom || !doc.atasan_dokumen_id || !doc.atasan_stale) return;
+    let alive = true;
+    (async () => {
+      try {
+        const d = await fetchJson<unknown>(`/api/iki/import-atasan?dokumen_id=${doc.atasan_dokumen_id}`);
+        if (alive && d.ok) {
+          setAtasanKini({ dokumenId: doc.atasan_dokumen_id as number, rows: (d as unknown as { rows: AtasanRhkRow[] }).rows });
+        }
+      } catch { /* rincian opsional */ }
+    })();
+    return () => { alive = false; };
+  }, [readOnly, isCustom, doc.atasan_dokumen_id, doc.atasan_stale]);
+  const bandingAtasanHasil = useMemo(
+    () => (!readOnly && !isCustom && doc.atasan_stale && atasanKini?.dokumenId === doc.atasan_dokumen_id
+      ? bandingAtasan(doc.rhk, atasanKini.rows) : null),
+    [readOnly, isCustom, doc.atasan_stale, atasanKini, doc.atasan_dokumen_id, doc.rhk],
+  );
+  const kalimatAtasan = bandingAtasanHasil ? kalimatSpandukAtasan(bandingAtasanHasil) : null;
   function terapkanPerbarui(pilih: Set<string>) {
     if (!bandingRa) return;
     setDoc(d => ({ ...d, rhk: terapkanBandingKartu(d.rhk, bandingRa, pilih) }));
@@ -131,6 +158,47 @@ export default function EditorClient({ username, role, themePreference, initialD
     toast.success(`${pilih.size} perubahan dari Rencana Aksi diterapkan ke form. Periksa, lalu Simpan.`);
   }
   const judulKartu = (i: number) => `Grup ${doc.rhk[i]?.no_urut} · ${doc.rhk[i]?.rhk || doc.rhk[i]?.indikator || 'kartu'}`;
+  /** Berhenti di form (L78): hanya state layar; yang menulis tetap Simpan halaman. */
+  function terapkanPerbaruiAtasan(pilih: Set<string>) {
+    if (!bandingAtasanHasil) return;
+    setDoc(d => {
+      let noMaks = d.rhk.reduce((m, r) => Math.max(m, r.no_urut), 0);
+      const rhk = terapkanBandingAtasan(d.rhk, bandingAtasanHasil, pilih, b => {
+        const ke = b.ke;
+        const noGrup = d.rhk.find(r => r.rhk_intervensi === b.grup)?.no_urut ?? ++noMaks;
+        return {
+          ...emptyRhk(noGrup),
+          rhk_intervensi: b.grup,
+          rhk: ke.rhk,
+          indikator: ke.indikator,
+          aspek_b: (ke.aspek_b ?? 'Akumulatif') as IkiRhk['aspek_b'],
+          target_tahunan: ke.target_tahunan ?? '',
+          atasan_rhk_id: ke.atasan_rhk_id ?? null,
+          renaksi_id: null,
+          triwulan: [0, 1, 2, 3].map(i => ({
+            triwulan: (i + 1) as 1 | 2 | 3 | 4,
+            target_tw: ke.target_tw?.[i] ?? '0',
+            uraian: null,
+            target_aksi: '0',
+          })),
+        };
+      });
+      return { ...d, rhk };
+    });
+    setDirty(true);
+    setPerbaruiAtasanBuka(false);
+    toast.success(`${pilih.size} perubahan dari dokumen atasan diterapkan ke form. Periksa, lalu Simpan.`);
+  }
+  const bagianPerbaruiAtasan: BagianSelaras[] = bandingAtasanHasil ? [
+    { judul: 'Isinya berbeda dari dokumen atasan', ket: 'Kartu disamakan dengan atasan. Uraian & target aksi kartu tidak disentuh.',
+      items: bandingAtasanHasil.berubah.map(b => ({ kunci: pilihanAtasan.samakan(b.index), bawaan: true, isi: judulKartu(b.index),
+        ket: b.kolom.map(([l, a, c]) => `${l}: ${a || '—'} → ${c || '—'}`).join('\n') })) },
+    ...(bandingAtasanHasil.baruDiAtasan.length ? [{
+      judul: 'Kartu baru dari atasan', ket: 'Ditambahkan ke form di grup yang cocok. Periksa, lalu klik Simpan.',
+      items: bandingAtasanHasil.baruDiAtasan.map(b => ({ kunci: pilihanAtasan.tambah(b.kunci), bawaan: true,
+        isi: `${b.ke.rhk} — ${b.ke.indikator}`, ket: `Grup: ${b.grup}` })),
+    }] : []),
+  ] : [];
   const bagianPerbarui: BagianSelaras[] = bandingRa ? [
     { judul: 'Isinya berbeda dari Rencana Aksi', ket: 'Kartu disamakan dengan Rencana Aksi. Uraian & target aksi kartu tidak disentuh.',
       items: bandingRa.berubah.map(b => ({ kunci: kunciKartu.samakan(b.index), bawaan: true, isi: judulKartu(b.index),
@@ -394,9 +462,19 @@ export default function EditorClient({ username, role, themePreference, initialD
         targetWarnings.slice(0, 5).map(w => `• ${w.message}`).join('\n') +
         (targetWarnings.length > 5 ? `\n… dan ${targetWarnings.length - 5} lainnya` : '')
       : '';
+    // Butir 18: peringatan lunak bila kartu masih berbeda dari Rencana Aksi — tidak memblokir.
+    const isiBeda = bandingRa
+      ? [
+          bandingRa.berubah.length ? `${bandingRa.berubah.length} kartu isinya berbeda` : '',
+          bandingRa.hilang.length ? `${bandingRa.hilang.length} kartu tidak ada lagi di Rencana Aksi` : '',
+        ].filter(Boolean)
+      : [];
+    const warnRa = isiBeda.length
+      ? `\n\n⚠ Rencana Aksi ${doc.tahun}: ${isiBeda.join(', ')}. Samakan atau lepas tautannya dulu bila perlu — lanjutkan tetap bisa.`
+      : '';
     if (!(await confirmDialog({
       title: 'Finalisasi dokumen',
-      message: `Dokumen FINAL tidak bisa diubah lagi (hanya SUPER_ADMIN yang bisa membuka kembali). Lanjutkan?${warnMsg}`,
+      message: `Dokumen FINAL tidak bisa diubah lagi (hanya SUPER_ADMIN yang bisa membuka kembali). Lanjutkan?${warnRa}${warnMsg}`,
       variant: 'danger',
     }))) return;
     setBusy(true);
@@ -513,12 +591,24 @@ export default function EditorClient({ username, role, themePreference, initialD
         )}
 
         {!readOnly && doc.atasan_stale && !staleDismissed && (
-          <div className="iki-stale-banner">
-            <AlertTriangle size={15} />
-            <span>Dokumen IKI <b>atasan berubah</b> setelah save terakhir dokumen ini — tinjau ulang {isCustom ? 'isian tabel yang merujuk RHK atasan' : <>kolom &ldquo;RHK yang diintervensi&rdquo;</>}.</span>
-            <PrimaButton variant="warning" size="sm" onClick={() => setShowImport(true)}>Tinjau Import Atasan</PrimaButton>
-            <button className="iki-stale-x" data-tooltip="Abaikan" data-tooltip-pos="below" onClick={() => setStaleDismissed(true)}><X size={14} /></button>
-          </div>
+          kalimatAtasan ? (
+            <div style={{ marginBottom: 10 }}>
+              <SpandukSelaras kalimat={kalimatAtasan} onBuka={() => setPerbaruiAtasanBuka(true)} />
+            </div>
+          ) : (
+            <div className="iki-stale-banner">
+              <AlertTriangle size={15} />
+              <span>Dokumen IKI <b>atasan berubah</b> setelah save terakhir dokumen ini — tinjau ulang {isCustom ? 'isian tabel yang merujuk RHK atasan' : <>kolom &ldquo;RHK yang diintervensi&rdquo;</>}.</span>
+              <PrimaButton variant="warning" size="sm" onClick={() => setShowImport(true)}>Tinjau Import Atasan</PrimaButton>
+              <button className="iki-stale-x" data-tooltip="Abaikan" data-tooltip-pos="below" onClick={() => setStaleDismissed(true)}><X size={14} /></button>
+            </div>
+          )
+        )}
+        {perbaruiAtasanBuka && bandingAtasanHasil && (
+          <DialogSelaras judul="Perbarui dari dokumen atasan"
+            pengantar="Mengubah isi form ini saja — baru tersimpan setelah Anda klik Simpan. Tidak ada kartu yang dihapus."
+            bagian={bagianPerbaruiAtasan} isLight={isLight} canEdit={!readOnly} labelTerapkan="Terapkan ke form"
+            onTutup={() => setPerbaruiAtasanBuka(false)} onTerapkan={terapkanPerbaruiAtasan} />
         )}
 
         {pantauRenaksi && <SpandukSelaras kalimat={kalimatRa} onBuka={() => setPerbaruiBuka(true)} />}
@@ -835,6 +925,21 @@ export default function EditorClient({ username, role, themePreference, initialD
               <PrimaButton variant="success" size="sm" iconLeft={<FileSpreadsheet size={15} />} onClick={() => handleExport('xlsx')} disabled={busy}>Unduh Excel</PrimaButton>
               <BukaDiDrive kunci={`iki:${doc.id}`} />
             </>}
+            {doc.id && !isCustom && (
+              <SalinKeLkjip
+                salinan={salinanIki({
+                  tahun: Number(doc.tahun),
+                  dokumen_id: doc.id,
+                  nip: doc.nip,
+                  jabatan: doc.jabatan,
+                  jenis: doc.jenis === 'PERUBAHAN' ? 'PERUBAHAN' : 'MURNI',
+                  status: doc.status === 'FINAL' ? 'FINAL' : 'DRAFT',
+                  varian: doc.varian === 'DIREKTUR' ? 'DIREKTUR' : 'STANDAR',
+                })}
+                tabel={() => null}
+                alasanMati="Dokumen IKI disimpan dulu sebelum disalin ke LKJIP"
+              />
+            )}
             <PrimaButton variant="ghost" size="sm" iconLeft={<History size={15} />} onClick={openRiwayat} disabled={busy}>Riwayat</PrimaButton>
           </div>
           {!readOnly && (

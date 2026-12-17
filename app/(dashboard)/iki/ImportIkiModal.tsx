@@ -10,6 +10,7 @@ import { AlertCircle, FileUp, Upload } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { stripGolongan } from '@/lib/iki/layout';
 import { matchPejabatByJabatan, pejabatOptionValue } from './_lib/types';
+import { cocokkanImporKeRenaksi, type RenaksiCocokRow } from '@/lib/iki/cocokkan-impor';
 import type { AtasanRhkRow, IkiListRow, IkiVarian, PejabatSuggest } from './_lib/types';
 
 interface ImpTw { triwulan: 1 | 2 | 3 | 4; target_tw: string; uraian: string | null; target_aksi: string }
@@ -70,7 +71,29 @@ export default function ImportIkiModal({ rows, onClose, onDone, initialJenis = '
   const [pemilikSel, setPemilikSel] = useState<string | null>(null);
   const [atasanSel, setAtasanSel] = useState<string | null>(null);
   const [timpa, setTimpa] = useState(false);
+  // Butir 9: tautan Renaksi hasil cocok teks (pasangan tunggal) — opsional, bawaan menyala.
+  const [renaksiState, setRenaksiState] = useState<{ tahun: string; rows: RenaksiCocokRow[] } | null>(null);
+  const [tautkanRenaksi, setTautkanRenaksi] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    if (!parsed || parsed.varian === 'CUSTOM' || !/^\d{4}$/.test(tahun)) return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/iki/import-renaksi?tahun=${tahun}&pantau=1`);
+        const json = await res.json();
+        if (alive) setRenaksiState({ tahun, rows: json.ok ? (json.rows ?? []) : [] });
+      } catch { if (alive) setRenaksiState({ tahun, rows: [] }); }
+    })();
+    return () => { alive = false; };
+  }, [parsed, tahun]);
+
+  const cocokRenaksi = useMemo(() => {
+    if (!parsed) return null;
+    const rows = parsed.varian !== 'CUSTOM' && renaksiState?.tahun === tahun ? renaksiState.rows : [];
+    return cocokkanImporKeRenaksi(parsed.groups, rows, parsed.varian);
+  }, [parsed, renaksiState, tahun]);
 
   useEffect(() => {
     let alive = true;
@@ -213,7 +236,8 @@ export default function ImportIkiModal({ rows, onClose, onDone, initialJenis = '
       // menandai, user rapikan di editor (dokumen tetap DRAFT).
       const rhk: unknown[] = [];
       parsed.groups.forEach((g, gi) => {
-        for (const r of g.rhkList) {
+        g.rhkList.forEach((r, ri) => {
+          const kunciCocok = `${gi}:${ri}`;
           rhk.push({
             no_urut: gi + 1,
             rhk_intervensi: parsed.varian === 'STANDAR' ? (g.rhk_intervensi || '-') : null,
@@ -225,11 +249,11 @@ export default function ImportIkiModal({ rows, onClose, onDone, initialJenis = '
             target_tahunan: r.target_tahunan || '',
             formulasi: r.formulasi,
             ekspektasi: parsed.varian === 'STANDAR' ? r.ekspektasi : null,
-            renaksi_id: null,
+            renaksi_id: tautkanRenaksi && cocokRenaksi?.peta.has(kunciCocok) ? cocokRenaksi.peta.get(kunciCocok) : null,
             atasan_rhk_id: linkDocId ? (groupLinks[gi] ?? null) : null,
             triwulan: r.triwulan,
           });
-        }
+        });
       });
 
       const putRes = await fetch(`/api/iki/${id}`, {
@@ -381,6 +405,18 @@ export default function ImportIkiModal({ rows, onClose, onDone, initialJenis = '
                   })}
               </div>
             </details>
+
+            {parsed.varian !== 'CUSTOM' && cocokRenaksi && (
+              <div className="iki-imp-box">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={tautkanRenaksi} onChange={e => setTautkanRenaksi(e.target.checked)} disabled={busy || cocokRenaksi.cocok === 0} />
+                  <span>
+                    {cocokRenaksi.cocok} dari {cocokRenaksi.total} RHK cocok dengan Rencana Aksi {tahun} — <b>tautkan ke Renaksi</b>
+                    {cocokRenaksi.ambigu > 0 ? ` (${cocokRenaksi.ambigu} ambigu, tidak ditautkan)` : ''}
+                  </span>
+                </label>
+              </div>
+            )}
 
             {parsed.warnings.length > 0 && (
               <div className="iki-imp-box warn" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>

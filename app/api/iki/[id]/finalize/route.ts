@@ -4,9 +4,11 @@ import { safeInt } from '@/lib/data/db';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { FinalizeSchema, ikiRateLimit } from '@/lib/data/iki-schemas';
 import {
-  finalizeDokumen, unfinalizeDokumen, snapshotVersi,
+  finalizeDokumen, unfinalizeDokumen, snapshotVersi, getDokumen,
   IkiVersionConflictError, IkiNotFoundError,
 } from '@/lib/data/iki';
+import { bacaRenaksiUntukIki } from '@/lib/data/iki-renaksi';
+import { bandingKartuRenaksi, jumlahPerubahanKartu } from '@/app/(dashboard)/iki/_lib/banding-renaksi';
 import { guard, tolakKecualiEdit } from '../../_guard';
 import { bolehBatalkanFinal } from '@/lib/constants';
 
@@ -38,12 +40,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     console.error('[IKI Finalize Error]', err);
     return NextResponse.json({ ok: false, message: 'Terjadi kesalahan server.' }, { status: 500 });
   }
+  // Keterangan sesudah finalisasi (butir 18): kartu yang isinya masih berbeda dari Renaksi —
+  // tidak menolak, hanya dicatat di audit. Gagal menghitung tidak menggagalkan finalisasi.
+  let bedaRenaksi = 0;
+  try {
+    const dok = await getDokumen(id);
+    if (dok && dok.varian !== 'CUSTOM') {
+      bedaRenaksi = jumlahPerubahanKartu(bandingKartuRenaksi(dok.rhk, await bacaRenaksiUntukIki(dok.tahun)));
+    }
+  } catch { /* keterangan saja */ }
   // Riwayat: abadikan isi yang difinalkan — best-effort, jangan gagalkan finalize
   try { await snapshotVersi(id, 'FINALIZE', g.session.userId); }
   catch (err) { console.error('[IKI Snapshot Versi Error]', err); }
   await writeAuditLog({
     req, eventType: 'IKI_FINALIZE', userId: g.session.userId, username: g.session.username,
-    detail: `Finalisasi dokumen IKI id=${id}`,
+    detail: `Finalisasi dokumen IKI id=${id}` + (bedaRenaksi > 0 ? ` — ${bedaRenaksi} kartu berbeda dari Renaksi` : ''),
   });
   return NextResponse.json({ ok: true });
 }

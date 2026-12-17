@@ -1,5 +1,5 @@
 import type { RaLevel, RaRow, RaJenis } from './types';
-import type { JenisPerubahan, PemakaiNama } from '@/lib/renaksi/pemakai';
+import type { JenisPerubahan, PemakaiNama, PemakaiId } from '@/lib/renaksi/pemakai';
 import type { RincianPagu } from '@/lib/renaksi/pagu';
 import type { BandingPaguSub } from '@/lib/kinerja/pagu-renaksi';
 import type { BarisRab, JenisRab } from '@/lib/renaksi/rab';
@@ -142,14 +142,14 @@ export async function apiUbahPaguPerubahan(tahun: number, aksi: 'mulai' | 'batal
 }
 
 /** `lepasTautan`: baris yang menjadikan indikator ini induknya dilepas tautannya di transaksi yang sama. */
-export async function apiDelete(id: number, lepasTautan = false, alasanPagu: string | null = null): Promise<{ lepas: number }> {
+export async function apiDelete(id: number, lepasTautan = false, alasanPagu: string | null = null): Promise<{ lepas: number; dipakaiId: PemakaiId | null }> {
   // Alasan lewat badan, bukan alamat (alamat masuk log server).
   const r = await fetch(`/api/rencana-aksi?id=${id}${lepasTautan ? '&lepas_tautan=1' : ''}`, {
     method: 'DELETE',
     ...(alasanPagu ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alasan_pagu_renaksi: alasanPagu }) } : {}),
   });
-  const body = await jsonOrThrow<{ ok: true; lepas?: number }>(r);
-  return { lepas: body.lepas ?? 0 };
+  const body = await jsonOrThrow<{ ok: true; lepas?: number; dipakaiId?: PemakaiId | null }>(r);
+  return { lepas: body.lepas ?? 0, dipakaiId: body.dipakaiId ?? null };
 }
 
 export async function apiUpdateQuarter(id: number, quarter: 1 | 2 | 3 | 4, target: number, realisasi: number | null, expected_version: number): Promise<void> {
@@ -201,14 +201,14 @@ export async function apiUpdateBulanBulk(items: BulanBulkItem[]): Promise<BulanB
   return { saved: body.saved, failed: body.failed };
 }
 
-export async function apiDuplikasiTahun(dariTahun: number, keTahun: number, ikutRab = false): Promise<{ inserted: number; rab: { dokumen: number; baris: number; dilewati: number } | null }> {
+export async function apiDuplikasiTahun(dariTahun: number, keTahun: number, ikutRab = false): Promise<{ inserted: number; rab: { dokumen: number; baris: number; dilewati: number } | null; catatan: string | null }> {
   const r = await fetch('/api/rencana-aksi/duplikasi', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ dari_tahun: dariTahun, ke_tahun: keTahun, ...(ikutRab ? { ikut_rab: true } : {}) }),
   });
-  const body = await jsonOrThrow<{ ok: true; inserted: number; rab?: { dokumen: number; baris: number; dilewati: number } | null }>(r);
-  return { inserted: body.inserted, rab: body.rab ?? null };
+  const body = await jsonOrThrow<{ ok: true; inserted: number; rab?: { dokumen: number; baris: number; dilewati: number } | null; catatan?: string }>(r);
+  return { inserted: body.inserted, rab: body.rab ?? null, catatan: body.catatan ?? null };
 }
 
 export async function apiGetLock(tahun: number): Promise<number> {

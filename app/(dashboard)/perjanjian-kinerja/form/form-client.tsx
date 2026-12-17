@@ -21,10 +21,15 @@ import LampiranAnggaranSplit from './_components/LampiranAnggaranSplit'
 import PrimaButton from '@/components/ui/PrimaButton'
 import SpandukLihat from '@/components/pk/SpandukLihat'
 import DownloadButton from '@/components/ui/DownloadButton'
+import SalinKeLkjip from '@/components/lkjip/SalinKeLkjip'
+import { salinanPk } from '@/lib/lkjip/sumber/pk'
 import { toDateStr } from '@/lib/shared/waktu-wib'
 import { confirmDialog, pilihDialog } from '@/components/ui/ConfirmDialog'
 import { keteranganTercetak } from '@/lib/pk/sumber-dana'
 import { JUDUL_SALIN_DRAFT, pesanSalinDraft, salinDraftBaru } from '../_utils/salin-draft'
+import {
+  bandingLampiran, jumlahBedaLampiran, sumberDariMaster, type BarisLampiranSumber,
+} from '@/lib/pk/banding-lampiran'
 
 interface Props { editId: number | null; bolehUbah: boolean }
 
@@ -37,6 +42,7 @@ export default function FormClient({ editId, bolehUbah }: Props) {
   const [units, setUnits] = useState<PkUnitKerja[]>([])
   const [hierarchy, setHierarchy] = useState<PkProgramHierarchy | null>(null)
   const [sasaranRows, setSasaranRows] = useState<PkSasaranRow[]>([])
+  const [renaksiLampiran, setRenaksiLampiran] = useState<BarisLampiranSumber[] | null>(null)
   const [loadingInit, setLoadingInit] = useState(true)
   const [loadingEdit, setLoadingEdit] = useState(!!editId)
   const [saving, setSaving] = useState(false)
@@ -69,10 +75,9 @@ export default function FormClient({ editId, bolehUbah }: Props) {
 
   useAbortableEffect(async (signal) => {
     setLoadingInit(true)
-    const [u, p, s] = await Promise.all([
+    const [u, p] = await Promise.all([
       fetchJson<unknown>(`/api/perjanjian-kinerja/units?as_pertama=false`, { signal }),
       fetchJson<unknown>(`/api/perjanjian-kinerja/program?tahun=${tahun}`, { signal }),
-      fetchJson<unknown>(`/api/perjanjian-kinerja/sasaran?tahun=${tahun}`, { signal }),
     ])
     if (signal.aborted) return
     if (u.ok) {
@@ -83,12 +88,28 @@ export default function FormClient({ editId, bolehUbah }: Props) {
       const r = p as unknown as { hierarchy: PkProgramHierarchy }
       setHierarchy(r.hierarchy ?? { programs: [], kegiatanByProgram: {}, subByKegiatan: {} })
     }
+    setLoadingInit(false)
+  }, [tahun])
+
+  // Master Sasaran mengikuti TAHUN DOKUMEN saat membuka dokumen lama, bukan tahun aktif layar.
+  const tahunSasaran = form.id ? form.tahun : tahun
+  useAbortableEffect(async (signal) => {
+    const s = await fetchJson<unknown>(`/api/perjanjian-kinerja/sasaran?tahun=${tahunSasaran}`, { signal })
+    if (signal.aborted) return
     if (s.ok) {
       const r = s as unknown as { rows: PkSasaranRow[] }
       setSasaranRows(r.rows ?? [])
     }
-    setLoadingInit(false)
-  }, [tahun])
+  }, [tahunSasaran])
+
+  // Bahan pembanding lampiran (butir 12 & 14) — hanya untuk DRAFT; FINAL diam.
+  useAbortableEffect(async (signal) => {
+    if (form.status === 'FINAL' || !form.tahun) { setRenaksiLampiran(null); return }
+    const d = await fetchJson<unknown>(`/api/perjanjian-kinerja/banding-lampiran?tahun=${encodeURIComponent(form.tahun)}`, { signal })
+    if (signal.aborted) return
+    const r = d as unknown as { renaksi?: BarisLampiranSumber[] }
+    setRenaksiLampiran(d.ok && Array.isArray(r.renaksi) ? r.renaksi : null)
+  }, [form.tahun, form.status])
 
   // Async-post pattern: cegah cascading render warning saat sync tahun → form.
   useEffect(() => {
@@ -137,6 +158,7 @@ export default function FormClient({ editId, bolehUbah }: Props) {
           indikator: (l.indikator as string) ?? null,
           target: (l.target as string) ?? null,
           satuan: (l.satuan as string) ?? null,
+          renaksi_id: typeof l.renaksi_id === 'number' ? l.renaksi_id : null,
           urutan: Number(l.urutan ?? 0),
           _id: genRowId(),
         })),
@@ -264,6 +286,7 @@ export default function FormClient({ editId, bolehUbah }: Props) {
         unit_kerja: l.unit_kerja, level: l.level,
         program: l.program, kegiatan: l.kegiatan, subkegiatan: l.subkegiatan,
         uraian: l.uraian, indikator: l.indikator, target: l.target, satuan: l.satuan,
+        renaksi_id: l.renaksi_id ?? null,
         urutan: i,
       })),
       anggaran: form.anggaran.filter(a => !a._deleted).map((a, i) => ({
@@ -345,9 +368,25 @@ export default function FormClient({ editId, bolehUbah }: Props) {
 
   function handleFinalize() {
     if (!form.id) { showToast('err', 'Simpan dokumen terlebih dahulu sebelum finalisasi'); return }
+    // Penjaga selaras (ide 18 bagian PK): sebut lampiran yang masih berbeda, tidak memblokir.
+    let catatan = ''
+    const unitLevel = units.find(u => u.nama_unit === form.unit_pertama)?.level
+    if (form.lampiran.some(l => !l._deleted) && unitLevel) {
+      const ra = renaksiLampiran ? bandingLampiran(form.lampiran, renaksiLampiran.filter(r => r.level === unitLevel)) : null
+      const master = sasaranRows.length ? bandingLampiran(form.lampiran, sumberDariMaster(sasaranRows).filter(r => r.level === unitLevel)) : null
+      const bedaRa = ra ? jumlahBedaLampiran(ra) : 0
+      const bedaMaster = master ? jumlahBedaLampiran(master, false) : 0
+      const target = ra?.targetBeda ?? 0
+      const bagian = [
+        bedaRa ? `${bedaRa} baris berbeda dari Rencana Aksi` : '',
+        bedaMaster ? `${bedaMaster} baris berbeda dari Master Sasaran` : '',
+        target ? `${target} target berbeda dari Rencana Aksi` : '',
+      ].filter(Boolean)
+      if (bagian.length) catatan = `Catatan: lampiran dokumen masih ${bagian.join(', ')}. `
+    }
     setConfirm({
       title: 'Finalisasi Dokumen PK',
-      message: 'Finalisasi akan generate dokumen Word dan mengunci dokumen ke status FINAL. Setelah final, dokumen tidak bisa diedit lagi. Lanjutkan?',
+      message: `${catatan}Finalisasi akan generate dokumen Word dan mengunci dokumen ke status FINAL. Setelah final, dokumen tidak bisa diedit lagi. Lanjutkan?`,
       confirmLabel: 'Ya, Finalisasi',
       confirmKind: 'purple',
       onConfirm: () => { setConfirm(null); void doFinalize() },
@@ -449,6 +488,20 @@ export default function FormClient({ editId, bolehUbah }: Props) {
             <DownloadButton variant="word" label="Unduh Word" onClick={handleDownload}
               data-tooltip="Unduh dokumen Word" data-tooltip-pos="below" />
           )}
+          {form.id && (
+            <SalinKeLkjip
+              salinan={salinanPk({
+                tahun: Number(form.tahun),
+                pihak: form.unit_pertama,
+                versi: form.jenis_pk === 'PERUBAHAN' ? 'berlaku' : 'murni',
+                tampilan: tab === 'lampiran' ? 'anggaran' : 'kinerja',
+                status: form.status === 'FINAL' ? 'FINAL' : 'DRAFT',
+                dokumen_id: form.id,
+              })}
+              tabel={() => null}
+              alasanMati="Simpan dokumen dulu sebelum menyalin ke LKJIP"
+            />
+          )}
           {bolehUbah && (
             <>
               {form.id && (
@@ -545,6 +598,8 @@ export default function FormClient({ editId, bolehUbah }: Props) {
                 units={units}
                 hierarchy={hierarchy}
                 sasaranRows={sasaranRows}
+                renaksiLampiran={renaksiLampiran}
+                bolehUbah={bolehUbah}
                 disabled={isFinal}
               />
             )}

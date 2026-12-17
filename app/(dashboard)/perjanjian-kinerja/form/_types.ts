@@ -12,6 +12,8 @@ export interface LampiranRow {
   indikator: string | null
   target: string | null
   satuan: string | null
+  /** Tautan indikator Renaksi (butir 19). */
+  renaksi_id?: number | null
   urutan: number
   _id?: string
   _deleted?: boolean

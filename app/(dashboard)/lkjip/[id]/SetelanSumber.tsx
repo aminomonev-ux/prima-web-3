@@ -333,6 +333,69 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               <option value="murni">Murni</option>
             </select>
           </label>
+          <label>Status dokumen
+            <select value={String(setelan.status ?? 'FINAL')} onChange={e => onUbah('status', e.target.value)}>
+              <option value="FINAL">FINAL</option>
+              <option value="DRAFT">DRAFT</option>
+            </select>
+          </label>
+        </>
+      ) : sumberId === 'iki' ? (
+        <>
+          <label>NIP
+            <input value={String(setelan.nip ?? '')} onChange={e => onUbah('nip', e.target.value)} placeholder="NIP pegawai" />
+          </label>
+          <label>Jabatan
+            <input value={String(setelan.jabatan ?? '')} onChange={e => onUbah('jabatan', e.target.value)} placeholder="Jabatan pegawai" />
+          </label>
+          <label>Jenis dokumen
+            <select value={String(setelan.jenis ?? '')} onChange={e => onUbah('jenis', e.target.value)}>
+              <option value="">Semua jenis</option>
+              <option value="MURNI">Murni</option>
+              <option value="PERUBAHAN">Perubahan</option>
+            </select>
+          </label>
+          <label>Status dokumen
+            <select value={String(setelan.status ?? '')} onChange={e => onUbah('status', e.target.value)}>
+              <option value="">Semua status</option>
+              <option value="FINAL">FINAL</option>
+              <option value="DRAFT">DRAFT</option>
+            </select>
+          </label>
+          <label>Varian
+            <select value={String(setelan.varian ?? '')} onChange={e => onUbah('varian', e.target.value)}>
+              <option value="">Semua varian</option>
+              <option value="STANDAR">STANDAR</option>
+              <option value="DIREKTUR">DIREKTUR</option>
+            </select>
+          </label>
+        </>
+      ) : sumberId === 'iki-rekap' ? (
+        <>
+          <label>OPD
+            <input value={String(setelan.opd ?? '')} onChange={e => onUbah('opd', e.target.value)} placeholder="Kosong = semua unit" />
+          </label>
+          <label>Varian
+            <select value={String(setelan.varian ?? '')} onChange={e => onUbah('varian', e.target.value)}>
+              <option value="">Semua varian</option>
+              <option value="STANDAR">STANDAR</option>
+              <option value="DIREKTUR">DIREKTUR</option>
+            </select>
+          </label>
+          <label>Jenis dokumen
+            <select value={String(setelan.jenis ?? '')} onChange={e => onUbah('jenis', e.target.value)}>
+              <option value="">Semua jenis</option>
+              <option value="MURNI">Murni</option>
+              <option value="PERUBAHAN">Perubahan</option>
+            </select>
+          </label>
+          <label>Status dokumen
+            <select value={String(setelan.status ?? 'FINAL')} onChange={e => onUbah('status', e.target.value)}>
+              <option value="FINAL">FINAL (bawaan)</option>
+              <option value="DRAFT">DRAFT</option>
+              <option value="">Semua status</option>
+            </select>
+          </label>
         </>
       ) : (
         <>

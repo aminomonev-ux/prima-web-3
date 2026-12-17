@@ -4,7 +4,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { sql, withTransaction, sqlInt, safeInt } from '@/lib/data/db';
-import { tulisIsiDokumen } from '@/lib/data/pk';
+import { pastikanRenaksiLampiranSah, PkRenaksiTidakDitemukanError, tulisIsiDokumen } from '@/lib/data/pk';
 import { getSession } from '@/lib/security/auth';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import {
@@ -122,6 +122,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, message: 'Data tidak valid: ' + parsed.error.issues[0].message }, { status: 400 });
   }
   const d = parsed.data;
+
+  // Tautan Renaksi harus menunjuk baris tahun dokumen (L68).
+  try {
+    await pastikanRenaksiLampiranSah(d.tahun, d.lampiran);
+  } catch (err) {
+    if (err instanceof PkRenaksiTidakDitemukanError) {
+      return NextResponse.json({ ok: false, code: 'RENAKSI_TIDAK_DITEMUKAN', message: err.message }, { status: 400 });
+    }
+    throw err;
+  }
 
   // Multi-step atomic insert (header + lampiran + anggaran) — L7 BUG-C2 + L24 conn pass
   const dokumenId = await withTransaction(async ({ tx, conn }): Promise<number> => {

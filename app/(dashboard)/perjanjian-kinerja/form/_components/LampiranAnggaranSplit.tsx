@@ -27,6 +27,11 @@ import {
 } from '@/lib/pk/asal-sasaran'
 import { fetchJson } from '@/lib/shared/api'
 import { useAbortableEffect } from '@/lib/shared/hooks'
+import { SpandukSelaras, DialogSelaras, type BagianSelaras } from '@/components/renaksi/SelarasRenaksi'
+import {
+  bandingLampiran, kalimatSpandukLampiran, sumberDariMaster, terapkanBandingLampiran, kunciPilihLampiran,
+  cariRenaksiIdTunggal, type BarisLampiranSumber, type ItemLampiranBerubah,
+} from '@/lib/pk/banding-lampiran'
 
 interface Props {
   form: PkFormState
@@ -34,6 +39,8 @@ interface Props {
   units: PkUnitKerja[]
   hierarchy: PkProgramHierarchy | null
   sasaranRows: PkSasaranRow[]
+  renaksiLampiran: BarisLampiranSumber[] | null
+  bolehUbah: boolean
   disabled: boolean
 }
 
@@ -56,7 +63,7 @@ const SASARAN_LABEL: Record<PkLevel, string> = {
 }
 
 export default function LampiranAnggaranSplit({
-  form, setForm, units, hierarchy, sasaranRows, disabled,
+  form, setForm, units, hierarchy, sasaranRows, renaksiLampiran, bolehUbah, disabled,
 }: Props) {
   // Level dikunci dari Pihak Pertama — auto-detect via units lookup
   const unitLevel: PkLevel | null = useMemo(() => {
@@ -101,6 +108,8 @@ export default function LampiranAnggaranSplit({
         form={form} setForm={setForm}
         unitLevel={unitLevel}
         sasaranRows={sasaranRows}
+        renaksiLampiran={renaksiLampiran}
+        bolehUbah={bolehUbah}
         disabled={disabled}
       />
       <AnggaranPanel
@@ -121,13 +130,17 @@ interface LampiranPanelProps {
   setForm: Dispatch<SetStateAction<PkFormState>>
   unitLevel: PkLevel
   sasaranRows: PkSasaranRow[]
+  renaksiLampiran: BarisLampiranSumber[] | null
+  bolehUbah: boolean
   disabled: boolean
 }
 
 function LampiranPanel({
-  form, setForm, unitLevel, sasaranRows, disabled,
+  form, setForm, unitLevel, sasaranRows, renaksiLampiran, bolehUbah, disabled,
 }: LampiranPanelProps) {
   const [pickKey, setPickKey] = useState('')
+  const [perbaruiBuka, setPerbaruiBuka] = useState(false)
+  const [catatanTerap, setCatatanTerap] = useState<string | null>(null)
   // Nomor indikator (urutan di `resolved.indikator`) yang DILEPAS dari Tambah. Bawaan semua ikut;
   // dulu tidak bisa memilih, jadi indikator yang tidak dipakai harus dihapus satu per satu sesudahnya.
   const [dilepas, setDilepas] = useState<ReadonlySet<number>>(new Set())
@@ -184,6 +197,10 @@ function LampiranPanel({
       indikator: i.indikator,
       target: i.target,
       satuan: i.satuan,
+      renaksi_id: cariRenaksiIdTunggal(renaksiLampiran ?? [], {
+        level: unitLevel, program: resolved.program, kegiatan: resolved.kegiatan, subkegiatan: resolved.subkegiatan,
+        uraian: resolved.label, indikator: i.indikator, target: i.target, satuan: i.satuan,
+      }),
       urutan: 0,
     }))
     setForm(f => ({ ...f, lampiran: sisipLampiran(f.lampiran, baru) }))
@@ -197,9 +214,113 @@ function LampiranPanel({
   const activeRows = form.lampiran.filter(r => !r._deleted)
   const levelColor = LEVEL_COLOR[unitLevel]
 
+  // Pembanding lampiran ↔ Renaksi & Master (butir 12 & 14). Dokumen kosong / FINAL = diam.
+  // Sumber disaring ke tingkat unit dokumen (sama dengan picker): lampiran hanya berisi tingkat itu.
+  const adaIsi = activeRows.length > 0
+  const hasilRa = useMemo(
+    () => (renaksiLampiran && adaIsi ? bandingLampiran(form.lampiran, renaksiLampiran.filter(r => r.level === unitLevel)) : null),
+    [form.lampiran, renaksiLampiran, adaIsi, unitLevel],
+  )
+  const hasilMaster = useMemo(
+    () => (sasaranRows.length > 0 && adaIsi ? bandingLampiran(form.lampiran, sumberDariMaster(sasaranRows).filter(r => r.level === unitLevel)) : null),
+    [form.lampiran, sasaranRows, adaIsi, unitLevel],
+  )
+  const kalimatRa = hasilRa ? kalimatSpandukLampiran(hasilRa, 'Rencana Aksi', form.tahun) : null
+  const kalimatMaster = hasilMaster ? kalimatSpandukLampiran(hasilMaster, 'Master Sasaran', form.tahun, false) : null
+  const kalimatGabung = [kalimatRa, kalimatMaster].filter(Boolean).join(' ') || null
+
+  const namaBaris = (r: BarisLampiranSumber) => (
+    <><b>{r.uraian}</b>{r.indikator && <span style={{ opacity: .75 }}> — {r.indikator}</span>}</>
+  )
+  const rincianBeda = (x: ItemLampiranBerubah) => x.kolom.map(k => `${k.label}: ${k.lama} → ${k.baru}`).join('\n')
+  const kunciRa = kunciPilihLampiran('r')
+  const kunciMaster = kunciPilihLampiran('m')
+  const bagianPerbarui: BagianSelaras[] = []
+  if (hasilRa) {
+    if (hasilRa.berubah.length) bagianPerbarui.push({
+      judul: 'Rencana Aksi — isi lampiran berbeda',
+      ket: 'Baris lampiran disamakan dengan Rencana Aksi.',
+      items: hasilRa.berubah.map(x => ({
+        kunci: kunciRa.berubah(x.idx), bawaan: true,
+        isi: <>Baris {x.idx + 1}: {namaBaris(form.lampiran[x.idx])}</>, ket: rincianBeda(x),
+      })),
+    })
+    if (hasilRa.baru.length) bagianPerbarui.push({
+      judul: 'Rencana Aksi — baru di lampiran',
+      ket: 'Ditambahkan ke lampiran di layar. Periksa, lalu klik Simpan.',
+      items: hasilRa.baru.map(b => ({ kunci: kunciRa.baru(b.kunci), bawaan: true, isi: namaBaris(b.baris) })),
+    })
+    if (hasilRa.hilang.length) bagianPerbarui.push({
+      judul: 'Rencana Aksi — tidak ada lagi',
+      ket: 'Hanya diberitahukan; baris tidak dihapus otomatis.',
+      items: hasilRa.hilang.map(idx => ({
+        kunci: kunciRa.hilang(idx), bawaan: false, mati: true,
+        isi: <>Baris {idx + 1}: {namaBaris(form.lampiran[idx])}</>, ket: 'Hapus manual bila memang tidak dipakai lagi.',
+      })),
+    })
+  }
+  if (hasilMaster) {
+    if (hasilMaster.berubah.length) bagianPerbarui.push({
+      judul: 'Master Sasaran — isi lampiran berbeda',
+      ket: 'Baris lampiran disamakan dengan Master Sasaran layar sekarang.',
+      items: hasilMaster.berubah.map(x => ({
+        kunci: kunciMaster.berubah(x.idx), bawaan: true,
+        isi: <>Baris {x.idx + 1}: {namaBaris(form.lampiran[x.idx])}</>, ket: rincianBeda(x),
+      })),
+    })
+    if (hasilMaster.hilang.length) bagianPerbarui.push({
+      judul: 'Master Sasaran — tidak ada lagi',
+      ket: 'Hanya diberitahukan; baris tidak dihapus otomatis.',
+      items: hasilMaster.hilang.map(idx => ({
+        kunci: kunciMaster.hilang(idx), bawaan: false, mati: true,
+        isi: <>Baris {idx + 1}: {namaBaris(form.lampiran[idx])}</>, ket: 'Hapus manual bila memang tidak dipakai lagi.',
+      })),
+    })
+  }
+  const takBerpasangan = (hasilRa?.takBerpasangan ?? 0) + (hasilMaster?.takBerpasangan ?? 0)
+
+  /** Berhenti di form (L78): hanya state layar; yang menulis tetap Simpan. */
+  function terapkanPerbarui(pilih: Set<string>) {
+    const sahRa = new Set([
+      ...(hasilRa?.berubah.map(x => kunciRa.berubah(x.idx)) ?? []),
+      ...(hasilRa?.baru.map(b => kunciRa.baru(b.kunci)) ?? []),
+    ])
+    const sahMaster = new Set([
+      ...(hasilMaster?.berubah.map(x => kunciMaster.berubah(x.idx)) ?? []),
+      ...(hasilMaster?.baru.map(b => kunciMaster.baru(b.kunci)) ?? []),
+    ])
+    const pilihRa = new Set([...pilih].filter(k => sahRa.has(k)))
+    const pilihMaster = new Set([...pilih].filter(k => sahMaster.has(k)))
+    const jumlah = pilihRa.size + pilihMaster.size
+    setForm(f => {
+      const buat = (b: BarisLampiranSumber): LampiranRow => ({
+        _id: genRowId(), unit_kerja: f.unit_pertama, level: b.level,
+        program: b.program, kegiatan: b.kegiatan, subkegiatan: b.subkegiatan,
+        uraian: b.uraian, indikator: b.indikator, target: b.target, satuan: b.satuan,
+        renaksi_id: cariRenaksiIdTunggal(renaksiLampiran ?? [], b), urutan: 0,
+      })
+      let lampiran = f.lampiran
+      // Master dulu, Renaksi terakhir: bila baris yang sama dicentang di dua bagian, Renaksi yang menang.
+      if (hasilMaster && pilihMaster.size) lampiran = terapkanBandingLampiran(lampiran, hasilMaster, pilihMaster, buat, 'm')
+      if (hasilRa && pilihRa.size) lampiran = terapkanBandingLampiran(lampiran, hasilRa, pilihRa, buat, 'r')
+      return { ...f, lampiran }
+    })
+    setPerbaruiBuka(false)
+    setCatatanTerap(`${jumlah} perubahan diterapkan ke layar. Periksa, lalu klik Simpan.`)
+  }
+
   return (
     <div style={panelStyle}>
       <PanelHeader title="LAMPIRAN — Sasaran Kinerja" badge={`${activeRows.length} baris`} color="#10B981" />
+
+      {bolehUbah && !disabled && kalimatGabung && (
+        <div style={{ marginBottom: 10 }}>
+          <SpandukSelaras kalimat={kalimatGabung} onBuka={() => setPerbaruiBuka(true)} />
+        </div>
+      )}
+      {catatanTerap && (
+        <div style={{ fontSize: 11.5, color: '#6EE7B7', marginBottom: 8 }}>{catatanTerap}</div>
+      )}
 
       {/* Form atas — picker tunggal */}
       <div style={formAtasStyle}>
@@ -315,6 +436,15 @@ function LampiranPanel({
             </RowCard>
           ))}
         </div>
+      )}
+
+      {perbaruiBuka && bagianPerbarui.length > 0 && (
+        <DialogSelaras judul={`Perbarui lampiran dari Rencana Aksi / Master ${form.tahun}`}
+          pengantar={`Mengubah lampiran di layar ini saja — baru tersimpan setelah Anda klik Simpan. ${takBerpasangan
+            ? `${takBerpasangan} baris kembar/ambigu tidak bisa dipasangkan dan tidak dinilai. `
+            : ''}Tidak ada baris yang dihapus otomatis.`}
+          bagian={bagianPerbarui} canEdit={bolehUbah && !disabled} labelTerapkan="Terapkan ke layar"
+          onTutup={() => setPerbaruiBuka(false)} onTerapkan={terapkanPerbarui} />
       )}
     </div>
   )

@@ -79,10 +79,11 @@ export default function Header({
     if (dupBusy || dupDari === dupKe) return;
     setDupBusy(true);
     try {
-      const { inserted, rab } = await apiDuplikasiTahun(dupDari, dupKe, dupRab);
+      const { inserted, rab, catatan } = await apiDuplikasiTahun(dupDari, dupKe, dupRab);
       setDupOpen(false);
       notify?.(`${inserted} indikator tersalin dari ${dupDari} ke ${dupKe} — realisasi mulai dari kosong`
         + (rab ? `. ${rab.dokumen} dokumen RAB ikut disalin sebagai draf, pagu dokumennya dikosongkan${rab.dilewati ? ` (${rab.dilewati} dilewati)` : ''}.` : ''), 'success');
+      if (catatan) notify?.(catatan, 'info');
       void onYearChange(dupKe);
     } catch (e) {
       notify?.((e as Error).message || 'Gagal duplikasi tahun', 'error');
