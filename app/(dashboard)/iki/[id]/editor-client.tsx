@@ -513,7 +513,7 @@ export default function EditorClient({ username, role, themePreference, initialD
     if (!(await confirmDialog({
       title: 'Finalisasi dokumen',
       message: `Dokumen FINAL tidak bisa diubah lagi (hanya SUPER_ADMIN yang bisa membuka kembali). Lanjutkan?${warnRa}${warnMsg}`,
-      variant: 'danger',
+      variant: 'warning', confirmLabel: 'Finalisasi',
     }))) return;
     setBusy(true);
     try {
@@ -533,7 +533,7 @@ export default function EditorClient({ username, role, themePreference, initialD
     if (!(await confirmDialog({
       title: 'Buka dokumen FINAL',
       message: 'Kembalikan dokumen ke DRAFT agar bisa diedit lagi?',
-      variant: 'warning',
+      variant: 'warning', confirmLabel: 'Buka kembali',
     }))) return;
     setBusy(true);
     try {
@@ -583,7 +583,7 @@ export default function EditorClient({ username, role, themePreference, initialD
     if (!(await confirmDialog({
       title: 'Pulihkan versi',
       message: `Ganti seluruh isi dokumen dengan snapshot versi #${v.versi_ke} (${v.pemicu === 'FINALIZE' ? 'saat finalisasi' : 'sebelum dibuka kembali'})? Isi saat ini akan tertimpa.`,
-      variant: 'warning',
+      variant: 'warning', confirmLabel: 'Pulihkan',
     }))) return;
     setBusy(true);
     try {

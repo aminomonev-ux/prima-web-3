@@ -206,7 +206,7 @@ ok('D9 blok belum disimpan ditanyakan sebelum pratinjau/PDF', /async function bo
 ok('D9b LibreOffice belum terpasang → kedua tombol PDF mati DENGAN alasan', /const pdfMati = pdfTersedia \? undefined : KALIMAT_PDF_MATI/.test(ed) && (ed.match(/mati: pdfMati,/g) ?? []).length === 2)
 const dock = buangKomentar(baca('components/ui/FloatingDock.tsx'))
 ok('D9c dock: tombol mati tidak menjalankan aksinya, alasannya di tooltip, hover tetap hidup (aria-disabled, bukan disabled)',
-  /onClick=\{it\.mati \? undefined : it\.onClick\}/.test(dock) && /data-tooltip=\{it\.mati \? `\$\{it\.label\} — \$\{it\.mati\}` : it\.label\}/.test(dock) && !/[^-]disabled=\{/.test(dock))
+  /onClick=\{nonaktif \? undefined : it\.onClick\}/.test(dock) && /data-tooltip=\{it\.mati \? `\$\{it\.label\} — \$\{it\.mati\}` : label\}/.test(dock) && !/[^-]disabled=\{/.test(dock))
 const pdfSrc = buangKomentar(baca('lib/lkjip/pdf.ts'))
 ok('D9d LibreOffice dijalankan dari folder kerja sementara (bukan folder aplikasi)', /batasMs, kerja\);/.test(pdfSrc) && /spawn\(perintah, argumen, \{ cwd,/.test(pdfSrc))
 ok('D10 halaman editor mengoper pdfTersedia dari server', /pdfTersedia=\{pdfTersedia\(\)\}/.test(baca('app/(dashboard)/lkjip/[id]/page.tsx')))

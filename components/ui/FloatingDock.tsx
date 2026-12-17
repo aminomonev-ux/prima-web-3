@@ -70,7 +70,7 @@ export default function FloatingDock({ nav, actions = [], isLight, limelight = f
       aria-busy={sibuk || undefined}
       data-tooltip={it.mati ? `${it.label} — ${it.mati}` : label} data-tooltip-pos="above"
       ref={el => { navRefs.current[idx] = el; }}
-      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, width: 54, padding: '6px 0', borderRadius: 12, cursor: nonaktif ? 'not-allowed' : 'pointer', opacity: it.mati ? 0.45 : 1, border: 'none', background: 'none', transition: 'transform .15s, background .15s', position: 'relative', zIndex: 2 }}
+      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, minWidth: 54, padding: '6px 4px', borderRadius: 12, cursor: nonaktif ? 'not-allowed' : 'pointer', opacity: it.mati ? 0.45 : 1, border: 'none', background: 'none', transition: 'transform .15s, background .15s', position: 'relative', zIndex: 2 }}
       onMouseEnter={e => { if (!nonaktif) { e.currentTarget.style.background = c.hover; e.currentTarget.style.transform = 'translateY(-3px)'; } setHoverIndex(idx); }}
       onMouseLeave={e => { e.currentTarget.style.background = 'none'; e.currentTarget.style.transform = 'none'; setHoverIndex(null); }}>
       <span style={{
