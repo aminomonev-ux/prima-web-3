@@ -242,7 +242,7 @@ interface Props {
   onKotor?: (kotor: boolean) => void;
   /** Gaya halaman dari Pengaturan Dokumen: huruf, ukuran, spasi, perataan, indent baris pertama bawaan. */
   gaya?: { fontFamily?: string; fontSizePt?: number; lineSpacing?: number; align?: string; spaceAfterPt?: number; firstLineIndentCm?: number; kertas?: string; marginCm?: Partial<MarginCm> };
-  onSave: (html: string, angka: Record<string, ResepAngka>) => void;
+  onSave: (html: string, angka: Record<string, ResepAngka>) => Promise<boolean> | boolean;
 }
 
 type JenisPop = 'bullet' | 'nomor' | 'tingkat' | 'stabilo' | 'huruf';
@@ -363,10 +363,12 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
   let jumlahAngka = 0;
   ed.state.doc.descendants(n => { if (n.type.name === 'angkaTaut' && angka[String(n.attrs.id)]) jumlahAngka++; });
 
-  function simpan(angkaKini: Record<string, ResepAngka> = angka) {
+  async function simpan(angkaKini: Record<string, ResepAngka> = angka): Promise<boolean> {
     const html = ed.getHTML();
-    onSave(html, resepTerpakai(html, angkaKini));
+    const ok = await onSave(html, resepTerpakai(html, angkaKini));
+    if (ok === false) return false;
     setDirty(false);
+    return true;
   }
 
   function sisipkanRujukan(o: ObjekRujukan) {
@@ -426,8 +428,9 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
         return [id, h && !hilang.has(id) ? { ...r, ringkas: h.ringkas.slice(0, 500), ditarikPada: kini } : r];
       }));
       setAngka(angkaBaru);
-      simpan(angkaBaru);
-      toast.success(`${berubah.length} angka diperbarui.`);
+      const tersimpan = await simpan(angkaBaru);
+      if (tersimpan) toast.success(`${berubah.length} angka diperbarui.`);
+      else toast.error('Angka diperbarui di layar, tapi gagal disimpan. Tekan Simpan.');
     } finally { setMemperbarui(false); }
   }
 
@@ -783,7 +786,7 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
               {memperbarui ? 'Memeriksa…' : `Perbarui angka (${jumlahAngka})`}
             </PrimaButton>
           )}
-          {dirty && <PrimaButton menulis variant="primary" size="sm" iconLeft={<Save size={14} />} onClick={() => simpan()}>Simpan</PrimaButton>}
+          {dirty && <PrimaButton menulis variant="primary" size="sm" iconLeft={<Save size={14} />} onClick={() => void simpan()}>Simpan</PrimaButton>}
         </div>
       )}
       {modalAngka && <AngkaModal tahunDokumen={tahunDokumen} awal={sumberTerakhir} onSisipkan={sisipkanAngka} onTutup={() => setModalAngka(false)} />}

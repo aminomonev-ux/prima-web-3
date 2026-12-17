@@ -48,6 +48,7 @@ import { kunciTarikan, bandingAngka, kalimatAngka } from '@/lib/lkjip/angka';
 import { periksaKesiapan, type TemuanKesiapan } from '@/lib/lkjip/kesiapan';
 import { bacaSalinan, bacaSalinanLokal, type SalinanLokal, type SalinanModul } from '@/lib/lkjip/salinan-modul';
 import { fetchJson } from '@/lib/shared/api';
+import { bolehTinggalkanHalaman, useIngatkanBelumTersimpan } from '@/lib/shared/belum-tersimpan';
 import { cariDiDokumen, type OpsiCari, type Temuan } from '@/lib/lkjip/cari-ganti';
 import { aturSorotCari } from '@/lib/lkjip/sorot-cari';
 import { TANPA_UKURAN, bacaUkuran, batasGambar, lebarMaksEmu, lepasDariBerkas, type UkuranGambar } from '@/lib/lkjip/ukuran-gambar';
@@ -217,6 +218,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
     if (ok) { setRenameModal(null); await refresh(); }
   }
   async function delSection(f: FlatNode) {
+    if (kotorRef.current.size) { toast.error('Simpan dulu blok yang sedang disunting sebelum menghapus bagian.'); return; }
     if (!(await confirmDialog({ title: 'Hapus bagian', message: `Hapus "${f.node.nomor} ${f.node.judul}"?\n\n${ringkasIsi(f.node.blocks)}`, variant: 'danger' }))) return;
     const ok = await call(`/api/lkjip/section?id=${f.node.id}`, 'DELETE');
     if (ok) { if (selectedId === f.node.id) setSelectedId(null); await refresh(); }
@@ -437,9 +439,15 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
       toast.error(e instanceof Error ? e.message : 'Gagal memperbarui data tertaut.');
     } finally { setPerbaruiSemuaSibuk(false); }
   }
-  async function saveBlock(id: number, payload: unknown) {
+  async function saveBlock(id: number, payload: unknown): Promise<boolean> {
     const ok = await call('/api/lkjip/block', 'PATCH', { id, payload });
-    if (ok) { kotorRef.current.delete(id); await refresh(); toast.success('Blok disimpan'); }
+    if (ok) {
+      kotorRef.current.delete(id);
+      setJumlahKotor(kotorRef.current.size);
+      await refresh();
+      toast.success('Blok disimpan');
+    }
+    return ok;
   }
   async function delBlock(id: number) {
     if (!(await confirmDialog({ title: 'Hapus blok', message: 'Hapus blok ini?', variant: 'danger' }))) return;
@@ -453,10 +461,22 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
   // Editor blok memegang ketikan di state lokal: sesudah server mengganti isi, editor di layar wajib dimuat ulang.
   const [generasi, setGenerasi] = useState(0);
   const kotorRef = useRef(new Set<number>());
+  const [jumlahKotor, setJumlahKotor] = useState(0);
   const tandaiKotor = useCallback((id: number, kotor: boolean) => {
     if (kotor) kotorRef.current.add(id);
     else kotorRef.current.delete(id);
+    setJumlahKotor(kotorRef.current.size);
   }, []);
+  useIngatkanBelumTersimpan(jumlahKotor > 0
+    ? `${jumlahKotor} blok di dokumen ini belum disimpan. Kalau halaman ditinggalkan, perubahan itu hilang.`
+    : null);
+  const pindahDaftar = async () => {
+    if (await bolehTinggalkanHalaman()) router.push('/lkjip');
+  };
+  const bolehPindahBagian = async (id: number) => id === selectedId || bolehTinggalkanHalaman('Pindah bagian?');
+  const pilihBagian = async (id: number) => {
+    if (await bolehPindahBagian(id)) setSelectedId(id);
+  };
   const dataCari = useMemo(() => ({ tree: detail.tree, kataPengantarHtml: detail.style_config.kataPengantarHtml ?? '' }), [detail.tree, detail.style_config.kataPengantarHtml]);
   const tutupCari = useCallback(() => { setCariBuka(false); aturSorotCari(null); }, []);
   // Sorotan disimpan di luar komponen: keluar dari dokumen tidak boleh membawanya ke dokumen berikutnya.
@@ -526,6 +546,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
 
   async function restoreVersi(v: VersiMeta) {
     if (readOnly) { toast.error(sebabBaca ?? 'Dokumen final tidak bisa dipulihkan.'); return; }
+    if (kotorRef.current.size) { toast.error('Simpan dulu blok yang sedang disunting sebelum memulihkan versi.'); return; }
     let banding: RingkasBandingVersi;
     setBusy(true);
     try {
@@ -584,7 +605,8 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
     document.addEventListener('visibilitychange', onLihat);
     return () => { clearTimeout(awal); document.removeEventListener('visibilitychange', onLihat); };
   }, [detail.id]);
-  function lompatKeBlok(sectionId: number, blockId: number | null) {
+  async function lompatKeBlok(sectionId: number, blockId: number | null) {
+    if (!(await bolehPindahBagian(sectionId))) return;
     setSelectedId(sectionId);
     if (blockId === null) return;
     setSorotBlok(blockId);
@@ -593,11 +615,11 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
   }
   function bukaTabel(t: ItemPeriksa) {
     setPeriksa(null);
-    lompatKeBlok(t.sectionId, t.blockId);
+    void lompatKeBlok(t.sectionId, t.blockId);
   }
   function bukaTemuan(t: Temuan) {
     if (t.sectionId === null) { toast.info('Kecocokan ini ada di Kata Pengantar. Buka lewat Pengaturan.'); return; }
-    lompatKeBlok(t.sectionId, t.blockId);
+    void lompatKeBlok(t.sectionId, t.blockId);
   }
 
   async function kirimFinal() {
@@ -722,7 +744,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
                 key={f.node.id}
                 className={`lk-node${selectedId === f.node.id ? ' active' : ''}`}
                 style={{ paddingLeft: 8 + f.node.depth * 14 }}
-                onClick={() => setSelectedId(f.node.id)}
+                onClick={() => void pilihBagian(f.node.id)}
               >
                 <span className="lk-node-num">{f.node.nomor}</span>
                 {f.node.locked ? (
@@ -1206,7 +1228,7 @@ export default function EditorClient({ initialDetail, username, role, themePrefe
 
       <FloatingDock isLight={isLight} limelight
         nav={[
-          { icon: <BookText size={17} />, label: 'Daftar', onClick: () => router.push('/lkjip') },
+          { icon: <BookText size={17} />, label: 'Daftar', onClick: () => void pindahDaftar() },
         ]}
         actions={dockActions}
       />
@@ -1353,9 +1375,9 @@ const PANDUAN: { t: string; b: React.ReactNode }[] = [
 // Block editor — switch per tipe
 // ════════════════════════════════════════════════════════════════
 type NomorBlok = Map<number, NomorObjek>;
-function BlockEditor({ block, readOnly, tahunDokumen, warnaKepalaTabel, onSave, onKotor, onDelete, dragHandle, tableBlocks, nomor, nomorBlok, daftarObjek, lanjutan, gaya, kabar, salinanAwal, onSalinanDipakai, onSalinanBatal }: { block: BlockNode; onKotor?: (id: number, kotor: boolean) => void; readOnly: boolean; tahunDokumen: number; warnaKepalaTabel?: string; onSave: (p: unknown) => void; onDelete: () => void; dragHandle?: React.ReactNode; tableBlocks?: BlockNode[]; nomor?: NomorObjek; nomorBlok?: NomorBlok; daftarObjek?: ObjekRujukan[]; lanjutan?: LanjutanBlok; gaya?: StyleConfig; kabar?: KabarBlok[]; salinanAwal?: SalinanModul; onSalinanDipakai?: () => void; onSalinanBatal?: () => void }) {
+function BlockEditor({ block, readOnly, tahunDokumen, warnaKepalaTabel, onSave, onKotor, onDelete, dragHandle, tableBlocks, nomor, nomorBlok, daftarObjek, lanjutan, gaya, kabar, salinanAwal, onSalinanDipakai, onSalinanBatal }: { block: BlockNode; onKotor?: (id: number, kotor: boolean) => void; readOnly: boolean; tahunDokumen: number; warnaKepalaTabel?: string; onSave: (p: unknown) => Promise<boolean>; onDelete: () => void; dragHandle?: React.ReactNode; tableBlocks?: BlockNode[]; nomor?: NomorObjek; nomorBlok?: NomorBlok; daftarObjek?: ObjekRujukan[]; lanjutan?: LanjutanBlok; gaya?: StyleConfig; kabar?: KabarBlok[]; salinanAwal?: SalinanModul; onSalinanDipakai?: () => void; onSalinanBatal?: () => void }) {
   const [continueList, setContinueList] = useState<boolean>(block.tipe === 'NARASI' && (block.payload as { continueList?: boolean })?.continueList === true);
-  const ubahLanjut = (v: boolean) => { setContinueList(v); onSave({ ...(block.payload as object), continueList: v }); };
+  const ubahLanjut = (v: boolean) => { setContinueList(v); void onSave({ ...(block.payload as object), continueList: v }); };
   const laporKotor = useCallback((kotor: boolean) => onKotor?.(block.id, kotor), [block.id, onKotor]);
   // Pindah bab melepas editornya, jadi ketikannya memang sudah tak ada lagi di layar.
   useEffect(() => () => onKotor?.(block.id, false), [block.id, onKotor]);
@@ -1429,7 +1451,7 @@ function IsianAturGambar({ atur, onUbah, readOnly, sebaris }: { atur: AturGambar
 }
 
 type GambarIsian = { fileId: string; ukuran: UkuranGambar; sub: string };
-function GambarEditor({ block, readOnly, onSave, onKotor, geo }: { block: BlockNode; readOnly: boolean; onSave: (p: unknown) => void; onKotor: (kotor: boolean) => void; geo: Geometri }) {
+function GambarEditor({ block, readOnly, onSave, onKotor, geo }: { block: BlockNode; readOnly: boolean; onSave: (p: unknown) => Promise<boolean>; onKotor: (kotor: boolean) => void; geo: Geometri }) {
   const p0 = block.payload as { judul?: string; caption?: string };
   const [judul, setJudul] = useState(p0.judul ?? '');
   const [caption, setCaption] = useState(p0.caption ?? '');
@@ -1453,14 +1475,15 @@ function GambarEditor({ block, readOnly, onSave, onKotor, geo }: { block: BlockN
     else setGambar(g => g.map((x, k) => (k === i ? { ...x, fileId: id, ukuran: lepasDariBerkas(x.ukuran) } : x)));
     toast.success('Gambar terunggah');
   };
-  const simpan = () => {
-    sidikSimpan.current = sidikIsi;
-    onKotor(false);
+  const simpan = async () => {
     const [pertama, ...lain] = gambar;
-    onSave({
+    const ok = await onSave({
       judul, caption, ...atur, fileId: pertama.fileId, sub: pertama.sub, ...pertama.ukuran,
       tambahan: lain.map(t => ({ fileId: t.fileId, sub: t.sub, ...t.ukuran })),
     });
+    if (!ok) return;
+    sidikSimpan.current = sidikIsi;
+    onKotor(false);
   };
   const sebaris = gambar.length > 1;
   const lebarMaks = lebarMaksEmu(gambar.length, geo.lebarTulis);
@@ -1499,7 +1522,7 @@ function GambarEditor({ block, readOnly, onSave, onKotor, geo }: { block: BlockN
           <span className="lk-uphint">Sampai 3 gambar sebaris, satu nomor “Gambar n”.</span>
         </div>
       )}
-      {!readOnly && <div className="lk-save-row"><PrimaButton menulis variant="primary" size="sm" iconLeft={<Save size={14} />} onClick={simpan}>Simpan</PrimaButton></div>}
+      {!readOnly && <div className="lk-save-row"><PrimaButton menulis variant="primary" size="sm" iconLeft={<Save size={14} />} onClick={() => void simpan()}>Simpan</PrimaButton></div>}
     </div>
   );
 }
@@ -1591,7 +1614,7 @@ function IsianNilaiGrafik({ nilai, onUbah, label }: { nilai: number; onUbah: (n:
   );
 }
 
-function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok, geo }: { block: BlockNode; readOnly: boolean; onSave: (p: unknown) => void; onKotor: (kotor: boolean) => void; tableBlocks: BlockNode[]; nomorBlok?: NomorBlok; geo: Geometri }) {
+function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok, geo }: { block: BlockNode; readOnly: boolean; onSave: (p: unknown) => Promise<boolean>; onKotor: (kotor: boolean) => void; tableBlocks: BlockNode[]; nomorBlok?: NomorBlok; geo: Geometri }) {
   const p0 = block.payload as Partial<GrafikP>;
   const [judul, setJudul] = useState(p0.judul ?? '');
   const [caption, setCaption] = useState(p0.caption ?? '');
@@ -1670,10 +1693,11 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
           }
         } catch { toast.error('Gagal membuat gambar grafik'); }
       }
+      const ok = await onSave({ judul, chartType, source, data, tabelBlockId, labelCol, valueCol, imageFileId, caption,
+        tabelSidik: source === 'tabel' ? sidikGrafik(chartData) : '', ...ukuran, ...atur });
+      if (!ok) return;
       sidikSimpan.current = sidikIsi;
       onKotor(false);
-      onSave({ judul, chartType, source, data, tabelBlockId, labelCol, valueCol, imageFileId, caption,
-        tabelSidik: source === 'tabel' ? sidikGrafik(chartData) : '', ...ukuran, ...atur });
     } finally { setSaving(false); }
   };
   // Gambar di Word dibuat saat Simpan — kalau data tabelnya berubah sesudahnya (mis. tabel tertaut

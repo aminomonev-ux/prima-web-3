@@ -90,6 +90,8 @@ const PASANGAN: Record<string, string> = {
   'app/(dashboard)/buku-besar-aset/buku-besar-aset-client.tsx': 'components/ui/UserBadge.tsx',
   // Editor RAB sub kegiatan (CONCEPT-renaksi-rab §10.3) — Renaksi punya kepala halaman sendiri.
   'app/(dashboard)/rencana-aksi/_components/RabEditor.tsx': 'app/(dashboard)/rencana-aksi/ra-client.tsx',
+  // Editor LKJIP — blok narasi/tabel/gambar/grafik belum tersimpan; Keluar & Menu lewat lencana profil bersama.
+  'app/(dashboard)/lkjip/[id]/editor-client.tsx': 'components/ui/UserBadge.tsx',
 }
 // B2b — Menu & Ganti Password di kepala Renaksi bukan <a href>; tanpa bertanya, isian editor RAB hilang diam-diam.
 {
@@ -107,6 +109,14 @@ const PASANGAN: Record<string, string> = {
     const b = badan(kode(shell), 'function handleLogout')
     cek(`B2 ${shell}: tanya → logout → lepas pengingat → pindah`, urut(b, TANYA, LOGOUT, LEPAS, PINDAH))
   }
+}
+
+// ── B2c. Editor LKJIP: tombol Daftar di dock bertanya dulu ────────────────────
+{
+  const ed = kode('app/(dashboard)/lkjip/[id]/editor-client.tsx')
+  cek('B2c Editor LKJIP: tombol Daftar lewat pindahDaftar() yang bertanya dulu',
+    urut(badan(ed, 'const pindahDaftar = async'), "if (await bolehTinggalkanHalaman()) router.push('/lkjip')")
+    && ed.includes('onClick: () => void pindahDaftar()'))
 }
 
 // ── B3. Lencana profil bersama: Menu aplikasi & Ganti Password juga bertanya dulu ──
