@@ -394,21 +394,39 @@ export const GambarPayloadSchema = z.object({
   })).max(BATAS_TAMBAHAN_GAMBAR).default([]),
 });
 
-// Grafik (pie/bar/line). Render recharts di editor → PNG (html2canvas-pro) → imageFileId.
+// Grafik (pie/bar/line/combo). Render recharts di editor → PNG (html2canvas-pro) → imageFileId.
 // imageFileId = Drive fileId, di-embed ke Word lewat pipeline gambar (sama dgn GAMBAR).
+const GrafikSeriesSchema = z.object({
+  id: z.string().min(1).max(40),
+  nama: z.string().max(80).default(''),
+  warna: z.string().max(20).default(''),
+});
 const GrafikDatumSchema = z.object({
   label: z.string().max(120).default(''),
   value: z.coerce.number().finite().default(0),
+  values: z.record(z.string().max(40), z.coerce.number().finite()).optional(),
 });
 export const GrafikPayloadSchema = z.object({
   judul:       z.string().max(255).default(''),
-  chartType:   z.enum(['pie', 'bar', 'line']).default('bar'),
+  chartType:   z.enum(['pie', 'bar', 'line', 'combo']).default('bar'),
+  orientation: z.enum(['vertikal', 'horizontal']).default('vertikal'),
+  stacked:     z.boolean().default(false),
+  series:      z.array(GrafikSeriesSchema).max(8).default([]),
   // 'gambar' = grafik berupa gambar (impor Word, konsep impor-word D1): imageFileId dipakai apa adanya.
   source:      z.enum(['manual', 'tabel', 'gambar']).default('manual'),
   data:        z.array(GrafikDatumSchema).max(50).default([]),
   tabelBlockId: z.coerce.number().int().positive().nullable().default(null),
   labelCol:    z.coerce.number().int().min(0).max(11).default(0),
   valueCol:    z.coerce.number().int().min(0).max(11).default(1),
+  valueCols:   z.array(z.coerce.number().int().min(0).max(11)).max(8).default([]),
+  showDataLabels: z.boolean().default(false),
+  formatAngka: z.enum(['angka', 'desimal', 'rupiah', 'persen', 'ringkas']).default('angka'),
+  tampilkanJudul: z.boolean().default(false),
+  posisiLegenda: z.enum(['atas', 'bawah', 'sembunyi']).default('atas'),
+  tampilkanGrid: z.boolean().default(true),
+  tampilkanLabelSumbu: z.boolean().default(true),
+  judulSumbuX: z.string().max(80).default(''),
+  judulSumbuY: z.string().max(80).default(''),
   imageFileId: z.string().max(200).default(''),
   caption:     z.string().max(500).default(''),
   // Sidik data tabel saat gambarnya dibuat — editor membandingkannya untuk menandai grafik

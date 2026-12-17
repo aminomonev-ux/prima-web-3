@@ -1168,9 +1168,14 @@ export function nilaiPerbarui(payload: PayloadTabel & { tautan: Tautan }, hasil:
  * Simpan; sidik yang disimpan bersamanya membuat editor bisa menandai grafik yang gambarnya
  * sudah tidak sesuai tabelnya — mis. sesudah tabel tertaut diperbarui.
  */
-export function sidikGrafik(data: { label: string; value: number }[]): string {
+export function sidikGrafik(data: { label: string; value: number; values?: Record<string, number> }[]): string {
   let h = 5381;
-  for (const ch of JSON.stringify(data.map(d => [d.label, d.value]))) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
+  // Sidik lama (satu seri) tetap sama agar grafik tersimpan tidak dianggap basi setelah pembaruan.
+  const multi = data.some(d => d.values && Object.keys(d.values).length > 1);
+  const kanon = data.map(d => multi
+    ? [d.label, d.value, d.values ? Object.keys(d.values).sort().map(k => [k, d.values![k]]) : null]
+    : [d.label, d.value]);
+  for (const ch of JSON.stringify(kanon)) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
   return h.toString(16);
 }
 

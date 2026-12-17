@@ -541,7 +541,7 @@ ok('K11 audit simpan blok menyebut sumbernya', kode('app/api/lkjip/block/route.t
 ok('K12 grafik menyimpan sidik data tabel & menandai gambar basi',
   ed.includes("tabelSidik: source === 'tabel' ? sidikGrafik(chartData) : ''") && ed.includes('p0.tabelSidik !== sidikGrafik(chartData)'))
 ok('K12b grafik membaca ANGKA sel (bukan teks tampil) & melewati baris kepala',
-  ed.includes('value: angkaSel(tableRows, kepalaGrafik + i, valueCol)') && ed.includes('tableRows.slice(kepalaGrafik).map(')
+  ed.includes('bangunDataTabel(tableRows, kepalaGrafik, labelCol, valueCols, tableKolom)') && ed.includes('valueCols')
   && !/parseFloat\(String\(displayValue\(/.test(ed))
 const kin = kode('lib/lkjip/sumber/kinerja-rekap.ts')
 ok('K13 penghubung E-Anggaran memakai pemuat & hitungan layar Cetak, judul unduhan',

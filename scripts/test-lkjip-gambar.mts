@@ -162,7 +162,7 @@ if (lo) {
 console.log('\nG. Sambungan layar')
 const ed = kode('app/(dashboard)/lkjip/[id]/editor-client.tsx')
 ok('G1 editor Gambar menyimpan tambahan + perataan + sub', /tambahan: lain\.map\(t => \(\{ fileId: t\.fileId, sub: t\.sub, \.\.\.t\.ukuran \}\)\)/.test(ed) && /judul, caption, \.\.\.atur, fileId: pertama\.fileId, sub: pertama\.sub, \.\.\.pertama\.ukuran/.test(ed))
-ok('G2 editor Grafik menyimpan perataan & bingkai', /\.\.\.ukuran, \.\.\.atur \}\);/.test(ed) && /<IsianAturGambar atur=\{atur\} onUbah=\{u => setAtur\(a => \(\{ \.\.\.a, \.\.\.u \}\)\)\} readOnly=\{readOnly\} \/>/.test(ed))
+ok('G2 editor Grafik menyimpan perataan & bingkai', /tabelSidik: source === 'tabel' \? sidikGrafik\(chartData\) : '', \.\.\.ukuran, \.\.\.atur,/.test(ed) && /<IsianAturGambar atur=\{atur\} onUbah=\{u => setAtur\(a => \(\{ \.\.\.a, \.\.\.u \}\)\)\} readOnly=\{readOnly\} \/>/.test(ed))
 ok('G2b dua perubahan cepat tidak saling menimpa: isian mengirim sebagian, induk menggabung ke nilai terbaru', /onClick=\{\(\) => onUbah\(\{ rata: r \}\)\}/.test(ed) && /onUbah\(\{ bingkai: e\.target\.checked \}\)/.test(ed) && (ed.match(/onUbah=\{u => setAtur\(a => \(\{ \.\.\.a, \.\.\.u \}\)\)\}/g) ?? []).length === 2)
 ok('G3 tombol tambah dibatasi BATAS_TAMBAHAN_GAMBAR & butuh gambar pertama', /gambar\.length <= BATAS_TAMBAHAN_GAMBAR && gambar\[0\]\.fileId/.test(ed) && BATAS_TAMBAHAN_GAMBAR === 2)
 ok('G4 pratinjau berdampingan dibatasi lebar kolom yang sama dengan Word', /const lebarMaks = lebarMaksEmu\(gambar\.length, geo\.lebarTulis\);/.test(ed) && /lebarMaks=\{lebarMaks\}/.test(ed))

@@ -900,25 +900,53 @@ const jalurWord = (target: string): string => {
   return bagian.join('/');
 };
 
-function bacaGrafikWord(zip: PizZip, jalur: string): { chartType: 'pie' | 'bar' | 'line'; data: { label: string; value: number }[] } | null {
+function bacaGrafikWord(zip: PizZip, jalur: string): {
+  chartType: 'pie' | 'bar' | 'line' | 'combo';
+  orientation: 'vertikal' | 'horizontal';
+  stacked: boolean;
+  series: { id: string; nama: string; warna: string }[];
+  data: { label: string; value: number; values: Record<string, number> }[];
+} | null {
   const xml = teksZip(zip, jalur, 5 * 1024 * 1024);
   if (!xml) return null;
   const plot = cariSemua(uraiXml(xml), 'c:plotArea')[0];
   if (!plot) return null;
-  const jenisEl = elemen(plot).find(x => /^c:\w+Chart$/.test(x.n));
-  const chartType = !jenisEl ? 'bar' : /pie|doughnut/i.test(jenisEl.n) ? 'pie' : /line/i.test(jenisEl.n) ? 'line' : 'bar';
-  const ser = jenisEl ? anak(jenisEl, 'c:ser') : undefined;
-  if (!ser) return null;
+  const jenisList = elemen(plot).filter(x => /^c:\w+Chart$/.test(x.n));
+  const jenisEl = jenisList[0];
+  if (!jenisEl) return null;
+  const adaBar = jenisList.some(x => /barChart/i.test(x.n));
+  const adaLine = jenisList.some(x => /lineChart/i.test(x.n));
+  const chartType = adaBar && adaLine ? 'combo' : /pie|doughnut/i.test(jenisEl.n) ? 'pie' : /line/i.test(jenisEl.n) ? 'line' : 'bar';
+  const barDir = cariSemua(plot, 'c:barDir')[0];
+  const orientation = barDir && (atr(barDir, 'c:val') ?? atr(barDir, 'val')) === 'bar' ? 'horizontal' : 'vertikal';
+  const grouping = cariSemua(plot, 'c:grouping')[0];
+  const stacked = /stacked/i.test(atr(grouping, 'c:val') ?? atr(grouping, 'val') ?? '');
   const titik = (el: El | undefined): Map<number, string> => {
     const m = new Map<number, string>();
     if (el) for (const pt of cariSemua(el, 'c:pt')) m.set(angkaAtr(pt, 'idx') ?? m.size, teksDalam(anak(pt, 'c:v') ?? KOSONG));
     return m;
   };
-  const kat = titik(anak(ser, 'c:cat'));
-  const nil = titik(anak(ser, 'c:val'));
-  const data = [...nil.entries()].sort((a, b) => a[0] - b[0]).slice(0, 50)
-    .map(([idx, v]) => ({ label: (kat.get(idx) ?? `Data ${idx + 1}`).slice(0, 120), value: Number.isFinite(parseFloat(v)) ? parseFloat(v) : 0 }));
-  return data.length ? { chartType, data } : null;
+  const serList = jenisList.flatMap(j => anakSemua(j, 'c:ser')).slice(0, 8);
+  if (!serList.length) return null;
+  const namaSeri = (ser: El, i: number) => {
+    const tx = anak(ser, 'c:tx');
+    const v = tx ? cariSemua(tx, 'c:v')[0] : undefined;
+    return (v ? teksDalam(v) : '').trim().slice(0, 80) || `Seri ${i + 1}`;
+  };
+  const kat = titik(anak(serList[0], 'c:cat'));
+  const series = serList.map((ser, i) => ({ id: `seri-${i + 1}`, nama: namaSeri(ser, i), warna: '' }));
+  const nilaiPerSeri = serList.map(ser => titik(anak(ser, 'c:val') ?? anak(ser, 'c:yVal')));
+  const indeks = [...new Set(nilaiPerSeri.flatMap(m => [...m.keys()]))].sort((a, b) => a - b).slice(0, 50);
+  const data = indeks.map(idx => {
+    const values: Record<string, number> = {};
+    series.forEach((s, i) => {
+      const v = nilaiPerSeri[i].get(idx);
+      const n = v == null ? NaN : parseFloat(v);
+      values[s.id] = Number.isFinite(n) ? n : 0;
+    });
+    return { label: (kat.get(idx) ?? `Data ${idx + 1}`).slice(0, 120), value: values[series[0].id] ?? 0, values };
+  });
+  return data.length ? { chartType, orientation, stacked, series, data } : null;
 }
 
 const tahunDari = (teks: string[]): number | null => {
@@ -1417,7 +1445,7 @@ export function bacaDocxLkjip(data: Uint8Array | ArrayBuffer, koreksi: Koreksi =
       const ketIni = pertama ? ket : undefined;
       pertama = false;
       grafikWord++;
-      tambahBlok({ tipe: 'GRAFIK', gambar: null, payload: { judul: (ketIni?.judul ?? '').slice(0, 255), source: 'manual', chartType: isi?.chartType ?? 'bar', data: isi?.data ?? [], imageFileId: '', caption: '', ...ukuranGrafikWord(g) } });
+      tambahBlok({ tipe: 'GRAFIK', gambar: null, payload: { judul: (ketIni?.judul ?? '').slice(0, 255), source: 'manual', chartType: isi?.chartType ?? 'bar', orientation: isi?.orientation ?? 'vertikal', stacked: isi?.stacked ?? false, series: isi?.series ?? [], data: isi?.data ?? [], imageFileId: '', caption: '', ...ukuranGrafikWord(g) } });
       ring.grafik++;
       baris.push({ jenis: 'objek', objek: 'Grafik', judul: ketIni?.judul ?? '', kedalaman: jalur.length - 1, penanda: ketIni ? kk! : null, catatan: isi ? `${isi.data.length} titik data` : 'datanya tidak terbaca' });
     }

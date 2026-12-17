@@ -12,7 +12,7 @@ import {
   Search, Eye, FileText, AlignLeft, AlignCenter, AlignRight,
 } from 'lucide-react';
 import {
-  PieChart, Pie, Cell, BarChart, Bar, LineChart, Line,
+  PieChart, Pie, Cell, BarChart, Bar, LineChart, Line, ComposedChart, LabelList,
   XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, Legend,
 } from 'recharts';
 import PrimaButton from '@/components/ui/PrimaButton';
@@ -35,7 +35,13 @@ import type { InfoBeku } from '@/lib/security/beku';
 import { FONT_CHOICES } from '@/lib/lkjip/style-constants';
 import type { StyleConfig } from '@/lib/lkjip/schemas';
 import { putusanPindah, putusanHapus, type BagianRingkas, type Putusan } from '@/lib/lkjip/aturan-bab';
-import { normalizeRows, angkaSel, angkaKetikanId, tabelBelumDiisi } from '@/lib/lkjip/tabel';
+import { normalizeRows, angkaKetikanId, tabelBelumDiisi } from '@/lib/lkjip/tabel';
+import {
+  GRAFIK_COLORS, TEMPLAT_GRAFIK, bangunDataTabel, formatAngkaGrafik, idSeriBaru, nilaiSeri,
+  normalisasiSeries, parseTempelGrafik, warnaSeri,
+  type GrafikChartType, type GrafikDatum, type GrafikFormatAngka, type GrafikOrientasi,
+  type GrafikPosisiLegenda, type GrafikSeries,
+} from '@/lib/lkjip/grafik';
 import { sidikGrafik, nilaiPerbarui, pasangBadan, type HasilTarik, type PayloadTabel, type Tautan } from '@/lib/lkjip/tautan';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import {
@@ -1527,46 +1533,129 @@ function GambarEditor({ block, readOnly, onSave, onKotor, geo }: { block: BlockN
   );
 }
 
-// ── Grafik (pie/bar/line) — recharts → PNG (html2canvas-pro) → embed Word ──
-const GRAFIK_COLORS = ['#7C5CFC', '#EF9F27', '#1D9E75', '#E24B4A', '#3B82F6', '#EC4899', '#14B8A6', '#BA7517', '#06B6D4', '#8B5CF6'];
-type GrafikDatum = { label: string; value: number };
+// ── Grafik (pie/bar/line/combo, multi-seri) — recharts → PNG (html2canvas-pro) → embed Word ──
 type SumberGrafik = 'manual' | 'tabel' | 'gambar';
-type GrafikP = { judul: string; chartType: 'pie' | 'bar' | 'line'; source: SumberGrafik; data: GrafikDatum[]; tabelBlockId: number | null; labelCol: number; valueCol: number; imageFileId: string; caption: string; tabelSidik?: string };
+type GrafikP = {
+  judul: string; chartType: GrafikChartType; orientation?: GrafikOrientasi; stacked?: boolean;
+  series?: GrafikSeries[]; source: SumberGrafik; data: GrafikDatum[]; tabelBlockId: number | null;
+  labelCol: number; valueCol: number; valueCols?: number[];
+  showDataLabels?: boolean; formatAngka?: GrafikFormatAngka; tampilkanJudul?: boolean;
+  posisiLegenda?: GrafikPosisiLegenda; tampilkanGrid?: boolean; tampilkanLabelSumbu?: boolean;
+  judulSumbuX?: string; judulSumbuY?: string;
+  imageFileId: string; caption: string; tabelSidik?: string;
+};
 
-function GrafikRender({ type, data }: { type: 'pie' | 'bar' | 'line'; data: GrafikDatum[] }) {
-  const W = 520, H = 300;
+function GrafikRender({ type, data, series, orientation, stacked, showDataLabels, formatAngka, tampilkanJudul, judul, posisiLegenda, tampilkanGrid, tampilkanLabelSumbu, judulSumbuX, judulSumbuY }: {
+  type: GrafikChartType; data: GrafikDatum[]; series: GrafikSeries[]; orientation: GrafikOrientasi; stacked: boolean;
+  showDataLabels: boolean; formatAngka: GrafikFormatAngka; tampilkanJudul: boolean; judul: string;
+  posisiLegenda: GrafikPosisiLegenda; tampilkanGrid: boolean; tampilkanLabelSumbu: boolean;
+  judulSumbuX: string; judulSumbuY: string;
+}) {
+  const W = 520;
+  const seriesAktif = normalisasiSeries(series);
+  const horizontal = type === 'bar' && orientation === 'horizontal';
+  const H = horizontal ? Math.max(300, 76 + data.length * 48) : 300;
   const axisTick = { fontSize: 11, fill: '#334155' };
-  // Angka sumbu bergaya Indonesia (20.000.000.000, bukan 20000000000) — gambarnya masuk dokumen resmi.
-  const sumbuId = (v: number) => Number(v).toLocaleString('id-ID');
-  const sumbuLebar = Math.min(110, 14 + 7 * Math.max(...data.map(d => sumbuId(Math.abs(d.value)).length), 1));
+  const rows = data.map(row => {
+    const o: Record<string, string | number> = { label: row.label || '-' };
+    seriesAktif.forEach((s, i) => { o[s.id] = nilaiSeri(row, s.id, i); });
+    return o;
+  });
+  const pieData = data.map(row => ({ label: row.label || '-', value: nilaiSeri(row, seriesAktif[0].id, 0) }));
+  const maxTeks = Math.max(...rows.flatMap(r => seriesAktif.map(s => formatAngkaGrafik(Number(r[s.id]) || 0, formatAngka).length)), 1);
+  const sumbuLebar = Math.min(120, 14 + 7 * maxTeks);
+  const legend = posisiLegenda === 'sembunyi' ? null : (
+    <Legend verticalAlign={posisiLegenda === 'bawah' ? 'bottom' : 'top'} align="center" wrapperStyle={{ fontSize: 11, color: '#334155' }} />
+  );
+  const grid = tampilkanGrid ? <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" /> : null;
+  const tick = tampilkanLabelSumbu ? axisTick : false;
+  const tooltip = <RTooltip formatter={(v) => formatAngkaGrafik(Number(v), formatAngka)} />;
+  const labelList = (dataKey: string) => showDataLabels ? (
+    <LabelList dataKey={dataKey} position={horizontal ? 'right' : 'top'} formatter={(v) => formatAngkaGrafik(Number(v), formatAngka)} style={{ fontSize: 10, fill: '#334155' }} />
+  ) : null;
+  const judulEl = tampilkanJudul && judul.trim() ? <div className="lk-grafik-judul">{judul}</div> : null;
+  const margin = { top: posisiLegenda === 'atas' ? 28 : 16, right: 28, left: 8, bottom: posisiLegenda === 'bawah' ? 24 : 8 };
+  const labelX = tampilkanLabelSumbu && judulSumbuX.trim() ? { value: judulSumbuX, position: 'insideBottom' as const, offset: -4, fontSize: 11, fill: '#475569' } : undefined;
+  const labelY = tampilkanLabelSumbu && judulSumbuY.trim() ? { value: judulSumbuY, angle: -90, position: 'insideLeft' as const, fontSize: 11, fill: '#475569' } : undefined;
+
   if (type === 'pie') {
     return (
-      <PieChart width={W} height={H}>
-        <Pie data={data} dataKey="value" nameKey="label" cx="50%" cy="50%" outerRadius={96} label>
-          {data.map((_, i) => <Cell key={i} fill={GRAFIK_COLORS[i % GRAFIK_COLORS.length]} />)}
-        </Pie>
-        <RTooltip /><Legend />
-      </PieChart>
+      <>
+        {judulEl}
+        <PieChart width={W} height={H}>
+          <Pie data={pieData} dataKey="value" nameKey="label" cx="50%" cy="50%" outerRadius={96}
+            label={showDataLabels ? ({ name, value }) => `${name}: ${formatAngkaGrafik(Number(value), formatAngka)}` : false}>
+            {pieData.map((_, i) => <Cell key={i} fill={GRAFIK_COLORS[i % GRAFIK_COLORS.length]} />)}
+          </Pie>
+          {tooltip}{legend}
+        </PieChart>
+      </>
     );
   }
+
   if (type === 'line') {
     return (
-      <LineChart width={W} height={H} data={data} margin={{ top: 16, right: 24, left: 8, bottom: 8 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-        <XAxis dataKey="label" tick={axisTick} /><YAxis tick={axisTick} tickFormatter={sumbuId} width={sumbuLebar} />
-        <RTooltip /><Line type="monotone" dataKey="value" name="Nilai" stroke="#7C5CFC" strokeWidth={2} dot={{ r: 3 }} />
-      </LineChart>
+      <>
+        {judulEl}
+        <LineChart width={W} height={H} data={rows} margin={margin}>
+          {grid}
+          <XAxis dataKey="label" tick={tick} label={labelX} />
+          <YAxis tick={tick} tickFormatter={(v) => formatAngkaGrafik(Number(v), formatAngka)} width={sumbuLebar} label={labelY} />
+          {tooltip}{legend}
+          {seriesAktif.map((s, i) => (
+            <Line key={s.id} type="monotone" dataKey={s.id} name={s.nama} stroke={warnaSeri(s, i)} strokeWidth={2} dot={{ r: 3 }}>
+              {labelList(s.id)}
+            </Line>
+          ))}
+        </LineChart>
+      </>
     );
   }
+
+  if (type === 'combo') {
+    return (
+      <>
+        {judulEl}
+        <ComposedChart width={W} height={H} data={rows} margin={margin}>
+          {grid}
+          <XAxis dataKey="label" tick={tick} label={labelX} />
+          <YAxis tick={tick} tickFormatter={(v) => formatAngkaGrafik(Number(v), formatAngka)} width={sumbuLebar} label={labelY} />
+          {tooltip}{legend}
+          {seriesAktif.map((s, i) => i === 0 ? (
+            <Bar key={s.id} dataKey={s.id} name={s.nama} fill={warnaSeri(s, i)} radius={[4, 4, 0, 0]}>{labelList(s.id)}</Bar>
+          ) : (
+            <Line key={s.id} type="monotone" dataKey={s.id} name={s.nama} stroke={warnaSeri(s, i)} strokeWidth={2} dot={{ r: 3 }}>{labelList(s.id)}</Line>
+          ))}
+        </ComposedChart>
+      </>
+    );
+  }
+
   return (
-    <BarChart width={W} height={H} data={data} margin={{ top: 16, right: 24, left: 8, bottom: 8 }}>
-      <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-      <XAxis dataKey="label" tick={axisTick} /><YAxis tick={axisTick} tickFormatter={sumbuId} width={sumbuLebar} />
-      <RTooltip />
-      <Bar dataKey="value" name="Nilai" radius={[4, 4, 0, 0]}>
-        {data.map((_, i) => <Cell key={i} fill={GRAFIK_COLORS[i % GRAFIK_COLORS.length]} />)}
-      </Bar>
-    </BarChart>
+    <>
+      {judulEl}
+      <BarChart width={W} height={H} data={rows} layout={horizontal ? 'vertical' : 'horizontal'} margin={margin}>
+        {grid}
+        {horizontal ? (
+          <>
+            <XAxis type="number" tick={tick} tickFormatter={(v) => formatAngkaGrafik(Number(v), formatAngka)} label={labelX} />
+            <YAxis type="category" dataKey="label" tick={tick} width={90} label={labelY} />
+          </>
+        ) : (
+          <>
+            <XAxis dataKey="label" tick={tick} label={labelX} />
+            <YAxis tick={tick} tickFormatter={(v) => formatAngkaGrafik(Number(v), formatAngka)} width={sumbuLebar} label={labelY} />
+          </>
+        )}
+        {tooltip}{legend}
+        {seriesAktif.map((s, i) => (
+          <Bar key={s.id} dataKey={s.id} name={s.nama} fill={warnaSeri(s, i)} stackId={stacked ? 'a' : undefined}
+            radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}>
+            {labelList(s.id)}
+          </Bar>
+        ))}
+      </BarChart>
+    </>
   );
 }
 
@@ -1597,6 +1686,7 @@ function IsianNilaiGrafik({ nilai, onUbah, label }: { nilai: number; onUbah: (n:
   useEffect(() => { if (!fokus.current) setTeks(tulisNilaiGrafik(nilai)); }, [nilai]);
   return (
     <input
+      className="lk-grafik-nilai"
       placeholder="Nilai"
       aria-label={label}
       inputMode="decimal"
@@ -1616,20 +1706,44 @@ function IsianNilaiGrafik({ nilai, onUbah, label }: { nilai: number; onUbah: (n:
 
 function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok, geo }: { block: BlockNode; readOnly: boolean; onSave: (p: unknown) => Promise<boolean>; onKotor: (kotor: boolean) => void; tableBlocks: BlockNode[]; nomorBlok?: NomorBlok; geo: Geometri }) {
   const p0 = block.payload as Partial<GrafikP>;
+  const seriesAwal = normalisasiSeries(p0.series);
+  const dataAwal: GrafikDatum[] = p0.data?.length
+    ? p0.data.map(d => ({ ...d, values: d.values ?? { [seriesAwal[0].id]: Number(d.value) || 0 } }))
+    : [
+        { label: 'Kategori 1', value: 10, values: { [seriesAwal[0].id]: 10 } },
+        { label: 'Kategori 2', value: 20, values: { [seriesAwal[0].id]: 20 } },
+      ];
   const [judul, setJudul] = useState(p0.judul ?? '');
   const [caption, setCaption] = useState(p0.caption ?? '');
-  const [chartType, setChartType] = useState<'pie' | 'bar' | 'line'>(p0.chartType ?? 'bar');
+  const [chartType, setChartType] = useState<GrafikChartType>(p0.chartType ?? 'bar');
+  const [orientation, setOrientation] = useState<GrafikOrientasi>(p0.orientation ?? 'vertikal');
+  const [stacked, setStacked] = useState(!!p0.stacked);
+  const [series, setSeries] = useState<GrafikSeries[]>(seriesAwal);
   const [source, setSource] = useState<SumberGrafik>(p0.source ?? 'manual');
-  const [data, setData] = useState<GrafikDatum[]>(p0.data?.length ? p0.data : [{ label: 'Kategori 1', value: 10 }, { label: 'Kategori 2', value: 20 }]);
+  const [data, setData] = useState<GrafikDatum[]>(dataAwal);
   const [tabelBlockId, setTabelBlockId] = useState<number | null>(p0.tabelBlockId ?? (tableBlocks[0]?.id ?? null));
   const [labelCol, setLabelCol] = useState(p0.labelCol ?? 0);
-  const [valueCol, setValueCol] = useState(p0.valueCol ?? 1);
+  const [valueCols, setValueCols] = useState<number[]>(p0.valueCols?.length ? p0.valueCols : [p0.valueCol ?? 1]);
+  const [showDataLabels, setShowDataLabels] = useState(!!p0.showDataLabels);
+  const [formatAngka, setFormatAngka] = useState<GrafikFormatAngka>(p0.formatAngka ?? 'angka');
+  const [tampilkanJudul, setTampilkanJudul] = useState(!!p0.tampilkanJudul);
+  const [posisiLegenda, setPosisiLegenda] = useState<GrafikPosisiLegenda>(p0.posisiLegenda ?? 'atas');
+  const [tampilkanGrid, setTampilkanGrid] = useState(p0.tampilkanGrid ?? true);
+  const [tampilkanLabelSumbu, setTampilkanLabelSumbu] = useState(p0.tampilkanLabelSumbu ?? true);
+  const [judulSumbuX, setJudulSumbuX] = useState(p0.judulSumbuX ?? '');
+  const [judulSumbuY, setJudulSumbuY] = useState(p0.judulSumbuY ?? '');
+  const [modeTempel, setModeTempel] = useState(false);
+  const [teksTempel, setTeksTempel] = useState('');
   const [saving, setSaving] = useState(false);
   const [ukuranIsian, setUkuran] = useState(() => bacaUkuran(block.payload));
   // Grafik bersumber data digambar PRIMA: proporsinya sendiri, tinggi & potongan dari Word tidak berlaku.
   const ukuran = source === 'gambar' ? ukuranIsian : lepasDariBerkas(ukuranIsian);
   const [atur, setAtur] = useState(() => bacaAturGambar(block.payload));
-  const sidikIsi = JSON.stringify({ judul, caption, chartType, source, data, tabelBlockId, labelCol, valueCol, ukuran, atur });
+  const sidikIsi = JSON.stringify({
+    judul, caption, chartType, orientation, stacked, series, source, data, tabelBlockId, labelCol, valueCols,
+    showDataLabels, formatAngka, tampilkanJudul, posisiLegenda, tampilkanGrid, tampilkanLabelSumbu,
+    judulSumbuX, judulSumbuY, ukuran, atur,
+  });
   const sidikSimpan = useRef(sidikIsi);
   useEffect(() => { onKotor(sidikIsi !== sidikSimpan.current); }, [sidikIsi, onKotor]);
   const chartRef = useRef<HTMLDivElement | null>(null);
@@ -1656,21 +1770,72 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
 
   const selTable = tableBlocks.find(b => b.id === tabelBlockId);
   const tableKolom = ((selTable?.payload as { kolom?: string[] })?.kolom) ?? [];
-
   const tableRows = source === 'tabel' && selTable ? normalizeRows((selTable.payload as { rows?: unknown }).rows) : [];
   // Baris kepala (header bertingkat) bukan data — dulu ikut tergambar sebagai batang bernilai 0.
   const kepalaGrafik = Math.max(0, Math.min(Number((selTable?.payload as { headerRows?: number })?.headerRows) || 0, tableRows.length));
+  const hasilTabel = source === 'tabel' && selTable
+    ? bangunDataTabel(tableRows, kepalaGrafik, labelCol, valueCols, tableKolom)
+    : null;
+  const seriesAktif = source === 'manual' ? normalisasiSeries(series) : (hasilTabel?.series ?? normalisasiSeries(series));
   const chartData: GrafikDatum[] = source === 'manual'
-    ? data.map(d => ({ label: d.label || '-', value: Number(d.value) || 0 })).filter(d => d.value !== 0 || d.label !== '-')
-    : tableRows.slice(kepalaGrafik).map((r, i) => ({
-        label: String(r[labelCol]?.v ?? '').trim() || `Baris ${i + 1}`,
-        value: angkaSel(tableRows, kepalaGrafik + i, valueCol),
-      }));
+    ? data.map(d => {
+        const values: Record<string, number> = {};
+        seriesAktif.forEach((s, i) => { values[s.id] = nilaiSeri(d, s.id, i); });
+        return { label: d.label || '-', value: values[seriesAktif[0].id] ?? 0, values };
+      }).filter(d => d.label !== '-' || Object.values(d.values ?? {}).some(v => v !== 0))
+    : (hasilTabel?.data ?? []);
 
-  const addRow = () => setData(d => [...d, { label: `Kategori ${d.length + 1}`, value: 0 }]);
+  const addRow = () => setData(d => [...d, {
+    label: `Kategori ${d.length + 1}`, value: 0,
+    values: Object.fromEntries(seriesAktif.map(s => [s.id, 0])),
+  }]);
   const delRow = (i: number) => setData(d => (d.length > 1 ? d.filter((_, j) => j !== i) : d));
   const setRow = (i: number, ubah: Partial<GrafikDatum>) =>
     setData(d => d.map((row, j) => (j === i ? { ...row, ...ubah } : row)));
+  const setNilai = (i: number, seriesId: string, v: number) =>
+    setData(d => d.map((row, j) => (j === i ? {
+      ...row,
+      value: seriesId === seriesAktif[0]?.id ? v : row.value,
+      values: { ...(row.values ?? {}), [seriesId]: v },
+    } : row)));
+  const pindahBaris = (i: number, arah: -1 | 1) => setData(d => {
+    const j = i + arah;
+    if (j < 0 || j >= d.length) return d;
+    const c = [...d];
+    [c[i], c[j]] = [c[j], c[i]];
+    return c;
+  });
+  const setSeri = (i: number, ubah: Partial<GrafikSeries>) =>
+    setSeries(s => s.map((x, j) => (j === i ? { ...x, ...ubah } : x)));
+  const tambahSeri = () => setSeries(s => (s.length >= 8 ? s : [...s, { id: idSeriBaru(s), nama: `Seri ${s.length + 1}`, warna: '' }]));
+  const hapusSeri = (i: number) => setSeries(s => (s.length > 1 ? s.filter((_, j) => j !== i) : s));
+  const terapkanTempel = () => {
+    const hasil = parseTempelGrafik(teksTempel, series);
+    if (!hasil) { toast.error('Data tempel tidak terbaca'); return; }
+    setSeries(hasil.series);
+    setData(hasil.data);
+    setTeksTempel('');
+    setModeTempel(false);
+    toast.success(`${hasil.data.length} baris dan ${hasil.series.length} seri diterapkan`);
+  };
+  const terapkanTemplat = (kunci: string) => {
+    if (!kunci || !(kunci in TEMPLAT_GRAFIK)) return;
+    const t = TEMPLAT_GRAFIK[kunci as keyof typeof TEMPLAT_GRAFIK];
+    setJudul(t.judul);
+    setChartType(t.chartType);
+    setOrientation(t.orientation);
+    setStacked(t.stacked);
+    setSeries(t.series.map(s => ({ ...s })));
+    setData(t.data.map(d => ({ label: d.label, value: d.value, values: { ...(d.values ?? {}) } })));
+    setShowDataLabels(t.showDataLabels);
+    setFormatAngka(t.formatAngka);
+    setTampilkanJudul(t.tampilkanJudul);
+    setPosisiLegenda(t.posisiLegenda);
+    setTampilkanGrid(t.tampilkanGrid);
+    setTampilkanLabelSumbu(t.tampilkanLabelSumbu);
+    setJudulSumbuX(t.judulSumbuX);
+    setJudulSumbuY(t.judulSumbuY);
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -1693,8 +1858,14 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
           }
         } catch { toast.error('Gagal membuat gambar grafik'); }
       }
-      const ok = await onSave({ judul, chartType, source, data, tabelBlockId, labelCol, valueCol, imageFileId, caption,
-        tabelSidik: source === 'tabel' ? sidikGrafik(chartData) : '', ...ukuran, ...atur });
+      const ok = await onSave({
+        judul, chartType, orientation, stacked, series: seriesAktif, source,
+        data: source === 'manual' ? chartData : data, tabelBlockId, labelCol,
+        valueCol: valueCols[0] ?? 1, valueCols, showDataLabels, formatAngka, tampilkanJudul,
+        posisiLegenda, tampilkanGrid, tampilkanLabelSumbu, judulSumbuX, judulSumbuY,
+        imageFileId, caption,
+        tabelSidik: source === 'tabel' ? sidikGrafik(chartData) : '', ...ukuran, ...atur,
+      });
       if (!ok) return;
       sidikSimpan.current = sidikIsi;
       onKotor(false);
@@ -1717,11 +1888,45 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
       {!readOnly && (
         <div className="lk-grafik-tools">
           {source !== 'gambar' && (
-            <label>Jenis
-              <select value={chartType} onChange={e => setChartType(e.target.value as 'pie' | 'bar' | 'line')}>
-                <option value="bar">Bar / Kolom</option><option value="line">Line / Garis</option><option value="pie">Pie / Donat</option>
-              </select>
-            </label>
+            <>
+              <label>Jenis
+                <select value={chartType} onChange={e => setChartType(e.target.value as GrafikChartType)}>
+                  <option value="bar">Bar / Kolom</option><option value="line">Line / Garis</option>
+                  <option value="pie">Pie / Donat</option><option value="combo">Kombinasi (bar + garis)</option>
+                </select>
+              </label>
+              {chartType === 'bar' && (
+                <label>Orientasi
+                  <select value={orientation} onChange={e => setOrientation(e.target.value as GrafikOrientasi)}>
+                    <option value="vertikal">Vertikal</option><option value="horizontal">Horizontal</option>
+                  </select>
+                </label>
+              )}
+              {chartType === 'bar' && seriesAktif.length > 1 && (
+                <label className="lk-grafik-cek"><input type="checkbox" checked={stacked} onChange={e => setStacked(e.target.checked)} /> Tumpuk</label>
+              )}
+              <label className="lk-grafik-cek"><input type="checkbox" checked={showDataLabels} onChange={e => setShowDataLabels(e.target.checked)} /> Label angka</label>
+              <label>Format
+                <select value={formatAngka} onChange={e => setFormatAngka(e.target.value as GrafikFormatAngka)}>
+                  <option value="angka">Angka</option><option value="desimal">2 desimal</option>
+                  <option value="rupiah">Rupiah</option><option value="persen">Persen</option><option value="ringkas">Ringkas (rb/jt)</option>
+                </select>
+              </label>
+              <label className="lk-grafik-cek"><input type="checkbox" checked={tampilkanJudul} onChange={e => setTampilkanJudul(e.target.checked)} /> Judul di grafik</label>
+              <label>Legenda
+                <select value={posisiLegenda} onChange={e => setPosisiLegenda(e.target.value as GrafikPosisiLegenda)}>
+                  <option value="atas">Atas</option><option value="bawah">Bawah</option><option value="sembunyi">Sembunyi</option>
+                </select>
+              </label>
+              <label className="lk-grafik-cek"><input type="checkbox" checked={tampilkanGrid} onChange={e => setTampilkanGrid(e.target.checked)} /> Grid</label>
+              <label className="lk-grafik-cek"><input type="checkbox" checked={tampilkanLabelSumbu} onChange={e => setTampilkanLabelSumbu(e.target.checked)} /> Label sumbu</label>
+              {tampilkanLabelSumbu && (
+                <>
+                  <label>Judul X<input className="lk-grafik-teks" value={judulSumbuX} onChange={e => setJudulSumbuX(e.target.value)} /></label>
+                  <label>Judul Y<input className="lk-grafik-teks" value={judulSumbuY} onChange={e => setJudulSumbuY(e.target.value)} /></label>
+                </>
+              )}
+            </>
           )}
           <label>Sumber
             <select value={source} onChange={e => setSource(e.target.value as SumberGrafik)}>
@@ -1739,7 +1944,7 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
           {source === 'tabel' && tableBlocks.length > 0 && (
             <>
               <label>Tabel
-                <select value={tabelBlockId ?? ''} onChange={e => setTabelBlockId(e.target.value ? Number(e.target.value) : null)}>
+                <select value={tabelBlockId ?? ''} onChange={e => { setTabelBlockId(e.target.value ? Number(e.target.value) : null); setValueCols([1]); }}>
                   {tableBlocks.map((b, i) => {
                     const judul = (b.payload as { judul?: string })?.judul;
                     const label = `Tabel ${nomorBlok?.get(b.id)?.label ?? i + 1}`;
@@ -1750,25 +1955,70 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
               <label>Label
                 <select value={labelCol} onChange={e => setLabelCol(Number(e.target.value))}>{tableKolom.map((k, i) => <option key={i} value={i}>{k || `Kolom ${i + 1}`}</option>)}</select>
               </label>
-              <label>Nilai
-                <select value={valueCol} onChange={e => setValueCol(Number(e.target.value))}>{tableKolom.map((k, i) => <option key={i} value={i}>{k || `Kolom ${i + 1}`}</option>)}</select>
-              </label>
+              <div className="lk-grafik-kolom">
+                <span>Nilai</span>
+                {tableKolom.map((k, i) => (
+                  <label key={i} className="lk-grafik-cek">
+                    <input type="checkbox" checked={valueCols.includes(i)} onChange={e => setValueCols(v => {
+                      if (e.target.checked) return [...new Set([...v, i])].sort((a, b) => a - b);
+                      return v.length > 1 ? v.filter(x => x !== i) : v;
+                    })} />
+                    {k || `Kolom ${i + 1}`}
+                  </label>
+                ))}
+              </div>
             </>
           )}
         </div>
       )}
 
       {!readOnly && source === 'manual' && (
-        <div className="lk-grafik-data">
-          {data.map((row, i) => (
-            <div key={i} className="lk-grafik-row">
-              <input placeholder="Label" value={row.label} onChange={e => setRow(i, { label: e.target.value })} />
-              <IsianNilaiGrafik nilai={row.value} onUbah={v => setRow(i, { value: v })} label={`Nilai ${row.label || `baris ${i + 1}`}`} />
-              <button data-tooltip="Hapus baris" data-tooltip-pos="below" onClick={() => delRow(i)} disabled={data.length <= 1}>×</button>
+        <>
+          <div className="lk-grafik-tools">
+            <label>Templat
+              <select value="" onChange={e => terapkanTemplat(e.target.value)}>
+                <option value="">Pilih templat…</option>
+                <option value="anggaran-realisasi">Anggaran vs Realisasi (bar horizontal)</option>
+                <option value="bulan">Realisasi per Bulan (garis)</option>
+              </select>
+            </label>
+            <button className="lk-grafik-add" onClick={() => setModeTempel(v => !v)}>Tempel dari Excel</button>
+          </div>
+          {modeTempel && (
+            <div className="lk-grafik-tempel">
+              <textarea rows={4} value={teksTempel} onChange={e => setTeksTempel(e.target.value)}
+                placeholder="Tempel kolom dari Excel: kolom pertama label, kolom berikutnya nilai seri. Baris pertama boleh nama seri." />
+              <div>
+                <button className="lk-grafik-add" onClick={terapkanTempel}>Terapkan</button>
+                <button className="lk-grafik-add" onClick={() => { setModeTempel(false); setTeksTempel(''); }}>Batal</button>
+              </div>
             </div>
-          ))}
-          <button className="lk-grafik-add" onClick={addRow}>+ Baris data</button>
-        </div>
+          )}
+          <div className="lk-grafik-series">
+            {series.map((s, i) => (
+              <div key={s.id} className="lk-grafik-seri">
+                <input value={s.nama} placeholder={`Nama seri ${i + 1}`} aria-label={`Nama seri ${i + 1}`} onChange={e => setSeri(i, { nama: e.target.value })} />
+                <input type="color" value={warnaSeri(s, i)} aria-label={`Warna seri ${s.nama || i + 1}`} onChange={e => setSeri(i, { warna: e.target.value })} />
+                <button data-tooltip="Hapus seri" data-tooltip-pos="below" onClick={() => hapusSeri(i)} disabled={series.length <= 1}>×</button>
+              </div>
+            ))}
+            <button className="lk-grafik-add" onClick={tambahSeri} disabled={series.length >= 8}>+ Seri</button>
+          </div>
+          <div className="lk-grafik-data">
+            {data.map((row, i) => (
+              <div key={i} className="lk-grafik-row">
+                <input placeholder="Label" value={row.label} onChange={e => setRow(i, { label: e.target.value })} />
+                {seriesAktif.map((s, j) => (
+                  <IsianNilaiGrafik key={s.id} nilai={nilaiSeri(row, s.id, j)} onUbah={v => setNilai(i, s.id, v)} label={`Nilai ${s.nama} ${row.label || `baris ${i + 1}`}`} />
+                ))}
+                <button className="urut" data-tooltip="Naikkan baris" data-tooltip-pos="below" onClick={() => pindahBaris(i, -1)} disabled={i === 0} aria-label="Naikkan baris"><ChevronUp size={13} /></button>
+                <button className="urut" data-tooltip="Turunkan baris" data-tooltip-pos="below" onClick={() => pindahBaris(i, 1)} disabled={i === data.length - 1} aria-label="Turunkan baris"><ChevronDown size={13} /></button>
+                <button data-tooltip="Hapus baris" data-tooltip-pos="below" onClick={() => delRow(i)} disabled={data.length <= 1} aria-label="Hapus baris">×</button>
+              </div>
+            ))}
+            <button className="lk-grafik-add" onClick={addRow}>+ Baris data</button>
+          </div>
+        </>
       )}
 
       <IsianAturGambar atur={atur} onUbah={u => setAtur(a => ({ ...a, ...u }))} readOnly={readOnly} />
@@ -1782,7 +2032,7 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
                 : chartData.length === 0
                   ? <div className="lk-grafik-empty">Belum ada data untuk grafik.</div>
                   // Garis bingkai di pembungkus, bukan di kanvas: kanvas itu yang difoto jadi gambar Word, bingkainya ditulis Word sendiri.
-                  : <div className={atur.bingkai ? 'lk-gbr-garis' : undefined}><div className="lk-grafik-canvas"><GrafikRenderClient type={chartType} data={chartData} /></div></div>}
+                  : <div className={atur.bingkai ? 'lk-gbr-garis' : undefined}><div className="lk-grafik-canvas"><GrafikRenderClient type={chartType} data={chartData} series={seriesAktif} orientation={orientation} stacked={stacked} showDataLabels={showDataLabels} formatAngka={formatAngka} tampilkanJudul={tampilkanJudul} judul={judul} posisiLegenda={posisiLegenda} tampilkanGrid={tampilkanGrid} tampilkanLabelSumbu={tampilkanLabelSumbu} judulSumbuX={judulSumbuX} judulSumbuY={judulSumbuY} /></div></div>}
             </div>
             {source !== 'gambar' && !readOnly && <IsianLebar ukuran={ukuran} onUbah={setUkuran} alami={null} readOnly={readOnly} petunjuk="Tinggi mengikuti grafik. Kosong = otomatis." {...batasGambar(geo)} />}
           </>
@@ -1908,14 +2158,30 @@ ${TABEL_CSS}
   .lk-grafik-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px; background: rgba(255,255,255,0.03); border: 1px solid #0C447C; border-radius: 8px; }
   .lk-grafik-tools label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: #85B7EB; font-weight: 600; }
   .lk-grafik-tools select { background: #020F1C; color: #E6F1FB; border: 1px solid #0C447C; border-radius: 6px; font-size: 12px; padding: 4px 6px; }
-  .lk-grafik-data { display: flex; flex-direction: column; gap: 6px; max-width: 440px; }
-  .lk-grafik-row { display: flex; gap: 6px; align-items: center; }
+  .lk-grafik-data { display: flex; flex-direction: column; gap: 6px; max-width: 680px; }
+  .lk-grafik-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .lk-grafik-row input { background: #020F1C; border: 1px solid #0C447C; border-radius: 6px; color: #E6F1FB; padding: 6px 8px; font-size: 12.5px; }
-  .lk-grafik-row input:first-child { flex: 1; }
-  .lk-grafik-row input[type=number] { width: 110px; font-family: 'JetBrains Mono', monospace; }
+  .lk-grafik-row input:first-child { flex: 1; min-width: 110px; }
+  .lk-grafik-row input.lk-grafik-nilai { width: 96px; flex: 0 0 96px; font-family: 'JetBrains Mono', monospace; }
   .lk-grafik-row input:focus { outline: none; border-color: #185FA5; }
   .lk-grafik-row button { background: none; border: none; color: #FCA5A5; cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 6px; }
+  .lk-grafik-row button.urut { color: #85B7EB; font-size: 12px; }
   .lk-grafik-row button:disabled { opacity: .35; cursor: not-allowed; }
+  .lk-grafik-series { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .lk-grafik-seri { display: inline-flex; align-items: center; gap: 5px; padding: 4px 6px; border: 1px solid #0C447C; border-radius: 7px; background: rgba(255,255,255,0.03); }
+  .lk-grafik-seri input:not([type=color]) { background: #020F1C; border: 1px solid #0C447C; border-radius: 5px; color: #E6F1FB; padding: 4px 6px; font-size: 12px; width: 120px; }
+  .lk-grafik-seri input[type=color] { width: 26px; height: 24px; padding: 0; border: 1px solid #0C447C; border-radius: 5px; background: transparent; cursor: pointer; }
+  .lk-grafik-seri button { background: none; border: none; color: #FCA5A5; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 2px; }
+  .lk-grafik-seri button:disabled { opacity: .35; cursor: not-allowed; }
+  .lk-grafik-kolom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: #85B7EB; font-weight: 600; }
+  .lk-grafik-cek { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: #85B7EB; font-weight: 600; cursor: pointer; }
+  .lk-grafik-cek input { accent-color: #7C5CFC; }
+  .lk-grafik-tools input.lk-grafik-teks { background: #020F1C; color: #E6F1FB; border: 1px solid #0C447C; border-radius: 6px; font-size: 12px; padding: 4px 6px; width: 110px; }
+  .lk-grafik-tempel { display: flex; flex-direction: column; gap: 6px; max-width: 680px; }
+  .lk-grafik-tempel textarea { background: #020F1C; border: 1px solid #0C447C; border-radius: 6px; color: #E6F1FB; padding: 8px; font: inherit; font-size: 12.5px; resize: vertical; }
+  .lk-grafik-tempel textarea:focus { outline: none; border-color: #185FA5; }
+  .lk-grafik-tempel > div { display: flex; gap: 6px; }
+  .lk-grafik-judul { font-size: 13px; font-weight: 700; color: #0F172A; text-align: center; padding: 2px 4px 6px; }
   .lk-grafik-add { align-self: flex-start; background: rgba(255,255,255,0.05); border: 1px solid #0C447C; color: #B5D4F4; padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
   .lk-grafik-add:hover { border-color: #185FA5; color: #E6F1FB; }
   .lk-grafik-preview { display: flex; justify-content: center; padding: 10px; background: rgba(255,255,255,0.02); border: 1px solid #0C447C; border-radius: 8px; }
@@ -1928,8 +2194,9 @@ ${TABEL_CSS}
   .lk-tempel-tangkap:focus { outline: none; border-color: #EF9F27; }
   [data-theme="light"] .lk-tempel-tangkap { color: #0F0F12; }
   [data-theme="light"] .lk-grafik-tools, [data-theme="light"] .lk-grafik-preview { background: #F9FAFB; border-color: rgba(0,0,0,.12); }
-  [data-theme="light"] .lk-grafik-tools select, [data-theme="light"] .lk-grafik-row input { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #0F0F12; }
+  [data-theme="light"] .lk-grafik-tools select, [data-theme="light"] .lk-grafik-row input, [data-theme="light"] .lk-grafik-seri input:not([type=color]), [data-theme="light"] .lk-grafik-tools input.lk-grafik-teks, [data-theme="light"] .lk-grafik-tempel textarea { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #0F0F12; }
   [data-theme="light"] .lk-grafik-add { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #374151; }
+  [data-theme="light"] .lk-grafik-seri { background: #F9FAFB; border-color: rgba(0,0,0,.12); }
   .lk-grafik-basi { padding: 7px 10px; border-radius: 8px; font-size: 11.5px; line-height: 1.5; background: rgba(239,159,39,0.12); border: 1px solid #EF9F27; color: #FBBF24; }
   [data-theme="light"] .lk-grafik-basi { color: #B45309; }
   .lk-block-nomor { font-size: 11px; font-weight: 700; color: #E6F1FB; }

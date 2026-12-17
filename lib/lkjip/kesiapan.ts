@@ -4,9 +4,10 @@
 
 import type { SectionNode } from './numbering';
 import { JUDUL_BAB_WAJIB } from './aturan-bab';
-import { normalizeRows, tabelBelumDiisi, daftarSelGalat, angkaSel } from './tabel';
+import { normalizeRows, tabelBelumDiisi, daftarSelGalat } from './tabel';
 import { rujukanDiHtml } from './numbering';
 import { sidikGrafik } from './tautan';
+import { bangunDataTabel } from './grafik';
 
 export interface TemuanKesiapan {
   kode: string;
@@ -73,13 +74,12 @@ export function periksaKesiapan(tree: SectionNode[], adaObjek: Set<number>): Tem
         if (sumber === 'tabel' && p.tabelBlockId && p.imageFileId && p.tabelSidik) {
           const tabel = blokById.get(Number(p.tabelBlockId));
           if (tabel && tabel.block.tipe === 'TABEL') {
-            const tp = tabel.block.payload as { rows?: unknown; headerRows?: number };
+            const tp = tabel.block.payload as { rows?: unknown; headerRows?: number; kolom?: string[] };
             const rows = normalizeRows(tp.rows);
             const kepala = Math.max(0, Math.min(Number(tp.headerRows) || 0, rows.length));
-            const lc = Number(p.labelCol) || 0; const vc = Number(p.valueCol) || 1;
-            const chartData = rows.slice(kepala).map((r, i) => ({
-              label: String(r[lc]?.v ?? '').trim() || `Baris ${i + 1}`, value: angkaSel(rows, kepala + i, vc),
-            }));
+            const lc = Number(p.labelCol) || 0;
+            const vcs = Array.isArray(p.valueCols) && p.valueCols.length ? p.valueCols.map(Number) : [Number(p.valueCol) || 1];
+            const chartData = bangunDataTabel(rows, kepala, lc, vcs, Array.isArray(tp.kolom) ? tp.kolom : []).data;
             if (sidikGrafik(chartData) !== String(p.tabelSidik)) {
               temuan.push({ kode: 'grafik-basi', sectionId: s.id, blockId: b.id, letak, judul: (typeof p.judul === 'string' && p.judul.trim()) || 'Grafik', pesan: 'Data tabelnya sudah berubah — buka grafik ini lalu Simpan untuk menggambar ulang gambarnya di Word.' });
             }
