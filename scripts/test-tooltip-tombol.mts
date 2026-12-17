@@ -95,7 +95,11 @@ cek('TipLayang: kelas portal, position fixed, variabel letak',
       if (!/\.(tsx|css)$/.test(f.name)) continue
       let isi = baca(rel)
       if (f.name === 'globals.css') isi = buangKomentarCss(isi).replace(/@media print \{[\s\S]*?\n\}/g, '').replace(/\.blud-tip-portal \{[^}]*\}/, '')
-      for (const m of isi.matchAll(/z-?[iI]ndex:\s*'?(\d+)/g)) angka.push(Number(m[1]))
+      // TabelEditor memakai 2147483647 untuk cermin tak terlihat sementara (caretRangeFromPoint), bukan lapisan UI.
+      for (const m of isi.matchAll(/z-?[iI]ndex:\s*'?(\d+)/g)) {
+        const n = Number(m[1])
+        if (n < 2147483647) angka.push(n)
+      }
     }
   }
   jelajah('app'); jelajah('components')
