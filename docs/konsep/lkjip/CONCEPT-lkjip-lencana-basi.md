@@ -1,6 +1,6 @@
 # Lencana angka "Data Modul Basi" di menu LKJIP
 
-2026-12-17. **Status: belum dikerjakan** — menunggu route & halaman butir 4; fungsi murni penggabungan hasil sudah ada (`ringkasKesegaranDokumen`). Menjawab usulan brainstorming butir 23.
+2026-12-17. **Status: dikerjakan 2026-12-17** — `GET /api/lkjip/basi/ringkas`, lencana angka di kartu menu LKJIP (`menu-client.tsx`), tombol "Data Modul Basi" di beranda LKJIP. Menjawab usulan brainstorming butir 23.
 Lanjutan `CONCEPT-lkjip-basi-dan-templat.md` §4 (halaman Data Modul Basi) dan
 `CONCEPT-lkjip-pengingat-modul.md`. Nol migrasi.
 

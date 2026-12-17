@@ -1,6 +1,6 @@
 # Banding PK Murni ↔ PK Perubahan (dan keadaan RKO Murni ↔ Perubahan)
 
-2026-12-17. **Status: inti dikerjakan 2026-12-17** — `lib/pk/banding-murni-perubahan.ts`, `GET /api/perjanjian-kinerja/dokumen/[id]/banding-murni`, uji `test-pk-banding-murni-perubahan.mts`; tombol + dialog di layar PK belum. Menjawab usulan brainstorming butir 5 dan 13.
+2026-12-17. **Status: dikerjakan 2026-12-17** — `lib/pk/banding-murni-perubahan.ts`, `GET /api/perjanjian-kinerja/dokumen/[id]/banding-murni`, tombol + dialog "Banding dengan Murni" di form PK Perubahan (`form-client.tsx`, mati dengan sebab "Tidak ada PK Murni tahun ini" bila 404 `TANPA_MURNI`); uji `test-pk-banding-murni-perubahan.mts`. Menjawab usulan brainstorming butir 5 dan 13.
 Rujukan bentuk: `CONCEPT-pk-salin-draft.md`, `lib/lkjip/sumber/pk.ts` (memilih dokumen PK
 berlaku/murni), `lib/data/pk.ts` (`tulisIsiDokumen`).
 

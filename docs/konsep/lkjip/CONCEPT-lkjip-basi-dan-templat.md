@@ -1,6 +1,6 @@
 # LKJIP — halaman "Data Modul Basi" dan sisa perluasan templat tabel
 
-2026-12-17. **Status: fungsi MURNI dikerjakan 2026-12-17** — `ringkasKesegaranDokumen` di `lib/lkjip/kesegaran.ts` + uji; route `/api/lkjip/basi` dan halaman belum. Butir 6 sudah selesai (lihat §6.1). Menjawab usulan brainstorming butir 4 dan 6.
+2026-12-17. **Status: dikerjakan 2026-12-17** — `ringkasKesegaranDokumen` di `lib/lkjip/kesegaran.ts` + route `/api/lkjip/basi`, `/api/lkjip/basi/ringkas`, halaman `/lkjip/basi` (`basi-server.ts`, `basi-client.tsx`). Butir 6 sudah selesai (lihat §6.1). Menjawab usulan brainstorming butir 4 dan 6.
 Lanjutan `CONCEPT-lkjip-pengingat-modul.md` (pengingat per dokumen), `CONCEPT-lkjip-tabel-dari-modul-peningkatan.md`
 (§3, §6, §7).
 

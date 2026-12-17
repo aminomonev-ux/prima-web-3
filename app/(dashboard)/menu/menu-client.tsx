@@ -154,6 +154,7 @@ export default function MenuClient({ userId: _userId, role, username, themePrefe
   // Tahap 7 — dugaan Penjaga Tinggi ke atas yang belum disentuh (kabar yang sama, khusus SUPER_ADMIN).
   const insidenTinggi = useKabarInsiden()?.baruTinggi ?? 0;
   const [sakelar,     setSakelar]     = useState<MuatSakelar>({ muat: 'memuat' });
+  const [lkjipBasi,   setLkjipBasi]   = useState<number | null>(null);
   // P6 — pesan & tenggat pemeliharaan, dari GET yang sama dengan statusnya. Kalau
   // dijemput terpisah, kartu bisa sempat berbunyi "MAINTENANCE" tanpa alasannya.
   const [appPesan,    setAppPesan]    = useState<Record<string, string>>({});
@@ -211,6 +212,17 @@ export default function MenuClient({ userId: _userId, role, username, themePrefe
 
   useEffect(() => { void muatSakelar(); }, [muatSakelar]);
   useEffect(() => { void muatAkses(); }, [muatAkses]);
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/lkjip/basi/ringkas?tahun=${new Date().getFullYear()}`);
+        const json = await res.json() as { ok?: boolean; jumlah?: number | null };
+        if (alive && json.ok && typeof json.jumlah === 'number') setLkjipBasi(json.jumlah);
+      } catch { /* tanpa angka = lencana tidak tampil */ }
+    })();
+    return () => { alive = false; };
+  }, []);
 
   const loadPermintaan = useCallback(async () => {
     try {
@@ -910,6 +922,13 @@ export default function MenuClient({ userId: _userId, role, username, themePrefe
                     <div className="card-handle">@{card.id}</div>
                     <div className="card-name">{card.name}</div>
                     <div className="card-desc">{card.desc}</div>
+                    {card.id === 'lkjip' && lkjipBasi !== null && lkjipBasi > 0 && (
+                      <button type="button" onClick={e => { e.stopPropagation(); router.push('/lkjip/basi'); }}
+                        data-tooltip={`${lkjipBasi} dokumen LKJIP punya blok basi — buka Data Modul Basi`} data-tooltip-pos="below"
+                        style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 8px', borderRadius: 99, border: 'none', cursor: 'pointer', background: '#EF9F27', color: '#020F1C', fontSize: 11, fontWeight: 800 }}>
+                        {lkjipBasi} basi
+                      </button>
+                    )}
                     {(isMaint || isMaintSA || isBeku) && (appPesan[statusKey] || appSampai[statusKey]) && (
                       <div className="card-maint-note">
                         {appPesan[statusKey] && <div>{appPesan[statusKey]}</div>}

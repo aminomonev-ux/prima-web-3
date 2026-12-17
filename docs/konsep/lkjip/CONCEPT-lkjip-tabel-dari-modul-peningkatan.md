@@ -1,6 +1,6 @@
 # LKJIP — peningkatan tabel dari modul: bentuk laporan PDF, sunting tanpa lepas, tebal & warna baris
 
-2026-12-15. **Konsep saja — belum dikerjakan.** Nol migrasi, nol endpoint. Rujukan bentuk tabel:
+2026-12-15. **Konsep saja — belum dikerjakan.** Perbaikan 17-12-2026: `ringkas` blok tautan dari modul (mis. "Program/Kegiatan dengan Anggaran") kini dipotong ke 500 karakter saat disimpan (`TeksRingkasSchema` di `lib/lkjip/schemas.ts`, batas masukan 4000) — sebelumnya ringkasan >500 ditolak "Payload blok tidak valid: Too big: expected string to have <=500 characters"; uji `scripts/test-lkjip-ringkas-panjang.mts`. Nol migrasi, nol endpoint. Rujukan bentuk tabel:
 `docs/referensi/LKJIP Amino 2025_p27_merged.pdf` (Tabel 13–29, BAB III Akuntabilitas Kinerja).
 Lanjutan `CONCEPT-lkjip-tabel-dari-modul.md` (§ salin/tempel dari modul) dan
 `CONCEPT-lkjip-tabel-tertaut.md` (tabel tertaut, sumber kedua, isian tangan).

@@ -1,6 +1,6 @@
 # Halaman "Keselarasan Renaksi ↔ IKI ↔ PK"
 
-2026-12-17. **Status: inti MURNI dikerjakan 2026-12-17** — `lib/renaksi/keselarasan.ts` (`susunKeselarasan`) + uji `test-pk-banding-murni-perubahan.mts`; route, halaman, dan menu belum. Menjawab usulan brainstorming butir 17.
+2026-12-17. **Status: dikerjakan 2026-12-17** — `lib/renaksi/keselarasan.ts` (`susunKeselarasan`), `lib/data/keselarasan-server.ts`, `GET /api/rencana-aksi/keselarasan`, halaman `/rencana-aksi/keselarasan` (`keselarasan-client.tsx`). Menjawab usulan brainstorming butir 17.
 Merangkum pembanding yang sudah ada: `CONCEPT-renaksi-terhubung.md` Tahap C/D/E,
 `docs/konsep/iki/CONCEPT-iki-renaksi-lanjutan.md` §10 (cakupan), `docs/konsep/pk/CONCEPT-pk-draft-selaras.md`.
 Nol migrasi.

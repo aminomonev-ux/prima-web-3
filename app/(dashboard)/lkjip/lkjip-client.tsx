@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { FileText, Plus, BookText, RefreshCw, FileUp } from 'lucide-react';
+import { FileText, Plus, BookText, RefreshCw, FileUp, AlertTriangle } from 'lucide-react';
 import DeleteIcon from '@/components/ui/DeleteIcon';
 import PrimaButton from '@/components/ui/PrimaButton';
 import PrimaNumberField from '@/components/ui/PrimaNumberField';
@@ -132,6 +132,7 @@ export default function LkjipClient({ username, role, themePreference, initialRo
             <p className="lk-sub">Penyusun laporan kinerja tahunan · {rows.length} dokumen</p>
           </div>
           <div className="lk-head-aksi">
+            <PrimaButton variant="ghost" size="sm" iconLeft={<AlertTriangle size={15} />} onClick={() => router.push('/lkjip/basi')}>Data Modul Basi</PrimaButton>
             <KunciMenu boleh={ubah('dokumen')} sebab={sebabLihatLkjip('dokumen')}>
               <PrimaButton variant="ghost" menulis iconLeft={<FileUp size={16} />} onClick={() => setShowImpor(true)}>Impor dari Word</PrimaButton>
               <span data-rima="lkjip.list-buat" style={{ display: 'inline-flex' }}>

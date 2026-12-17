@@ -15,6 +15,7 @@ import { bolehEdit, sebabLihatIki, type MenuIki, type PetaIzinIki } from '@/lib/
 import { stripGolongan } from '@/lib/iki/layout';
 import { susunPohon, ringkasPohon, saringPohon, dokumenZip, jalurZip, type BarisPohon, type JenisIki } from '@/lib/iki/beranda';
 import ImportIkiModal from './ImportIkiModal';
+import CakupanRenaksi from './CakupanRenaksi';
 import PohonIki, { type AksiPohon } from './PohonIki';
 import { pejabatOptionValue, resolvePejabat, nameInitials, labelJumlahIsi } from './_lib/types';
 import type { IkiJenisDokumen, IkiListRow, IkiTemplat, IkiVarian, PejabatSuggest } from './_lib/types';
@@ -639,6 +640,7 @@ export default function IkiClient({ username, role, themePreference, initialRows
                 </div>
               )}
             </div>
+            <CakupanRenaksi tahun={tahun} />
           </section>
         </div>
       </main>

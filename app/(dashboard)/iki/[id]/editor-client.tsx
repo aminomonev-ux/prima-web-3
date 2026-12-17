@@ -43,6 +43,8 @@ import {
 import { indukRenaksiGrup, isianRenaksi, isiGrupDariRenaksi, renaksiDipakai, saringRenaksiGrup } from '../_lib/isi-renaksi';
 import { bandingKartuRenaksi, terapkanBandingKartu, kunciKartu, kalimatSpandukKartu } from '../_lib/banding-renaksi';
 import { bandingAtasan, terapkanBandingAtasan, kunciAtasan as pilihanAtasan, kalimatSpandukAtasan } from '@/lib/iki/banding-atasan';
+import { bandingRenaksiCustom, kalimatSpandukCustom, kunciPilihCustom, terapkanBandingCustom, type HasilBandingCustom } from '@/lib/iki/banding-renaksi-custom';
+import { kalimatCapaianKeuangan, type CapaianIndikator } from '@/lib/iki/capaian';
 import LencanaRenaksi from '@/components/renaksi/LencanaRenaksi';
 import { SpandukSelaras, DialogSelaras, type BagianSelaras } from '@/components/renaksi/SelarasRenaksi';
 import { fetchJson } from '@/lib/shared/api';
@@ -113,7 +115,8 @@ export default function EditorClient({ username, role, themePreference, initialD
   const [perbaruiBuka, setPerbaruiBuka] = useState(false);
   const [perbaruiAtasanBuka, setPerbaruiAtasanBuka] = useState(false);
   const [atasanKini, setAtasanKini] = useState<{ dokumenId: number; rows: AtasanRhkRow[] } | null>(null);
-  const pantauRenaksi = !readOnly && !isCustom;
+  const [capaian, setCapaian] = useState<Record<number, CapaianIndikator>>({});
+  const pantauRenaksi = !readOnly;
   useEffect(() => {
     if (!pantauRenaksi) return;
     let alive = true;
@@ -124,10 +127,34 @@ export default function EditorClient({ username, role, themePreference, initialD
     return () => { alive = false; };
   }, [pantauRenaksi, doc.tahun]);
   const bandingRa = useMemo(
-    () => (pantauRenaksi && renaksiKini?.tahun === doc.tahun ? bandingKartuRenaksi(doc.rhk, renaksiKini.rows) : null),
-    [pantauRenaksi, renaksiKini, doc.tahun, doc.rhk],
+    () => (pantauRenaksi && !isCustom && renaksiKini?.tahun === doc.tahun ? bandingKartuRenaksi(doc.rhk, renaksiKini.rows) : null),
+    [pantauRenaksi, isCustom, renaksiKini, doc.tahun, doc.rhk],
   );
-  const kalimatRa = bandingRa ? kalimatSpandukKartu(bandingRa, doc.tahun) : null;
+  const bandingCustom = useMemo<HasilBandingCustom | null>(
+    () => (pantauRenaksi && isCustom && tabel && renaksiKini?.tahun === doc.tahun
+      ? bandingRenaksiCustom(tabel as unknown as BentukBerperan, renaksiKini.rows) : null),
+    [pantauRenaksi, isCustom, tabel, renaksiKini, doc.tahun],
+  );
+  const kalimatRa = bandingCustom ? kalimatSpandukCustom(bandingCustom, doc.tahun) : bandingRa ? kalimatSpandukKartu(bandingRa, doc.tahun) : null;
+
+  // Capaian keuangan E-Anggaran (butir 11): baca-saja, gagal = diam.
+  const kunciIdsCapaian = [...new Set(doc.rhk.map(r => r.renaksi_id).filter((x): x is number => x != null))].sort((a, b) => a - b).join(',');
+  useEffect(() => {
+    if (isCustom || readOnly || !kunciIdsCapaian) return;
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/iki/capaian-renaksi?tahun=${doc.tahun}&ids=${kunciIdsCapaian}`);
+        const json = await res.json() as { ok?: boolean; rows?: { id: number; pagu: number; realKeu: number; persen: number | null }[] };
+        if (alive && json.ok) {
+          const peta: Record<number, CapaianIndikator> = {};
+          for (const r of json.rows ?? []) peta[r.id] = { pagu: r.pagu, realKeu: r.realKeu, persen: r.persen };
+          setCapaian(peta);
+        }
+      } catch { /* diam — editor tidak boleh terhambat */ }
+    })();
+    return () => { alive = false; };
+  }, [doc.tahun, kunciIdsCapaian, readOnly, isCustom]);
 
   // Dokumen atasan berubah (butir 20): rincian kartu diambil hanya saat spanduk tampil (DRAFT,
   // bukan CUSTOM, ada atasan tertaut). Gagal memuat = spanduk lama tanpa rincian tetap tampil.
@@ -151,6 +178,13 @@ export default function EditorClient({ username, role, themePreference, initialD
   );
   const kalimatAtasan = bandingAtasanHasil ? kalimatSpandukAtasan(bandingAtasanHasil) : null;
   function terapkanPerbarui(pilih: Set<string>) {
+    if (isCustom && bandingCustom && tabel) {
+      const baru = terapkanBandingCustom(tabel as unknown as BentukBerperan, bandingCustom, pilih);
+      ubahTabel(baru);
+      setPerbaruiBuka(false);
+      toast.success(`${pilih.size} perubahan dari Rencana Aksi diterapkan ke tabel. Periksa, lalu Simpan.`);
+      return;
+    }
     if (!bandingRa) return;
     setDoc(d => ({ ...d, rhk: terapkanBandingKartu(d.rhk, bandingRa, pilih) }));
     setDirty(true);
@@ -199,7 +233,11 @@ export default function EditorClient({ username, role, themePreference, initialD
         isi: `${b.ke.rhk} — ${b.ke.indikator}`, ket: `Grup: ${b.grup}` })),
     }] : []),
   ] : [];
-  const bagianPerbarui: BagianSelaras[] = bandingRa ? [
+  const bagianPerbarui: BagianSelaras[] = bandingCustom ? (bandingCustom.tanpaPeran.length
+    ? [{ judul: 'Kolom peran belum lengkap', ket: `Tandai dulu kolom ${bandingCustom.tanpaPeran.join(' & ')} lewat panel "Peran kolom" di bawah tabel.`, items: [] }]
+    : [{ judul: 'Isinya berbeda dari Rencana Aksi', ket: 'Sel disamakan dengan Rencana Aksi. Uraian & Target Aksi milik pegawai tidak disentuh.',
+        items: bandingCustom.berubah.map(b => ({ kunci: kunciPilihCustom(b.indeksItem), bawaan: true, isi: `Baris ${b.baris}`, ket: b.kolom.map(([l, a, c]) => `${l}: ${a || '—'} → ${c || '—'}`).join('\n') })) }])
+    : bandingRa ? [
     { judul: 'Isinya berbeda dari Rencana Aksi', ket: 'Kartu disamakan dengan Rencana Aksi. Uraian & target aksi kartu tidak disentuh.',
       items: bandingRa.berubah.map(b => ({ kunci: kunciKartu.samakan(b.index), bawaan: true, isi: judulKartu(b.index),
         ket: b.kolom.map(([l, a, c]) => `${l}: ${a || '—'} → ${c || '—'}`).join('\n') })) },
@@ -611,11 +649,11 @@ export default function EditorClient({ username, role, themePreference, initialD
             onTutup={() => setPerbaruiAtasanBuka(false)} onTerapkan={terapkanPerbaruiAtasan} />
         )}
 
-        {pantauRenaksi && <SpandukSelaras kalimat={kalimatRa} onBuka={() => setPerbaruiBuka(true)} />}
-        {perbaruiBuka && bandingRa && (
+        {pantauRenaksi && kalimatRa && <SpandukSelaras kalimat={kalimatRa} onBuka={() => setPerbaruiBuka(true)} />}
+        {perbaruiBuka && (bandingRa || bandingCustom) && (
           <DialogSelaras judul={`Perbarui dari Rencana Aksi ${doc.tahun}`}
-            pengantar="Mengubah isi form ini saja — baru tersimpan setelah Anda klik Simpan. Tidak ada kartu yang dihapus."
-            bagian={bagianPerbarui} isLight={isLight} canEdit={!readOnly} labelTerapkan="Terapkan ke form"
+            pengantar={isCustom ? 'Mengubah isi tabel ini saja — baru tersimpan setelah Anda klik Simpan. Uraian & Target Aksi milik pegawai tidak disentuh.' : 'Mengubah isi form ini saja — baru tersimpan setelah Anda klik Simpan. Tidak ada kartu yang dihapus.'}
+            bagian={bagianPerbarui} isLight={isLight} canEdit={!readOnly} labelTerapkan={isCustom ? 'Terapkan ke tabel' : 'Terapkan ke form'}
             onTutup={() => setPerbaruiBuka(false)} onTerapkan={terapkanPerbarui} />
         )}
 
@@ -871,6 +909,9 @@ export default function EditorClient({ username, role, themePreference, initialD
                     <label className="iki-f"><span>Target Tahunan</span>
                       <input value={r.target_tahunan} disabled={readOnly} className="mono" placeholder="100% / 1 Dok / 2 keg" onChange={e => patchRhk(index, { target_tahunan: e.target.value })} />
                     </label>
+                    {r.renaksi_id != null && capaian[r.renaksi_id] && (
+                      <div className="iki-src" style={{ gridColumn: '1 / -1' }}>{kalimatCapaianKeuangan(capaian[r.renaksi_id])}</div>
+                    )}
                     <label className="iki-f wide"><span>Formulasi</span>
                       <textarea rows={2} value={r.formulasi ?? ''} disabled={readOnly} onChange={e => patchRhk(index, { formulasi: e.target.value || null })} />
                     </label>

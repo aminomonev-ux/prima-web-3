@@ -17,6 +17,7 @@ import {
 import { parseRenaksiFile, type ColOverrides } from '@/lib/renaksi/import-renaksi';
 import { commitImportRenaksi, dampakTurunanImpor } from '@/lib/renaksi/import-data';
 import { pemakaiNamaRenaksi, pemakaiIdRenaksi } from '@/lib/data/renaksi-pemakai';
+import { notifGantiNamaRenaksi, notifHapusRenaksi } from '@/lib/data/renaksi-notif';
 import { jenisPerubahan, type JenisPerubahan, type PemakaiNama } from '@/lib/renaksi/pemakai';
 import { RaPeriodLockedError } from '@/lib/data/rencana-aksi';
 import { RaPaguError } from '@/lib/data/renaksi-pagu';
@@ -165,6 +166,8 @@ async function handleCommit(req: NextRequest, session: { userId: number; usernam
     const jenis = [...new Set(result.gantiNama.map(g => jenisPerubahan(g)))];
     const perubahan: JenisPerubahan | null = jenis.length ? (jenis.length === 1 ? jenis[0] : 'nama-induk') : null;
     const dipakaiId = idsTerhapus.length ? await pemakaiIdRenaksi(tahun, idsTerhapus).catch(() => null) : null;
+    await notifGantiNamaRenaksi(tahun, result.gantiNama, session.username);
+    await notifHapusRenaksi(tahun, idsTerhapus, session.username);
     return NextResponse.json({ ok: true, ...hasil, dipakai, perubahan, dipakaiId });
   } catch (e) {
     // T2: mode 'ganti' bisa tertolak Kunci Periode. Pesannya menyebut sampai bulan

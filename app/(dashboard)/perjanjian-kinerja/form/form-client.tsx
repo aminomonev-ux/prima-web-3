@@ -30,6 +30,7 @@ import { JUDUL_SALIN_DRAFT, pesanSalinDraft, salinDraftBaru } from '../_utils/sa
 import {
   bandingLampiran, jumlahBedaLampiran, sumberDariMaster, type BarisLampiranSumber,
 } from '@/lib/pk/banding-lampiran'
+import type { BarisBandingTampil } from '@/lib/pk/banding-murni-perubahan'
 
 interface Props { editId: number | null; bolehUbah: boolean }
 
@@ -50,6 +51,11 @@ export default function FormClient({ editId, bolehUbah }: Props) {
   const [deleting, setDeleting] = useState(false)
   const [menyalin, setMenyalin] = useState(false)
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null)
+  // Banding PK Murni ↔ Perubahan (butir 13): baca-saja versi tersimpan.
+  const [banding, setBanding] = useState<{
+    buka: boolean; muat: boolean; tanpaMurni: boolean; galat: string | null;
+    data: { murniId: number; ringkas: string; baris: BarisBandingTampil[] } | null;
+  }>({ buka: false, muat: false, tanpaMurni: false, galat: null, data: null })
   // Modal konfirmasi (replace native window.confirm — ikut design system PRIMA)
   const [confirm, setConfirm] = useState<{
     title: string
@@ -445,6 +451,48 @@ export default function FormClient({ editId, bolehUbah }: Props) {
 
   const isFinal = form.status === 'FINAL'
   const isLoading = loadingInit || loadingEdit
+
+  const muatBanding = useCallback(async (id: number, diam = false) => {
+    if (!diam) setBanding(b => ({ ...b, buka: true, muat: true, galat: null }))
+    try {
+      const res = await fetch(`/api/perjanjian-kinerja/dokumen/${id}/banding-murni`)
+      let json: { ok?: boolean; code?: string; message?: string; murni?: { id: number }; ringkas?: string; baris?: BarisBandingTampil[] } = {}
+      try { json = await res.json() } catch { /* bukan JSON */ }
+      if (res.status === 404 && json.code === 'TANPA_MURNI') {
+        setBanding(b => ({ ...b, muat: false, tanpaMurni: true, galat: diam ? null : (json.message ?? 'Tidak ada PK Murni tahun ini') }))
+        return
+      }
+      if (!res.ok || !json.ok) {
+        setBanding(b => ({ ...b, muat: false, galat: json.message ?? 'Gagal memuat banding.' }))
+        return
+      }
+      setBanding({ buka: !diam, muat: false, tanpaMurni: false, galat: null,
+        data: { murniId: json.murni?.id ?? 0, ringkas: json.ringkas ?? '', baris: json.baris ?? [] } })
+    } catch {
+      setBanding(b => ({ ...b, muat: false, galat: 'Gagal terhubung ke server.' }))
+    }
+  }, [])
+
+  const idBanding = form.jenis_pk === 'PERUBAHAN' ? form.id : null
+  useEffect(() => {
+    if (!idBanding) return
+    let alive = true
+    ;(async () => {
+      try {
+        const res = await fetch(`/api/perjanjian-kinerja/dokumen/${idBanding}/banding-murni`)
+        let json: { ok?: boolean; code?: string; message?: string; murni?: { id: number }; ringkas?: string; baris?: BarisBandingTampil[] } = {}
+        try { json = await res.json() } catch { /* bukan JSON */ }
+        if (!alive) return
+        if (res.status === 404 && json.code === 'TANPA_MURNI') {
+          setBanding(b => ({ ...b, tanpaMurni: true }))
+          return
+        }
+        if (!res.ok || !json.ok) return
+        setBanding(b => ({ ...b, tanpaMurni: false, data: { murniId: json.murni?.id ?? 0, ringkas: json.ringkas ?? '', baris: json.baris ?? [] } }))
+      } catch { /* tombol tetap bisa mencoba lagi */ }
+    })()
+    return () => { alive = false }
+  }, [idBanding])
   const lampActiveCount = form.lampiran.filter(l => !l._deleted).length
   const angActiveCount = form.anggaran.filter(a => !a._deleted).length
 
@@ -487,6 +535,14 @@ export default function FormClient({ editId, bolehUbah }: Props) {
           {form.id && isFinal && (
             <DownloadButton variant="word" label="Unduh Word" onClick={handleDownload}
               data-tooltip="Unduh dokumen Word" data-tooltip-pos="below" />
+          )}
+          {form.id && form.jenis_pk === 'PERUBAHAN' && (
+            <PrimaButton variant="ghost" iconLeft={<ClipboardList size={14} />}
+              onClick={() => { if (form.id) void muatBanding(form.id) }}
+              disabled={banding.muat || banding.tanpaMurni}
+              data-tooltip={banding.tanpaMurni ? 'Tidak ada PK Murni tahun ini' : 'Bandingkan dokumen tersimpan dengan PK Murni tahun ini'} data-tooltip-pos="below">
+              {banding.muat ? 'Memuat…' : 'Banding dengan Murni'}
+            </PrimaButton>
           )}
           {form.id && (
             <SalinKeLkjip
@@ -605,6 +661,65 @@ export default function FormClient({ editId, bolehUbah }: Props) {
             )}
           </div>
         </>
+      )}
+
+      {banding.buka && (
+        <div role="dialog" aria-modal="true" aria-label="Banding PK Murni dan Perubahan"
+          onClick={() => setBanding(b => ({ ...b, buka: false }))}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 1000,
+            background: 'rgba(2,15,28,.72)', backdropFilter: 'blur(4px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
+          }}>
+          <div onClick={e => e.stopPropagation()} style={{
+            background: '#042C53', borderRadius: 14, border: '1px solid rgba(24,95,165,.5)',
+            boxShadow: '0 20px 60px rgba(0,0,0,.5)', maxWidth: 900, width: '100%',
+            maxHeight: '85vh', overflow: 'auto', padding: 22, color: '#E6F1FB',
+            display: 'flex', flexDirection: 'column', gap: 12,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ fontSize: 16, fontWeight: 800 }}>Banding PK Murni ↔ Perubahan</div>
+              <PrimaButton variant="ghost" size="sm" onClick={() => setBanding(b => ({ ...b, buka: false }))}>Tutup</PrimaButton>
+            </div>
+            <div style={{ fontSize: 12, color: '#85B7EB' }}>
+              Membandingkan versi tersimpan dokumen ini dengan PK Murni FINAL tahun ini{banding.data?.murniId ? ` (#${banding.data.murniId})` : ''}.
+            </div>
+            {banding.galat && <div style={{ fontSize: 12.5, color: '#FCA5A5' }}>{banding.galat}</div>}
+            {!banding.galat && banding.data && (
+              <>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{banding.data.ringkas}</div>
+                {banding.data.baris.length === 0 ? (
+                  <div style={{ fontSize: 12.5, color: '#85B7EB' }}>Tidak ada perbedaan antara PK Murni dan PK Perubahan.</div>
+                ) : (
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                    <thead>
+                      <tr style={{ textAlign: 'left', color: '#85B7EB' }}>
+                        <th style={{ padding: '6px 8px' }}>Bagian</th>
+                        <th style={{ padding: '6px 8px' }}>Jenis</th>
+                        <th style={{ padding: '6px 8px' }}>Uraian</th>
+                        <th style={{ padding: '6px 8px' }}>Perubahan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {banding.data.baris.map((b, i) => (
+                        <tr key={i} style={{ borderTop: '1px solid rgba(24,95,165,.45)', verticalAlign: 'top' }}>
+                          <td style={{ padding: '6px 8px' }}>{b.bagian === 'lampiran' ? 'Lampiran' : 'Anggaran'}</td>
+                          <td style={{ padding: '6px 8px', fontWeight: 700, color: b.jenis === 'baru' ? '#6EE7B7' : b.jenis === 'hilang' ? '#FCA5A5' : '#FAC775' }}>
+                            {b.jenis === 'baru' ? 'BARU' : b.jenis === 'hilang' ? 'HILANG' : 'BERUBAH'}
+                          </td>
+                          <td style={{ padding: '6px 8px' }}>{b.label}</td>
+                          <td style={{ padding: '6px 8px', whiteSpace: 'pre-line' }}>
+                            {b.kolom.length === 0 ? '—' : b.kolom.map(([label, murni, ubah]) => `${label}: ${murni || '—'} → ${ubah || '—'}`).join('\n')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </>
+            )}
+          </div>
+        </div>
       )}
 
       {confirm && (

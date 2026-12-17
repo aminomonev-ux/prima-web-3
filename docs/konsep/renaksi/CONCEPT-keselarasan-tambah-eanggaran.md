@@ -1,6 +1,6 @@
 # Halaman Keselarasan: tambah E-Anggaran dan unduh Excel
 
-2026-12-17. **Status: penyusun MURNI dikerjakan 2026-12-17** — masukan `eanggaran` + ringkasan belum beranggaran/tertaut di `susunKeselarasan` + uji; tab E-Anggaran dan unduh Excel belum. Menjawab usulan brainstorming butir 22.
+2026-12-17. **Status: dikerjakan 2026-12-17** — masukan `eanggaran` + ringkasan belum beranggaran/tertaut di `susunKeselarasan`; tab E-Anggaran di `/rencana-aksi/keselarasan`; unduh Excel `GET /api/rencana-aksi/keselarasan/excel`. Menjawab usulan brainstorming butir 22.
 Lanjutan `CONCEPT-keselarasan-renaksi-iki-pk.md` (butir 17). Nol migrasi.
 
 ---

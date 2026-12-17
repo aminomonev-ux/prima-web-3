@@ -1,6 +1,6 @@
 # IKI ↔ Renaksi — lanjutan: salin Murni→Perubahan, impor, cakupan, capaian TW
 
-2026-12-17. **Status: sebagian dikerjakan 2026-12-17** — butir 9: `lib/iki/cocokkan-impor.ts` + centang "Tautkan ke Renaksi" di `ImportIkiModal.tsx` + uji `test-ide-9-10-11.mts`; butir 10: `lib/iki/cakupan.ts` + `GET /api/iki/cakupan-renaksi` + uji (tabel beranda IKI belum); butir 11: `lib/iki/capaian.ts` + uji (route & angka di editor belum). Menjawab usulan brainstorming butir 7, 8, 9, 10,
+2026-12-17. **Status: dikerjakan 2026-12-17** — butir 9: `lib/iki/cocokkan-impor.ts` + centang "Tautkan ke Renaksi" di `ImportIkiModal.tsx`; butir 10: `lib/iki/cakupan.ts` + `GET /api/iki/cakupan-renaksi` + `CakupanRenaksi.tsx` di beranda IKI; butir 11: `lib/iki/capaian.ts` + `GET /api/iki/capaian-renaksi` + kalimat capaian di kartu RHK editor; uji `test-ide-9-10-11.mts`. Menjawab usulan brainstorming butir 7, 8, 9, 10,
 dan 11. **Butir 7 sudah dikerjakan 2026-12-17** (`duplicateDokumen` membawa `renaksi_id` yang
 masih sah untuk salinan tahun sama; uji di `test-iki-banding-renaksi.mts` C7). Lanjutan `CONCEPT-renaksi-terhubung.md` Tahap E dan
 `CONCEPT-renaksi-tautan-lanjutan.md` §4. Butir 8 (IKI CUSTOM) ada di

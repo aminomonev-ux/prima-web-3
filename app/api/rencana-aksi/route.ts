@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { writeAuditLog } from '@/lib/security/auditlog';
 import { pemakaiNamaRenaksi, pemakaiIdRenaksi } from '@/lib/data/renaksi-pemakai';
+import { notifGantiNamaRenaksi, notifHapusRenaksi } from '@/lib/data/renaksi-notif';
 import { jumlahPenandaUntukIndikator } from '@/lib/data/kinerja-indikator';
 import { sql } from '@/lib/data/db';
 import { jenisPerubahan } from '@/lib/renaksi/pemakai';
@@ -105,6 +106,7 @@ export async function POST(req: NextRequest) {
       ? await pemakaiNamaRenaksi(parsed.data.tahun, info.gantiNama).catch(() => [])
       : [];
     const perubahan = info.gantiNama ? jenisPerubahan(info.gantiNama) : null;
+    if (info.gantiNama) await notifGantiNamaRenaksi(Number(parsed.data.tahun), [info.gantiNama], g.session.username);
     return NextResponse.json({ ok: true, id, dipakai, perubahan });
   } catch (e) {
     if (e instanceof RaVersionConflictError) {
@@ -173,6 +175,7 @@ export async function DELETE(req: NextRequest) {
         detail: `Hapus indikator Rencana Aksi ${row.tahun} "${row.indikator}": ${detailPaguDitembus(paguDitembus, alasanPagu)}`,
       });
     }
+    await notifHapusRenaksi(Number(row.tahun), [id], g.session.username);
     return NextResponse.json({ ok: true, lepas, dipakaiId });
   } catch (e) {
     if (e instanceof PaguRenaksiTerlampauiError) return jawabPaguTerlampaui(e, 'error');

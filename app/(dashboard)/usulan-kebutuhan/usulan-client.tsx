@@ -1724,7 +1724,7 @@ export default function UsulanClient({ userId, role, username, themePreference, 
                             <div>
                               <div className="notif-pesan" dangerouslySetInnerHTML={{__html: n.pesan}}/>
                               <div className="notif-meta">
-                                {n.no_usulan && <span style={{fontWeight:600,color:'#0d7a3a'}}>{n.no_usulan} · </span>}
+                                {n.no_usulan && !n.no_usulan.startsWith('RENAKSI_BERUBAH|') && <span style={{fontWeight:600,color:'#0d7a3a'}}>{n.no_usulan} · </span>}
                                 {new Date(n.created_at).toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}
                               </div>
                             </div>

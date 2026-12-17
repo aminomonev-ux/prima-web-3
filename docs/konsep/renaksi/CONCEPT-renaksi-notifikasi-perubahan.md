@@ -1,6 +1,6 @@
 # Notifikasi in-app saat perubahan Renaksi berdampak ke modul lain
 
-2026-12-17. **Status: inti MURNI dikerjakan 2026-12-17** — `lib/renaksi/notif-dampak.ts` (ringkasan dampak, dedup harian, penerima peran dikenal) + uji; pemanggilan sesudah commit di route tulis Renaksi dan label layar notifikasi belum. Menjawab usulan brainstorming butir 24.
+2026-12-17. **Status: dikerjakan 2026-12-17** — `lib/renaksi/notif-dampak.ts` + `lib/data/renaksi-notif.ts` (dedup harian lewat `no_usulan`, best-effort); dipanggil sesudah commit di POST/DELETE `/api/rencana-aksi` dan commit impor. Menjawab usulan brainstorming butir 24.
 Lanjutan `CONCEPT-renaksi-terhubung.md` Tahap F, butir 15 dan 16
 (`CONCEPT-renaksi-pemakai-lanjutan.md`), dan `lib/services/notifications.ts` (`addNotif`,
 `addNotifBulk`, `buildNotifRecipients`). Nol migrasi.

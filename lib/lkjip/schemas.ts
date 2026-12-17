@@ -230,6 +230,9 @@ const SUMBER_TAUTAN = ['kinerja-rekap', 'renaksi-cetak', 'kinerja-laporan', 'blu
 const SetelanTautanSchema = z.record(z.string(), z.unknown()).refine(s => JSON.stringify(s).length <= 4000, 'Setelan tautan terlalu besar');
 const FormatKolomSchema = z.enum(['teks', 'angka', 'rp', 'persen']);
 
+// Ringkasan sumber bisa panjang (daftar fokus/sumber dana) — dipotong ke batas kolom, bukan ditolak.
+const TeksRingkasSchema = z.string().max(4000).transform(s => (s.length > 500 ? s.slice(0, 499) + '…' : s));
+
 // Resep angka sebaris — WAJIB terdaftar (alasan sama dgn TautanSchema di bawah).
 const ResepAngkaSchema = z.object({
   sumber:      z.enum(SUMBER_TAUTAN),
@@ -240,7 +243,7 @@ const ResepAngkaSchema = z.object({
   desimal:     z.coerce.number().int().min(0).max(6).optional(),
   labelBaris:  z.string().max(500),
   labelKolom:  z.string().max(255),
-  ringkas:     z.string().max(500),
+  ringkas:     TeksRingkasSchema,
   ditarikPada: z.string().max(32),
 });
 
@@ -301,7 +304,7 @@ export const TautanSchema = z.object({
     ]),
   }).optional(),
   ditarikPada: z.string().max(32),
-  ringkas:     z.string().max(500),
+  ringkas:     TeksRingkasSchema,
   catatan:     z.array(z.string().max(1000)).max(20).default([]),
   // Baris yang diketik sendiri (klik kanan → Sisip baris tangan) — WAJIB terdaftar, alasan sama.
   barisTangan: z.array(z.object({

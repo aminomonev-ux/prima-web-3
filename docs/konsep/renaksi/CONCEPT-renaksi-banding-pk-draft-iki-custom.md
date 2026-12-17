@@ -1,6 +1,6 @@
 # Pembanding Renaksi untuk dokumen PK DRAFT dan IKI varian CUSTOM
 
-2026-12-17. **Status: inti MURNI dikerjakan 2026-12-17** — `lib/iki/banding-renaksi-custom.ts` (banding + terapkan di tempat) + uji `test-iki-banding-renaksi-custom.mts`; spanduk/dialog di editor CUSTOM belum. Bagian PK DRAFT mengikuti butir 12 yang sudah selesai. Menjawab usulan brainstorming butir 3.
+2026-12-17. **Status: dikerjakan 2026-12-17** — `lib/iki/banding-renaksi-custom.ts` (banding + terapkan di tempat) + spanduk/dialog di editor IKI CUSTOM (`editor-client.tsx`); uji `test-iki-banding-renaksi-custom.mts`. Bagian PK DRAFT mengikuti butir 12 yang sudah selesai. Menjawab usulan brainstorming butir 3.
 Lanjutan `CONCEPT-renaksi-terhubung.md` Tahap D (Master PK) dan Tahap E (IKI non-CUSTOM).
 Rincian bagian PK DRAFT → Master & Penarikan ada di
 `docs/konsep/pk/CONCEPT-pk-draft-selaras.md` (butir 12); berkas ini merinci IKI CUSTOM dan
