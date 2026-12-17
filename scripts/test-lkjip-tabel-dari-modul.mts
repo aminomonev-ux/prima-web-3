@@ -48,7 +48,10 @@ ok('A2 bukan salinan / rusak / sumber asing / versi lain / kolom ngawur → dito
   && bacaSalinan(tanda({ ...S, sumber: 'gaji-rahasia' })) === null && bacaSalinan(tanda({ ...S, v: 2 })) === null
   && bacaSalinan(tanda({ ...S, kolom: [] })) === null && bacaSalinan(tanda({ ...S, kolom: Array(41).fill('x') })) === null
   && bacaSalinan(tanda({ ...S, kolom: [1, 2] })) === null && bacaSalinan(tanda({ ...S, setelan: [1] })) === null
-  && bacaSalinan(tanda({ ...S, setelan: { x: 'y'.repeat(5000) } })) === null)
+  && bacaSalinan(tanda({ ...S, setelan: { x: 'y'.repeat(300000) } })) === null)
+const sBanyak = bacaSalinan(tanda({ ...S, setelan: { ...S.setelan,
+  fSubKegiatan: Array.from({ length: 50 }, (_, i) => `Sub Kegiatan ${i + 1} ${'Uraian Panjang '.repeat(6)}`.trim()) } }))
+ok('A2b setelan filter banyak baris (> 4000 karakter) tetap dikenali', !!sBanyak && (sBanyak.setelan.fSubKegiatan as string[]).length === 50)
 const sk = bacaSalinan(tanda({ ...S, kelompok: [{ judul: 'K', dari: 0, sampai: 1 }, { judul: 'rusak', dari: 2, sampai: 9 }, { judul: 'mundur', dari: 2, sampai: 1 }] }))
 ok('A3 kelompok kepala di luar jangkauan kolom dibuang', sk?.kelompok?.length === 1 && sk.kelompok[0].judul === 'K')
 

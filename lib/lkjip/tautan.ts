@@ -19,6 +19,8 @@ export const BATAS_BARIS = BATAS_BARIS_TABEL;
 export const BATAS_BARIS_TANGAN = 200;
 /** Batas `tautan.ringkas` tersimpan — harus sama dgn `TeksRingkasSchema` supaya `metaSama` tidak selalu salah. */
 export const RINGKAS_MAKS = 500;
+/** Batas masukan setelan/ringkas sebelum dipotong. Cukup untuk filter banyak baris (maks. 200 × 255 huruf per lajur). */
+export const BATAS_MASUKAN_TAUTAN = 250_000;
 export const potongRingkas = (s: string) => (s.length > RINGKAS_MAKS ? `${s.slice(0, RINGKAS_MAKS - 1)}…` : s);
 /** Sel yang tidak bisa dihitung: Progres Negatif belum diisi, rumus gagal (bagi nol, kolom kosong). */
 export const KOSONG = '—';

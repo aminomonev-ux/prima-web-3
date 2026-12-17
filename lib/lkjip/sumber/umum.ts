@@ -4,6 +4,9 @@ import { pesanDari, type ApiResult } from '@/lib/shared/api';
 
 export type AmbilJson = (url: string) => Promise<ApiResult<unknown>>;
 
+/** Batas total nama baris filter di setelan — tabel LKJIP sendiri maksimal 500 baris. */
+export const BATAS_FILTER_BARIS = 500;
+
 /** Bentuk balasan route internal sama dengan `fetchJson`: body utuh di akar, bukan dibungkus `data`. */
 export function hasilAmbil(status: number, ok: boolean, data: unknown): ApiResult<unknown> {
   const body = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : null;

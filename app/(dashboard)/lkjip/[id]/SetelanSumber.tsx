@@ -13,6 +13,7 @@ import {
   LABEL_LEVEL, LABEL_MODE_RENAKSI, TAHUN_RENAKSI_MIN, TAHUN_RENAKSI_MAKS, type PilihanFokus,
 } from '@/lib/lkjip/sumber/renaksi-cetak';
 import { KEDALAMAN_BLUD_MAKS } from '@/lib/lkjip/sumber/blud-realisasi';
+import { BATAS_FILTER_BARIS } from '@/lib/lkjip/sumber/umum';
 import { labelPilihanVersiDetail } from '@/lib/lkjip/sumber/kinerja-detail';
 import { LABEL_TAMPILAN_RAB } from '@/lib/lkjip/sumber/renaksi-rab';
 import type { HasilTarik } from '@/lib/lkjip/tautan';
@@ -34,6 +35,12 @@ const FOKUS: readonly {
   { kunci: 'fKegiatan', level: 'kegiatan', pilihan: 'kegiatan' },
   { kunci: 'fSubKegiatan', level: 'sub-kegiatan', pilihan: 'subKegiatan' },
 ];
+
+const daftarFilter = (v: unknown): string[] => (Array.isArray(v) ? v : [v])
+  .filter((x): x is string => typeof x === 'string' && x !== '');
+const jumlahFilter = (setelan: Record<string, unknown>, kunci: readonly string[]) =>
+  kunci.reduce((n, k) => n + daftarFilter(setelan[k]).length, 0);
+const KUNCI_BARIS_REKAP = ['fProgram', 'fKegiatan', 'fSubKegiatan'] as const;
 
 interface Props {
   sumberId:   IdSumber;
@@ -78,6 +85,7 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
     ? (setelan.fSumber as unknown[]).filter((x): x is string => typeof x === 'string')
     : [];
   const statusCapaian = typeof setelan.statusCapaian === 'string' ? setelan.statusCapaian : '';
+  const totalBarisRekap = jumlahFilter(setelan, KUNCI_BARIS_REKAP);
   const bolehPreset = sumberId === 'renaksi-cetak' || sumberId === 'kinerja-rekap';
   const kunciFilter = sumberId === 'renaksi-cetak'
     ? ['fTujuan', 'fSasaran', 'fProgram', 'fKegiatan', 'fSubKegiatan']
@@ -220,17 +228,17 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
           )}
           {([['fProgram', 'Program', 'program'], ['fKegiatan', 'Kegiatan', 'kegiatan'], ['fSubKegiatan', 'Sub Kegiatan', 'subKegiatan']] as const).map(([f, label, pilihan]) => {
             const daftar = hasil?.pilihan?.[pilihan] ?? [];
-            const dipilih: string[] = Array.isArray(setelan[f])
-              ? (setelan[f] as unknown[]).filter((x): x is string => typeof x === 'string')
-              : (typeof setelan[f] === 'string' && setelan[f] ? [setelan[f] as string] : []);
+            const dipilih = daftarFilter(setelan[f]);
             return (
               <div key={f} className="lk-taut-cek">Baris tampil: {label}
                 <span>
                   {!daftar.length ? <span className="lk-taut-inline">Tarik data dulu</span> : daftar.map(n => (
                     <label key={n} className="lk-taut-inline">
-                      <input type="checkbox" checked={dipilih.includes(n)} onChange={e => onUbah(f, e.target.checked
-                        ? [...dipilih, n]
-                        : dipilih.filter(x => x !== n))} />
+                      <input type="checkbox" checked={dipilih.includes(n)}
+                        disabled={!dipilih.includes(n) && totalBarisRekap >= BATAS_FILTER_BARIS}
+                        onChange={e => onUbah(f, e.target.checked
+                          ? (totalBarisRekap < BATAS_FILTER_BARIS ? [...dipilih, n] : dipilih)
+                          : dipilih.filter(x => x !== n))} />
                       {n}
                     </label>
                   ))}
@@ -238,7 +246,9 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
               </div>
             );
           })}
-          <p className="lk-hint">Pilihan baris membatasi yang tampil dan hitungannya — angka induk = jumlah anak yang dipilih.</p>
+          <p className="lk-hint">
+            {totalBarisRekap} dari maksimal {BATAS_FILTER_BARIS} baris filter dipilih. Pilihan baris membatasi yang tampil dan hitungannya — angka induk = jumlah anak yang dipilih.
+          </p>
         </>
       ) : sumberId === 'kinerja-laporan' ? (
         <>
@@ -530,9 +540,7 @@ function FilterFokusRenaksi({ setelan, hasil, onUbah }: {
   const tingkat = FOKUS.map(({ kunci: f, level, pilihan }) => {
     const daftar = hasil?.fokus?.[pilihan] ?? [];
     // Blok lama menyimpan fokus sebagai satu teks — dibaca sebagai daftar berisi satu.
-    const dipilih: string[] = Array.isArray(setelan[f])
-      ? (setelan[f] as unknown[]).filter((x): x is string => typeof x === 'string')
-      : (typeof setelan[f] === 'string' && setelan[f] ? [setelan[f] as string] : []);
+    const dipilih = daftarFilter(setelan[f]);
     return { f, level, daftar, dipilih };
   });
   const totalDipilih = tingkat.reduce((n, t) => n + t.dipilih.length, 0);
@@ -542,7 +550,7 @@ function FilterFokusRenaksi({ setelan, hasil, onUbah }: {
       <div className="lk-fokus-kepala">
         <div className="lk-fokus-judul">
           Filter Fokus
-          <span className="lk-fokus-sub">Pilih satu atau lebih. Kosongkan = semua baris tampil.</span>
+          <span className="lk-fokus-sub">Pilih satu atau lebih (maks. {BATAS_FILTER_BARIS} baris). Kosongkan = semua baris tampil.</span>
         </div>
         {totalDipilih > 0 && (
           <button type="button" className="lk-fokus-mini" onClick={() => tingkat.forEach(t => {
@@ -605,8 +613,11 @@ function FilterFokusRenaksi({ setelan, hasil, onUbah }: {
                                 aria-label={`Cari fokus ${LABEL_LEVEL[level]}`}
                                 onChange={e => setCari(c => ({ ...c, [f]: e.target.value }))} />
                             </div>
-                            <button type="button" className="lk-fokus-mini" disabled={semuaTampil}
-                              onClick={() => onUbah(f, [...dipilih, ...tampil.filter(n => !dipilih.includes(n))])}>
+                            <button type="button" className="lk-fokus-mini" disabled={semuaTampil || totalDipilih >= BATAS_FILTER_BARIS}
+                              onClick={() => {
+                                const sisa = Math.max(0, BATAS_FILTER_BARIS - totalDipilih);
+                                onUbah(f, [...dipilih, ...tampil.filter(n => !dipilih.includes(n)).slice(0, sisa)]);
+                              }}>
                               Pilih semua
                             </button>
                             <button type="button" className="lk-fokus-mini" disabled={dipilih.length === 0}
@@ -620,9 +631,11 @@ function FilterFokusRenaksi({ setelan, hasil, onUbah }: {
                             <div className="lk-fokus-daftar">
                               {tampil.map(n => (
                                 <label key={n} className={`lk-fokus-opsi ${dipilih.includes(n) ? 'aktif' : ''}`} data-tooltip={n}>
-                                  <input type="checkbox" checked={dipilih.includes(n)} onChange={e => onUbah(f, e.target.checked
-                                    ? [...dipilih, n]
-                                    : dipilih.filter(x => x !== n))} />
+                                  <input type="checkbox" checked={dipilih.includes(n)}
+                                    disabled={!dipilih.includes(n) && totalDipilih >= BATAS_FILTER_BARIS}
+                                    onChange={e => onUbah(f, e.target.checked
+                                      ? (totalDipilih < BATAS_FILTER_BARIS ? [...dipilih, n] : dipilih)
+                                      : dipilih.filter(x => x !== n))} />
                                   <span>{n}</span>
                                 </label>
                               ))}

@@ -9,7 +9,7 @@ import {
   ALL_LEVELS, DEFAULT_CETAK_FILTER, buildCetakRows, cetakHeader, cetakRollupBase, type CetakFilter,
 } from '@/app/(dashboard)/rencana-aksi/_lib/cetak-filter';
 import { KOSONG, type BarisSumber, type HasilTarik, type JenisKolomSumber, type KolomSumber } from '../tautan';
-import { GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
+import { BATAS_FILTER_BARIS, GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
 import type { KelompokSalinan, SalinanModul } from '../salinan-modul';
 
 export type ModeRenaksi = 'hirarki' | 'flat' | 'gabung' | 'dua-lajur';
@@ -85,7 +85,7 @@ export function setelanRenaksiCetak(raw: unknown, tahunDokumen: number): Setelan
   // Blok LKJIP lama menyimpan fokus sebagai SATU teks — dibaca sebagai daftar berisi satu.
   const daftar = (v: unknown): string[] =>
     (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string' && !!x.trim())
-      .slice(0, 100).map(x => x.slice(0, 255));
+      .slice(0, BATAS_FILTER_BARIS).map(x => x.slice(0, 255));
   const tahun = angkaDalam(o.tahun, 2000, 2100, tahunRenaksiTerdekat(tahunDokumen));
   const mode: ModeRenaksi = o.mode === 'flat' ? 'flat' : o.mode === 'gabung' ? 'gabung' : o.mode === 'dua-lajur' ? 'dua-lajur' : 'hirarki';
   const multi = mode === 'dua-lajur' ? 0 : typeof o.multiTahun === 'number' && Number.isFinite(o.multiTahun)

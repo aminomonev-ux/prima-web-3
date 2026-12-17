@@ -7,7 +7,7 @@ import { MAX_DEPTH } from './numbering';
 import { FONT_CHOICES, HURUF_DOKUMEN_BAWAAN, RATA_HEADER, POSISI_NOMOR, hurufDariGaya } from './style-constants';
 import { bolehMasukModul, peranBawaanModul } from '@/lib/registry/apps';
 import { POLA_ID_ANGKA, BATAS_ANGKA, resepTerpakai } from './angka';
-import { BATAS_BARIS_TANGAN, potongRingkas } from './tautan';
+import { BATAS_BARIS_TANGAN, BATAS_MASUKAN_TAUTAN, potongRingkas } from './tautan';
 import { labelAngkaBawaan, posisiLegendaBawaan } from './grafik';
 import { BATAS_MARGIN_CM, MARGIN_BAWAAN_CM, PILIHAN_KERTAS, atributInden, atributSpasi, bacaInden, bacaSpasi } from './halaman';
 import { POLA_LANJUT, POLA_MULAI, gayaDariTagDaftar, susunanDariTag, tagDaftar } from './gaya-daftar';
@@ -228,11 +228,11 @@ export const buatCellSchema = (batasKolom: number) => z.union([
 const CellSchema = buatCellSchema(12);
 
 const SUMBER_TAUTAN = ['kinerja-rekap', 'renaksi-cetak', 'kinerja-laporan', 'blud-realisasi', 'pk', 'kinerja-detail', 'renaksi-rab', 'iki', 'iki-rekap'] as const;
-const SetelanTautanSchema = z.record(z.string(), z.unknown()).refine(s => JSON.stringify(s).length <= 4000, 'Setelan tautan terlalu besar');
+const SetelanTautanSchema = z.record(z.string(), z.unknown()).refine(s => JSON.stringify(s).length <= BATAS_MASUKAN_TAUTAN, 'Setelan tautan terlalu besar');
 const FormatKolomSchema = z.enum(['teks', 'angka', 'rp', 'persen']);
 
 // Ringkasan sumber bisa panjang (daftar fokus/sumber dana) — dipotong ke batas kolom, bukan ditolak.
-const TeksRingkasSchema = z.string().max(4000).transform(potongRingkas);
+const TeksRingkasSchema = z.string().max(BATAS_MASUKAN_TAUTAN).transform(potongRingkas);
 
 // Resep angka sebaris — WAJIB terdaftar (alasan sama dgn TautanSchema di bawah).
 const ResepAngkaSchema = z.object({

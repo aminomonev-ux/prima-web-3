@@ -54,6 +54,34 @@ export function warnaSeri(series: GrafikSeries, index: number): string {
   return series.warna || GRAFIK_COLORS[index % GRAFIK_COLORS.length];
 }
 
+/** Nilai grafik ditulis seperti nominal di dokumen: titik ribuan, koma desimal (id-ID). */
+export function tulisNilaiGrafik(n: number): string {
+  return Number.isFinite(n) ? n.toLocaleString('id-ID', { maximumFractionDigits: 6 }) : '';
+}
+
+/**
+ * Ketikan nilai grafik dengan aturan yang sama seperti tampilannya: titik = ribuan, koma = desimal.
+ * Titik tidak pernah dibaca desimal, jadi "68.292" yang dilanjutkan ketikan tetap "68.292.764", bukan
+ * berubah jadi desimal berkoma saat pindah tab.
+ */
+export function bacaNilaiGrafik(teks: string): number | null {
+  const bersih = teks.trim().replace(/^rp\s?/i, '').replace(/\s/g, '');
+  if (!/^-?\d[\d.,]*$/.test(bersih)) return null;
+  const neg = bersih.startsWith('-');
+  const isi = neg ? bersih.slice(1) : bersih;
+  const koma = (isi.match(/,/g) ?? []).length;
+  let angka: number;
+  if (koma === 1) {
+    const [bulat, pecahan] = isi.split(',');
+    if (/[.,]/.test(pecahan)) return null;
+    angka = Number(`${bulat.replace(/\./g, '')}.${pecahan}`);
+  } else {
+    angka = Number(isi.replace(/[.,]/g, ''));
+  }
+  if (!Number.isFinite(angka)) return null;
+  return neg ? -angka : angka;
+}
+
 export function formatAngkaGrafik(nilai: number, format: GrafikFormatAngka): string {
   if (!Number.isFinite(nilai)) return '';
   switch (format) {

@@ -11,7 +11,7 @@ import { ringkasVersiRekap, kalimatVersiLebihBaru, type PilihanVersiRekap } from
 import { SUMBER_LIST, CRR_BULAN_LABELS } from '@/app/(dashboard)/kinerja/_utils';
 import { REKAP_HEADER, LABEL_TOTAL_REKAP, catatanDinolkan, catatanTanpaRealisasi, catatanYatim } from '@/app/(dashboard)/kinerja/_exports';
 import type { HasilTarik, JenisKolomSumber, KolomSumber } from '../tautan';
-import { GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
+import { BATAS_FILTER_BARIS, GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
 import type { SalinanModul } from '../salinan-modul';
 import { kunciIndikatorRenaksi, labelLevelIndikator, type IndikatorRenaksi, type MasterSskRingkas } from '@/lib/kinerja/indikator-renaksi';
 
@@ -81,7 +81,7 @@ export function setelanKinerjaRekap(raw: unknown, tahunDokumen: number): Setelan
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const daftar = (v: unknown): string[] =>
     (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string' && !!x.trim())
-      .slice(0, 200).map(x => x.slice(0, 255));
+      .slice(0, BATAS_FILTER_BARIS).map(x => x.slice(0, 255));
   return {
     tahun:     angkaDalam(o.tahun, 2000, 2100, tahunDokumen),
     // LKJIP itu laporan SETAHUN — bawaannya s/d Desember, bukan bulan berjalan seperti layar Cetak.

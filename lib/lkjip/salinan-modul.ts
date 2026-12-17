@@ -9,7 +9,7 @@
 // dengan akses orang yang menempel. MURNI: aman klien & server.
 
 import type { IdSumber } from './sumber';
-import type { KolomSumber, KolomTaut } from './tautan';
+import { BATAS_MASUKAN_TAUTAN, type KolomSumber, type KolomTaut } from './tautan';
 import type { KolomTemplat, TemplatTabel } from './sumber/templat';
 import { BATAS_KOLOM_TABEL } from './tabel';
 
@@ -68,7 +68,7 @@ const teksPendek = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0
 
 /** Resep dari HTML papan klip — `null` kalau bukan salinan PRIMA atau isinya tidak masuk akal. */
 export function bacaSalinan(html: string): SalinanModul | null {
-  const m = new RegExp(`${ATRIBUT_SALINAN}="([A-Za-z0-9+/=]{1,12000})"`).exec(html);
+  const m = new RegExp(`${ATRIBUT_SALINAN}="([A-Za-z0-9+/=]{1,400000})"`).exec(html);
   if (!m) return null;
   let o: Record<string, unknown>;
   try {
@@ -77,7 +77,7 @@ export function bacaSalinan(html: string): SalinanModul | null {
     o = v as Record<string, unknown>;
   } catch { return null; }
   if (o.v !== 1 || !SUMBER_SAH.includes(o.sumber as IdSumber)) return null;
-  if (!o.setelan || typeof o.setelan !== 'object' || Array.isArray(o.setelan) || JSON.stringify(o.setelan).length > 4000) return null;
+  if (!o.setelan || typeof o.setelan !== 'object' || Array.isArray(o.setelan) || JSON.stringify(o.setelan).length > BATAS_MASUKAN_TAUTAN) return null;
   if (!Array.isArray(o.kolom) || o.kolom.length === 0 || o.kolom.length > BATAS_KOLOM_SALINAN
     || !o.kolom.every(k => typeof k === 'string' && k.length > 0 && k.length <= 64)) return null;
   const kolom = o.kolom as string[];

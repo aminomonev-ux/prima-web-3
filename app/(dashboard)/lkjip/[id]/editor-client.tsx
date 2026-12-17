@@ -35,10 +35,10 @@ import type { InfoBeku } from '@/lib/security/beku';
 import { FONT_CHOICES } from '@/lib/lkjip/style-constants';
 import type { StyleConfig } from '@/lib/lkjip/schemas';
 import { putusanPindah, putusanHapus, type BagianRingkas, type Putusan } from '@/lib/lkjip/aturan-bab';
-import { normalizeRows, angkaKetikanId, tabelBelumDiisi } from '@/lib/lkjip/tabel';
+import { normalizeRows, tabelBelumDiisi } from '@/lib/lkjip/tabel';
 import {
-  GRAFIK_COLORS, TEMPLAT_GRAFIK, bangunDataTabel, formatAngkaGrafik, idSeriBaru, labelAngkaBawaan, nilaiSeri,
-  normalisasiSeries, parseTempelGrafik, posisiLegendaBawaan, warnaSeri,
+  GRAFIK_COLORS, TEMPLAT_GRAFIK, bacaNilaiGrafik, bangunDataTabel, formatAngkaGrafik, idSeriBaru, labelAngkaBawaan, nilaiSeri,
+  normalisasiSeries, parseTempelGrafik, posisiLegendaBawaan, tulisNilaiGrafik, warnaSeri,
   type GrafikChartType, type GrafikDatum, type GrafikFormatAngka, type GrafikOrientasi,
   type GrafikPosisiLegenda, type GrafikSeries,
 } from '@/lib/lkjip/grafik';
@@ -1662,19 +1662,6 @@ function GrafikRender({ type, data, series, orientation, stacked, showDataLabels
 // recharts butuh DOM → render client-only (cegah SSR; section pertama auto-terpilih saat load).
 const GrafikRenderClient = dynamic(() => Promise.resolve({ default: GrafikRender }), { ssr: false });
 
-/** Nilai grafik ditulis seperti nominal di dokumen: titik ribuan. `toLocaleString` = tampilan id-ID. */
-const tulisNilaiGrafik = (n: number) =>
-  Number.isFinite(n) ? n.toLocaleString('id-ID', { maximumFractionDigits: 6 }) : '';
-
-/** Ketikan → angka lewat aturan sel tabel ("59.182.235.000" & "7,5" terbaca benar), bukan `parseFloat`. */
-const bacaNilaiGrafik = (t: string): number | null => {
-  const n = angkaKetikanId(t);
-  if (n != null) return n;
-  // Pemisah ribuan berulang dengan koma ("59,900,9000") ditolak aturan id-ID, tetapi orang mengetiknya
-  // sebagai ribuan — dibuang semua, bukan dibaca sebagai koma desimal.
-  return /^\d[\d.,\s]*$/.test(t.trim()) ? Number(t.replace(/[.,\s]/g, '')) : null;
-};
-
 /**
  * Isian nilai satu baris data grafik manual. `type="number"` dulu menolak ketikan bergaya Indonesia:
  * "59.182.235.000" tetap dianggap desimal (59182235), dan koma yang tak terbaca browser menghapus isinya.
@@ -1699,7 +1686,10 @@ function IsianNilaiGrafik({ nilai, onUbah, label }: { nilai: number; onUbah: (n:
         if (n != null) onUbah(n);
         else if (t.trim() === '') onUbah(0);
       }}
-      onBlur={() => { fokus.current = false; setTeks(tulisNilaiGrafik(nilai)); }}
+      onBlur={e => {
+        fokus.current = false;
+        setTeks(tulisNilaiGrafik(bacaNilaiGrafik(e.currentTarget.value) ?? nilai));
+      }}
     />
   );
 }

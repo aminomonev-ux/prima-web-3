@@ -6,8 +6,8 @@ import PizZip from 'pizzip'
 import { bacaDocxLkjip } from '../lib/lkjip/impor-word'
 import { GrafikPayloadSchema, parseBlockPayload } from '../lib/lkjip/schemas'
 import {
-  TEMPLAT_GRAFIK, bangunDataTabel, formatAngkaGrafik, idSeriBaru, nilaiSeri,
-  normalisasiSeries, parseTempelGrafik, warnaSeri,
+  TEMPLAT_GRAFIK, bacaNilaiGrafik, bangunDataTabel, formatAngkaGrafik, idSeriBaru, nilaiSeri,
+  normalisasiSeries, parseTempelGrafik, tulisNilaiGrafik, warnaSeri,
 } from '../lib/lkjip/grafik'
 import { sidikGrafik } from '../lib/lkjip/tautan'
 
@@ -105,6 +105,17 @@ ok('B12 sidik satu seri tetap sama dengan sidik lama',
 ok('B13 sidik multi-seri berubah bila seri kedua berubah',
   sidikGrafik([{ label: 'A', value: 1, values: { a: 1, b: 2 } }]) !== sidikGrafik([{ label: 'A', value: 1, values: { a: 1, b: 3 } }]))
 ok('B14 templat tersedia', Object.keys(TEMPLAT_GRAFIK).length >= 2 && TEMPLAT_GRAFIK['anggaran-realisasi'].series.length === 2)
+ok('B15 ketikan nilai: titik ribuan tetap ribuan walau dilanjutkan tanpa titik baru',
+  bacaNilaiGrafik('68.292') === 68292
+  && bacaNilaiGrafik('68.292764') === 68292764
+  && bacaNilaiGrafik('68.292.764') === 68292764
+  && tulisNilaiGrafik(bacaNilaiGrafik('68.292764') ?? 0) === '68.292.764')
+ok('B16 ketikan nilai: koma desimal & awalan Rp',
+  bacaNilaiGrafik('68,5') === 68.5 && bacaNilaiGrafik('68.292,5') === 68292.5
+  && bacaNilaiGrafik('Rp 1.250.000') === 1250000 && bacaNilaiGrafik('-7,5') === -7.5)
+ok('B17 ketikan nilai: samaran huruf ditolak, kosong bukan angka',
+  bacaNilaiGrafik('abc') === null && bacaNilaiGrafik('') === null && bacaNilaiGrafik('1,2,3') === 123
+  && tulisNilaiGrafik(68292) === '68.292' && tulisNilaiGrafik(Number.NaN) === '')
 
 console.log('\nC. Impor Word multi-seri')
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="wp" xmlns:a="a" xmlns:c="c"'
