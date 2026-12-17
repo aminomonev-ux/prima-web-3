@@ -11,7 +11,7 @@ import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import { DAFTAR_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
 import { GagalTarik } from '@/lib/lkjip/sumber/umum';
 import { tahunRenaksiSah, PESAN_TAHUN_RENAKSI } from '@/lib/lkjip/sumber/renaksi-cetak';
-import type { FormatKolom } from '@/lib/lkjip/tautan';
+import { potongRingkas, type FormatKolom } from '@/lib/lkjip/tautan';
 import { teksAngka, formatBawaanAngka, type ResepAngka } from '@/lib/lkjip/angka';
 import SetelanSumber, { type HasilSetelan } from './SetelanSumber';
 import { TAUT_CSS } from './taut-css';
@@ -114,7 +114,7 @@ export default function AngkaModal({ tahunDokumen, awal, onSisipkan, onTutup }: 
       ...(desimal !== undefined ? { desimal } : {}),
       labelBaris: (barisTerpilih.label || '(tanpa uraian)').slice(0, 500),
       labelKolom: kolomSumber.label.slice(0, 255),
-      ringkas: hasil.ringkas.slice(0, 500),
+      ringkas: potongRingkas(hasil.ringkas),
       ditarikPada: waktuSekarangWIB().slice(0, 16),
     });
   }

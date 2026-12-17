@@ -3,7 +3,7 @@
 // bloknya, supaya editor yang sedang terbuka tidak menimpa hasilnya dengan isi lamanya.
 // MURNI (penarikan disuntikkan pemanggil): aman klien & bisa diuji tanpa jaringan.
 
-import { nilaiPerbarui, kalimatPerbarui, kalimatBarisTanganPindah, type HasilTarik, type PayloadTabel, type Tautan } from './tautan';
+import { nilaiPerbarui, kalimatPerbarui, kalimatBarisTanganPindah, potongRingkas, type HasilTarik, type PayloadTabel, type Tautan } from './tautan';
 import { angkaDiHtml, bandingAngka, kalimatAngka, kunciTarikan, resepTerpakai, terapkanPerubahanAngka, type ResepAngka } from './angka';
 import { normalizeRows, daftarSelGalat } from './tabel';
 import { rujukanDiHtml } from './numbering';
@@ -184,7 +184,7 @@ export function ubahNarasiTertaut(
   const resep = resepTerpakai(html, n.angka);
   const angka = Object.fromEntries(Object.entries(resep).map(([id, r]) => {
     const h = hasilPer.get(kunciTarikan(r));
-    return [id, h && !hilang.has(id) ? { ...r, ringkas: h.ringkas.slice(0, 500), ditarikPada: waktu } : r];
+    return [id, h && !hilang.has(id) ? { ...r, ringkas: potongRingkas(h.ringkas), ditarikPada: waktu } : r];
   }));
   return { html, angka, berubah: berubah.length, hilang: hilang.size };
 }

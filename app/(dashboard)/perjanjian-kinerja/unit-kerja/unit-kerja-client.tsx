@@ -464,7 +464,7 @@ export default function UnitKerjaClient({ bolehUbah }: { bolehUbah: boolean }) {
                   if (!(await confirmDialog({
                     title: 'Kosongkan Mapping BLUD PJ',
                     message: `Hapus ${modalLabels.size} label PJ dari unit "${unitPk}"? Auto-fill nominal BLUD untuk unit ini akan berhenti. Perubahan tersimpan setelah klik Simpan.`,
-                    variant: 'danger',
+                    variant: 'danger', confirmLabel: 'Kosongkan semua',
                   }))) return
                   setMapping(prev => ({ ...prev, [unitPk]: new Set() }))
                   setMappingDirty(true)

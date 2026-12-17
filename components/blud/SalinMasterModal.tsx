@@ -208,7 +208,7 @@ export default function SalinMasterModal({
       const setuju = await confirmDialog({
         title: 'Ganti seluruh isi Kode Besar?',
         message: `${adaKb.length} baris Kode Besar yang ada sekarang akan dihapus, diganti ${kbTerpilih.length} baris dari DPA di layar. Sekali disimpan, yang lama tidak bisa dikembalikan.`,
-        variant: 'danger',
+        variant: 'danger', confirmLabel: 'Ganti isi',
       })
       if (!setuju) return
     }

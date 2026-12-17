@@ -19,7 +19,7 @@ import { RowMenu, type RowMenuItem } from '@/components/tabel/RowMenu';
 import { fetchJson } from '@/lib/shared/api';
 import { waktuSekarangWIB } from '@/lib/shared/waktu-wib';
 import { angkaDiHtml, bandingAngka, idAngkaBaru, kalimatAngka, kunciTarikan, resepTerpakai, type ResepAngka } from '@/lib/lkjip/angka';
-import type { HasilTarik } from '@/lib/lkjip/tautan';
+import { potongRingkas, type HasilTarik } from '@/lib/lkjip/tautan';
 import { mulaiDaftarBlok, type LanjutanBlok } from '@/lib/lkjip/lanjut-daftar';
 import { adalahBullet, cssGayaDaftar, gayaBawaan, type KodeBullet, type KodeGaya, type KodeNomor, type KodeSusunan, SUSUNAN } from '@/lib/lkjip/gaya-daftar';
 import { STABILO, UKURAN_PT, ptDariCss, type KodeStabilo, type ModeHuruf } from '@/lib/lkjip/format-teks';
@@ -425,7 +425,7 @@ export default function TiptapNarasi({ initialHtml, initialAngka, tahunDokumen, 
       const hilang = new Set(banding.filter(b => b.status === 'hilang').map(b => b.id));
       const angkaBaru = Object.fromEntries(Object.entries(resep).map(([id, r]) => {
         const h = hasilPer.get(kunciTarikan(r));
-        return [id, h && !hilang.has(id) ? { ...r, ringkas: h.ringkas.slice(0, 500), ditarikPada: kini } : r];
+        return [id, h && !hilang.has(id) ? { ...r, ringkas: potongRingkas(h.ringkas), ditarikPada: kini } : r];
       }));
       setAngka(angkaBaru);
       const tersimpan = await simpan(angkaBaru);

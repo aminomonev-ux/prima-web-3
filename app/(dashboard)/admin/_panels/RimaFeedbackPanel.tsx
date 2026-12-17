@@ -122,7 +122,7 @@ export function RimaFeedbackPanel() {
     if (!(await confirmDialog({
       title: 'Abaikan pertanyaan ini?',
       message: `"${r.question}" tidak akan dipakai sebagai bahan latihan RIMA.`,
-      variant: 'danger',
+      variant: 'warning', confirmLabel: 'Abaikan',
     }))) return;
     void patchLabel(r.question, 'ABAIKAN');
   }, [patchLabel]);

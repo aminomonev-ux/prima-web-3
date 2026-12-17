@@ -18,7 +18,7 @@ import { templatDariSalinan, centangAwalSalinan, LEWAT_BATAS_KOLOM, type Salinan
 import { BATAS_KOLOM_TABEL } from '@/lib/lkjip/tabel';
 import {
   bangunBadan, pasangBadan, periksaRumusKolom, petakanRumusKolom, formatBawaan, jumlahBarisKepala, pesanLewatBatas, jumlahIsianTangan, judulIkutSetelan, kunciSumberIsi, BATAS_KOLOM, petakanTimpaan,
-  pasanganCocokBawaan, kunciCocokHilang, cocokSetelahGantiSumber,
+  pasanganCocokBawaan, kunciCocokHilang, cocokSetelahGantiSumber, potongRingkas,
   type IsiKolom, type KolomTaut, type KolomSumber, type PayloadTabel, type Tautan, type FormatKolom, type SumberKedua, type Timpaan, type GayaBarisTaut,
 } from '@/lib/lkjip/tautan';
 import {
@@ -497,7 +497,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     }))) return;
     const tautan: Tautan = {
       sumber: sumberId, setelan, ...(kedua ? { sumberKedua: kedua } : {}), kolom: resep.kolom, kunciBaris: badan.kunciBaris,
-      sembunyi, tebalInduk, ...(kedua ? { tampilkanAngkaTujuan } : {}), ditarikPada: waktuSekarangWIB().slice(0, 16), ringkas: hasil.ringkas, catatan: hasil.catatan,
+      sembunyi, tebalInduk, ...(kedua ? { tampilkanAngkaTujuan } : {}), ditarikPada: waktuSekarangWIB().slice(0, 16), ringkas: potongRingkas(hasil.ringkas), catatan: hasil.catatan,
       ...(barisTangan.length ? { barisTangan } : {}),
       ...(timpaan && Object.keys(timpaan).length ? { timpaan } : {}),
       ...(gayaBaris && Object.keys(gayaBaris).length ? { gayaBaris } : {}),
