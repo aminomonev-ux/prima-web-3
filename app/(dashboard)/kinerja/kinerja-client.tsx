@@ -122,7 +122,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
   // O2: masterInput, masterEditId, 3 ref state dipindah ke _tabs/MasterTab.
   // O2: rekForm + rekEditIdx state dipindah ke _tabs/RekeningTab.
   const [masterOpts, setMasterOpts] = useState<MasterOpts>({
-    program: [], programRows: [], kegiatan: [], kegiatanRows: [], subkegiatan: [], subkegiatanRows: [], sumber_anggaran: [], uraian_ssk: [], sskRows: [],
+    program: [], programRows: [], kegiatan: [], kegiatanRows: [], subkegiatan: [], subkegiatanRows: [], sumber_anggaran: [], uraian_ssk: [], sskRows: [], kelompokBelanja: [],
   });
   const [, setMasterOptsLoaded] = useState(false); // masterOptsLoaded not used in render
 
@@ -315,13 +315,14 @@ export default function KinerjaClient({ userId, role, username, themePreference,
     // saja, jangan blok semua dropdown (UX: better partial daripada blank options).
     const pickRows = <T,>(d: Awaited<ReturnType<typeof fetchJson>>): T[] =>
       d.ok ? (d as { rows?: T[] }).rows ?? [] : [];
-    const [prog, keg, sub, sumberAng, sskData, indikatorRenaksi] = await Promise.all([
+    const [prog, keg, sub, sumberAng, sskData, indikatorRenaksi, kelompok] = await Promise.all([
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=program`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=kegiatan`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=subkegiatan`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=sumber_anggaran`),
       fetchJson<unknown>(`/api/kinerja/master?tahun=${tahun}&tipe=uraian_ssk`),
       fetchJson<unknown>(`/api/kinerja/master/indikator-renaksi?tahun=${tahun}&semua=1`),
+      fetchJson<unknown>('/api/kinerja/kelompok-belanja'),
     ]);
     const progRows = pickRows<MasterRow>(prog);
     const kegRows  = pickRows<MasterRow>(keg);
@@ -329,6 +330,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
     const sumberAngRows = pickRows<MasterRow>(sumberAng);
     const sskDataRows = pickRows<MasterRow>(sskData);
     const indikatorRows = pickRows<import('@/lib/kinerja/indikator-renaksi').IndikatorRenaksi>(indikatorRenaksi);
+    const kelompokRows = pickRows<import('@/lib/kinerja/kelompok-belanja').KelompokBelanjaRingkas>(kelompok);
     setMasterOpts({
       program:          progRows.map(r => r.nama),
       programRows:      progRows,
@@ -340,6 +342,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
       uraian_ssk:       sskDataRows.map(r => r.nama),
       sskRows:          sskDataRows,
       indikatorRenaksi: indikatorRows,
+      kelompokBelanja:  kelompokRows,
     });
     setMasterOptsLoaded(true);
   }, [tahun]);
@@ -505,7 +508,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
   /* eslint-disable react-hooks/set-state-in-effect */
   // O2: useEffect untuk fetchKpi() dipindah ke DashboardTab (panel-lokal).
   // O2: useEffect fetchMaster dipindah ke _tabs/MasterTab (panel-lokal).
-  useEffect(() => { if (activeTab === 'rekening') fetchRekening(activeSumber); }, [activeTab, activeSumber, tahun, fetchRekening]);
+  useEffect(() => { if (activeTab === 'rekening') { fetchRekening(activeSumber); fetchSsk(activeSumber); } }, [activeTab, activeSumber, tahun, fetchRekening, fetchSsk]);
   // Refactor Versi: auto-set versi latest saat sumber/tahun berubah.
   // Versi acuan dipakai bersama tab RKO (sumber `activeSumber`) dan tab Realisasi/Cetak
   // (sumber `realisasiSumber`) — keduanya BISA berbeda. Dulu yang dipakai selalu
@@ -527,7 +530,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
   // O2: useEffect fetch laporan dipindah ke _tabs/LaporanTab.
   useEffect(() => { setMasterOptsLoaded(false); }, [tahun]);
   // Re-fetch setiap buka rekening agar sinkron dengan master terbaru
-  useEffect(() => { if (activeTab === 'rekening' || activeTab === 'master' || activeTab === 'cetak' || activeTab === 'laporan') fetchMasterOpts(); }, [activeTab, fetchMasterOpts]);
+  useEffect(() => { if (activeTab === 'rekening' || activeTab === 'master' || activeTab === 'ssk' || activeTab === 'cetak' || activeTab === 'laporan') fetchMasterOpts(); }, [activeTab, fetchMasterOpts]);
   // Re-fetch juga saat kembali ke rekening dari master (user mungkin baru tambah data)
   useEffect(() => { if (activeTab !== 'master') return; setMasterOptsLoaded(false); }, [activeTab]);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -852,6 +855,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
                   activeSumber={activeSumber}
                   setActiveSumber={setActiveSumber}
                   masterOpts={masterOpts}
+                  sskRows={sskRows}
                   tahun={tahun}
                   canEdit={ubah('rekening')}
                   loadingData={loadingData}
@@ -870,6 +874,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
                   activeSumber={activeSumber}
                   setActiveSumber={gantiSumberRko}
                   rekeningRows={rekeningRows}
+                  kelompokBelanja={masterOpts.kelompokBelanja ?? []}
                   tahun={tahun}
                   canEdit={ubah('rko')}
                   loadingData={loadingData}

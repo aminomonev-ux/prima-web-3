@@ -24,6 +24,7 @@ export interface BarisSskBentrok {
   canonical_id?: string | null
   uraian_ssk?:   string | null
   uraian?:       string | null
+  kelompok_belanja_id?: number | null
   pagu?:         number | string | null
   months?:       Record<string, unknown> | null
   is_nullified?: boolean | null
@@ -31,24 +32,27 @@ export interface BarisSskBentrok {
 
 export const KUNCI_BULAN_SSK = ['jan','feb','mar','apr','mei','jun','jul','agu','sep','okt','nov','des'] as const
 export type BulanSsk = typeof KUNCI_BULAN_SSK[number]
-export type KolomSsk = 'pagu' | BulanSsk | 'is_nullified'
-export const KOLOM_SSK: readonly KolomSsk[] = ['pagu', ...KUNCI_BULAN_SSK, 'is_nullified']
+export type KolomSsk = 'pagu' | BulanSsk | 'is_nullified' | 'kelompok_belanja_id'
+export const KOLOM_SSK: readonly KolomSsk[] = ['pagu', ...KUNCI_BULAN_SSK, 'is_nullified', 'kelompok_belanja_id']
 
-/** Nilai pembanding satu kolom: rupiah dalam sen, bendera 0/1. */
+/** Nilai pembanding satu kolom: rupiah dalam sen, bendera 0/1, id kelompok apa adanya. */
 function nilai(r: BarisSskBentrok, kol: KolomSsk): number {
   if (kol === 'pagu') return sen(r.pagu)
   if (kol === 'is_nullified') return r.is_nullified ? 1 : 0
+  if (kol === 'kelompok_belanja_id') return Number(r.kelompok_belanja_id ?? 0)
   return sen(r.months?.[kol])
 }
 
 /** Nilai mentah untuk ditulis balik / disebut di dialog (rupiah, atau 0/1 untuk bendera). */
 function mentah(r: BarisSskBentrok, kol: KolomSsk): number {
-  return kol === 'is_nullified' ? nilai(r, kol) : nilai(r, kol) / 100
+  if (kol === 'is_nullified' || kol === 'kelompok_belanja_id') return nilai(r, kol)
+  return nilai(r, kol) / 100
 }
 
 function pasang(target: BarisSskBentrok, kol: KolomSsk, v: number): void {
   if (kol === 'pagu') target.pagu = v
   else if (kol === 'is_nullified') target.is_nullified = v === 1
+  else if (kol === 'kelompok_belanja_id') target.kelompok_belanja_id = v === 0 ? null : v
   else target.months = { ...(target.months ?? {}), [kol]: v }
 }
 
@@ -213,13 +217,24 @@ export function terapkanPilihanBentrokSsk<T extends BarisSskBentrok>(
 }
 
 const NAMA_KOLOM: Record<KolomSsk, string> = {
-  pagu: 'pagu', is_nullified: 'nol-kan',
+  pagu: 'pagu', is_nullified: 'nol-kan', kelompok_belanja_id: 'kelompok belanja',
   jan: 'target Jan', feb: 'target Feb', mar: 'target Mar', apr: 'target Apr', mei: 'target Mei', jun: 'target Jun',
   jul: 'target Jul', agu: 'target Agu', sep: 'target Sep', okt: 'target Okt', nov: 'target Nov', des: 'target Des',
 }
 
 /** "• Belanja ATK — target Feb: Anda 10.000.000 · tersimpan 12.000.000" — isi dialog. */
-export function kalimatSelBentrokSsk(b: SelBentrokSsk, rupiah: (n: number) => string): string {
-  const tulis = (v: number) => (b.kolom === 'is_nullified' ? (v ? 'ya' : 'tidak') : rupiah(v))
+export function kalimatSelBentrokSsk(
+  b: SelBentrokSsk,
+  rupiah: (n: number) => string,
+  namaKelompok?: (id: number) => string,
+): string {
+  const tulis = (v: number) => {
+    if (b.kolom === 'is_nullified') return v ? 'ya' : 'tidak'
+    if (b.kolom === 'kelompok_belanja_id') {
+      if (!v) return 'Belum dikelompokkan'
+      return namaKelompok ? namaKelompok(v) : `#${v}`
+    }
+    return rupiah(v)
+  }
   return `• ${b.label} — ${NAMA_KOLOM[b.kolom]}: Anda ${tulis(b.milikSaya)} · tersimpan ${tulis(b.tersimpan)}`
 }

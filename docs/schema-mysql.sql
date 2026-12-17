@@ -396,6 +396,17 @@ CREATE TABLE IF NOT EXISTS kinerja_rekening (
 
 CREATE INDEX idx_kr_tahun_sumber ON kinerja_rekening (tahun, sumber);
 
+-- ─── KINERJA KELOMPOK BELANJA (master global semua tahun) ────────────────────
+CREATE TABLE IF NOT EXISTS kinerja_kelompok_belanja (
+  id         INT          NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  jenis      ENUM('PEGAWAI','BARANG_JASA','MODAL') NOT NULL,
+  nama       VARCHAR(255) NOT NULL,
+  urut       INT          NOT NULL DEFAULT 0,
+  created_at DATETIME     NOT NULL DEFAULT NOW(),
+  updated_at DATETIME     NOT NULL DEFAULT NOW() ON UPDATE NOW(),
+  UNIQUE KEY uq_kkb_jenis_nama (jenis, nama)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ─── KINERJA SSK (RKO — Target Fisik per Bulan) ──────────────────────────────
 CREATE TABLE IF NOT EXISTS kinerja_ssk (
   id          INT           NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -414,6 +425,7 @@ CREATE TABLE IF NOT EXISTS kinerja_ssk (
   program     VARCHAR(255)  DEFAULT NULL COMMENT 'Diisi otomatis dari Inject Rekening',
   kegiatan    VARCHAR(255)  DEFAULT NULL,
   subkegiatan VARCHAR(255)  DEFAULT NULL,
+  kelompok_belanja_id INT   NULL DEFAULT NULL COMMENT 'Soft-FK ke kinerja_kelompok_belanja.id — sub-jenis belanja baris SSK',
   pagu        DECIMAL(18,2) NOT NULL DEFAULT 0,
   months      JSON          DEFAULT NULL,
   months_pct  JSON          DEFAULT NULL,
@@ -430,12 +442,14 @@ CREATE TABLE IF NOT EXISTS kinerja_ssk (
   -- (migration-kinerja-uq-versi.sql memasangnya di yang sudah terlanjur).
   UNIQUE KEY uq_ks_canonical_versi (tahun, sumber, canonical_id, versi_tipe, versi_seq),
   FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL,
-  FOREIGN KEY (parent_versi_id) REFERENCES kinerja_ssk(id) ON DELETE SET NULL
+  FOREIGN KEY (parent_versi_id) REFERENCES kinerja_ssk(id) ON DELETE SET NULL,
+  FOREIGN KEY (kelompok_belanja_id) REFERENCES kinerja_kelompok_belanja(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX idx_ks_tahun_sumber ON kinerja_ssk (tahun, sumber);
 CREATE INDEX idx_ks_versi        ON kinerja_ssk (tahun, sumber, versi_tipe, versi_seq);
 CREATE INDEX idx_ks_canonical    ON kinerja_ssk (canonical_id);
+CREATE INDEX idx_ks_kelompok_belanja ON kinerja_ssk (kelompok_belanja_id);
 
 -- ─── KINERJA REALISASI NOMENKLATUR ───────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS kinerja_realisasi_nomen (

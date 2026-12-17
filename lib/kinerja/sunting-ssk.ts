@@ -16,6 +16,7 @@ export interface BarisSskSunting {
   program?:      string | null
   kegiatan?:     string | null
   subkegiatan?:  string | null
+  kelompok_belanja_id?: number | null
   pagu?:         number | string | null
   months?:       Record<string, unknown> | null
   is_nullified?: boolean | null
@@ -26,6 +27,7 @@ function sidik(r: BarisSskSunting): string {
   return JSON.stringify([
     String(r.canonical_id ?? ''), String(r.uraian_ssk ?? ''), String(r.uraian ?? ''),
     String(r.program ?? ''), String(r.kegiatan ?? ''), String(r.subkegiatan ?? ''),
+    r.kelompok_belanja_id ?? null,
     sen(r.pagu), ...KUNCI_BULAN_SSK.map(k => sen(r.months?.[k])), !!r.is_nullified,
   ])
 }

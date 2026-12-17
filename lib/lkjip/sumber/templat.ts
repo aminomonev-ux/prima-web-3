@@ -357,6 +357,58 @@ export const DAFTAR_TEMPLAT: TemplatTabel[] = [
       { judul: 'Target', align: 'center', taut: sumber('target') },
     ],
   },
+  {
+    id: 'tabel-25-kelompok-belanja',
+    label: 'Realisasi Anggaran per Kelompok Belanja (Tabel 25)',
+    keterangan: 'Tabel 25 · Pegawai · Barang dan Jasa · Modal · Belum dikelompokkan · Jumlah (E-Anggaran)',
+    sumber: 'kinerja-kelompok',
+    setelan: { tampilan: 'ringkas', sdBulan: 12, versi: 'berlaku' },
+    kolom: [
+      { judul: 'Kelompok Belanja', align: 'left', taut: sumber('label') },
+      { judul: 'Pagu (Rp)', align: 'right', taut: sumber('pagu') },
+      { judul: 'Realisasi (Rp)', align: 'right', taut: sumber('realKeu') },
+      { judul: '% Realisasi', align: 'right', taut: sumber('pctKeu') },
+    ],
+  },
+  {
+    id: 'tabel-26-belanja-pegawai',
+    label: 'Realisasi Belanja Pegawai per Sub-jenis (Tabel 26)',
+    keterangan: 'Tabel 26 · semua sub-jenis Belanja Pegawai + Belum dikelompokkan + Jumlah (E-Anggaran)',
+    sumber: 'kinerja-kelompok',
+    setelan: { tampilan: 'per-jenis', jenis: 'PEGAWAI', sdBulan: 12, versi: 'berlaku' },
+    kolom: [
+      { judul: 'Sub-jenis Belanja', align: 'left', taut: sumber('label') },
+      { judul: 'Pagu (Rp)', align: 'right', taut: sumber('pagu') },
+      { judul: 'Realisasi (Rp)', align: 'right', taut: sumber('realKeu') },
+      { judul: '% Realisasi', align: 'right', taut: sumber('pctKeu') },
+    ],
+  },
+  {
+    id: 'tabel-27-belanja-barang-jasa',
+    label: 'Realisasi Belanja Barang dan Jasa per Sub-jenis (Tabel 27)',
+    keterangan: 'Tabel 27 · semua sub-jenis Barang dan Jasa + Belum dikelompokkan + Jumlah (E-Anggaran)',
+    sumber: 'kinerja-kelompok',
+    setelan: { tampilan: 'per-jenis', jenis: 'BARANG_JASA', sdBulan: 12, versi: 'berlaku' },
+    kolom: [
+      { judul: 'Sub-jenis Belanja', align: 'left', taut: sumber('label') },
+      { judul: 'Pagu (Rp)', align: 'right', taut: sumber('pagu') },
+      { judul: 'Realisasi (Rp)', align: 'right', taut: sumber('realKeu') },
+      { judul: '% Realisasi', align: 'right', taut: sumber('pctKeu') },
+    ],
+  },
+  {
+    id: 'tabel-28-belanja-modal',
+    label: 'Realisasi Belanja Modal per Sub-jenis (Tabel 28)',
+    keterangan: 'Tabel 28 · semua sub-jenis Belanja Modal + Belum dikelompokkan + Jumlah (E-Anggaran)',
+    sumber: 'kinerja-kelompok',
+    setelan: { tampilan: 'per-jenis', jenis: 'MODAL', sdBulan: 12, versi: 'berlaku' },
+    kolom: [
+      { judul: 'Sub-jenis Belanja', align: 'left', taut: sumber('label') },
+      { judul: 'Pagu (Rp)', align: 'right', taut: sumber('pagu') },
+      { judul: 'Realisasi (Rp)', align: 'right', taut: sumber('realKeu') },
+      { judul: '% Realisasi', align: 'right', taut: sumber('pctKeu') },
+    ],
+  },
 ];
 
 // ── Templat pengguna: server jadi sumber utama, peramban hanya cache cepat ────

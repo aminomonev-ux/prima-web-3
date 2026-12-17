@@ -38,6 +38,7 @@ export interface ItemSskAktif {
   program:      string;
   kegiatan:     string;
   subkegiatan:  string;
+  kelompok_belanja_id?: number | null;
   uraian_ssk:   string;
   uraian:       string;
   pagu:         number;
@@ -66,6 +67,7 @@ export interface ItemRekap {
   program:     string;
   kegiatan:    string;
   subkegiatan: string;
+  kelompok_belanja_id?: number | null;
   uraianSsk:   string;
   pagu:        number;
   targetRp:    number;
@@ -272,6 +274,7 @@ export function kumpulkanItem(rows: RealRow[], itemSsk: ItemSskAktif[], sdBulan:
       program:     s.program     || '-',
       kegiatan:    s.kegiatan    || '-',
       subkegiatan: s.subkegiatan || '-',
+      kelompok_belanja_id: s.kelompok_belanja_id ?? null,
       uraianSsk:   s.uraian_ssk  || '-',
       pagu:        s.pagu || 0,
       targetRp:    targetSampai(s.months, sdBulan),

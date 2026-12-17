@@ -23,6 +23,7 @@ import { sumberTanpaVersi, namaBerkasRekap, imbuhanBerkasVersi, imbuhanBerkasVer
   type VersiSumberRekap, type PilihanVersiRekap, type VersiCetak } from '@/lib/kinerja/versi';
 import { hitungJumlahBulan, bulanBerdata, tandaYatim, catatanYatimBulan } from '@/lib/kinerja/cetak-detail';
 import { adaTargetPerubahan, targetBerlaku, capaianPendapatan } from '@/lib/kinerja/pendapatan-perubahan';
+import { petaKelompokSsk, kelompokUntukRekening, type BarisKelompokSsk, type KelompokBelanjaRingkas } from '@/lib/kinerja/kelompok-belanja';
 
 /** Teks kaki halaman tiap berkas ("PRIMA - E-ANGGARAN"). */
 export const MODUL_KINERJA = 'E-ANGGARAN';
@@ -434,21 +435,36 @@ export async function exportLaporanIndikatorPdf(params: LaporanIndikatorExportPa
 // ─── Rekening ─────────────────────────────────────────────────────────────────
 // Daftar kerja (tanpa tanda tangan). Judul kolom dikenali Import Rekening — jangan diubah.
 
-export function dokRekening(rows: RekeningRow[], sumber: SumberSSK, tahun: string): DokTabel {
+export function dokRekening(
+  rows: RekeningRow[], sumber: SumberSSK, tahun: string,
+  opsi?: { sskRows?: BarisKelompokSsk[]; kelompokBelanja?: KelompokBelanjaRingkas[] },
+): DokTabel {
+  const peta = opsi ? petaKelompokSsk(opsi.sskRows ?? [], opsi.kelompokBelanja ?? []) : null;
+  const kolomDasar: KolomDok[] = [
+    kolom('No', 'nomor'), kolom('Program', 'teks', 40), kolom('Kegiatan', 'teks', 26), kolom('Sub Kegiatan', 'teks', 28),
+    kolom('Uraian SSK', 'teks', 28),
+  ];
+  if (peta) kolomDasar.push(kolom('Jenis Belanja', 'teks', 22), kolom('Sub-jenis Belanja', 'teks', 26));
+  kolomDasar.push(kolom('Rekening Belanja', 'teks', 30), kolom('Sumber Anggaran', 'teks', 18));
   return {
     kop: kop(`DAFTAR REKENING ${sumber}`, periodeTahun(tahun)),
-    kolom: [
-      kolom('No', 'nomor'), kolom('Program', 'teks', 40), kolom('Kegiatan', 'teks', 26), kolom('Sub Kegiatan', 'teks', 28),
-      kolom('Uraian SSK', 'teks', 28), kolom('Rekening Belanja', 'teks', 30), kolom('Sumber Anggaran', 'teks', 18),
-    ],
-    baris: rows.map((r, i) => ({ sel: [i + 1, r.program ?? '', r.kegiatan ?? '', r.subkegiatan ?? '', r.uraian_ssk ?? '', r.uraian, r.sumber_anggaran ?? ''] })),
+    kolom: kolomDasar,
+    baris: rows.map((r, i) => {
+      const sel: (string | number)[] = [i + 1, r.program ?? '', r.kegiatan ?? '', r.subkegiatan ?? '', r.uraian_ssk ?? ''];
+      if (peta) { const k = kelompokUntukRekening(r, peta); sel.push(k.jenis, k.sub); }
+      sel.push(r.uraian, r.sumber_anggaran ?? '');
+      return { sel };
+    }),
     mendatar: true,
   };
 }
 
-export async function exportRekeningExcel(params: { rows: RekeningRow[]; sumber: SumberSSK; tahun: string }) {
-  const { rows, sumber, tahun } = params;
-  await unduhSatuLembar(dokRekening(rows, sumber, tahun), `Rekening ${sumber}`, `Rekening-${sumber}-${tahun}.xlsx`);
+export async function exportRekeningExcel(params: {
+  rows: RekeningRow[]; sumber: SumberSSK; tahun: string;
+  sskRows?: BarisKelompokSsk[]; kelompokBelanja?: KelompokBelanjaRingkas[];
+}) {
+  const { rows, sumber, tahun, sskRows, kelompokBelanja } = params;
+  await unduhSatuLembar(dokRekening(rows, sumber, tahun, { sskRows, kelompokBelanja }), `Rekening ${sumber}`, `Rekening-${sumber}-${tahun}.xlsx`);
 }
 
 // ─── Realisasi ────────────────────────────────────────────────────────────────

@@ -32,7 +32,7 @@ export function bacaSalinanLokal(): SalinanLokal | null {
     return { html: o.html, judul: o.judul, waktu: typeof o.waktu === 'number' ? o.waktu : 0 };
   } catch { return null; }
 }
-const SUMBER_SAH: readonly IdSumber[] = ['kinerja-rekap', 'kinerja-laporan', 'kinerja-detail', 'renaksi-cetak', 'renaksi-rab', 'blud-realisasi', 'pk', 'iki', 'iki-rekap'];
+const SUMBER_SAH: readonly IdSumber[] = ['kinerja-rekap', 'kinerja-kelompok', 'kinerja-laporan', 'kinerja-detail', 'renaksi-cetak', 'renaksi-rab', 'blud-realisasi', 'pk', 'iki', 'iki-rekap'];
 const BATAS_KOLOM_SALINAN = 40;
 
 export interface KelompokSalinan { judul: string; dari: number; sampai: number }

@@ -20,6 +20,7 @@ import DownloadButton from '@/components/ui/DownloadButton';
 import { confirmDialog, pilihDialog } from '@/components/ui/ConfirmDialog';
 import { simpanMasterBaru } from '@/components/kinerja/simpan-master-baru';
 import ImportMasterModal from '@/components/kinerja/ImportMasterModal';
+import KelompokBelanjaPanel from './KelompokBelanjaPanel';
 import OpsiDiLuarMaster from '@/components/kinerja/OpsiDiLuarMaster';
 import LencanaRenaksi from '@/components/renaksi/LencanaRenaksi';
 import { dariRenaksi } from '@/lib/kinerja/asal-renaksi';
@@ -120,6 +121,7 @@ export default function MasterTab({
   const cTabInactiveTxt= isLight ? '#5B21B6' : '#B5D4F4';
   // ─── State lokal panel ───────────────────────────────────────────────────
   const [masterTipe,           setMasterTipe]           = useState<MasterTipe>('program');
+  const [panelKelompok,        setPanelKelompok]        = useState(false);
   const [masterRows,           setMasterRows]           = useState<MasterRow[]>([]);
   const [showImportMaster, setShowImportMaster] = useState(false);
   const [masterInput,          setMasterInput]          = useState('');
@@ -521,14 +523,19 @@ export default function MasterTab({
           const active = masterTipe === t.tipe;
           return (
             <button key={t.tipe}
-              onClick={() => guardPendingLocal(() => { setMasterTipe(t.tipe); setMasterInput(''); setMasterEditId(null); setMasterProgramRef(''); setMasterKegiatanRef(''); setMasterSubkegiatanRef(''); setMasterIndikatorId(''); })}
+              onClick={() => guardPendingLocal(() => { setPanelKelompok(false); setMasterTipe(t.tipe); setMasterInput(''); setMasterEditId(null); setMasterProgramRef(''); setMasterKegiatanRef(''); setMasterSubkegiatanRef(''); setMasterIndikatorId(''); })}
               style={{ padding:'6px 20px', borderRadius:'50px', border:`1.5px solid ${active ? cTabActiveBor : cTabInactiveBor}`, fontSize:'12px', fontWeight:700, cursor:'pointer', letterSpacing:'.05em', background: active ? cTabActiveBg : cTabInactiveBg, color: active ? 'white' : cTabInactiveTxt, transition:'all .18s', boxShadow: active && isLight ? '0 3px 10px rgba(139,92,246,.35)' : undefined }}>
               {t.label.toUpperCase()}
             </button>
           );
         })}
+        <button
+          onClick={() => guardPendingLocal(() => { setPanelKelompok(true); setMasterInput(''); setMasterEditId(null); })}
+          style={{ padding:'6px 20px', borderRadius:'50px', border:`1.5px solid ${panelKelompok ? cTabActiveBor : cTabInactiveBor}`, fontSize:'12px', fontWeight:700, cursor:'pointer', letterSpacing:'.05em', background: panelKelompok ? cTabActiveBg : cTabInactiveBg, color: panelKelompok ? 'white' : cTabInactiveTxt, transition:'all .18s', boxShadow: panelKelompok && isLight ? '0 3px 10px rgba(139,92,246,.35)' : undefined }}>
+          KELOMPOK BELANJA
+        </button>
         <div style={{ marginLeft:'auto', display:'flex', gap:'8px', alignItems:'center' }}>
-          {canEdit && (
+          {canEdit && !panelKelompok && (
             <>
               <PrimaButton variant="purple" iconLeft={<Download size={14} />} onClick={openInitRenaksi} disabled={initLoading}>
                 Init Renaksi
@@ -561,11 +568,15 @@ export default function MasterTab({
             </>
           )}
           {/* Unduh di luar `canEdit`: mengunduh tidak mengubah apa pun. */}
-          <DownloadButton variant="excel" label="Excel"
-            onClick={() => exportMasterExcel({ opts: masterOpts, tahun })} />
+          {!panelKelompok && <DownloadButton variant="excel" label="Excel"
+            onClick={() => exportMasterExcel({ opts: masterOpts, tahun })} />}
         </div>
       </div>
 
+      {panelKelompok ? (
+        <KelompokBelanjaPanel canEdit={canEdit} isLight={isLight} onChanged={onMasterOptsRefresh} />
+      ) : (
+      <>
       {showImportMaster && (
         <ImportMasterModal
           tahun={tahun}
@@ -912,6 +923,8 @@ export default function MasterTab({
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

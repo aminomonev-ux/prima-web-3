@@ -33,6 +33,8 @@ import { kalimatJalarRekening, type RingkasJalarRekening } from '@/lib/kinerja/r
 import { adaJalaran, jumlahJalaran } from '@/lib/kinerja/master-ubah';
 import { confirmDialog } from '@/components/ui/ConfirmDialog';
 import { uiTheme } from '@/lib/theme';
+import { petaKelompokSsk, kelompokUntukRekening } from '@/lib/kinerja/kelompok-belanja';
+import type { SskRow } from '../_types';
 
 interface Props {
   rekeningRows: RekeningRow[];
@@ -40,6 +42,7 @@ interface Props {
   activeSumber: SumberSSK;
   setActiveSumber: (s: SumberSSK) => void;
   masterOpts: MasterOpts;
+  sskRows?: SskRow[];
   tahun: string;
   canEdit: boolean;
   loadingData: boolean;
@@ -52,7 +55,7 @@ interface Props {
 
 export default function RekeningTab({
   rekeningRows, setRekeningRows, activeSumber, setActiveSumber,
-  masterOpts, tahun, canEdit, loadingData, saving, setSaving,
+  masterOpts, sskRows = [], tahun, canEdit, loadingData, saving, setSaving,
   onMasterOptsRefresh, isLight = false,
 }: Props) {
   // Surface/teks dari lib/theme; aksen ungu/pink Kinerja tetap lokal.
@@ -83,6 +86,10 @@ export default function RekeningTab({
   const [indikatorPilih, setIndikatorPilih] = useState('');
   const [simpanInd, setSimpanInd] = useState(false);
   const daftarIndikator = masterOpts.indikatorRenaksi ?? [];
+  const petaKelompok = useMemo(
+    () => petaKelompokSsk(sskRows, masterOpts.kelompokBelanja ?? []),
+    [sskRows, masterOpts.kelompokBelanja],
+  );
 
   const selStyle: React.CSSProperties = {
     width:'100%', border:`1.5px solid ${cInputBorder}`, borderRadius:'9px',
@@ -217,7 +224,10 @@ export default function RekeningTab({
     } finally { setSaving(false); }
   }
 
-  const doExportRekeningExcel = () => exportRekeningExcel({ rows: rekeningRows, sumber: activeSumber, tahun });
+  const doExportRekeningExcel = () => exportRekeningExcel({
+    rows: rekeningRows, sumber: activeSumber, tahun,
+    sskRows, kelompokBelanja: masterOpts.kelompokBelanja ?? [],
+  });
 
   // Impor berhenti di FORM: tabel terisi, penulisan tetap lewat tombol Simpan.
   // Entri Master yang menyertainya sudah ditulis di dalam modal (tab Master layar
@@ -387,12 +397,12 @@ export default function RekeningTab({
       {/* Tabel */}
       <div style={{ background:cSurface, border:`1px solid ${cBorder}`, borderRadius:'12px', overflowX:'auto', boxShadow:cBoxShadow }}>
         {loadingData ? (
-          <TableSkeleton rows={6} cols={canEdit ? 9 : 8} />
+          <TableSkeleton rows={6} cols={canEdit ? 11 : 10} />
         ) : (
           <table style={{ minWidth:'100%', borderCollapse:'collapse', fontSize:'12px' }}>
             <thead>
               <tr style={{ background:cTableHeadBg }}>
-                {['No','Program','Kegiatan','Sub Kegiatan','Uraian SSK','Indikator Renaksi','Rekening Belanja','Sumber'].map(h => (
+                {['No','Program','Kegiatan','Sub Kegiatan','Uraian SSK','Jenis Belanja','Sub-jenis Belanja','Indikator Renaksi','Rekening Belanja','Sumber'].map(h => (
                   <th key={h} style={{ padding:'10px 12px', borderBottom:`2px solid ${cBorder}`, fontWeight:700, fontSize:'11px', textTransform:'uppercase', letterSpacing:'.05em', color: isLight?'#5B21B6':'#E6F1FB', whiteSpace:'nowrap', textAlign:'left' }}>{h}</th>
                 ))}
                 {canEdit && <th style={{ padding:'10px 12px', borderBottom:`2px solid ${cBorder}`, width:'90px', textAlign:'center', fontWeight:700, fontSize:'11px', color: isLight?'#5B21B6':'#E6F1FB', textTransform:'uppercase', letterSpacing:'.05em' }}>Aksi</th>}
@@ -400,16 +410,19 @@ export default function RekeningTab({
             </thead>
             <tbody>
               {rekeningRows.length === 0 && (
-                <tr><td colSpan={canEdit?9:8} style={{ padding:'36px', textAlign:'center', color:cTextSub, fontSize:'13px' }}>Belum ada rekening.</td></tr>
+                <tr><td colSpan={canEdit?11:10} style={{ padding:'36px', textAlign:'center', color:cTextSub, fontSize:'13px' }}>Belum ada rekening.</td></tr>
               )}
               {rekeningRows.map((r, i) => { const tanda = tandaRantai(r, masterBerasal);
-                const penanda = penandaUntukUraianSsk(masterOpts.sskRows, daftarIndikator, r); return (
+                const penanda = penandaUntukUraianSsk(masterOpts.sskRows, daftarIndikator, r);
+                const kel = kelompokUntukRekening(r, petaKelompok); return (
                 <tr key={i} style={{ background: i%2===0 ? cRowEven : cRowOdd }}>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub, textAlign:'center', fontWeight:600 }}>{i+1}</td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub, maxWidth:'200px' }}>{r.program||'-'}{tanda.program && <LencanaRenaksi tahun={tahun} />}</td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub, maxWidth:'180px' }}>{r.kegiatan||'-'}{tanda.kegiatan && <LencanaRenaksi tahun={tahun} />}</td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub, maxWidth:'180px' }}>{r.subkegiatan||'-'}{tanda.subkegiatan && <LencanaRenaksi tahun={tahun} />}</td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub }}>{r.uraian_ssk||'-'}</td>
+                  <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub, fontSize:'11px' }}>{kel.jenis}</td>
+                  <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color:cTextSub, fontSize:'11px' }}>{kel.sub}</td>
                   <td style={{ padding:'8px 12px', borderBottom:cBorderHair, color: isLight?'#5B21B6':'#C4B5FD', fontSize:'11px', maxWidth:'200px' }}>
                     {penanda.label}
                     {canEdit && penanda.master && (

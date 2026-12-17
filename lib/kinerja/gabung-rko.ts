@@ -192,6 +192,7 @@ export function bandingkanRko(
       program:     rek.program     || '',
       kegiatan:    rek.kegiatan    || '',
       subkegiatan: rek.subkegiatan || '',
+      kelompok_belanja_id: null,
       pagu:        b.pagu,
       months:      b.months,
       ...hitungTurunanRko(b.pagu, b.months),

@@ -114,7 +114,7 @@ export const AWALAN_BARIS_TANGAN = 'tangan:';
 export const kunciBarisTangan = (id: string) => AWALAN_BARIS_TANGAN + id;
 export const adalahBarisTangan = (kunci: string | undefined): boolean => !!kunci && kunci.startsWith(AWALAN_BARIS_TANGAN);
 
-export type SumberTaut = 'kinerja-rekap' | 'renaksi-cetak' | 'kinerja-laporan' | 'blud-realisasi' | 'pk' | 'kinerja-detail' | 'renaksi-rab' | 'iki' | 'iki-rekap';
+export type SumberTaut = 'kinerja-rekap' | 'kinerja-kelompok' | 'renaksi-cetak' | 'kinerja-laporan' | 'blud-realisasi' | 'pk' | 'kinerja-detail' | 'renaksi-rab' | 'iki' | 'iki-rekap';
 
 /**
  * Sumber kedua: tabel boleh memuat kolom dari modul lain (mis. indikator Renaksi + anggaran E-Anggaran).

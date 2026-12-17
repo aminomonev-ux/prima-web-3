@@ -1,0 +1,57 @@
+# Konsep — Kelompok Belanja & LKJIP Tabel 25–28
+
+Status: disetujui 2026-12-17. Migrasi: `docs/migrations/migration-kinerja-kelompok-belanja.sql`.
+
+## Tujuan
+
+Tabel 25–28 LKJIP merangkum realisasi anggaran menurut kelompok belanja. Data kelompok disimpan
+sekali di master global, ditandai per baris SSK, lalu diturunkan ke Rekening dan LKJIP.
+
+## Model data
+
+- `kinerja_kelompok_belanja`: master global semua tahun. Kolom `jenis` (`PEGAWAI`, `BARANG_JASA`,
+  `MODAL`), `nama`, `urut`. Unik `(jenis, nama)`.
+- `kinerja_ssk.kelompok_belanja_id`: soft-FK ke master sub-jenis. Hanya kolom ini yang disimpan di
+  SSK; tingkat 1 (jenis) selalu diturunkan dari master, jadi ganti nama/jenis di master langsung
+  ikut tanpa menulis ulang SSK.
+- Satu baris SSK punya satu penanda sub-jenis. Kosong = **Belum dikelompokkan**.
+- Hapus master ditolak (400) bila masih dipakai baris SSK mana pun (FK `ON DELETE RESTRICT`).
+
+## Layar
+
+- **Master → Kelompok Belanja**: CRUD sub-jenis per jenis (global semua tahun). Hanya
+  `SUPER_ADMIN`/`ADMIN` yang boleh hapus, mengikuti `bolehHapusMaster`. Master sengaja
+  kosong setelah migrasi karena daftar resmi sub-jenis Tabel 26–28 belum tersedia di repo;
+  daftar resmi diisi lewat formulir di panel ini.
+- **SSK**: dua pemilih per baris — Jenis Belanja lalu Sub-jenis yang tersaring. Ringkasan toolbar
+  menampilkan `N baris belum dikelompokkan (Rp …)` dan tombol saring "Hanya belum dikelompokkan".
+  Semua jalur versi (Simpan, Buat Perubahan, Reset, Gabung RKO, Impor RKO, Inject Rekening) membawa
+  penanda; baris baru dari Impor RKO/Inject mulai `null`.
+- **Rekening**: kolom read-only **Jenis Belanja** dan **Sub-jenis Belanja**, dicocokkan lewat kunci
+  `uraian_ssk || uraian` dalam tahun/sumber/versi SSK aktif. Status: cocok, `Belum dikelompokkan`,
+  `—` (tidak ada pasangan SSK), `Campur` (duplikat dengan penanda berbeda).
+- **Excel Rekening**: `dokRekening`/`exportRekeningExcel` menerima `sskRows` + `kelompokBelanja`
+  opsional dan menambahkan dua kolom turunan. Tanpa opsi, bentuk lama tidak berubah.
+
+## Sumber LKJIP `kinerja-kelompok`
+
+Memakai bahan yang sama dengan Cetak → Rekap: `muatBahanRekap`, `kumpulkanItem`, `jumlahkan`.
+
+- `tampilan: 'ringkas'` (Tabel 25): baris Pegawai, Barang dan Jasa, Modal, **Belum dikelompokkan**,
+  **Jumlah**. Jumlah = total Rekap.
+- `tampilan: 'per-jenis'` + `jenis` (Tabel 26–28): semua sub-jenis master jenis itu sesuai `urut`,
+  lalu **Belum dikelompokkan**, lalu **Jumlah**. Sub-jenis tanpa pagu tetap tampil 0. Jumlah hanya
+  menjumlahkan jenis terpilih + belum; jenis lain dikecualikan dan disebut di catatan.
+- Kolom: `label`, `pagu`, `realKeu`, `pctKeu`. Baris Belum selalu tampil walau 0.
+- Empat templat: `tabel-25-kelompok-belanja`, `tabel-26-belanja-pegawai`,
+  `tabel-27-belanja-barang-jasa`, `tabel-28-belanja-modal`.
+
+## Catatan implementasi
+
+Migrasi hanya membuat tabel dan kolom; tidak ada seed nama sub-jenis. Selama master kosong,
+semua baris SSK masih **Belum dikelompokkan** dan baris tersebut tetap tampil di tabel LKJIP.
+
+Pengelompokan massal di tab SSK memasang satu sub-jenis ke semua baris yang cocok dengan kata
+kunci Rekening Belanja atau Uraian SSK; penanda baru tersimpan lewat tombol Simpan Semua.
+
+Regresi: `npx tsx scripts/test-kinerja-kelompok.mts`.

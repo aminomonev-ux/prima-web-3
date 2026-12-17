@@ -28,6 +28,8 @@ import { bulanTertutupSet, versiTerbaruSsk } from '@/lib/kinerja/tutup-bulan-dat
 import { potretRealisasi } from '@/lib/kinerja/foto-realisasi-data';
 import type { ItemSskAktif } from '@/lib/kinerja/rekap';
 import type { LaporanYatim } from '@/lib/kinerja/rekap';
+import type { JenisKelompokBelanja, KelompokBelanjaRingkas } from '@/lib/kinerja/kelompok-belanja';
+export type { JenisKelompokBelanja, KelompokBelanjaRingkas };
 
 export type SumberSSK = 'GAJI' | 'BLUD' | 'HARLEP' | 'PROMKES' | 'SARPRAS' | 'OBAT' | 'PEMELIHARAAN' | 'PEMBANGUNAN';
 export type MasterTipe = 'program' | 'kegiatan' | 'subkegiatan' | 'uraian_ssk' | 'sumber_anggaran';
@@ -76,6 +78,7 @@ export interface SskRow {
   program: string;
   kegiatan: string;
   subkegiatan: string;
+  kelompok_belanja_id?: number | null;
   pagu: number;
   months: SskMonths;
   months_pct: SskMonths;
@@ -336,6 +339,94 @@ export async function initMasterFromRenaksi(
   return result;
 }
 
+// ─── Kelompok Belanja (master global semua tahun) ─────────────────────────────
+
+export class KinerjaKelompokBelanjaTidakAdaError extends Error {
+  constructor() { super('Kelompok belanja tidak ditemukan.'); this.name = 'KinerjaKelompokBelanjaTidakAdaError'; }
+}
+export class KinerjaKelompokBelanjaDuplikatError extends Error {
+  constructor(nama: string) { super(`Sub-jenis "${nama}" sudah ada di jenis belanja ini.`); this.name = 'KinerjaKelompokBelanjaDuplikatError'; }
+}
+export class KinerjaKelompokBelanjaDipakaiError extends Error {
+  constructor(jumlah: number) {
+    super(`Tidak bisa dihapus — masih dipakai ${jumlah} baris SSK (semua versi). Lepas penandanya dulu.`);
+    this.name = 'KinerjaKelompokBelanjaDipakaiError';
+  }
+}
+
+export async function getKelompokBelanjaRows(): Promise<KelompokBelanjaRingkas[]> {
+  const rows = await sql`
+    SELECT id, jenis, nama, urut
+    FROM kinerja_kelompok_belanja
+    ORDER BY FIELD(jenis, 'PEGAWAI', 'BARANG_JASA', 'MODAL'), urut, nama
+  ` as { id: unknown; jenis: unknown; nama: unknown; urut: unknown }[];
+  return rows.map(r => ({
+    id: Number(r.id), jenis: String(r.jenis) as JenisKelompokBelanja,
+    nama: String(r.nama), urut: Number(r.urut ?? 0),
+  }));
+}
+
+export async function createKelompokBelanjaRow(jenis: JenisKelompokBelanja, nama: string): Promise<number> {
+  const [dup] = await sql`
+    SELECT id FROM kinerja_kelompok_belanja WHERE jenis = ${jenis} AND nama = ${nama} LIMIT 1
+  ` as { id: unknown }[];
+  if (dup) throw new KinerjaKelompokBelanjaDuplikatError(nama);
+  const [mx] = await sql`
+    SELECT COALESCE(MAX(urut), 0) + 1 AS next FROM kinerja_kelompok_belanja WHERE jenis = ${jenis}
+  ` as { next: unknown }[];
+  try {
+    const [r] = await sql`
+      INSERT INTO kinerja_kelompok_belanja (jenis, nama, urut)
+      VALUES (${jenis}, ${nama}, ${Number(mx?.next ?? 1)})
+    ` as { insertId: number }[];
+    return r?.insertId ?? 0;
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ER_DUP_ENTRY') throw new KinerjaKelompokBelanjaDuplikatError(nama);
+    throw e;
+  }
+}
+
+export async function updateKelompokBelanjaRow(id: number, nama: string): Promise<{ nama_lama: string; jenis: JenisKelompokBelanja }> {
+  let hasil: { nama_lama: string; jenis: JenisKelompokBelanja } | null = null;
+  await withTransaction(async ({ tx }) => {
+    const [row] = await tx`
+      SELECT nama, jenis FROM kinerja_kelompok_belanja WHERE id = ${id} FOR UPDATE
+    ` as { nama: unknown; jenis: unknown }[];
+    if (!row) throw new KinerjaKelompokBelanjaTidakAdaError();
+    const jenis = String(row.jenis) as JenisKelompokBelanja;
+    const [dup] = await tx`
+      SELECT id FROM kinerja_kelompok_belanja WHERE jenis = ${jenis} AND nama = ${nama} AND id <> ${id} LIMIT 1
+    ` as { id: unknown }[];
+    if (dup) throw new KinerjaKelompokBelanjaDuplikatError(nama);
+    await tx`UPDATE kinerja_kelompok_belanja SET nama = ${nama} WHERE id = ${id}`;
+    hasil = { nama_lama: String(row.nama), jenis };
+  });
+  return hasil!;
+}
+
+export async function deleteKelompokBelanjaRow(id: number): Promise<{ nama: string; jenis: JenisKelompokBelanja }> {
+  let hasil: { nama: string; jenis: JenisKelompokBelanja } | null = null;
+  try {
+    await withTransaction(async ({ tx }) => {
+      const [row] = await tx`
+        SELECT nama, jenis FROM kinerja_kelompok_belanja WHERE id = ${id} FOR UPDATE
+      ` as { nama: unknown; jenis: unknown }[];
+      if (!row) throw new KinerjaKelompokBelanjaTidakAdaError();
+      const [ref] = await tx`
+        SELECT COUNT(*) AS n FROM kinerja_ssk WHERE kelompok_belanja_id = ${id}
+      ` as { n: unknown }[];
+      const n = Number(ref?.n ?? 0);
+      if (n > 0) throw new KinerjaKelompokBelanjaDipakaiError(n);
+      await tx`DELETE FROM kinerja_kelompok_belanja WHERE id = ${id}`;
+      hasil = { nama: String(row.nama), jenis: String(row.jenis) as JenisKelompokBelanja };
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ER_ROW_IS_REFERENCED_2') throw new KinerjaKelompokBelanjaDipakaiError(1);
+    throw e;
+  }
+  return hasil!;
+}
+
 // ─── Rekening ─────────────────────────────────────────────────────────────────
 
 export async function getRekeningRows(tahun: string, sumber: SumberSSK) {
@@ -464,6 +555,7 @@ export async function getSskRows(
   const raw = await sql`
     SELECT id, tahun, sumber, uraian_ssk, uraian,
            COALESCE(program,'') AS program, COALESCE(kegiatan,'') AS kegiatan, COALESCE(subkegiatan,'') AS subkegiatan,
+           kelompok_belanja_id,
            pagu, months, months_pct, total, total_pct, urut,
            canonical_id, versi_tipe, versi_seq, is_nullified, locked_at
     FROM kinerja_ssk
@@ -478,6 +570,7 @@ export async function getSskRows(
 
   return raw.map(r => ({
     ...r,
+    kelompok_belanja_id: r.kelompok_belanja_id == null ? null : Number(r.kelompok_belanja_id),
     pagu:         Number(r.pagu ?? 0),
     total:        Number(r.total ?? 0),
     total_pct:    Number(r.total_pct ?? 0),
@@ -612,6 +705,7 @@ export async function buatVersiPerubahan(
       const sourceRows = await tx`
         SELECT id, canonical_id, uraian_ssk, uraian,
                COALESCE(program,'') AS program, COALESCE(kegiatan,'') AS kegiatan, COALESCE(subkegiatan,'') AS subkegiatan,
+               kelompok_belanja_id,
                pagu, months, months_pct, total, total_pct, urut, is_nullified
         FROM kinerja_ssk
         WHERE tahun = ${tahun} AND sumber = ${sumber}
@@ -654,6 +748,7 @@ export async function buatVersiPerubahan(
         String(r.program ?? ''),
         String(r.kegiatan ?? ''),
         String(r.subkegiatan ?? ''),
+        r.kelompok_belanja_id == null ? null : Number(r.kelompok_belanja_id),
         Number(r.pagu ?? 0),
         typeof r.months === 'string' ? r.months : JSON.stringify(r.months ?? {}),
         typeof r.months_pct === 'string' ? r.months_pct : JSON.stringify(r.months_pct ?? {}),
@@ -667,7 +762,7 @@ export async function buatVersiPerubahan(
         'kinerja_ssk',
         [
           'tahun','sumber','versi_tipe','versi_seq','canonical_id','parent_versi_id','is_nullified',
-          'uraian_ssk','uraian','program','kegiatan','subkegiatan',
+          'uraian_ssk','uraian','program','kegiatan','subkegiatan','kelompok_belanja_id',
           'pagu','months','months_pct','total','total_pct','urut','updated_by',
         ],
         values,
@@ -914,6 +1009,15 @@ export async function saveSskBatch(
     }
     pagarReplace(`SSK ${sumber} ${versiTipe}-${versiSeq}`, Number(ada?.n ?? 0), rows.length, force);
 
+    const kelompokIds = [...new Set(rows.map(r => r.kelompok_belanja_id).filter((v): v is number => typeof v === 'number'))];
+    if (kelompokIds.length > 0) {
+      const adaKelompok = await tx`
+        SELECT id FROM kinerja_kelompok_belanja WHERE id IN (${kelompokIds})
+      ` as { id: unknown }[];
+      const sah = new Set(adaKelompok.map(r => Number(r.id)));
+      if (kelompokIds.some(id => !sah.has(id))) throw new KinerjaKelompokBelanjaTidakAdaError();
+    }
+
     // Peringatan, bukan pagar: koreksi RKO itu sah, tapi capaian & deviasi bulan yang
     // realisasinya sudah ditutup ikut bergeser — orangnya harus tahu sebelum menulis.
     if (!setujuBulanTertutup) {
@@ -962,7 +1066,7 @@ export async function saveSskBatch(
           tahun, sumber,
           versiTipe, versiSeq, canonical, indukPer.get(canonical) ?? null, /* is_nullified */ r.is_nullified ? 1 : 0,
           r.uraian_ssk, r.uraian,
-          r.program ?? '', r.kegiatan ?? '', r.subkegiatan ?? '',
+          r.program ?? '', r.kegiatan ?? '', r.subkegiatan ?? '', r.kelompok_belanja_id ?? null,
           r.pagu, JSON.stringify(r.months), JSON.stringify(r.months_pct),
           r.total, r.total_pct, i + 1, userId,
         ];
@@ -971,7 +1075,7 @@ export async function saveSskBatch(
         'kinerja_ssk',
         ['tahun','sumber',
          'versi_tipe','versi_seq','canonical_id','parent_versi_id','is_nullified',
-         'uraian_ssk','uraian','program','kegiatan','subkegiatan',
+         'uraian_ssk','uraian','program','kegiatan','subkegiatan','kelompok_belanja_id',
          'pagu','months','months_pct','total','total_pct','urut','updated_by'],
         values,
         conn,
@@ -1152,7 +1256,7 @@ export async function itemSskVersi(
   // dan "apakah versi ini habis dinol-kan"). Sebelumnya jawaban kedua butuh
   // kueri COUNT sendiri di route, yang dibayar SETIAP muat tab Realisasi.
   const rows = await sql`
-    SELECT canonical_id, pagu, months, is_nullified,
+    SELECT canonical_id, pagu, months, is_nullified, kelompok_belanja_id,
            COALESCE(program,'') AS program,
            COALESCE(kegiatan,'') AS kegiatan,
            COALESCE(subkegiatan,'') AS subkegiatan,
@@ -1169,6 +1273,7 @@ export async function itemSskVersi(
     program:      String(r.program ?? ''),
     kegiatan:     String(r.kegiatan ?? ''),
     subkegiatan:  String(r.subkegiatan ?? ''),
+    kelompok_belanja_id: r.kelompok_belanja_id == null ? null : Number(r.kelompok_belanja_id),
     uraian_ssk:   String(r.uraian_ssk ?? ''),
     uraian:       String(r.uraian ?? ''),
     pagu:         Number(r.pagu ?? 0),

@@ -13,6 +13,7 @@ import { setelanIkiRekap, tarikIkiRekap, kolomIkiRekap, KOLOM_BAWAAN_IKI_REKAP }
 import { setelanRenaksiRab, tarikRenaksiRab, KOLOM_RENAKSI_RAB, KOLOM_BAWAAN_RENAKSI_RAB } from './renaksi-rab';
 import { setelanBludRealisasi, tarikBludRealisasi, kolomBlud, kolomBawaanBlud } from './blud-realisasi';
 import type { KolomSumber } from '../tautan';
+import { setelanKinerjaKelompok, tarikKinerjaKelompok, kolomKinerjaKelompok, KOLOM_BAWAAN_KINERJA_KELOMPOK } from './kinerja-kelompok';
 
 export type IdSumber = Tautan['sumber'];
 
@@ -30,6 +31,15 @@ export interface SumberTabel {
 }
 
 export const DAFTAR_SUMBER: Record<IdSumber, SumberTabel> = {
+  'kinerja-kelompok': {
+    id: 'kinerja-kelompok',
+    label: 'E-Anggaran · Kelompok Belanja',
+    modul: 'E-Anggaran',
+    setelan: (raw, tahun) => ({ ...setelanKinerjaKelompok(raw, tahun) }),
+    tarik: (s, ambil, tahun) => tarikKinerjaKelompok(setelanKinerjaKelompok(s, tahun), ambil),
+    kolom: s => kolomKinerjaKelompok(setelanKinerjaKelompok(s, 0)),
+    kolomBawaan: () => KOLOM_BAWAAN_KINERJA_KELOMPOK,
+  },
   'kinerja-rekap': {
     id: 'kinerja-rekap',
     label: 'E-Anggaran · Rekap Semua Sumber',
@@ -113,4 +123,4 @@ export const DAFTAR_SUMBER: Record<IdSumber, SumberTabel> = {
   },
 };
 
-export const URUTAN_SUMBER: IdSumber[] = ['kinerja-rekap', 'kinerja-laporan', 'kinerja-detail', 'renaksi-cetak', 'renaksi-rab', 'blud-realisasi', 'pk', 'iki', 'iki-rekap'];
+export const URUTAN_SUMBER: IdSumber[] = ['kinerja-rekap', 'kinerja-kelompok', 'kinerja-laporan', 'kinerja-detail', 'renaksi-cetak', 'renaksi-rab', 'blud-realisasi', 'pk', 'iki', 'iki-rekap'];

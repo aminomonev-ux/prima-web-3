@@ -210,6 +210,15 @@ export const MasterUpdateBodySchema = z.object({
 export const MASTER_HAPUS_ROLES: readonly string[] = ['SUPER_ADMIN', 'ADMIN'];
 export const bolehHapusMaster = (role: string) => MASTER_HAPUS_ROLES.includes(role);
 
+export const KelompokBelanjaJenisSchema = z.enum(['PEGAWAI', 'BARANG_JASA', 'MODAL']);
+export const KelompokBelanjaCreateBodySchema = z.object({
+  jenis: KelompokBelanjaJenisSchema,
+  nama:  z.string().trim().min(1, 'Nama wajib diisi').max(255),
+});
+export const KelompokBelanjaUpdateBodySchema = z.object({
+  nama:  z.string().trim().min(1, 'Nama wajib diisi').max(255),
+});
+
 /** POST /api/kinerja/master/rapikan & /lengkapi — `dry` = pratinjau untuk dialog. */
 export const MasterTahunAksiBodySchema = z.object({
   tahun: TahunSchema,
@@ -247,6 +256,7 @@ const SskRowSchema = z.object({
   program:      z.string(),
   kegiatan:     z.string(),
   subkegiatan:  z.string(),
+  kelompok_belanja_id: z.number().int().positive().nullable().optional(),
   pagu:         z.number(),
   months:       MonthsSchema,
   months_pct:   MonthsSchema,

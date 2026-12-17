@@ -9,6 +9,7 @@ import { promptDialog } from '@/components/ui/ConfirmDialog';
 import { fetchJson } from '@/lib/shared/api';
 import { DAFTAR_SUMBER, URUTAN_SUMBER, type IdSumber } from '@/lib/lkjip/sumber';
 import { LABEL_KEDALAMAN, TINGKAT_INDIKATOR, LABEL_TINGKAT_INDIKATOR } from '@/lib/lkjip/sumber/kinerja-rekap';
+import { JENIS_KELOMPOK_BELANJA, LABEL_JENIS_KELOMPOK_BELANJA } from '@/lib/kinerja/kelompok-belanja';
 import {
   LABEL_LEVEL, LABEL_MODE_RENAKSI, TAHUN_RENAKSI_MIN, TAHUN_RENAKSI_MAKS, type PilihanFokus,
 } from '@/lib/lkjip/sumber/renaksi-cetak';
@@ -160,7 +161,33 @@ export default function SetelanSumber({ sumberId, setelan, hasil, onSumber, onUb
         <input type="number" min={renaksi ? TAHUN_RENAKSI_MIN : 2000} max={renaksi ? TAHUN_RENAKSI_MAKS : 2100}
           value={tahunSetelan} onChange={e => onUbah('tahun', Number(e.target.value))} />
       </label>
-      {sumberId === 'kinerja-rekap' ? (
+      {sumberId === 'kinerja-kelompok' ? (
+        <>
+          {bulan}
+          <label>Versi SSK
+            <select value={String(setelan.versi)} onChange={e => onUbah('versi', e.target.value)}>
+              <option value="berlaku">Versi Berlaku</option>
+              <option value="murni">Versi Murni (sebelum perubahan)</option>
+            </select>
+          </label>
+          <label>Tampilan
+            <select value={String(setelan.tampilan ?? 'ringkas')} onChange={e => onUbah('tampilan', e.target.value)}>
+              <option value="ringkas">Ringkas — 3 jenis + Belum dikelompokkan (Tabel 25)</option>
+              <option value="per-jenis">Per sub-jenis — satu jenis belanja (Tabel 26–28)</option>
+            </select>
+          </label>
+          {(setelan.tampilan ?? 'ringkas') === 'per-jenis' && (
+            <label>Jenis Belanja
+              <select value={String(setelan.jenis ?? 'PEGAWAI')} onChange={e => onUbah('jenis', e.target.value)}>
+                {JENIS_KELOMPOK_BELANJA.map(j => <option key={j} value={j}>{LABEL_JENIS_KELOMPOK_BELANJA[j]}</option>)}
+              </select>
+            </label>
+          )}
+          <p className="lk-hint">
+            Baris Belum dikelompokkan selalu tampil. Pada tampilan per sub-jenis, semua sub-jenis master untuk jenis terpilih ikut tampil walau pagunya nol.
+          </p>
+        </>
+      ) : sumberId === 'kinerja-rekap' ? (
         <>
           {bulan}
           <label>Versi SSK

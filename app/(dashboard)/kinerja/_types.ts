@@ -48,6 +48,7 @@ export interface SskRow {
   program: string;
   kegiatan: string;
   subkegiatan: string;
+  kelompok_belanja_id?: number | null;
   pagu: number;
   months: SskMonths;
   months_pct: SskMonths;
@@ -144,6 +145,8 @@ export interface MasterOpts {
   sskRows: MasterRow[];
   /** Indikator Renaksi tahun terpilih (program/kegiatan/sub-kegiatan) untuk pilihan penanda. */
   indikatorRenaksi?: import('@/lib/kinerja/indikator-renaksi').IndikatorRenaksi[];
+  /** Master kelompok belanja global (semua tahun) — pilihan penanda sub-jenis SSK. */
+  kelompokBelanja?: import('@/lib/kinerja/kelompok-belanja').KelompokBelanjaRingkas[];
 }
 
 // ─── Form & KPI shapes ──────────────────────────────────────────────────────
