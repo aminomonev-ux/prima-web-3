@@ -9,7 +9,7 @@ import {
   type HasilBasiBlok, type DokumenBasi, type BarisBasi,
 } from './kesegaran';
 import { DAFTAR_SUMBER } from './sumber';
-import type { AmbilJson } from './sumber/umum';
+import { hasilAmbil, type AmbilJson } from './sumber/umum';
 
 export interface HasilBasi {
   baris: BarisBasi[];
@@ -24,15 +24,13 @@ function ratakan(node: SectionNode[]): SectionNode[] {
   return out;
 }
 
-function ambilInternal(origin: string, cookie: string): AmbilJson {
+export function ambilInternal(origin: string, cookie: string): AmbilJson {
   return async (url: string) => {
     try {
       const res = await fetch(new URL(url, origin), { headers: cookie ? { cookie } : undefined, cache: 'no-store' });
       let data: unknown;
       try { data = await res.json(); } catch { data = undefined; }
-      if (res.ok) return { ok: true, status: res.status, data };
-      const pesan = data && typeof data === 'object' && 'message' in data ? String((data as { message?: unknown }).message ?? '') : '';
-      return { ok: false, status: res.status, message: pesan };
+      return hasilAmbil(res.status, res.ok, data);
     } catch (e) {
       return { ok: false, status: 500, message: e instanceof Error ? e.message : 'Gagal terhubung' };
     }

@@ -1,8 +1,20 @@
 // lib/lkjip/sumber/umum.ts — bagian bersama para penghubung sumber tabel tertaut LKJIP.
 
-import type { ApiResult } from '@/lib/shared/api';
+import { pesanDari, type ApiResult } from '@/lib/shared/api';
 
 export type AmbilJson = (url: string) => Promise<ApiResult<unknown>>;
+
+/** Bentuk balasan route internal sama dengan `fetchJson`: body utuh di akar, bukan dibungkus `data`. */
+export function hasilAmbil(status: number, ok: boolean, data: unknown): ApiResult<unknown> {
+  const body = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : null;
+  if (ok) {
+    if (!body) return { ok: false, status, message: 'Response server bukan JSON valid.' };
+    return { ...body, ok: body.ok !== false } as ApiResult<unknown>;
+  }
+  const message = (body && pesanDari(body))
+    || (status >= 500 ? `Server bermasalah (${status}). Coba lagi beberapa saat.` : `Permintaan ditolak (${status}).`);
+  return { ...(body ?? {}), ok: false, message, status } as ApiResult<unknown>;
+}
 
 /** Penarikan yang tidak bisa dilanjutkan; `message`-nya langsung ditampilkan ke orang. */
 export class GagalTarik extends Error {
