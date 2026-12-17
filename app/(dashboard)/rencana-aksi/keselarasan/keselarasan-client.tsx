@@ -1,6 +1,7 @@
 'use client';
 // Halaman baca-saja Keselarasan Renaksi · IKI · PK dengan tab E-Anggaran & Unduh Excel (butir 17/22).
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, FileSpreadsheet, RefreshCw, Loader2 } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import ThemeToggle from '@/components/ui/ThemeToggle';
@@ -15,6 +16,7 @@ interface Props { tahun: number; username: string; role: string; themePreference
 const fmtRp = (n: number) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 
 export default function KeselarasanClient({ tahun: tahunAwal, username, role, themePreference }: Props) {
+  const router = useRouter();
   const [tahun, setTahun] = useState(tahunAwal);
   const [data, setData] = useState<DataKeselarasan | null>(null);
   const [memuat, setMemuat] = useState(false);
@@ -62,7 +64,7 @@ export default function KeselarasanClient({ tahun: tahunAwal, username, role, th
     <div style={{ minHeight: '100vh', background: 'var(--background)', color: 'var(--foreground)', padding: '0 0 48px' }}>
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 22px', borderBottom: '1px solid var(--border)', background: 'var(--card)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button type="button" onClick={() => { window.location.href = '/rencana-aksi'; }} data-tooltip="Kembali ke Rencana Aksi" data-tooltip-pos="below"
+          <button type="button" onClick={() => router.push('/rencana-aksi')} data-tooltip="Kembali ke Rencana Aksi" data-tooltip-pos="below"
             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--foreground)', cursor: 'pointer' }}>
             <ArrowLeft size={15} />
           </button>
@@ -78,7 +80,7 @@ export default function KeselarasanClient({ tahun: tahunAwal, username, role, th
               style={{ width: 80, padding: '6px 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--background)', color: 'var(--foreground)' }} />
           </label>
           <PrimaButton variant="ghost" size="sm" iconLeft={<RefreshCw size={14} />} onClick={() => void muat(tahun)} disabled={memuat}>Muat ulang</PrimaButton>
-          <PrimaButton variant="success" size="sm" iconLeft={<FileSpreadsheet size={14} />} onClick={() => { window.location.href = `/api/rencana-aksi/keselarasan/excel?tahun=${tahun}`; }} disabled={!data}>Unduh Excel</PrimaButton>
+          <PrimaButton variant="success" size="sm" iconLeft={<FileSpreadsheet size={14} />} onClick={() => { const a = document.createElement('a'); a.href = `/api/rencana-aksi/keselarasan/excel?tahun=${tahun}`; a.download = `keselarasan-${tahun}.xlsx`; a.click(); }} disabled={!data}>Unduh Excel</PrimaButton>
           <ThemeToggle initialTheme={themePreference} />
           <UserBadge username={username} role={role} isLight={themePreference === 'light'} />
         </div>

@@ -770,7 +770,7 @@ export function bangunBadan(
         const [b] = barisTampil.splice(dari, 1); barisTampil.splice(ke, 0, b);
         const [j] = jejak.splice(dari, 1); jejak.splice(ke, 0, j);
       };
-      for (const { k, c } of kolomGabung) {
+      for (const { k } of kolomGabung) {
         let i = 0;
         while (i < tampil.length) {
           const jt = jejak[i];

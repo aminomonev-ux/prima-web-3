@@ -1,6 +1,7 @@
 'use client';
 // Halaman Data Modul Basi (butir 4): baca-saja, pemeriksaan di server lewat /api/lkjip/basi.
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, RefreshCw, Loader2, AlertTriangle } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import ThemeToggle from '@/components/ui/ThemeToggle';
@@ -10,6 +11,7 @@ import type { BarisBasi } from '@/lib/lkjip/kesegaran';
 interface Props { username: string; role: string; themePreference: 'dark' | 'light' }
 
 export default function BasiClient({ username, role, themePreference }: Props) {
+  const router = useRouter();
   const [tahun, setTahun] = useState(() => new Date().getFullYear());
   const [status, setStatus] = useState<'semua' | 'DRAFT' | 'FINAL'>('semua');
   const [baris, setBaris] = useState<BarisBasi[]>([]);
@@ -42,7 +44,7 @@ export default function BasiClient({ username, role, themePreference }: Props) {
     <div style={{ minHeight: '100vh', background: 'var(--background)', color: 'var(--foreground)', paddingBottom: 48 }}>
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 22px', borderBottom: '1px solid var(--border)', background: 'var(--card)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button type="button" onClick={() => { window.location.href = '/lkjip'; }} data-tooltip="Kembali ke E-LKJIP" data-tooltip-pos="below"
+          <button type="button" onClick={() => router.push('/lkjip')} data-tooltip="Kembali ke E-LKJIP" data-tooltip-pos="below"
             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--foreground)', cursor: 'pointer' }}>
             <ArrowLeft size={15} />
           </button>
