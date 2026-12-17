@@ -11,6 +11,15 @@ export type GrafikDatum = { label: string; value: number; values?: Record<string
 
 export const SERI_BAWAAN: GrafikSeries = { id: 'nilai', nama: 'Nilai', warna: '' };
 
+// Tampilan grafik lama dipertahankan: pie berlabel (dengan legenda), bar/line tanpa legenda.
+export function labelAngkaBawaan(chartType: string): boolean {
+  return chartType === 'pie';
+}
+
+export function posisiLegendaBawaan(chartType: string): GrafikPosisiLegenda {
+  return chartType === 'pie' ? 'atas' : 'sembunyi';
+}
+
 export function normalisasiSeries(series?: GrafikSeries[] | null): GrafikSeries[] {
   const bersih: GrafikSeries[] = [];
   for (const s of series ?? []) {

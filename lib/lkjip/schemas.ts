@@ -8,6 +8,7 @@ import { FONT_CHOICES, HURUF_DOKUMEN_BAWAAN, RATA_HEADER, POSISI_NOMOR, hurufDar
 import { bolehMasukModul, peranBawaanModul } from '@/lib/registry/apps';
 import { POLA_ID_ANGKA, BATAS_ANGKA, resepTerpakai } from './angka';
 import { BATAS_BARIS_TANGAN } from './tautan';
+import { labelAngkaBawaan, posisiLegendaBawaan } from './grafik';
 import { BATAS_MARGIN_CM, MARGIN_BAWAAN_CM, PILIHAN_KERTAS, atributInden, atributSpasi, bacaInden, bacaSpasi } from './halaman';
 import { POLA_LANJUT, POLA_MULAI, gayaDariTagDaftar, susunanDariTag, tagDaftar } from './gaya-daftar';
 import { BATAS_PT, POLA_STABILO, stabiloSah } from './format-teks';
@@ -406,7 +407,7 @@ const GrafikDatumSchema = z.object({
   value: z.coerce.number().finite().default(0),
   values: z.record(z.string().max(40), z.coerce.number().finite()).optional(),
 });
-export const GrafikPayloadSchema = z.object({
+const GrafikPayloadSchemaDasar = z.object({
   judul:       z.string().max(255).default(''),
   chartType:   z.enum(['pie', 'bar', 'line', 'combo']).default('bar'),
   orientation: z.enum(['vertikal', 'horizontal']).default('vertikal'),
@@ -435,6 +436,18 @@ export const GrafikPayloadSchema = z.object({
   ...KUNCI_UKURAN_GAMBAR,
   ...KUNCI_ATUR_GAMBAR,
 });
+
+// Payload lama tidak punya opsi tampilan: pie tetap berlabel + legenda, bar/line tanpa legenda.
+export const GrafikPayloadSchema = z.preprocess(raw => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const r = raw as Record<string, unknown>;
+  const tipe = typeof r.chartType === 'string' ? r.chartType : 'bar';
+  return {
+    ...r,
+    showDataLabels: r.showDataLabels ?? labelAngkaBawaan(tipe),
+    posisiLegenda: r.posisiLegenda ?? posisiLegendaBawaan(tipe),
+  };
+}, GrafikPayloadSchemaDasar);
 
 export const BLOCK_TIPES = ['NARASI', 'TABEL', 'GAMBAR', 'GRAFIK'] as const;
 export type BlockTipe = typeof BLOCK_TIPES[number];

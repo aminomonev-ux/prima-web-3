@@ -926,7 +926,11 @@ function bacaGrafikWord(zip: PizZip, jalur: string): {
     if (el) for (const pt of cariSemua(el, 'c:pt')) m.set(angkaAtr(pt, 'idx') ?? m.size, teksDalam(anak(pt, 'c:v') ?? KOSONG));
     return m;
   };
-  const serList = jenisList.flatMap(j => anakSemua(j, 'c:ser')).slice(0, 8);
+  // Combo selalu menaruh seri batang lebih dulu: editor menggambar seri pertama sebagai batang.
+  const jenisUrut = adaBar && adaLine
+    ? [...jenisList.filter(x => /barChart/i.test(x.n)), ...jenisList.filter(x => !/barChart/i.test(x.n))]
+    : jenisList;
+  const serList = jenisUrut.flatMap(j => anakSemua(j, 'c:ser')).slice(0, 8);
   if (!serList.length) return null;
   const namaSeri = (ser: El, i: number) => {
     const tx = anak(ser, 'c:tx');

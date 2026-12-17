@@ -37,8 +37,8 @@ import type { StyleConfig } from '@/lib/lkjip/schemas';
 import { putusanPindah, putusanHapus, type BagianRingkas, type Putusan } from '@/lib/lkjip/aturan-bab';
 import { normalizeRows, angkaKetikanId, tabelBelumDiisi } from '@/lib/lkjip/tabel';
 import {
-  GRAFIK_COLORS, TEMPLAT_GRAFIK, bangunDataTabel, formatAngkaGrafik, idSeriBaru, nilaiSeri,
-  normalisasiSeries, parseTempelGrafik, warnaSeri,
+  GRAFIK_COLORS, TEMPLAT_GRAFIK, bangunDataTabel, formatAngkaGrafik, idSeriBaru, labelAngkaBawaan, nilaiSeri,
+  normalisasiSeries, parseTempelGrafik, posisiLegendaBawaan, warnaSeri,
   type GrafikChartType, type GrafikDatum, type GrafikFormatAngka, type GrafikOrientasi,
   type GrafikPosisiLegenda, type GrafikSeries,
 } from '@/lib/lkjip/grafik';
@@ -1713,9 +1713,10 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
         { label: 'Kategori 1', value: 10, values: { [seriesAwal[0].id]: 10 } },
         { label: 'Kategori 2', value: 20, values: { [seriesAwal[0].id]: 20 } },
       ];
+  const tipeAwal = p0.chartType ?? 'bar';
   const [judul, setJudul] = useState(p0.judul ?? '');
   const [caption, setCaption] = useState(p0.caption ?? '');
-  const [chartType, setChartType] = useState<GrafikChartType>(p0.chartType ?? 'bar');
+  const [chartType, setChartType] = useState<GrafikChartType>(tipeAwal);
   const [orientation, setOrientation] = useState<GrafikOrientasi>(p0.orientation ?? 'vertikal');
   const [stacked, setStacked] = useState(!!p0.stacked);
   const [series, setSeries] = useState<GrafikSeries[]>(seriesAwal);
@@ -1724,10 +1725,12 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
   const [tabelBlockId, setTabelBlockId] = useState<number | null>(p0.tabelBlockId ?? (tableBlocks[0]?.id ?? null));
   const [labelCol, setLabelCol] = useState(p0.labelCol ?? 0);
   const [valueCols, setValueCols] = useState<number[]>(p0.valueCols?.length ? p0.valueCols : [p0.valueCol ?? 1]);
-  const [showDataLabels, setShowDataLabels] = useState(!!p0.showDataLabels);
+  const [showDataLabels, setShowDataLabels] = useState(p0.showDataLabels ?? labelAngkaBawaan(tipeAwal));
   const [formatAngka, setFormatAngka] = useState<GrafikFormatAngka>(p0.formatAngka ?? 'angka');
   const [tampilkanJudul, setTampilkanJudul] = useState(!!p0.tampilkanJudul);
-  const [posisiLegenda, setPosisiLegenda] = useState<GrafikPosisiLegenda>(p0.posisiLegenda ?? 'atas');
+  const [posisiLegenda, setPosisiLegenda] = useState<GrafikPosisiLegenda>(p0.posisiLegenda ?? posisiLegendaBawaan(tipeAwal));
+  const labelDiubah = useRef(false);
+  const legendaDiubah = useRef(false);
   const [tampilkanGrid, setTampilkanGrid] = useState(p0.tampilkanGrid ?? true);
   const [tampilkanLabelSumbu, setTampilkanLabelSumbu] = useState(p0.tampilkanLabelSumbu ?? true);
   const [judulSumbuX, setJudulSumbuX] = useState(p0.judulSumbuX ?? '');
@@ -1821,6 +1824,8 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
   const terapkanTemplat = (kunci: string) => {
     if (!kunci || !(kunci in TEMPLAT_GRAFIK)) return;
     const t = TEMPLAT_GRAFIK[kunci as keyof typeof TEMPLAT_GRAFIK];
+    labelDiubah.current = true;
+    legendaDiubah.current = true;
     setJudul(t.judul);
     setChartType(t.chartType);
     setOrientation(t.orientation);
@@ -1890,7 +1895,12 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
           {source !== 'gambar' && (
             <>
               <label>Jenis
-                <select value={chartType} onChange={e => setChartType(e.target.value as GrafikChartType)}>
+                <select value={chartType} onChange={e => {
+                  const t = e.target.value as GrafikChartType;
+                  setChartType(t);
+                  if (p0.showDataLabels === undefined && !labelDiubah.current) setShowDataLabels(labelAngkaBawaan(t));
+                  if (p0.posisiLegenda === undefined && !legendaDiubah.current) setPosisiLegenda(posisiLegendaBawaan(t));
+                }}>
                   <option value="bar">Bar / Kolom</option><option value="line">Line / Garis</option>
                   <option value="pie">Pie / Donat</option><option value="combo">Kombinasi (bar + garis)</option>
                 </select>
@@ -1905,7 +1915,7 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
               {chartType === 'bar' && seriesAktif.length > 1 && (
                 <label className="lk-grafik-cek"><input type="checkbox" checked={stacked} onChange={e => setStacked(e.target.checked)} /> Tumpuk</label>
               )}
-              <label className="lk-grafik-cek"><input type="checkbox" checked={showDataLabels} onChange={e => setShowDataLabels(e.target.checked)} /> Label angka</label>
+              <label className="lk-grafik-cek"><input type="checkbox" checked={showDataLabels} onChange={e => { labelDiubah.current = true; setShowDataLabels(e.target.checked); }} /> Label angka</label>
               <label>Format
                 <select value={formatAngka} onChange={e => setFormatAngka(e.target.value as GrafikFormatAngka)}>
                   <option value="angka">Angka</option><option value="desimal">2 desimal</option>
@@ -1914,7 +1924,7 @@ function GrafikEditor({ block, readOnly, onSave, onKotor, tableBlocks, nomorBlok
               </label>
               <label className="lk-grafik-cek"><input type="checkbox" checked={tampilkanJudul} onChange={e => setTampilkanJudul(e.target.checked)} /> Judul di grafik</label>
               <label>Legenda
-                <select value={posisiLegenda} onChange={e => setPosisiLegenda(e.target.value as GrafikPosisiLegenda)}>
+                <select value={posisiLegenda} onChange={e => { legendaDiubah.current = true; setPosisiLegenda(e.target.value as GrafikPosisiLegenda); }}>
                   <option value="atas">Atas</option><option value="bawah">Bawah</option><option value="sembunyi">Sembunyi</option>
                 </select>
               </label>

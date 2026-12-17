@@ -23,9 +23,12 @@ console.log('A. Skema & kompatibilitas')
 const lama = GrafikPayloadSchema.parse({ judul: 'Lama', chartType: 'bar', data: [{ label: 'A', value: 1 }] })
 ok('A1 payload lama tetap sah dan mendapat bawaan baru',
   lama.chartType === 'bar' && lama.orientation === 'vertikal' && lama.stacked === false
-  && lama.series.length === 0 && lama.valueCols.length === 0 && lama.showDataLabels === false
-  && lama.formatAngka === 'angka' && lama.tampilkanJudul === false && lama.posisiLegenda === 'atas'
+  && lama.series.length === 0 && lama.valueCols.length === 0   && lama.showDataLabels === false
+  && lama.formatAngka === 'angka' && lama.tampilkanJudul === false && lama.posisiLegenda === 'sembunyi'
   && lama.tampilkanGrid === true && lama.tampilkanLabelSumbu === true)
+const lamaPie = GrafikPayloadSchema.parse({ judul: 'Lama', chartType: 'pie', data: [{ label: 'A', value: 1 }] })
+ok('A1b payload pie lama tetap berlabel dan berlegenda',
+  lamaPie.showDataLabels === true && lamaPie.posisiLegenda === 'atas')
 const baru = GrafikPayloadSchema.parse({
   chartType: 'combo', orientation: 'horizontal', stacked: true,
   series: [{ id: 'a', nama: 'A', warna: '#7C5CFC' }, { id: 'b', nama: 'B', warna: '' }],
@@ -127,11 +130,15 @@ ok('C1 impor Word membaca semua seri, arah, dan tumpuk',
   && pBar.data?.length === 2 && pBar.data[1].label === '2025' && pBar.data[1].value === 20
   && pBar.data[1].values?.['seri-2'] === 40)
 ok('C2 payload grafik impor lolos skema', !!blokBar && (() => { try { parseBlockPayload('GRAFIK', blokBar.payload); return true } catch { return false } })())
-const chartCombo = `<?xml version="1.0"?><c:chartSpace ${NS}><c:chart><c:plotArea><c:barChart><c:barDir val="col"/>${serXml('Batang', '1', '2')}</c:barChart><c:lineChart>${serXml('Garis', '3', '4')}</c:lineChart></c:plotArea></c:chart></c:chartSpace>`
+const chartCombo = `<?xml version="1.0"?><c:chartSpace ${NS}><c:chart><c:plotArea><c:lineChart>${serXml('Garis', '3', '4')}</c:lineChart><c:barChart><c:barDir val="col"/>${serXml('Batang', '1', '2')}</c:barChart></c:plotArea></c:chart></c:chartSpace>`
 const hasilCombo = bacaDocxLkjip(docxGrafik(chartCombo))
 const blokCombo = hasilCombo.bagian[0].blok.find(b => b.tipe === 'GRAFIK') as unknown as { payload: Record<string, unknown> } | undefined
-ok('C3 impor Word mengenali kombinasi bar + garis',
-  blokCombo?.payload.chartType === 'combo' && (blokCombo.payload.series as unknown[]).length === 2)
+const pCombo = blokCombo?.payload as { series?: { nama: string; id: string }[]; data?: { value: number; values?: Record<string, number> }[] } | undefined
+ok('C3 impor Word mengenali kombinasi bar + garis dan menaruh seri batang pertama',
+  blokCombo?.payload.chartType === 'combo' && pCombo?.series?.length === 2
+  && pCombo.series[0].nama === 'Batang' && pCombo.series[1].nama === 'Garis'
+  && pCombo.data?.[0].value === 1 && pCombo.data?.[0].values?.[pCombo.series[0].id] === 1
+  && pCombo.data?.[0].values?.[pCombo.series[1].id] === 3)
 
 console.log('\nD. Sambungan editor & kesiapan')
 const ed = kode('app/(dashboard)/lkjip/[id]/editor-client.tsx')
