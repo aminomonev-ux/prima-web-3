@@ -20,9 +20,9 @@ sekali di master global, ditandai per baris SSK, lalu diturunkan ke Rekening dan
 ## Layar
 
 - **Master → Kelompok Belanja**: CRUD sub-jenis per jenis (global semua tahun). Hanya
-  `SUPER_ADMIN`/`ADMIN` yang boleh hapus, mengikuti `bolehHapusMaster`. Master sengaja
-  kosong setelah migrasi karena daftar resmi sub-jenis Tabel 26–28 belum tersedia di repo;
-  daftar resmi diisi lewat formulir di panel ini.
+  `SUPER_ADMIN`/`ADMIN` yang boleh hapus, mengikuti `bolehHapusMaster`. Master kosong setelah
+  migrasi; daftar resmi sub-jenis Tabel 26–28 dari LKJIP diisi lewat formulir di panel ini atau
+  isi awal idempoten `docs/migrations/data-kinerja-kelompok-belanja-20261218.sql`.
 - **SSK**: dua pemilih per baris — Jenis Belanja lalu Sub-jenis yang tersaring. Ringkasan toolbar
   menampilkan `N baris belum dikelompokkan (Rp …)` dan tombol saring "Hanya belum dikelompokkan".
   Semua jalur versi (Simpan, Buat Perubahan, Reset, Gabung RKO, Impor RKO, Inject Rekening) membawa
@@ -59,8 +59,9 @@ Memakai bahan yang sama dengan Cetak → Rekap: `muatBahanRekap`, `kumpulkanItem
 
 ## Catatan implementasi
 
-Migrasi hanya membuat tabel dan kolom; tidak ada seed nama sub-jenis. Selama master kosong,
-semua baris SSK masih **Belum dikelompokkan** dan baris tersebut tetap tampil di tabel LKJIP.
+Migrasi skema hanya membuat tabel dan kolom; nama sub-jenis diisi berkas data
+`docs/migrations/data-kinerja-kelompok-belanja-20261218.sql`. Selama master kosong, semua baris
+SSK masih **Belum dikelompokkan** dan baris tersebut tetap tampil di tabel LKJIP.
 
 Pengelompokan massal di tab SSK memasang satu sub-jenis ke semua baris yang cocok dengan kata
 kunci Rekening Belanja atau Uraian SSK; penanda baru tersimpan lewat tombol Simpan Semua.

@@ -115,9 +115,6 @@ export default function MasterTab({
   const cBoxShadow   = t.shadow;
   const cBorderHair  = isLight ? '1px solid rgba(139,92,246,.06)' : '1px solid rgba(51,65,85,.06)';
   const cTabActiveBg = isLight ? 'linear-gradient(135deg,#8B5CF6,#EC4899)' : 'linear-gradient(135deg,#1855bb,#0C447C)';
-  const cTabActiveBor= isLight ? '#8B5CF6' : '#0C447C';
-  const cTabInactiveBg = t.card;
-  const cTabInactiveBor= isLight ? 'rgba(139,92,246,.25)' : 'rgba(12,68,124,.5)';
   const cTabInactiveTxt= isLight ? '#5B21B6' : '#B5D4F4';
   // ─── State lokal panel ───────────────────────────────────────────────────
   const [masterTipe,           setMasterTipe]           = useState<MasterTipe>('program');
@@ -515,62 +512,101 @@ export default function MasterTab({
     masterIndikatorId ? Number(masterIndikatorId) : null);
   const opsiIndikator = pilihanIndikator.opsi;
 
+  const gayaTab = (aktif: boolean) => ({
+    padding: '8px 16px', borderRadius: '8px', border: '1px solid transparent',
+    fontSize: '12px', fontWeight: 700, cursor: 'pointer', letterSpacing: '.05em',
+    background: aktif ? cTabActiveBg : 'transparent', color: aktif ? 'white' : cTabInactiveTxt,
+    transition: 'all .18s', boxShadow: aktif && isLight ? '0 3px 10px rgba(139,92,246,.35)' : undefined,
+  });
+  const gayaLabelGrup = {
+    fontSize: '10px', fontWeight: 700, color: cTextSubAlt,
+    textTransform: 'uppercase' as const, letterSpacing: '.08em',
+  };
+  const gayaGrupAksi = { display: 'flex', flexWrap: 'wrap' as const, alignItems: 'center', gap: '8px' };
+  const gayaGrup = { display: 'flex', flexDirection: 'column' as const, gap: '4px' };
+  const gayaPemisah = { width: '1px', alignSelf: 'stretch' as const, background: cBorder, opacity: .7 };
+
   return (
     <div style={{ padding:'20px' }}>
-      {/* Tab tipe + Init Renaksi (Opsi A: tombol global di sub-nav) */}
-      <div style={{ display:'flex', flexWrap:'wrap', alignItems:'center', gap:'6px', marginBottom:'16px' }}>
-        {MASTER_TIPE_LIST.map(t => {
-          const active = masterTipe === t.tipe;
-          return (
-            <button key={t.tipe}
-              onClick={() => guardPendingLocal(() => { setPanelKelompok(false); setMasterTipe(t.tipe); setMasterInput(''); setMasterEditId(null); setMasterProgramRef(''); setMasterKegiatanRef(''); setMasterSubkegiatanRef(''); setMasterIndikatorId(''); })}
-              style={{ padding:'6px 20px', borderRadius:'50px', border:`1.5px solid ${active ? cTabActiveBor : cTabInactiveBor}`, fontSize:'12px', fontWeight:700, cursor:'pointer', letterSpacing:'.05em', background: active ? cTabActiveBg : cTabInactiveBg, color: active ? 'white' : cTabInactiveTxt, transition:'all .18s', boxShadow: active && isLight ? '0 3px 10px rgba(139,92,246,.35)' : undefined }}>
-              {t.label.toUpperCase()}
+      <div style={{ marginBottom:'16px' }}>
+        <div style={{ display:'flex', flexWrap:'wrap', alignItems:'center', gap:'12px', marginBottom:'12px' }}>
+          <span style={{ ...gayaLabelGrup, width:'110px' }}>Tipe Master</span>
+          <div role="group" aria-label="Tipe master" style={{ display:'flex', flexWrap:'wrap', gap:'4px', padding:'4px', borderRadius:'12px', background:cSurface, border:`1px solid ${cBorder}`, boxShadow:cBoxShadow }}>
+            {MASTER_TIPE_LIST.map(t => {
+              const active = masterTipe === t.tipe;
+              return (
+                <button key={t.tipe} type="button" aria-pressed={active}
+                  onClick={() => guardPendingLocal(() => { setPanelKelompok(false); setMasterTipe(t.tipe); setMasterInput(''); setMasterEditId(null); setMasterProgramRef(''); setMasterKegiatanRef(''); setMasterSubkegiatanRef(''); setMasterIndikatorId(''); })}
+                  style={gayaTab(active)}>
+                  {t.label.toUpperCase()}
+                </button>
+              );
+            })}
+            <button type="button" aria-pressed={panelKelompok}
+              onClick={() => guardPendingLocal(() => { setPanelKelompok(true); setMasterInput(''); setMasterEditId(null); })}
+              style={gayaTab(panelKelompok)}>
+              KELOMPOK BELANJA
             </button>
-          );
-        })}
-        <button
-          onClick={() => guardPendingLocal(() => { setPanelKelompok(true); setMasterInput(''); setMasterEditId(null); })}
-          style={{ padding:'6px 20px', borderRadius:'50px', border:`1.5px solid ${panelKelompok ? cTabActiveBor : cTabInactiveBor}`, fontSize:'12px', fontWeight:700, cursor:'pointer', letterSpacing:'.05em', background: panelKelompok ? cTabActiveBg : cTabInactiveBg, color: panelKelompok ? 'white' : cTabInactiveTxt, transition:'all .18s', boxShadow: panelKelompok && isLight ? '0 3px 10px rgba(139,92,246,.35)' : undefined }}>
-          KELOMPOK BELANJA
-        </button>
-        <div style={{ marginLeft:'auto', display:'flex', gap:'8px', alignItems:'center' }}>
-          {canEdit && !panelKelompok && (
-            <>
-              <PrimaButton variant="purple" iconLeft={<Download size={14} />} onClick={openInitRenaksi} disabled={initLoading}>
-                Init Renaksi
-              </PrimaButton>
-              <PrimaButton variant="ghost" iconLeft={<Upload size={14} />} onClick={() => setShowImportMaster(true)} disabled={saving}>
-                Import
-              </PrimaButton>
-              <PrimaButton variant="ghost" iconLeft={<Eraser size={14} />} onClick={rapikanBintang} disabled={saving}
-                data-tooltip="Buang bintang penanda dari nama Master, Rekening, RKO, Realisasi — entri kembar digabung">
-                Rapikan Bintang
-              </PrimaButton>
-              <PrimaButton variant="ghost" iconLeft={<ListPlus size={14} />} onClick={lengkapiMaster} disabled={saving}
-                data-tooltip="Buat entri Master yang belum ada dari nama yang dipakai di Rekening & RKO">
-                Lengkapi Master
-              </PrimaButton>
-              <PrimaButton variant="ghost" iconLeft={<ListChecks size={14} />} onClick={isiPenandaIndikator} disabled={saving || imporPenandaSibuk}
-                data-tooltip="Isi penanda Indikator Renaksi di Uraian SSK — hanya bila jalurnya punya tepat satu indikator; bisa juga menimpa penanda lama">
-                Isi Penanda Indikator
-              </PrimaButton>
-              <PrimaButton variant="ghost" iconLeft={<Download size={14} />} onClick={() => window.open(`/api/kinerja/master/isi-indikator/import?tahun=${encodeURIComponent(tahun)}`, '_blank')}
-                data-tooltip="Unduh templat Excel penanda: daftar Uraian SSK tahun ini, tinggal isi kolom Indikator Renaksi lalu impor balik">
-                Templat Penanda
-              </PrimaButton>
-              <PrimaButton variant="ghost" iconLeft={<Upload size={14} />} onClick={() => filePenandaRef.current?.click()} disabled={saving || imporPenandaSibuk}
-                data-tooltip="Impor penanda Indikator Renaksi dari Excel: kolom Nama Uraian SSK & Indikator Renaksi (id atau teks)">
-                {imporPenandaSibuk ? 'Membaca…' : 'Impor Penanda'}
-              </PrimaButton>
-              <input ref={filePenandaRef} type="file" accept=".xlsx" style={{ display: 'none' }}
-                onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void imporPenandaExcel(f); }} />
-            </>
-          )}
-          {/* Unduh di luar `canEdit`: mengunduh tidak mengubah apa pun. */}
-          {!panelKelompok && <DownloadButton variant="excel" label="Excel"
-            onClick={() => exportMasterExcel({ opts: masterOpts, tahun })} />}
+          </div>
         </div>
+        {!panelKelompok && (
+          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:'12px', padding:'12px 16px', borderRadius:'12px', background:cSurface, border:`1px solid ${cBorder}`, boxShadow:cBoxShadow }}>
+            <div style={{ display:'flex', flexWrap:'wrap', alignItems:'center', gap:'16px', flex:'1 1 auto', minWidth:0 }}>
+              {canEdit && (
+                <>
+                  <div style={gayaGrup}>
+                    <span style={gayaLabelGrup}>Sumber Data</span>
+                    <div style={gayaGrupAksi}>
+                      <PrimaButton variant="purple" size="sm" iconLeft={<Download size={14} />} onClick={openInitRenaksi} disabled={initLoading}>
+                        Init Renaksi
+                      </PrimaButton>
+                      <PrimaButton variant="ghost" size="sm" iconLeft={<Upload size={14} />} onClick={() => setShowImportMaster(true)} disabled={saving}>
+                        Import
+                      </PrimaButton>
+                    </div>
+                  </div>
+                  <span aria-hidden style={gayaPemisah} />
+                  <div style={gayaGrup}>
+                    <span style={gayaLabelGrup}>Perawatan Master</span>
+                    <div style={gayaGrupAksi}>
+                      <PrimaButton variant="ghost" size="sm" iconLeft={<Eraser size={14} />} onClick={rapikanBintang} disabled={saving}
+                        data-tooltip="Buang bintang penanda dari nama Master, Rekening, RKO, Realisasi — entri kembar digabung">
+                        Rapikan Bintang
+                      </PrimaButton>
+                      <PrimaButton variant="ghost" size="sm" iconLeft={<ListPlus size={14} />} onClick={lengkapiMaster} disabled={saving}
+                        data-tooltip="Buat entri Master yang belum ada dari nama yang dipakai di Rekening & RKO">
+                        Lengkapi Master
+                      </PrimaButton>
+                    </div>
+                  </div>
+                  <span aria-hidden style={gayaPemisah} />
+                  <div style={gayaGrup}>
+                    <span style={gayaLabelGrup}>Penanda Indikator</span>
+                    <div style={gayaGrupAksi}>
+                      <PrimaButton variant="ghost" size="sm" iconLeft={<ListChecks size={14} />} onClick={isiPenandaIndikator} disabled={saving || imporPenandaSibuk}
+                        data-tooltip="Isi penanda Indikator Renaksi di Uraian SSK — hanya bila jalurnya punya tepat satu indikator; bisa juga menimpa penanda lama">
+                        Isi Penanda
+                      </PrimaButton>
+                      <PrimaButton variant="ghost" size="sm" iconLeft={<Download size={14} />} onClick={() => window.open(`/api/kinerja/master/isi-indikator/import?tahun=${encodeURIComponent(tahun)}`, '_blank')}
+                        data-tooltip="Unduh templat Excel penanda: daftar Uraian SSK tahun ini, tinggal isi kolom Indikator Renaksi lalu impor balik">
+                        Templat
+                      </PrimaButton>
+                      <PrimaButton variant="ghost" size="sm" iconLeft={<Upload size={14} />} onClick={() => filePenandaRef.current?.click()} disabled={saving || imporPenandaSibuk}
+                        data-tooltip="Impor penanda Indikator Renaksi dari Excel: kolom Nama Uraian SSK & Indikator Renaksi (id atau teks)">
+                        {imporPenandaSibuk ? 'Membaca…' : 'Impor Penanda'}
+                      </PrimaButton>
+                      <input ref={filePenandaRef} type="file" accept=".xlsx" style={{ display: 'none' }}
+                        onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void imporPenandaExcel(f); }} />
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+            {/* Unduh di luar `canEdit`: mengunduh tidak mengubah apa pun. */}
+            <DownloadButton variant="excel" label="Excel"
+              onClick={() => exportMasterExcel({ opts: masterOpts, tahun })} />
+          </div>
+        )}
       </div>
 
       {panelKelompok ? (
