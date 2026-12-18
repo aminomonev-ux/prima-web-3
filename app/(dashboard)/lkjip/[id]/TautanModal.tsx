@@ -3,8 +3,8 @@
 // Konsep: docs/konsep/lkjip/CONCEPT-lkjip-tabel-tertaut.md. Berhenti di FORM: modal hanya menyusun payload
 // baru lewat `onTerapkan`; yang menulis ke server tetap TabelEditor (simpan blok biasa).
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Plus, ChevronLeft, ChevronRight, RefreshCw, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { X, Plus, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Sparkles } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
 import { toast } from 'sonner';
@@ -146,6 +146,60 @@ function tanpaKunciHilang(k: KolomForm, katalog: Set<string>): KolomForm {
   return { ...k, taut: { ...k.taut!, isi: denganKunciLain(isi, kunciLain) } };
 }
 
+type OpsiPilih = { value: string; label: string; grup: string };
+
+/** Pemilih kolom dengan kotak cari — katalog sumber besar tidak perlu digulir buta. */
+function PilihCari({ nilai, opsi, onPilih, ariaLabel }: {
+  nilai: string; opsi: OpsiPilih[]; onPilih: (v: string) => void; ariaLabel: string;
+}) {
+  const [buka, setBuka] = useState(false);
+  const [cari, setCari] = useState('');
+  const wadah = useRef<HTMLDivElement>(null);
+  const terpilih = opsi.find(o => o.value === nilai);
+  useEffect(() => {
+    if (!buka) return;
+    const diLuar = (e: PointerEvent) => { if (!wadah.current?.contains(e.target as Node)) setBuka(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setBuka(false); } };
+    document.addEventListener('pointerdown', diLuar);
+    document.addEventListener('keydown', esc, true);
+    return () => { document.removeEventListener('pointerdown', diLuar); document.removeEventListener('keydown', esc, true); };
+  }, [buka]);
+  const q = cari.trim().toLowerCase();
+  const tersaring = q ? opsi.filter(o => o.label.toLowerCase().includes(q)) : opsi;
+  const grup = new Map<string, OpsiPilih[]>();
+  for (const o of tersaring) grup.set(o.grup, [...(grup.get(o.grup) ?? []), o]);
+  return (
+    <div className="lk-pilih" ref={wadah}>
+      <button type="button" className="lk-pilih-btn" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={buka}
+        onClick={() => { setBuka(b => !b); setCari(''); }}>
+        <span>{terpilih?.label ?? '— Pilih —'}</span>
+        <ChevronDown size={12} />
+      </button>
+      {buka && (
+        <div className="lk-pilih-pop">
+          <input className="lk-pilih-cari" autoFocus value={cari} placeholder="Cari kolom…" aria-label={`Cari: ${ariaLabel}`}
+            onChange={e => setCari(e.target.value)} />
+          <div className="lk-pilih-daftar" role="listbox" aria-label={ariaLabel}>
+            {[...grup.entries()].map(([nama, daftar]) => (
+              <div key={nama}>
+                {nama && <div className="lk-pilih-grup">{nama}</div>}
+                {daftar.map(o => (
+                  <button type="button" key={o.value} role="option" aria-selected={o.value === nilai}
+                    className={`lk-pilih-opsi${o.value === nilai ? ' aktif' : ''}`}
+                    onClick={() => { onPilih(o.value); setBuka(false); }}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            ))}
+            {tersaring.length === 0 && <div className="lk-pilih-kosong">Tidak ada kolom yang cocok.</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup, salinan }: Props) {
   const awalSumber: IdSumber = payload.tautan?.sumber ?? 'kinerja-rekap';
   const [sumberId, setSumberId] = useState<IdSumber>(awalSumber);
@@ -175,6 +229,8 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   const [templatSibuk, setTemplatSibuk] = useState(false);
   // Keadaan saat modal DIBUKA — tidak ikut berubah selama modal terbuka.
   const [kosongAwal] = useState(() => tabelKosong(payload) && !payload.tautan);
+  const [dilipat, setDilipat] = useState<Record<string, boolean>>({});
+  const [lipatPratinjau, setLipatPratinjau] = useState(false);
 
   const sumber = DAFTAR_SUMBER[sumberId];
   const tahunSalah = sumberId === 'renaksi-cetak' && !tahunRenaksiSah(Number(setelan.tahun));
@@ -221,11 +277,12 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sekali saat modal dibuka
   }, []);
 
+  const tutupRef = useRef<() => void>(() => {});
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !memuat) onTutup(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') tutupRef.current(); };
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
-  }, [memuat, onTutup]);
+  }, []);
   useEffect(() => {
     let batal = false;
     fetchJson<unknown>('/api/lkjip/preset?jenis=templat')
@@ -468,6 +525,80 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   };
   const rowsBaru = badan ? pasangBadan(dasar, badan) : null;
 
+  const sidikSekarang = JSON.stringify([sumberId, setelan, kedua, bentuk, sembunyi, tebalInduk, tampilkanAngkaTujuan, timpaan, gayaBaris, barisTangan]);
+  const sidikRef = useRef(sidikSekarang);
+  useEffect(() => { sidikRef.current = sidikSekarang; });
+  const [sidikAwal, setSidikAwal] = useState<string | null>(null);
+  // Snapshot sesudah efek pembuka (templat/tempelan) selesai — bukan keadaan render pertama.
+  useEffect(() => {
+    const t = setTimeout(() => setSidikAwal(sidikRef.current), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const adaPerubahan = sidikAwal !== null && sidikSekarang !== sidikAwal;
+
+  async function tutup() {
+    if (memuat) return;
+    if (adaPerubahan && !(await confirmDialog({
+      title: 'Buang perubahan?',
+      message: 'Perubahan sumber, setelan, kolom, atau pilihan baris yang belum dimasukkan akan hilang.',
+      confirmLabel: 'Buang perubahan', variant: 'warning',
+    }))) return;
+    onTutup();
+  }
+  useEffect(() => { tutupRef.current = () => { void tutup(); }; });
+
+  async function kembalikanTautan() {
+    const t = payload.tautan;
+    if (!t || !adaPerubahan) return;
+    if (!(await confirmDialog({
+      title: 'Kembalikan ke tautan tersimpan?',
+      message: 'Perubahan sumber, setelan, dan kolom yang belum dimasukkan akan dibuang.',
+      confirmLabel: 'Kembalikan', variant: 'warning',
+    }))) return;
+    const st = DAFTAR_SUMBER[t.sumber].setelan(t.setelan, tahunDokumen);
+    const k2 = t.sumberKedua ?? null;
+    setTemplatAktif(null);
+    setSumberId(t.sumber);
+    tulisSetelan(st);
+    setBentuk(bentukAwal(payload, t.sumber, st));
+    setSembunyi(t.sembunyi ?? []);
+    setTebalInduk(t.tebalInduk ?? true);
+    setTampilkanAngkaTujuan(t.tampilkanAngkaTujuan === true);
+    setTimpaan(t.timpaan);
+    setGayaBaris(t.gayaBaris);
+    setKedua(k2);
+    setHasil(null); setHasil2(null); setDitarikDengan(''); setGalat('');
+    void tarik(t.sumber, st, k2);
+  }
+
+  const lompatSeksi = (id: string) => {
+    setDilipat(d => (d[id] ? { ...d, [id]: false } : d));
+    requestAnimationFrame(() => document.getElementById(`lk-taut-sec-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  };
+  const judulLipat = (id: string, isi: ReactNode) => (
+    <button type="button" className="lk-taut-judul lk-taut-lipat" aria-expanded={!dilipat[id]}
+      onClick={() => setDilipat(d => ({ ...d, [id]: !d[id] }))}>
+      <span>{isi}</span>
+      {dilipat[id] ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+    </button>
+  );
+  const opsiIsi = (): OpsiPilih[] => [
+    { value: '', label: '— Isi dari… —', grup: '' },
+    ...grupKatalog.flatMap(([grup, daftar]) => daftar.map(d => ({ value: `s:${d.kunci}`, label: d.label, grup }))),
+    ...(kedua ? grupKatalog2.flatMap(([grup, daftar]) => daftar.map(d => ({ value: `d:${d.kunci}`, label: d.label, grup: `${DAFTAR_SUMBER[kedua.sumber].label} — ${grup}` }))) : []),
+    { value: 'nomor', label: 'Nomor urut', grup: 'Lainnya' },
+    { value: 'nomorTingkat', label: 'Nomor bertingkat (1, 1.1, …)', grup: 'Lainnya' },
+    { value: 'rumus', label: 'Rumus (dari kolom lain)…', grup: 'Lainnya' },
+    { value: 'tangan', label: 'Isian tangan (diketik sendiri)', grup: 'Lainnya' },
+  ];
+  const opsiKatalog = (daftar: KolomSumber[]): OpsiPilih[] =>
+    daftar.map(d => ({ value: d.kunci, label: d.label, grup: d.grup ?? 'Kolom' }));
+  const navSeksi: [string, string][] = [
+    ...(!salinan ? [['templat', 'Templat'] as [string, string]] : []),
+    ['sumber', '1. Sumber'], ['kedua', '1b. Sumber kedua'], ['kolom', '2. Kolom'],
+    ...(hasil ? [['baris', '3. Baris'] as [string, string]] : []),
+  ];
+
   const masalah: string[] = [];
   if (centang && jumlahCentang === 0) masalah.push('Centang minimal satu kolom dari tabel modul.');
   if (!hasil) masalah.push('Tarik datanya dulu.');
@@ -546,84 +677,111 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
   }
 
   return (
-    <div className="lk-modal-bg" onClick={() => !memuat && onTutup()}>
+    <div className="lk-modal-bg" onClick={() => { void tutup(); }}>
       <style>{TAUT_CSS}</style>
       <div className="lk-modal lk-taut" role="dialog" aria-label="Tabel dari modul" onClick={e => e.stopPropagation()}>
         <div className="lk-taut-head">
           <h3>Tabel dari Modul</h3>
-          <button className="lk-taut-x" aria-label="Tutup" onClick={onTutup} disabled={memuat}><X size={16} /></button>
+          <button className="lk-taut-x" aria-label="Tutup" onClick={() => void tutup()} disabled={memuat}><X size={16} /></button>
         </div>
+
+        <nav className="lk-taut-nav" aria-label="Lompat ke bagian modal">
+          {navSeksi.map(([id, label]) => (
+            <button key={id} type="button" onClick={() => lompatSeksi(id)}>{label}</button>
+          ))}
+        </nav>
+
+        {badan && rowsBaru && (
+          <div className="lk-taut-pratinjau-bungkus">
+            <div className="lk-taut-pratinjau-kepala">
+              <span className="lk-taut-judul">Pratinjau</span>
+              <span className="lk-taut-ket">{rowsBaru.length} baris · {kolom.length} kolom</span>
+              <button type="button" className="lk-taut-tambah" onClick={() => setLipatPratinjau(v => !v)}>
+                {lipatPratinjau ? 'Tampilkan pratinjau' : 'Lipat pratinjau'}
+              </button>
+            </div>
+            {!lipatPratinjau && <Pratinjau kolom={dasar.kolom} align={dasar.align as TabelAlign[]} headerRows={hr} rows={rowsBaru} />}
+          </div>
+        )}
 
         <div className="lk-taut-body">
           {salinan && centang && (
-            <section className="lk-taut-sec">
-              <div className="lk-taut-judul">
-                Kolom dari tabel modul ({jumlahCentang} dari {salinan.kolom.length} dipakai, paling banyak {BATAS_KOLOM_TABEL})
-              </div>
-              {salinan.kolom.length > BATAS_KOLOM_TABEL && <p className="lk-hint">{LEWAT_BATAS_KOLOM(salinan.kolom.length)}</p>}
-              <div className="lk-taut-centang">
-                {salinan.kolom.map((k, i) => (
-                  <label key={`${k}-${i}`}>
-                    <input type="checkbox" checked={centang[i]} disabled={memuat || (!centang[i] && jumlahCentang >= BATAS_KOLOM_TABEL)}
-                      onChange={e => pasangSalinan(salinan, centang.map((c, j) => (j === i ? e.target.checked : c)), false)} />
-                    {salinan.judulKolom?.[i] || DAFTAR_SUMBER[salinan.sumber].kolom(setelan).find(x => x.kunci === k)?.label || k}
-                  </label>
-                ))}
-              </div>
-              <p className="lk-hint">Angkanya ditarik ulang dari modulnya dengan akses Anda, bukan diambil dari yang disalin. Kolom & baris masih bisa diubah sesudah dimasukkan.</p>
+            <section id="lk-taut-sec-salinan" className="lk-taut-sec">
+              {judulLipat('salinan', `Kolom dari tabel modul (${jumlahCentang} dari ${salinan.kolom.length} dipakai, paling banyak ${BATAS_KOLOM_TABEL})`)}
+              {!dilipat.salinan && (
+                <>
+                  {salinan.kolom.length > BATAS_KOLOM_TABEL && <p className="lk-hint">{LEWAT_BATAS_KOLOM(salinan.kolom.length)}</p>}
+                  <div className="lk-taut-centang">
+                    {salinan.kolom.map((k, i) => (
+                      <label key={`${k}-${i}`}>
+                        <input type="checkbox" checked={centang[i]} disabled={memuat || (!centang[i] && jumlahCentang >= BATAS_KOLOM_TABEL)}
+                          onChange={e => pasangSalinan(salinan, centang.map((c, j) => (j === i ? e.target.checked : c)), false)} />
+                        {salinan.judulKolom?.[i] || DAFTAR_SUMBER[salinan.sumber].kolom(setelan).find(x => x.kunci === k)?.label || k}
+                      </label>
+                    ))}
+                  </div>
+                  <p className="lk-hint">Angkanya ditarik ulang dari modulnya dengan akses Anda, bukan diambil dari yang disalin. Kolom & baris masih bisa diubah sesudah dimasukkan.</p>
+                </>
+              )}
             </section>
           )}
 
           {!salinan && (
-            <section className="lk-taut-sec">
-              <div className="lk-taut-judul"><Sparkles size={12} style={{ display: 'inline', verticalAlign: '-0.125em' }} /> Mulai cepat dari templat</div>
-              {!kosongAwal && (
-                <p className="lk-hint">Tabel ini sudah berisi atau tertaut. Memilih templat mengganti sumber, setelan, dan kolomnya setelah Anda setujui — isi tabel baru berubah setelah Masukkan.</p>
-              )}
-              <div className="lk-taut-templat">
-                {DAFTAR_TEMPLAT.map(t => (
-                  <button key={t.id} type="button" onClick={() => void pakaiTemplat(t)} disabled={memuat}>
-                    <b>{t.label}</b><span>{t.keterangan}</span>
-                  </button>
-                ))}
-              </div>
-              {templatPengguna.length > 0 && (
+            <section id="lk-taut-sec-templat" className="lk-taut-sec">
+              {judulLipat('templat', <><Sparkles size={12} style={{ display: 'inline', verticalAlign: '-0.125em' }} /> Mulai cepat dari templat</>)}
+              {!dilipat.templat && (
                 <>
-                  <div className="lk-taut-judul" style={{ marginTop: 8 }}>Templat Pengguna <span className="lk-hint">(tersimpan di server, bisa dipakai semua pengguna LKJIP)</span></div>
+                  {!kosongAwal && (
+                    <p className="lk-hint">Tabel ini sudah berisi atau tertaut. Memilih templat mengganti sumber, setelan, dan kolomnya setelah Anda setujui — isi tabel baru berubah setelah Masukkan.</p>
+                  )}
                   <div className="lk-taut-templat">
-                    {templatPengguna.map(t => (
-                      <span key={t.id} style={{ display: 'inline-flex', gap: 4, alignItems: 'stretch' }}>
-                        <button type="button" onClick={() => void pakaiTemplatPengguna(t)} disabled={memuat}>
-                          <b>{t.label}</b><span>{DAFTAR_SUMBER[t.sumber].label} · {t.kolom.length} kolom</span>
-                        </button>
-                        <button type="button" className="lk-taut-tambah" aria-label={`Hapus templat ${t.label}`}
-                          data-tooltip="Hapus templat ini dari server (pemilik atau Admin)" data-tooltip-pos="below"
-                          onClick={() => void hapusTemplat(t.id)} disabled={memuat || templatSibuk}>×</button>
-                      </span>
+                    {DAFTAR_TEMPLAT.map(t => (
+                      <button key={t.id} type="button" onClick={() => void pakaiTemplat(t)} disabled={memuat}>
+                        <b>{t.label}</b><span>{t.keterangan}</span>
+                      </button>
                     ))}
                   </div>
+                  {templatPengguna.length > 0 && (
+                    <>
+                      <div className="lk-taut-judul" style={{ marginTop: 8 }}>Templat Pengguna <span className="lk-hint">(tersimpan di server, bisa dipakai semua pengguna LKJIP)</span></div>
+                      <div className="lk-taut-templat">
+                        {templatPengguna.map(t => (
+                          <span key={t.id} style={{ display: 'inline-flex', gap: 4, alignItems: 'stretch' }}>
+                            <button type="button" onClick={() => void pakaiTemplatPengguna(t)} disabled={memuat}>
+                              <b>{t.label}</b><span>{DAFTAR_SUMBER[t.sumber].label} · {t.kolom.length} kolom</span>
+                            </button>
+                            <button type="button" className="lk-taut-tambah" aria-label={`Hapus templat ${t.label}`}
+                              data-tooltip="Hapus templat ini dari server (pemilik atau Admin)" data-tooltip-pos="below"
+                              onClick={() => void hapusTemplat(t.id)} disabled={memuat || templatSibuk}>×</button>
+                          </span>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  <p className="lk-hint">Templat mengisi sumber, setelan, dan kolom di bawah — semuanya masih bisa diubah sebelum dimasukkan.</p>
                 </>
               )}
-              <p className="lk-hint">Templat mengisi sumber, setelan, dan kolom di bawah — semuanya masih bisa diubah sebelum dimasukkan.</p>
             </section>
           )}
 
-          <section className="lk-taut-sec">
-            <div className="lk-taut-judul">1. Sumber data</div>
-            <SetelanSumber sumberId={sumberId} setelan={setelan} hasil={hasil} onSumber={gantiSumber} onUbah={setS} onTampilan={gantiTampilan} />
+          <section id="lk-taut-sec-sumber" className="lk-taut-sec">
+            {judulLipat('sumber', '1. Sumber data')}
+            {!dilipat.sumber && <SetelanSumber sumberId={sumberId} setelan={setelan} hasil={hasil} onSumber={gantiSumber} onUbah={setS} onTampilan={gantiTampilan} />}
           </section>
 
-          <section className="lk-taut-sec">
-            <div className="lk-taut-judul">1b. Sumber kedua (opsional) — kolom dari modul lain</div>
-            <div className="lk-taut-grid">
-              <label>Sumber kedua
-                <select value={kedua?.sumber ?? ''} onChange={e => pilihSumberKedua(e.target.value)}>
-                  <option value="">— Tanpa sumber kedua —</option>
-                  {URUTAN_SUMBER.filter(id => id !== sumberId).map(id => <option key={id} value={id}>{DAFTAR_SUMBER[id].label}</option>)}
-                </select>
-              </label>
-            </div>
-            {kedua && (
+          <section id="lk-taut-sec-kedua" className="lk-taut-sec">
+            {judulLipat('kedua', '1b. Sumber kedua (opsional) — kolom dari modul lain')}
+            {!dilipat.kedua && (
+              <>
+                <div className="lk-taut-grid">
+                  <label>Sumber kedua
+                    <select value={kedua?.sumber ?? ''} onChange={e => pilihSumberKedua(e.target.value)}>
+                      <option value="">— Tanpa sumber kedua —</option>
+                      {URUTAN_SUMBER.filter(id => id !== sumberId).map(id => <option key={id} value={id}>{DAFTAR_SUMBER[id].label}</option>)}
+                    </select>
+                  </label>
+                </div>
+                {kedua && (
               <>
                 <SetelanSumber sumberId={kedua.sumber} setelan={kedua.setelan} hasil={hasil2}
                   tanpaSumber
@@ -645,16 +803,16 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                   </label>
                   {kedua.cocok.jenis === 'kolom' && (
                     <>
-                      <label>Kolom di {DAFTAR_SUMBER[sumberId].label}
-                        <select value={kedua.cocok.kunci1} onChange={e => setKedua(k => (k && k.cocok.jenis === 'kolom' ? { ...k, cocok: { ...k.cocok, kunci1: e.target.value } } : k))}>
-                          {katalog.map(d => <option key={d.kunci} value={d.kunci}>{d.label}</option>)}
-                        </select>
-                      </label>
-                      <label>Kolom di {DAFTAR_SUMBER[kedua.sumber].label}
-                        <select value={kedua.cocok.kunci2} onChange={e => setKedua(k => (k && k.cocok.jenis === 'kolom' ? { ...k, cocok: { ...k.cocok, kunci2: e.target.value } } : k))}>
-                          {katalog2.map(d => <option key={d.kunci} value={d.kunci}>{d.label}</option>)}
-                        </select>
-                      </label>
+                      <div className="lk-taut-pilih">
+                        <span className="lk-taut-ket">Kolom di {DAFTAR_SUMBER[sumberId].label}</span>
+                        <PilihCari nilai={kedua.cocok.kunci1} opsi={opsiKatalog(katalog)} ariaLabel={`Kolom di ${DAFTAR_SUMBER[sumberId].label}`}
+                          onPilih={v => setKedua(k => (k && k.cocok.jenis === 'kolom' ? { ...k, cocok: { ...k.cocok, kunci1: v } } : k))} />
+                      </div>
+                      <div className="lk-taut-pilih">
+                        <span className="lk-taut-ket">Kolom di {DAFTAR_SUMBER[kedua.sumber].label}</span>
+                        <PilihCari nilai={kedua.cocok.kunci2} opsi={opsiKatalog(katalog2)} ariaLabel={`Kolom di ${DAFTAR_SUMBER[kedua.sumber].label}`}
+                          onPilih={v => setKedua(k => (k && k.cocok.jenis === 'kolom' ? { ...k, cocok: { ...k.cocok, kunci2: v } } : k))} />
+                      </div>
                     </>
                   )}
                 </div>
@@ -668,18 +826,22 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                 </div>
                 <p className="lk-hint lk-taut-ket">
                   Baris dicocokkan tanpa beda huruf besar/kecil &amp; spasi ganda; yang tidak ketemu ditulis “—”.
-                  Sumber kedua tidak menambah atau membuang baris. Sesudah mengubah ini, tekan <b>Tarik Ulang</b> di atas.
+                  Sumber kedua tidak menambah atau membuang baris. Sesudah mengubah ini, tekan <b>Tarik Ulang</b> di bawah.
                   {' '}Kolomnya muncul di pilihan “Isi dari…” tiap kolom.
                 </p>
               </>
             )}
+              </>
+            )}
           </section>
 
-          <section className="lk-taut-sec">
-            <div className="lk-taut-judul">2. Kolom tabel ({kolom.length}/{BATAS_KOLOM})</div>
-            <KisiKepala kepala={kepala} letak={letak} lebar={kolom.map(k => k.lebar ?? LEBAR_BAWAAN)}
-              onUbah={(kp, lt) => setBentuk(b => ({ ...b, kepala: kp, letak: lt }))} />
-            <div className="lk-taut-kolom">
+          <section id="lk-taut-sec-kolom" className="lk-taut-sec">
+            {judulLipat('kolom', `2. Kolom tabel (${kolom.length}/${BATAS_KOLOM})`)}
+            {!dilipat.kolom && (
+              <>
+                <KisiKepala kepala={kepala} letak={letak} lebar={kolom.map(k => k.lebar ?? LEBAR_BAWAAN)}
+                  onUbah={(kp, lt) => setBentuk(b => ({ ...b, kepala: kp, letak: lt }))} />
+                <div className="lk-taut-kolom">
               {kolom.map((k, i) => {
                 const isi = k.taut?.isi;
                 const ks = isi?.jenis === 'sumber' ? perKunci.get(isi.kunci)
@@ -693,25 +855,8 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
                       disabled={letak[i] == null}
                       placeholder={letak[i] == null ? `digabung dengan ${kolomSegabung(kepala, i).map(colLabel).join(', ')} — ubah di kisi` : 'Judul kolom'}
                       onChange={e => { const v = e.target.value; setBentuk(b => denganJudul(b, i, v)); }} />
-                    <select className="lk-taut-isi" value={nilaiIsi(k.taut)} aria-label={`Isi kolom ${colLabel(i)}`} onChange={e => pilihIsi(i, e.target.value)}>
-                      <option value="">— Isi dari… —</option>
-                      {grupKatalog.map(([grup, daftar]) => (
-                        <optgroup key={grup} label={grup}>
-                          {daftar.map(d => <option key={d.kunci} value={`s:${d.kunci}`}>{d.label}</option>)}
-                        </optgroup>
-                      ))}
-                      {kedua && grupKatalog2.map(([grup, daftar]) => (
-                        <optgroup key={`d-${grup}`} label={`${DAFTAR_SUMBER[kedua.sumber].label} — ${grup}`}>
-                          {daftar.map(d => <option key={`d-${d.kunci}`} value={`d:${d.kunci}`}>{d.label}</option>)}
-                        </optgroup>
-                      ))}
-                      <optgroup label="Lainnya">
-                        <option value="nomor">Nomor urut</option>
-                        <option value="nomorTingkat">Nomor bertingkat (1, 1.1, …)</option>
-                        <option value="rumus">Rumus (dari kolom lain)…</option>
-                        <option value="tangan">Isian tangan (diketik sendiri)</option>
-                      </optgroup>
-                    </select>
+                    <PilihCari nilai={nilaiIsi(k.taut)} opsi={opsiIsi()} ariaLabel={`Isi kolom ${colLabel(i)}`}
+                      onPilih={v => pilihIsi(i, v)} />
                     {isi?.jenis === 'sumber' && (
                       <>
                         {(isi.kunciLain ?? []).map((kk, j) => (
@@ -783,39 +928,44 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
               })}
             </div>
             <div className="lk-taut-aksi">
-              <button className="lk-taut-tambah" onClick={tambahKolom} disabled={kolom.length >= BATAS_KOLOM}><Plus size={13} /> Kolom</button>
-              <button className="lk-taut-tambah" type="button" onClick={() => void simpanTemplatIni()} disabled={!lengkap || memuat || templatSibuk}
-                data-tooltip="Simpan sumber, setelan, dan kolom tabel ini sebagai templat di server" data-tooltip-pos="below">
-                <Sparkles size={12} /> Simpan sebagai templat
-              </button>
-              {adaTebal && (
-                <label className="lk-taut-inline"><input type="checkbox" checked={tebalInduk} onChange={e => setTebalInduk(e.target.checked)} />Tebalkan baris induk (total &amp; program)</label>
-              )}
-            </div>
+                <button className="lk-taut-tambah" onClick={tambahKolom} disabled={kolom.length >= BATAS_KOLOM}><Plus size={13} /> Kolom</button>
+                <button className="lk-taut-tambah" type="button" onClick={() => void simpanTemplatIni()} disabled={!lengkap || memuat || templatSibuk}
+                  data-tooltip="Simpan sumber, setelan, dan kolom tabel ini sebagai templat di server" data-tooltip-pos="below">
+                  <Sparkles size={12} /> Simpan sebagai templat
+                </button>
+                {payload.tautan && (
+                  <button className="lk-taut-tambah" type="button" onClick={() => void kembalikanTautan()} disabled={!adaPerubahan || memuat}
+                    data-tooltip="Buang perubahan yang belum dimasukkan dan kembali ke sumber, setelan, serta kolom tautan tersimpan" data-tooltip-pos="below">
+                    Kembalikan ke tautan tersimpan
+                  </button>
+                )}
+                {adaTebal && (
+                  <label className="lk-taut-inline"><input type="checkbox" checked={tebalInduk} onChange={e => setTebalInduk(e.target.checked)} />Tebalkan baris induk (total &amp; program)</label>
+                )}
+              </div>
+              </>
+            )}
           </section>
 
           {hasil && (
-            <section className="lk-taut-sec">
-              <div className="lk-taut-judul">3. Baris yang tampil ({hasil.baris.length - hasil.baris.filter(b => sembunyiSet.has(b.kunci)).length}/{hasil.baris.length})</div>
-              <div className="lk-taut-aksi">
-                <button className="lk-taut-tambah" onClick={() => setSembunyi([])} disabled={sembunyi.length === 0}>Tampilkan semua</button>
-              </div>
-              <div className="lk-taut-daftar">
-                {hasil.baris.map(b => (
-                  <label key={b.kunci} className="lk-taut-inline baris" style={{ paddingLeft: 6 + (b.indent ?? 0) * 14 }}>
-                    <input type="checkbox" checked={!sembunyiSet.has(b.kunci)}
-                      onChange={e => setSembunyi(s => (e.target.checked ? s.filter(x => x !== b.kunci) : [...s, b.kunci]))} />
-                    <span className={b.tebal ? 'tebal' : undefined}>{b.label || '(tanpa uraian)'}</span>
-                  </label>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {badan && rowsBaru && (
-            <section className="lk-taut-sec">
-              <div className="lk-taut-judul">4. Pratinjau</div>
-              <Pratinjau kolom={dasar.kolom} align={dasar.align as TabelAlign[]} headerRows={hr} rows={rowsBaru} />
+            <section id="lk-taut-sec-baris" className="lk-taut-sec">
+              {judulLipat('baris', `3. Baris yang tampil (${hasil.baris.length - hasil.baris.filter(b => sembunyiSet.has(b.kunci)).length}/${hasil.baris.length})`)}
+              {!dilipat.baris && (
+                <>
+                  <div className="lk-taut-aksi">
+                    <button className="lk-taut-tambah" onClick={() => setSembunyi([])} disabled={sembunyi.length === 0}>Tampilkan semua</button>
+                  </div>
+                  <div className="lk-taut-daftar">
+                    {hasil.baris.map(b => (
+                      <label key={b.kunci} className="lk-taut-inline baris" style={{ paddingLeft: 6 + (b.indent ?? 0) * 14 }}>
+                        <input type="checkbox" checked={!sembunyiSet.has(b.kunci)}
+                          onChange={e => setSembunyi(s => (e.target.checked ? s.filter(x => x !== b.kunci) : [...s, b.kunci]))} />
+                        <span className={b.tebal ? 'tebal' : undefined}>{b.label || '(tanpa uraian)'}</span>
+                      </label>
+                    ))}
+                  </div>
+                </>
+              )}
             </section>
           )}
         </div>
@@ -837,7 +987,7 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
         </div>
         {masalah.length > 0 && <ul className="lk-taut-masalah">{masalah.map((m, i) => <li key={i}>{m}</li>)}</ul>}
         <div className="lk-modal-actions">
-          <PrimaButton variant="ghost" onClick={onTutup} disabled={memuat}>Batal</PrimaButton>
+          <PrimaButton variant="ghost" onClick={() => void tutup()} disabled={memuat}>Batal</PrimaButton>
           <PrimaButton menulis variant="primary" onClick={masukkan} disabled={memuat || masalah.length > 0}>Masukkan ke Tabel</PrimaButton>
         </div>
       </div>

@@ -596,7 +596,12 @@ ok('L12 editor: kolom tangan menolak rumus (nomor baris bergeser tiap Perbarui)'
   tabelEd.includes("if (diBadan(r) && kolomTangan.has(c) && v.trimStart().startsWith('=')) {")
   && tabelEd.includes('onChange={e => { ubahSel(ri, ci, e.target.value); aturTinggiIsi(e.target); }} />'))
 ok('L13 modal: opsi isian tangan + tanya dulu sebelum isian terbuang',
-  modal.includes('<option value="tangan">') && modal.includes('if (tanganHilang > 0 && !(await confirmDialog({'))
+  modal.includes("value: 'tangan', label: 'Isian tangan (diketik sendiri)'") && modal.includes('if (tanganHilang > 0 && !(await confirmDialog({'))
+ok('L13b modal: pemilih kolom bisa dicari, pratinjau menempel di atas, ada peringatan buang & tombol kembalikan',
+  modal.includes('function PilihCari(') && modal.includes('Cari kolom…')
+  && modal.indexOf('lk-taut-pratinjau-bungkus') > 0 && modal.indexOf('lk-taut-pratinjau-bungkus') < modal.indexOf('"lk-taut-body"')
+  && modal.includes('lk-taut-nav') && modal.includes("title: 'Buang perubahan?'")
+  && modal.includes('Kembalikan ke tautan tersimpan') && modal.includes('title: \'Kembalikan ke tautan tersimpan?'))
 
 // ─── M. Sumber Laporan per sumber dana ────────────────────────────────────────
 console.log('\nM. E-Anggaran · Laporan per sumber dana')

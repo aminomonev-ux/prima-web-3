@@ -2,9 +2,9 @@
 
 export const TAUT_CSS = `
   .lk-taut { width: min(1120px, 96vw); max-height: 92vh; display: flex; flex-direction: column; padding: 18px 20px; }
-  .lk-taut-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .lk-taut-head h3 { margin: 0; }
-  .lk-taut-x { background: none; border: none; color: #85B7EB; cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
+  .lk-taut-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .lk-taut-head h3 { margin: 0; min-width: 0; }
+  .lk-taut-x { background: none; border: none; color: #85B7EB; cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; flex: none; margin-left: auto; }
   .lk-taut-x:hover { color: #E6F1FB; background: rgba(255,255,255,0.06); }
   .lk-taut-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; margin: 10px 0; }
   .lk-taut-sec { border: 1px solid #0C447C; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
@@ -22,6 +22,28 @@ export const TAUT_CSS = `
   .lk-taut-aksi { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
   .lk-taut-kaki { border-top: 1px solid #0C447C; padding-top: 10px; flex: none; }
   .lk-taut-kaki .lk-taut-aksi { margin-top: 0; }
+  .lk-taut-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; flex: none; }
+  .lk-taut-nav button { background: rgba(255,255,255,0.05); border: 1px solid #0C447C; color: #B5D4F4; padding: 3px 9px; border-radius: 999px; cursor: pointer; font-size: 11.5px; }
+  .lk-taut-nav button:hover { border-color: #7C5CFC; color: #E6F1FB; }
+  .lk-taut-lipat { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+  .lk-taut-lipat[aria-expanded="false"] { margin-bottom: 0; }
+  .lk-taut-pratinjau-bungkus { flex: none; border: 1px solid #0C447C; border-radius: 10px; padding: 8px 12px; margin: 8px 0 0; background: #020F1C; max-height: 34vh; overflow: auto; }
+  .lk-taut-pratinjau-kepala { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .lk-taut-pratinjau-kepala .lk-taut-judul { margin-bottom: 0; }
+  .lk-taut-pratinjau-kepala .lk-taut-tambah { margin-left: auto; }
+  .lk-taut-pilih { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .lk-pilih { position: relative; min-width: 0; }
+  .lk-pilih-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; max-width: 260px; background: #020F1C; border: 1px solid #0C447C; border-radius: 6px; color: #E6F1FB; padding: 6px 8px; font-size: 12.5px; cursor: pointer; text-align: left; }
+  .lk-pilih-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lk-pilih-btn svg { flex: none; color: #85B7EB; }
+  .lk-pilih-pop { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: min(320px, 80vw); background: #020F1C; border: 1px solid #185FA5; border-radius: 8px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .lk-taut .lk-pilih-cari { width: 100%; box-sizing: border-box; margin: 0 0 6px; padding: 5px 8px; background: #020F1C; border: 1px solid #0C447C; border-radius: 6px; color: #E6F1FB; font-size: 12px; }
+  .lk-pilih-daftar { max-height: 230px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .lk-pilih-grup { font-size: 10.5px; font-weight: 800; letter-spacing: .03em; color: #85B7EB; padding: 5px 6px 2px; }
+  .lk-pilih-opsi { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 6px; color: #E6F1FB; padding: 5px 6px; font-size: 12px; cursor: pointer; }
+  .lk-pilih-opsi:hover { background: rgba(255,255,255,0.06); }
+  .lk-pilih-opsi.aktif { background: rgba(124,92,252,0.18); color: #E6F1FB; }
+  .lk-pilih-kosong { padding: 8px 6px; font-size: 11.5px; color: #85B7EB; }
   .lk-taut-ok { font-size: 11.5px; color: #7BE0BD; }
   .lk-taut-peringatan { font-size: 11.5px; color: #FBBF24; }
   .lk-taut-galat { margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12px; background: rgba(226,75,74,0.14); border: 1px solid #E24B4A; color: #FCA5A5; }
@@ -144,6 +166,12 @@ export const TAUT_CSS = `
   [data-theme="light"] .lk-taut-templat button span, [data-theme="light"] .lk-taut-ket { color: #6B7280; }
   [data-theme="light"] .lk-taut-templat button:hover:not(:disabled) { border-color: #7C5CFC; }
   [data-theme="light"] .lk-taut-ok { color: #0E7A55; }
+  [data-theme="light"] .lk-taut-nav button, [data-theme="light"] .lk-taut-pratinjau-bungkus, [data-theme="light"] .lk-pilih-btn, [data-theme="light"] .lk-pilih-pop, [data-theme="light"] .lk-taut .lk-pilih-cari { background: #FFFFFF; border-color: rgba(0,0,0,.15); color: #0F0F12; }
+  [data-theme="light"] .lk-taut-nav button { color: #374151; }
+  [data-theme="light"] .lk-pilih-grup, [data-theme="light"] .lk-pilih-kosong, [data-theme="light"] .lk-pilih-btn svg { color: #6B7280; }
+  [data-theme="light"] .lk-pilih-opsi { color: #0F0F12; }
+  [data-theme="light"] .lk-pilih-opsi:hover { background: rgba(0,0,0,.04); }
+  [data-theme="light"] .lk-pilih-opsi.aktif { background: rgba(124,92,252,0.12); color: #0F0F12; }
   [data-theme="light"] .lk-taut-peringatan, [data-theme="light"] .lk-taut-catatan, [data-theme="light"] .lk-taut-masalah { color: #B45309; }
   [data-theme="light"] .lk-taut-galat { color: #B91C1C; }
   [data-theme="light"] .lk-taut-pratinjau th, [data-theme="light"] .lk-taut-pratinjau td { border-color: rgba(0,0,0,.12); color: #0F0F12; }

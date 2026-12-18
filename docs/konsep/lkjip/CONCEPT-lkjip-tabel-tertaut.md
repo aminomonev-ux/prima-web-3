@@ -610,3 +610,14 @@ Regresi susulan: `npx tsx scripts/test-blud-di-luar-pagu.mts` (35) + `test-lkjip
 (62) — **23 uji mutasi tertangkap**.
 
 Regresi Tahap 3: `npx tsx scripts/test-lkjip-angka-modul.mts` (59) — **53 uji mutasi tertangkap**. Dua sempat bermasalah di putaran pertama: mutan "pola id longgar" TIDAK SAH (regex penyaring ternyata rusak saat ditulis lewat skrip shell — `\s` jadi `s`; ditulis ulang dengan lookbehind + uji spasi di sekitar `=` dan `x-data-angka`), dan "rekening nol tak disembunyikan" LOLOS karena data uji tak punya rekening nol di tingkat ≤ 3 (kini ada baris `NOL`).
+
+## 20. Kenyamanan modal Tabel dari Modul (2026-12-18)
+
+Lima penyempurnaan tampilan, tanpa perubahan skema/payload: (1) **pratinjau menempel di atas isi**
+(`.lk-taut-pratinjau-bungkus`, di luar `.lk-taut-body`, bisa dilipat) menggantikan seksi 4 yang
+dulu di dasar modal; (2) **navigasi seksi** (`lk-taut-nav`) + tiap seksi bisa dilipat lewat judulnya,
+ringkasan jumlah kolom/baris ada di judul; (3) **peringatan perubahan belum dimasukkan** saat
+Batal/X/Esc/klik latar (`confirmDialog` "Buang perubahan?"); (4) **pemilih kolom dengan kotak cari**
+(`PilihCari`) untuk "Isi dari…" dan dua kolom pencocok sumber kedua; (5) tombol **"Kembalikan ke
+tautan tersimpan"** untuk membuang perubahan draf lalu menarik ulang data tautan tersimpan.
+Baris JUMLAH/TOTAL dengan rumus antar baris belum dibuat (ditunda).
