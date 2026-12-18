@@ -4,7 +4,7 @@
 
 import {
   petaKelompokSsk, kelompokUntukRekening, kunciKelompokRekening,
-  cocokCariKelompok, indeksCocokKelompok,
+  cocokCariKelompok, indeksCocokKelompok, opsiKelompokBelanja, saringItemKelompok, namaKelompokPilih,
   type KelompokBelanjaRingkas,
 } from '../lib/kinerja/kelompok-belanja';
 import { kalimatSelBentrokSsk } from '../lib/kinerja/bentrok-ssk';
@@ -15,9 +15,12 @@ import {
 } from '../lib/lkjip/sumber/kinerja-kelompok';
 import { DAFTAR_SUMBER, URUTAN_SUMBER } from '../lib/lkjip/sumber';
 import { DAFTAR_TEMPLAT } from '../lib/lkjip/sumber/templat';
+import { setelanKinerjaRekap, salinanKinerjaRekap } from '../lib/lkjip/sumber/kinerja-rekap';
+import { setelanKinerjaDetail, tarikKinerjaDetail, salinanKinerjaDetail } from '../lib/lkjip/sumber/kinerja-detail';
 import { htmlSalinan, bacaSalinan } from '../lib/lkjip/salinan-modul';
-import { dokRekening } from '../app/(dashboard)/kinerja/_exports';
-import type { RekeningRow, SumberSSK } from '../app/(dashboard)/kinerja/_types';
+import { dokRekening, dokSsk, barisSskPdf, kopRekap, kopDetail } from '../app/(dashboard)/kinerja/_exports';
+import type { RealRow, RekeningRow, SskRow, SumberSSK } from '../app/(dashboard)/kinerja/_types';
+import { readFileSync } from 'node:fs';
 
 let lulus = 0;
 const gagal: string[] = [];
@@ -116,6 +119,90 @@ const dok = dokRekening(rek, 'BLUD' as SumberSSK, '2026', { sskRows: ssk, kelomp
 ok('D6 dokRekening dengan opsi menambah 2 kolom turunan', dok.kolom.some(k => k.judul === 'Jenis Belanja') && dok.kolom.some(k => k.judul === 'Sub-jenis Belanja') && dok.kolom.length === 9);
 ok('D7 nilai turunan terisi sesuai peta', dok.baris[0].sel.includes('Pegawai') && dok.baris[0].sel.includes('Gaji') && dok.baris[1].sel.includes('Belum dikelompokkan'));
 ok('D8 tanpa opsi bentuk lama tidak berubah', dokRekening(rek, 'BLUD' as SumberSSK, '2026').kolom.length === 7);
+const bulan0 = { jan: 0, feb: 0, mar: 0, apr: 0, mei: 0, jun: 0, jul: 0, agu: 0, sep: 0, okt: 0, nov: 0, des: 0 };
+const sskRow = (uraian: string, kelompok_belanja_id: number | null, pagu: number): SskRow => ({
+  uraian_ssk: 'U', uraian, program: 'P', kegiatan: 'K', subkegiatan: 'S', kelompok_belanja_id,
+  pagu, months: { ...bulan0 }, months_pct: { ...bulan0 }, total: 0, total_pct: 0,
+});
+const sskDok = [sskRow('Uraian a', 1, 100), sskRow('Uraian b', null, 100), sskRow('Uraian c', 999, 0)];
+const dokS = dokSsk(sskDok, 'BLUD' as SumberSSK, '2026', 'MURNI', master);
+ok('D9 dokSsk dengan master menambah Jenis & Sub-jenis setelah Uraian',
+  dokS.kolom.findIndex(k => k.judul === 'Jenis Belanja') === 3
+  && dokS.kolom.findIndex(k => k.judul === 'Sub-jenis Belanja') === 4
+  && dokS.kolom.findIndex(k => k.judul === 'Pagu (Rp)') === 5 && dokS.kolom.length === 32);
+ok('D10 dokSsk mengisi jenis & sub-jenis dari master; kosong/id hilang = Belum dikelompokkan',
+  dokS.baris[0].sel[3] === 'Pegawai' && dokS.baris[0].sel[4] === 'Gaji'
+  && dokS.baris[1].sel[3] === 'Belum dikelompokkan' && dokS.baris[1].sel[4] === 'Belum dikelompokkan'
+  && dokS.baris[2].sel[3] === 'Belum dikelompokkan');
+ok('D11 baris JUMLAH dokSsk tetap sejajar kolom',
+  dokS.baris[3].sel[2] === 'JUMLAH' && dokS.baris[3].sel[3] === '' && dokS.baris[3].sel[4] === '' && dokS.baris[3].sel[5] === 200);
+ok('D12 dokSsk tanpa master bentuk lama tidak berubah',
+  dokSsk(sskDok, 'BLUD' as SumberSSK, '2026').kolom.length === 30
+  && !dokSsk(sskDok, 'BLUD' as SumberSSK, '2026').kolom.some(k => k.judul === 'Jenis Belanja'));
+const barisPdf = barisSskPdf(sskDok, master);
+ok('D13 barisSskPdf membawa kolom kelompok', barisPdf.length === 3 && barisPdf[0][3] === 'Pegawai' && barisPdf[0][4] === 'Gaji' && barisPdf[0].length === 32);
+
+console.log('\n── D14. Filter kelompok Rekap & Cetak ────────────────────────');
+const opsiKel = opsiKelompokBelanja(master);
+ok('D14 opsi kelompok: semua, master urut jenis/urut, belum dikelompokkan',
+  JSON.stringify(opsiKel.map(o => o.value)) === JSON.stringify([0, 1, 2, 3, 4, -1])
+  && opsiKel[1].label === 'Pegawai — Gaji' && opsiKel.at(-1)?.label === 'Belum dikelompokkan');
+ok('D15 saringItemKelompok: id master, belum dikelompokkan, semua',
+  saringItemKelompok(items, 1).map(i => i.canonical_id).join() === 'a'
+  && saringItemKelompok(items, -1).map(i => i.canonical_id).join() === 'd'
+  && saringItemKelompok(items, 0).length === 4);
+ok('D16 namaKelompokPilih: null untuk semua, label untuk id & belum',
+  namaKelompokPilih(0, master) === null && namaKelompokPilih(3, master) === 'Barang dan Jasa — Jasa'
+  && namaKelompokPilih(-1, master) === 'Belum dikelompokkan');
+ok('D17 kop Rekap & Detail mencantumkan kelompok terpilih, tanpa filter tetap null',
+  kopRekap('Januari', '2026', 'berlaku', 'Pegawai — Gaji').keterangan === 'Kelompok Belanja: Pegawai — Gaji'
+  && /Kelompok Belanja: Pegawai — Gaji/.test(kopDetail('GAJI', 1, '2026', 'MURNI', 'Pegawai — Gaji').keterangan ?? '')
+  && kopRekap('Januari', '2026', 'berlaku').keterangan === null);
+
+
+console.log('\n── D18. Salinan LKJIP & tarik ulang ikut filter kelompok ─────');
+const sKr = setelanKinerjaRekap({ tahun: 2026, kelompokBelanja: 1, kelompokNama: 'Pegawai — Gaji' }, 2026);
+ok('D18 setelan LKJIP Rekap menyimpan filter kelompok; 0/rusak = tanpa filter',
+  sKr.kelompokBelanja === 1 && sKr.kelompokNama === 'Pegawai — Gaji'
+  && setelanKinerjaRekap({ kelompokBelanja: 0 }, 2026).kelompokBelanja === undefined
+  && setelanKinerjaRekap({ kelompokBelanja: 'x' }, 2026).kelompokBelanja === undefined);
+const sKd = setelanKinerjaDetail({ tahun: 2026, sumber: 'GAJI', bulan: 2, kelompokBelanja: -1, kelompokNama: 'Belum dikelompokkan' }, 2026);
+ok('D19 setelan LKJIP Detail menyimpan filter kelompok', sKd.kelompokBelanja === -1 && sKd.kelompokNama === 'Belum dikelompokkan');
+ok('D20 judul salinan LKJIP menyebut kelompok terpilih, tanpa filter tidak',
+  salinanKinerjaRekap({ ...sKr, kedalaman: 'ssk' }).judul.includes('Pegawai — Gaji')
+  && salinanKinerjaDetail(sKd).judul.includes('Belum dikelompokkan')
+  && !salinanKinerjaDetail(setelanKinerjaDetail({ tahun: 2026, sumber: 'GAJI', bulan: 2, versi: 'berlaku' }, 2026)).judul.includes('Kelompok'));
+
+const rrD = (cid: string, ket: string, real: number): RealRow => ({
+  bulan: 2, keterangan: ket, program: 'P', kegiatan: 'K', subkegiatan: 'S', uraian_ssk: 'U', ssk_canonical_id: cid,
+  pagu_awal: 1_000_000, target_fisik: 0, target_rp: 0, real_fisik: 0, pct_fisik: 0, akum_target_fisik: 0, akum_target_rp: 0,
+  akum_real_fisik: 0, akum_pct_fisik: 0, real_keuangan: real, pct_keuangan: 0, akum_keuangan: 0, akum_pct_keuangan: 0,
+  deviasi_fisik: 0, deviasi_keuangan: 0,
+});
+const ambilDetail = async (url: string) => {
+  if (url.includes('/ssk/versi-list')) return { ok: true, items: [{ versi_tipe: 'MURNI', versi_seq: 0 }] } as never;
+  return { ok: true, rows: [rrD('a', 'Gaji', 100), rrD('d', 'Honor', 200)], itemSsk: items } as never;
+};
+const tarikKel = await tarikKinerjaDetail(setelanKinerjaDetail({ tahun: 2026, sumber: 'GAJI', bulan: 2, versi: 'berlaku', kelompokBelanja: 1, kelompokNama: 'Pegawai — Gaji' }, 2026), ambilDetail as never);
+ok('D21 tarik ulang LKJIP Detail tersaring ke rekening kelompok terpilih, JUMLAH ikut tersaring',
+  tarikKel.baris.map(b => b.kunci).join() === 'cid:a,r:jumlah'
+  && tarikKel.baris.at(-1)?.sel.realKeu === 100 && tarikKel.ringkas.includes('kelompok Pegawai — Gaji')
+  && tarikKel.catatan.some(c => c.includes('Filter kelompok belanja: Pegawai — Gaji')));
+
+const kcSrc = readFileSync('app/(dashboard)/kinerja/kinerja-client.tsx', 'utf8');
+const ctSrc = readFileSync('app/(dashboard)/kinerja/_tabs/CetakTab.tsx', 'utf8');
+ok('D22 filter Detail memakai itemSsk sumber yang dibuka, bukan item Rekap',
+  /setRealisasiSumberItems\(h\.itemSsk\)/.test(kcSrc)
+  && /realisasiSumberItems=\{realisasiSumberItems\}/.test(kcSrc)
+  && /saringItemKelompok\(realisasiSumberItems, kelompokPilih\)/.test(ctSrc)
+  && /cidKelompokDetail\.has\(r\.ssk_canonical_id/.test(ctSrc));
+const css = readFileSync('app/globals.css', 'utf8');
+const blokCetak = css.slice(css.indexOf('body:has(#cetak-area)'), css.indexOf('.print-page { page-break-after'));
+ok('D23 cetak E-Anggaran: shell disembunyikan display, #cetak-area tidak position fixed',
+  /display: none !important/.test(blokCetak) && !/position:\s*fixed/.test(blokCetak));
+ok('D24 pesan kosong Rekap & Detail tidak tampil saat data masih dimuat',
+  /loadingData \? 'Memuat data rekap\.\.\.' : labelKelompok && itemsKelompok\.length === 0/.test(ctSrc)
+  && /loadingData \? 'Memuat data realisasi\.\.\.' : labelKelompok && realisasiRows\.length > 0/.test(ctSrc));
 
 console.log('\n── E. Pengelompokan massal & dialog bentrok ──────────────────');
 const barisBulk = [

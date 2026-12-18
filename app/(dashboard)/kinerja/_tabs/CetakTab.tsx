@@ -28,6 +28,7 @@ import { useDaftarVersiSsk } from '@/components/kinerja/useDaftarVersiSsk';
 import SalinKeLkjip from '@/components/lkjip/SalinKeLkjip';
 import { salinanKinerjaRekap, TINGKAT_INDIKATOR, LABEL_TINGKAT_INDIKATOR, type TingkatIndikator } from '@/lib/lkjip/sumber/kinerja-rekap';
 import { salinanKinerjaDetail } from '@/lib/lkjip/sumber/kinerja-detail';
+import { opsiKelompokBelanja, saringItemKelompok, namaKelompokPilih } from '@/lib/kinerja/kelompok-belanja';
 
 interface Props {
   realisasiRows: RealRow[];
@@ -39,6 +40,8 @@ interface Props {
    * dan cacat itu justru tidak menyalakan apa pun di layar.
    */
   realisasiAllItems: ItemSskAktif[];
+  /** Item SSK versi aktif untuk SUMBER yang sedang dibuka — filter kelompok Detail. */
+  realisasiSumberItems: ItemSskAktif[];
   realisasiSumber: SumberSSK;
   setRealisasiSumber: (s: SumberSSK) => void;
   tahun: string;
@@ -73,7 +76,7 @@ interface Props {
 }
 
 export default function CetakTab({
-  realisasiRows, realisasiAllRows, realisasiAllItems, realisasiSumber, setRealisasiSumber,
+  realisasiRows, realisasiAllRows, realisasiAllItems, realisasiSumberItems, realisasiSumber, setRealisasiSumber,
   tahun, loadingData, onFetchAll,
   isLight = false, sskVersi, pilihVersi, sumberDinolkan,
   pilihanVersi, onGantiPilihanVersi, versiRekap, masterOpts,
@@ -100,6 +103,7 @@ export default function CetakTab({
   const [cetakBulan, setCetakBulan] = useState<number | 'semua'>('semua');
   const [rekapBulan, setRekapBulan] = useState<number>(0);
   const [rekapDepth, setRekapDepth] = useState<'program'|'kegiatan'|'subkegiatan'|'ssk'|'full'>('ssk');
+  const [kelompokPilih, setKelompokPilih] = useState<number>(0);
   const [indikatorTingkat, setIndikatorTingkat] = useState<TingkatIndikator[]>([]);
   // Kolom tanda tangan ikut atau tidak — satu centang untuk Rekap & Detail, layar & berkas (keputusan pemilik 2026-12-02).
   const [pakaiTtd, setPakaiTtd] = useState(true);
@@ -148,11 +152,28 @@ export default function CetakTab({
     return tahun === String(kini.getFullYear()) ? kini.getMonth() + 1 : 12;
   };
   const bulanRekapPilih = rekapBulan === 0 ? bulanBawaan() : rekapBulan;
+  const masterKelompok = useMemo(() => masterOpts.kelompokBelanja ?? [], [masterOpts.kelompokBelanja]);
+  const opsiKelompok = useMemo(() => opsiKelompokBelanja(masterKelompok), [masterKelompok]);
+  const labelKelompok = namaKelompokPilih(kelompokPilih, masterKelompok);
+  const itemsKelompok = useMemo(() => saringItemKelompok(realisasiAllItems, kelompokPilih), [realisasiAllItems, kelompokPilih]);
+  const cidKelompok = useMemo(() => new Set(itemsKelompok.map(it => it.canonical_id)), [itemsKelompok]);
+  const rowsKelompok = useMemo(
+    () => kelompokPilih === 0 ? realisasiAllRows : realisasiAllRows.filter(r => cidKelompok.has(r.ssk_canonical_id || '')),
+    [realisasiAllRows, kelompokPilih, cidKelompok],
+  );
+  const cidKelompokDetail = useMemo(
+    () => new Set(saringItemKelompok(realisasiSumberItems, kelompokPilih).map(it => it.canonical_id)),
+    [realisasiSumberItems, kelompokPilih],
+  );
+  const rowsDetail = useMemo(
+    () => kelompokPilih === 0 ? realisasiRows : realisasiRows.filter(r => cidKelompokDetail.has(r.ssk_canonical_id || '')),
+    [realisasiRows, kelompokPilih, cidKelompokDetail],
+  );
   const rekap = useMemo(
     () => bulanRekapPilih === 0
       ? null
-      : hitungRekap(realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth, LABEL_TOTAL_REKAP),
-    [realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth],
+      : hitungRekap(rowsKelompok, itemsKelompok, bulanRekapPilih, rekapDepth, LABEL_TOTAL_REKAP),
+    [rowsKelompok, itemsKelompok, bulanRekapPilih, rekapDepth],
   );
   const rekapIndikator = useMemo(
     () => bulanRekapPilih === 0 || masterOpts.sskRows.length === 0
@@ -174,10 +195,10 @@ export default function CetakTab({
   // Sumber yang benar-benar ada datanya — bawaan pilihan, supaya bundel tidak
   // berisi sheet kosong yang membuat berkasnya lebih sulit dibaca, bukan lebih
   // lengkap. "Semua sumber" tetap tersedia.
-  const sumberBerdata = SUMBER_LIST.filter(sm => realisasiAllRows.some(r => r.sumber === sm));
+  const sumberBerdata = SUMBER_LIST.filter(sm => rowsKelompok.some(r => r.sumber === sm));
 
   const bagianDetail = (): BagianDetail[] => bundelSumber.map(sm => {
-    const rows = realisasiAllRows.filter(r => r.sumber === sm);
+    const rows = rowsKelompok.filter(r => r.sumber === sm);
     const ada  = bulanBerdata(rows);
     const bulan = bundelBulan === 'semua' ? ada
       : bundelBulan === 'ikut' ? ada.filter(x => x <= bulanRekapPilih)
@@ -192,6 +213,7 @@ export default function CetakTab({
     baris: rekap!.baris, yatim: rekap!.yatim, tanpaRealisasi: rekap!.tanpaRealisasi,
     sumberDinolkan, versiRekap, pilihanVersi, tahun, ttd: pakaiTtd,
     namaBulan: CRR_BULAN_LABELS[bulanRekapPilih-1],
+    kelompok: labelKelompok,
   });
   // Dropdown MENGUBAH hasil dua tombol yang sudah ada — tidak menambah tombol.
   // Tanpa sumber dicentang, hasilnya persis seperti sebelumnya: rekap saja.
@@ -212,7 +234,7 @@ export default function CetakTab({
   // Group rows by bulan
   const grouped: Record<number, RealRow[]> = {};
   for (let b = 1; b <= 12; b++) {
-    const rows = realisasiRows.filter(r => r.bulan === b);
+    const rows = rowsDetail.filter(r => r.bulan === b);
     if (rows.length > 0) grouped[b] = rows;
   }
   const bulanAda = Object.keys(grouped).map(Number).sort((a,b) => a-b);
@@ -249,8 +271,8 @@ export default function CetakTab({
   // berkasnya memuat bulan yang SAMA dengan tabel di layar — Print sudah begitu
   // sejak awal (ia mencetak DOM), jadi tanpa ini tiga tombol di satu bilah
   // berbeda pendapat soal bulan mana yang dimaksud.
-  const doExportRealisasiExcel = () => exportRealisasiExcel({ rows: realisasiRows, sumber: realisasiSumber, tahun, bulan: bulanTampil, versi: versiDetail, ttd: pakaiTtd });
-  const doExportRealisasiPdf   = () => exportRealisasiPdf  ({ rows: realisasiRows, sumber: realisasiSumber, tahun, bulan: bulanTampil, versi: versiDetail, ttd: pakaiTtd });
+  const doExportRealisasiExcel = () => exportRealisasiExcel({ rows: rowsDetail, sumber: realisasiSumber, tahun, bulan: bulanTampil, versi: versiDetail, ttd: pakaiTtd, kelompok: labelKelompok });
+  const doExportRealisasiPdf   = () => exportRealisasiPdf  ({ rows: rowsDetail, sumber: realisasiSumber, tahun, bulan: bulanTampil, versi: versiDetail, ttd: pakaiTtd, kelompok: labelKelompok });
 
   return (
     <div id="cetak-area" style={{ padding:'20px' }}>
@@ -292,6 +314,7 @@ export default function CetakTab({
                 </div>
                 <div style={{ fontSize:'11px', color:cTextSub, marginTop:'2px' }}>
                   S/D Bulan {selectedBulan > 0 ? CRR_BULAN_LABELS[selectedBulan-1] : '—'}
+                  {labelKelompok ? ` · Kelompok: ${labelKelompok}` : ''}
                 </div>
                 {/* Versinya disebut di bilah alat JUGA, bukan cuma di kop yang
                     tercetak: yang memilih perlu melihat akibat pilihannya
@@ -341,6 +364,12 @@ export default function CetakTab({
                     { value: 'ssk',         label: 'S/D Uraian SSK' },
                     { value: 'full',        label: 'Termasuk Rekening Belanja' },
                   ]}
+                />
+                <SoftSelect
+                  value={kelompokPilih}
+                  onChange={(v) => setKelompokPilih(Number(v))}
+                  minWidth={230}
+                  options={opsiKelompok}
                 />
                 <div ref={pilihanRef} style={{ position:'relative' }}>
                   <button type="button" onClick={() => setBukaPilihan(v => !v)}
@@ -405,9 +434,10 @@ export default function CetakTab({
                 <DownloadButton variant="excel" label="Excel" onClick={doExportRekapExcel} disabled={!rekap} />
                 <DownloadButton variant="pdf"   label="PDF"   onClick={doExportRekapPdf}   disabled={!rekap} />
                 {/* Salinan Drive = s.d. bulan berjalan, kedalaman S/D Uraian SSK (konsep §14) — versinya ikut pilihan layar. */}
-                <BukaDiDrive kunci={`kinerja:${tahun}:${pilihanVersi === 'murni' ? 'rekap-murni' : 'rekap'}`} />
+                <BukaDiDrive kunci={kelompokPilih !== 0 ? null : `kinerja:${tahun}:${pilihanVersi === 'murni' ? 'rekap-murni' : 'rekap'}`} />
                 <SalinKeLkjip
-                  salinan={rekap ? salinanKinerjaRekap({ tahun: Number(tahun), sdBulan: bulanRekapPilih, versi: pilihanVersi, kedalaman: rekapDepth }) : null}
+                  salinan={rekap ? salinanKinerjaRekap({ tahun: Number(tahun), sdBulan: bulanRekapPilih, versi: pilihanVersi, kedalaman: rekapDepth,
+                    ...(kelompokPilih !== 0 ? { kelompokBelanja: kelompokPilih, kelompokNama: labelKelompok ?? undefined } : {}) }) : null}
                   tabel={() => document.querySelector<HTMLTableElement>('table[data-salin-lkjip="kinerja-rekap"]')}
                   alasanMati="Muat rekapnya dulu." />
               </div>
@@ -433,6 +463,7 @@ export default function CetakTab({
             </div>
             <div style={{ fontSize:'11px', color:cTextSub, marginTop:'2px' }}>
               {bulanAda.length} bulan memiliki data &nbsp;·&nbsp; Berdasarkan SSK <strong style={{ color:cTextPrimary }}>{versiLabel}</strong>
+              {labelKelompok ? <> &nbsp;·&nbsp; Kelompok <strong style={{ color:cTextPrimary }}>{labelKelompok}</strong></> : null}
             </div>
           </div>
           <div style={{ display:'flex', gap:'6px', flexWrap:'wrap', alignItems:'center' }}>
@@ -445,6 +476,12 @@ export default function CetakTab({
                 ...bulanAda.map(b => ({ value: b as string | number, label: CRR_BULAN_LABELS[b-1] })),
               ]}
             />
+            <SoftSelect
+              value={kelompokPilih}
+              onChange={(v) => setKelompokPilih(Number(v))}
+              minWidth={230}
+              options={opsiKelompok}
+            />
             <label className="no-print" data-tooltip="Sertakan kolom tanda tangan (Mengetahui & Yang membuat) di cetakan, Excel, dan PDF"
               style={{ display:'inline-flex', alignItems:'center', gap:'6px', fontSize:'11px', fontWeight:600, color:cTextSub, cursor:'pointer', userSelect:'none' }}>
               <input type="checkbox" checked={pakaiTtd} onChange={e => setPakaiTtd(e.target.checked)} />
@@ -456,11 +493,12 @@ export default function CetakTab({
             <DownloadButton variant="excel" label="Excel" onClick={doExportRealisasiExcel} disabled={bulanTampil.length === 0} />
             <DownloadButton variant="pdf" label="PDF" onClick={doExportRealisasiPdf} disabled={bulanTampil.length === 0} />
             {/* Drive hanya menyimpan Realisasi versi berlaku. */}
-            <BukaDiDrive kunci={versiDetail.terbaru ? `kinerja:${tahun}:realisasi:${realisasiSumber}` : null} />
+            <BukaDiDrive kunci={versiDetail.terbaru && kelompokPilih === 0 ? `kinerja:${tahun}:realisasi:${realisasiSumber}` : null} />
             {/* Satu tabel LKJIP = satu bulan; versi terbaru disalin sebagai Versi Berlaku supaya ikut Perubahan berikutnya. */}
             <SalinKeLkjip
               salinan={bulanEfektif === 'semua' ? null : salinanKinerjaDetail({ tahun: Number(tahun), sumber: realisasiSumber, bulan: bulanEfektif,
-                versi: versiDetail.terbaru ? 'berlaku' : `${sskVersi.tipe}:${sskVersi.seq}` })}
+                versi: versiDetail.terbaru ? 'berlaku' : `${sskVersi.tipe}:${sskVersi.seq}`,
+                ...(kelompokPilih !== 0 ? { kelompokBelanja: kelompokPilih, kelompokNama: labelKelompok ?? undefined } : {}) })}
               tabel={() => document.querySelector<HTMLTableElement>('table[data-salin-lkjip="kinerja-detail"]')}
               alasanMati="Pilih satu bulan dulu: satu tabel LKJIP memuat satu bulan." />
           </div>
@@ -610,7 +648,9 @@ export default function CetakTab({
         // orang mencari masalah di tempat yang salah.
         if (hasil.baris.length === 0) return (
           <div style={{ padding:'40px', textAlign:'center', color:cTextSub, background:cSurface, borderRadius:'12px', border:`1px solid ${cBorder}` }}>
-            {sumberDinolkan.length > 0
+            {loadingData ? 'Memuat data rekap...' : labelKelompok && itemsKelompok.length === 0
+              ? <>Tidak ada item SSK untuk kelompok belanja <strong>{labelKelompok}</strong> di tahun {tahun}.</>
+              : sumberDinolkan.length > 0
               ? <>Seluruh baris SSK {sumberDinolkan.join(', ')} sudah dinol-kan, jadi tidak ada pagu &amp; target untuk direkap.
                   Kalau maksudnya membatalkan Perubahannya, hapus versinya di <strong>Pengaturan → Reset</strong>.</>
               : tanpaVersi.length > 0
@@ -646,6 +686,11 @@ export default function CetakTab({
                 {/* Satu rumusan dengan kop Excel/PDF; daftar versi per sumber tidak dicetak (ada di bilah alat). */}
                 {periodeRekap(CRR_BULAN_LABELS[bulanTerpilih-1], tahun, pilihanVersi)}
               </div>
+              {labelKelompok && (
+                <div style={{ fontSize:'11px', fontWeight:600, color:cTextSub, marginTop:'2px' }}>
+                  Kelompok Belanja: {labelKelompok}
+                </div>
+              )}
             </div>
 
             {/* A9 — IKUT TERCETAK. Sumber yang habis dinol-kan menyumbang Rp 0 ke
@@ -733,9 +778,11 @@ export default function CetakTab({
             </div>
           </div>
         );
-      })() : realisasiRows.length === 0 ? (
+      })() : rowsDetail.length === 0 ? (
         <div style={{ padding:'40px', textAlign:'center', color:cTextSub, background:cSurface, borderRadius:'12px', border:`1px solid ${cBorder}` }}>
-          Belum ada data realisasi untuk {realisasiSumber} tahun {tahun}.
+          {loadingData ? 'Memuat data realisasi...' : labelKelompok && realisasiRows.length > 0
+            ? <>Tidak ada realisasi {realisasiSumber} untuk kelompok belanja <strong>{labelKelompok}</strong> di tahun {tahun}.</>
+            : <>Belum ada data realisasi untuk {realisasiSumber} tahun {tahun}.</>}
         </div>
       ) : (
         <div>
@@ -764,6 +811,7 @@ export default function CetakTab({
                   </div>
                   <div style={{ fontSize:'12px', fontWeight:600, color:cTextSubAlt, marginTop:'2px' }}>
                     BULAN {CRR_BULAN_LABELS[b-1].toUpperCase()} TAHUN {tahun} · SSK {versiLabel}
+                    {labelKelompok ? ` · Kelompok Belanja: ${labelKelompok}` : ''}
                   </div>
                 </div>
 

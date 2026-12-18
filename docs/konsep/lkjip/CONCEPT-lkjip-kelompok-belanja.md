@@ -32,6 +32,17 @@ sekali di master global, ditandai per baris SSK, lalu diturunkan ke Rekening dan
   `—` (tidak ada pasangan SSK), `Campur` (duplikat dengan penanda berbeda).
 - **Excel Rekening**: `dokRekening`/`exportRekeningExcel` menerima `sskRows` + `kelompokBelanja`
   opsional dan menambahkan dua kolom turunan. Tanpa opsi, bentuk lama tidak berubah.
+- **Excel/PDF SSK & salinan Drive RKO**: `dokSsk`/`buatWorkbookSsk`/`exportSskExcel`/`exportSskPdf`
+  dan `barisSskPdf` menerima `kelompokBelanja` opsional dan menambahkan kolom **Jenis Belanja** dan
+  **Sub-jenis Belanja** setelah Uraian. Tombol unduh SSK dan salinan Drive RKO (versi berlaku & Murni)
+  selalu mengirim master kelompok. Judul kolom lain tidak berubah, jadi Impor RKO tetap membaca
+  berkas SSK berkelompok.
+- **Filter kelompok di Cetak (Rekap & Detail)**: toolbar Rekap dan Detail punya pilihan
+  `Semua Kelompok Belanja`, tiap sub-jenis master (urut jenis lalu `urut`), dan `Belum dikelompokkan`.
+  Rekap menyaring item SSK + baris realisasi; Detail menyaring baris sumber yang tampil; Excel, PDF,
+  bundel, dan salinan LKJIP ikut tersaring. Nama kelompok yang dipilih tercetak di kop dokumen dan
+  layar supaya angka yang lebih sempit tidak terbaca sebagai total. Aturan murninya
+  `opsiKelompokBelanja` / `saringItemKelompok` / `namaKelompokPilih` di `lib/kinerja/kelompok-belanja.ts`.
 
 ## Sumber LKJIP `kinerja-kelompok`
 

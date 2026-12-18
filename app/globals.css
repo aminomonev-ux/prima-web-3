@@ -2008,23 +2008,23 @@ input, textarea { caret-color: #FBBF24; }
 
 /* ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ E-Anggaran Print styles ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚ÂÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ */
 @media print {
-  /* Sembunyikan semua konten dengan visibility (bukan display)
-     agar Next.js nested DOM tidak block #cetak-area */
-  body * { visibility: hidden !important; }
-  #cetak-area,
-  #cetak-area * { visibility: visible !important; }
-  #cetak-area {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100% !important;
+  /* Cetak E-Anggaran: shell yang tidak memuat #cetak-area disembunyikan dengan
+     display (bukan visibility) supaya tidak memakan halaman, dan #cetak-area
+     ikut arus dokumen — position: fixed mencetak ulang isinya di tiap halaman. */
+  body:has(#cetak-area) *:not(:has(#cetak-area)):not(#cetak-area):not(#cetak-area *) {
+    display: none !important;
+  }
+  body:has(#cetak-area) #cetak-area {
+    display: block !important;
+    width: auto !important;
     height: auto !important;
     overflow: visible !important;
-    z-index: 99999 !important;
+    padding: 0 !important;
+    margin: 0 !important;
     background: white !important;
-    padding: 16px !important;
   }
   #cetak-area .no-print,
-  #cetak-area .no-print * { visibility: hidden !important; height: 0 !important; overflow: hidden !important; margin: 0 !important; padding: 0 !important; }
+  #cetak-area .no-print * { display: none !important; }
   .print-page { page-break-after: always; box-shadow: none !important; border: 1px solid #ccc !important; }
   .print-page:last-child { page-break-after: auto; }
 }

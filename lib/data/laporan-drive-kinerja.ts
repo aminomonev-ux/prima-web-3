@@ -6,7 +6,7 @@
 // `hitungRekap` dan disusun `buatWorkbook*` tombol Unduh (L78). Tidak ada rumus kedua.
 import { createHash } from 'node:crypto';
 import { sql, queryMany } from '@/lib/data/db';
-import { getMasterRows, getSskRows } from '@/lib/data/kinerja';
+import { getMasterRows, getSskRows, getKelompokBelanjaRows } from '@/lib/data/kinerja';
 import { ambilKinerjaServer, bacaVersiListSsk } from '@/lib/data/kinerja-baca';
 import { daftarIndikatorRenaksiRollup } from '@/lib/data/kinerja-indikator';
 import { muatBahanRekap, type BahanRekap } from '@/lib/kinerja/muat-rekap';
@@ -206,9 +206,12 @@ export const penyediaKinerja: PenyediaLaporan = {
       const slot = await bacaVersiListSsk(String(tahun), sumber);
       const versi = jenis === 'rko' ? pickVersiAktif(slot) : slot.find(x => x.versi_tipe === 'MURNI') ?? null;
       if (!versi) return { lewat: jenis === 'rko' ? 'RKO belum ada' : 'tidak punya versi Murni' };
-      const rows = await getSskRows(String(tahun), sumber, versi.versi_tipe, versi.versi_seq);
+      const [rows, kelompokBelanja] = await Promise.all([
+        getSskRows(String(tahun), sumber, versi.versi_tipe, versi.versi_seq),
+        getKelompokBelanjaRows(),
+      ]);
       if (rows.length === 0) return { lewat: 'RKO kosong' };
-      return { wb: await buatWorkbookSsk({ rows, sumber, tahun: String(tahun), versi: labelVersi(versi.versi_tipe, versi.versi_seq) }) };
+      return { wb: await buatWorkbookSsk({ rows, sumber, tahun: String(tahun), versi: labelVersi(versi.versi_tipe, versi.versi_seq), kelompokBelanja }) };
     }
 
     throw new Error(`Berkas E-Anggaran tidak dikenal: ${b.kunci}`);

@@ -168,6 +168,7 @@ if (c) {
     await k.query('DELETE FROM renaksi_pagu_perubahan WHERE tahun = ?', [T])
     await k.query("DELETE FROM drive_laporan WHERE kunci LIKE 'renaksi:2060:%'")
     for (const t of ['kinerja_realisasi_foto_baris', 'kinerja_realisasi_foto', 'kinerja_realisasi', 'kinerja_ssk']) await k.query(`DELETE FROM ${t} WHERE tahun = ?`, [String(T)])
+    await k.query("DELETE FROM kinerja_kelompok_belanja WHERE nama LIKE 'UJILD%'")
     await k.query("DELETE FROM drive_arsip WHERE file_id LIKE 'UJILD%'")
     await k.query('DELETE FROM drive_folder_catatan WHERE kunci NOT IN (?)', [folderAwal.length ? folderAwal.map(f => f.kunci) : ['-']])
     await k.query('DELETE FROM app_config WHERE `key` IN (?)', [CFG])
@@ -428,10 +429,12 @@ if (c) {
     const KB = await import('../lib/data/kinerja-baca')
     const LK2 = await import('../lib/data/laporan-drive-kinerja')
     const bulanJs = (v: number[]) => JSON.stringify(Object.fromEntries(['jan','feb','mar','apr','mei','jun','jul','agu','sep','okt','nov','des'].map((m, i) => [m, v[i] ?? 0])))
-    const sskBaris = (tipe: string, seq: number, pagu: number) => k.query(`INSERT INTO kinerja_ssk (tahun, sumber, versi_tipe, versi_seq, canonical_id, uraian_ssk, uraian, program, kegiatan, subkegiatan, pagu, months, months_pct, total, total_pct, urut)
-      VALUES (?, 'GAJI', ?, ?, 'UJILDK1', 'UJILD SSK', 'UJILD Gaji pokok', 'UJILD Program', 'UJILD Kegiatan', 'UJILD Sub', ?, ?, ?, ?, 100, 1)`,
-      [String(T), tipe, seq, pagu, bulanJs(Array(12).fill(pagu / 12)), bulanJs(Array(12).fill(8.33)), pagu])
-    await sskBaris('MURNI', 0, 12_000_000)
+    const [kKel] = await k.query("INSERT INTO kinerja_kelompok_belanja (jenis, nama, urut) VALUES ('PEGAWAI', 'UJILD Gaji', 1)") as [{ insertId: number }, unknown]
+    const idKel = kKel.insertId
+    const sskBaris = (tipe: string, seq: number, pagu: number, kelompokId: number | null = null) => k.query(`INSERT INTO kinerja_ssk (tahun, sumber, versi_tipe, versi_seq, canonical_id, uraian_ssk, uraian, program, kegiatan, subkegiatan, kelompok_belanja_id, pagu, months, months_pct, total, total_pct, urut)
+      VALUES (?, 'GAJI', ?, ?, 'UJILDK1', 'UJILD SSK', 'UJILD Gaji pokok', 'UJILD Program', 'UJILD Kegiatan', 'UJILD Sub', ?, ?, ?, ?, ?, 100, 1)`,
+      [String(T), tipe, seq, kelompokId, pagu, bulanJs(Array(12).fill(pagu / 12)), bulanJs(Array(12).fill(8.33)), pagu])
+    await sskBaris('MURNI', 0, 12_000_000, idKel)
     await k.query(`INSERT INTO kinerja_realisasi (tahun, sumber, bulan, ssk_canonical_id, keterangan, program, kegiatan, subkegiatan, uraian_ssk, real_fisik, real_keuangan)
       VALUES (?, 'GAJI', 1, 'UJILDK1', 'UJILD Gaji pokok', 'UJILD Program', 'UJILD Kegiatan', 'UJILD Sub', 'UJILD SSK', 1000000, 900000),
              (?, 'GAJI', 2, 'UJILDK1', 'UJILD Gaji pokok', 'UJILD Program', 'UJILD Kegiatan', 'UJILD Sub', 'UJILD SSK', 1000000, 800000),
@@ -460,7 +463,8 @@ if (c) {
       && /12000000/.test(tRk) && /1700000/.test(tRk) && /Kabag Renbang/.test(tRk), tRk.slice(0, 400))
     ok('E6 isi Realisasi GAJI = Detail per bulan + lembar Data; isi RKO = RKO GAJI ber-versi di kop',
       /LAPORAN REALISASI KINERJA GAJI/.test(tRl) && /DATA REALISASI KINERJA GAJI/.test(tRl) && /UJILD Gaji pokok/.test(tRl)
-      && /RKO GAJI/.test(tKo) && /SSK MURNI/.test(tKo) && /UJILD Gaji pokok/.test(tKo), tKo.slice(0, 300))
+      && /RKO GAJI/.test(tKo) && /SSK MURNI/.test(tKo) && /UJILD Gaji pokok/.test(tKo)
+      && /Jenis Belanja/.test(tKo) && /Sub-jenis Belanja/.test(tKo) && /Pegawai/.test(tKo) && /UJILD Gaji/.test(tKo), tKo.slice(0, 300))
     ok('E6b Realisasi GAJI hanya memuat sumbernya: Januari & Februari, tanpa Maret milik BLUD',
       /BULAN JANUARI/.test(tRl) && /BULAN FEBRUARI/.test(tRl) && !/BULAN MARET/.test(tRl) && !/UJILD Belanja BLUD/.test(tRl))
     const bGaji = (await LK2.penyediaKinerja.daftar(T)).find(x => x.kunci === 'kinerja:2060:realisasi:GAJI')!
@@ -482,13 +486,13 @@ if (c) {
       hV.status === 'selesai' && hV.tetap > 0 && jV.endsWith('#p99') && buat + timpa === sblmE, JSON.stringify({ jV, tetap: hV.status === 'selesai' && hV.tetap }))
     // Perubahan anggaran: Murni terkunci, Perubahan-1 berpagu baru → Rekap Murni & RKO Murni ikut, RKO berlaku = PERUBAHAN-1.
     await k.query("UPDATE kinerja_ssk SET locked_at = NOW() WHERE tahun = ? AND versi_tipe = 'MURNI'", [String(T)])
-    await sskBaris('PERUBAHAN', 1, 15_000_000)
+    await sskBaris('PERUBAHAN', 1, 15_000_000, idKel)
     const hE3 = await kirim(true)
     const rKoM = await baris('kinerja:2060:rko-murni:GAJI'), rRkM = await baris('kinerja:2060:rekap-murni')
     const tKo2 = await teksWb(rKo?.file_id), tKoM = await teksWb(rKoM?.file_id), tRkM = await teksWb(rRkM?.file_id), tRk2 = await teksWb(rRk?.file_id)
     ok('E8 sesudah Perubahan: RKO = PERUBAHAN-1 (berkas sama, tautan tetap), RKO Murni & Rekap Murni lahir',
-      hE3.status === 'selesai' && (await baris('kinerja:2060:rko:GAJI'))?.file_id === rKo?.file_id && /SSK PERUBAHAN-1/.test(tKo2) && /15000000/.test(tKo2)
-      && jalan(String(rKoM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/RKO/RKO GAJI 2060 - Murni.xlsx' && /SSK MURNI/.test(tKoM) && /12000000/.test(tKoM)
+      hE3.status === 'selesai' && (await baris('kinerja:2060:rko:GAJI'))?.file_id === rKo?.file_id && /SSK PERUBAHAN-1/.test(tKo2) && /15000000/.test(tKo2) && /Jenis Belanja/.test(tKo2) && /UJILD Gaji/.test(tKo2)
+      && jalan(String(rKoM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/RKO/RKO GAJI 2060 - Murni.xlsx' && /SSK MURNI/.test(tKoM) && /12000000/.test(tKoM) && /Sub-jenis Belanja/.test(tKoM) && /UJILD Gaji/.test(tKoM)
       && jalan(String(rRkM?.file_id)) === 'PRIMA/08 Laporan Modul/E-Anggaran/2060/Rekap E-Anggaran 2060 - Murni.xlsx' && /12000000/.test(tRkM) && /— VERSI MURNI/.test(tRkM) && /15000000/.test(tRk2),
       JSON.stringify(hE3.status === 'selesai' ? [hE3.dikirim, hE3.galat] : hE3))
     // Sumber yang lahir langsung di Perubahan (tanpa Murni) tidak ditawari RKO Murni — uji server 2026-12-02: OBAT 2026
@@ -530,7 +534,7 @@ if (c) {
       && /buatWorkbookRekap\(\{/.test(pKin) && /buatWorkbookRekapIndikator\(\{/.test(pKin) && /buatWorkbookRealisasi\(\{/.test(pKin) && /buatWorkbookSsk\(\{/.test(pKin)
       && /downloadWorkbook\(await buatWorkbookRekap\(params\)/.test(xKin) && /downloadWorkbook\(await buatWorkbookRekapIndikator\(params\)/.test(xKin) && /= await buatWorkbookRealisasi\(params\)/.test(xKin) && /downloadWorkbook\(await buatWorkbookSsk\(params\)/.test(xKin)
       && /bacaRealisasiKinerja\(tahun, sumber,/.test(sumber('app/api/kinerja/realisasi/route.ts')) && /bacaVersiListSsk\(tahun, sumber\)/.test(sumber('app/api/kinerja/ssk/versi-list/route.ts'))
-      && /hitungRekap\(realisasiAllRows, realisasiAllItems, bulanRekapPilih, rekapDepth, LABEL_TOTAL_REKAP\)/.test(sumber('app/(dashboard)/kinerja/_tabs/CetakTab.tsx')))
+      && /hitungRekap\(rowsKelompok, itemsKelompok, bulanRekapPilih, rekapDepth, LABEL_TOTAL_REKAP\)/.test(sumber('app/(dashboard)/kinerja/_tabs/CetakTab.tsx')))
     ok('E10 bulan rekap: tahun berjalan s.d. bulan ini, tahun lain s.d. Desember', LK2.bulanRekapKinerja(2026, 2026, 5) === 5 && LK2.bulanRekapKinerja(2025, 2026, 5) === 12 && LK2.bulanRekapKinerja(2027, 2026, 5) === 12)
     await LD.aturModul('kinerja', false)
 
@@ -636,8 +640,8 @@ if (c) {
       && !/services\/drive|googleapis/.test(rute) && /if \(!session\) return/.test(rute))
     // Kunci tiap layar WAJIB = kunci penyedia — salah ketik satu huruf membuat tautannya diam-diam tak pernah tampil.
     const LAYAR: [string, string[]][] = [
-      ['app/(dashboard)/kinerja/_tabs/CetakTab.tsx', ["`kinerja:${tahun}:${pilihanVersi === 'murni' ? 'rekap-murni' : 'rekap'}`", '`kinerja:${tahun}:rekap-indikator${pilihanVersi === \'murni\' ? \'-murni\' : \'\'}`', '`kinerja:${tahun}:realisasi:${realisasiSumber}`']],
-      ['app/(dashboard)/kinerja/_tabs/LaporanTab.tsx', ['`kinerja:${tahun}:rekap-indikator`']],
+      ['app/(dashboard)/kinerja/_tabs/CetakTab.tsx', ["`kinerja:${tahun}:${pilihanVersi === 'murni' ? 'rekap-murni' : 'rekap'}`", '`kinerja:${tahun}:rekap-indikator${pilihanVersi === \'murni\' ? \'-murni\' : \'\'}', '`kinerja:${tahun}:realisasi:${realisasiSumber}`']],
+      ['app/(dashboard)/kinerja/_tabs/LaporanTab.tsx', ['`kinerja:${tahun}:rekap-indikator']],
       ['app/(dashboard)/kinerja/_tabs/SskTab.tsx', ['`kinerja:${tahun}:rko:${activeSumber}`', '`kinerja:${tahun}:rko-murni:${activeSumber}`']],
       ['app/(dashboard)/rencana-aksi/_components/CetakPanel.tsx', ['`renaksi:${tahun}:cetak`']],
       ['app/(dashboard)/rencana-aksi/_components/MatrixBulananModal.tsx', ['`renaksi:${tahun}:matriks`']],

@@ -94,6 +94,50 @@ export function petaKelompokSsk(
   return hasil;
 }
 
+export function kelompokUntukSsk(
+  r: { kelompok_belanja_id?: number | null },
+  master: readonly KelompokBelanjaRingkas[],
+): { jenis: string; sub: string } {
+  const id = r.kelompok_belanja_id;
+  const m = id != null ? master.find(x => x.id === id) : null;
+  if (!m) return { jenis: 'Belum dikelompokkan', sub: 'Belum dikelompokkan' };
+  return { jenis: LABEL_JENIS_KELOMPOK_BELANJA[m.jenis], sub: m.nama };
+}
+
+/** Pilihan filter kelompok belanja: 0 = semua, -1 = belum dikelompokkan, >0 = id master. */
+export const KELOMPOK_SEMUA = 0;
+export const KELOMPOK_BELUM = -1;
+
+export function opsiKelompokBelanja(master: readonly KelompokBelanjaRingkas[]): { value: number; label: string }[] {
+  const urutanJenis: Record<JenisKelompokBelanja, number> = { PEGAWAI: 0, BARANG_JASA: 1, MODAL: 2 };
+  return [
+    { value: KELOMPOK_SEMUA, label: 'Semua Kelompok Belanja' },
+    ...master
+      .slice()
+      .sort((a, b) => (urutanJenis[a.jenis] - urutanJenis[b.jenis]) || (a.urut - b.urut) || a.nama.localeCompare(b.nama))
+      .map(m => ({ value: m.id, label: `${LABEL_JENIS_KELOMPOK_BELANJA[m.jenis]} — ${m.nama}` })),
+    { value: KELOMPOK_BELUM, label: 'Belum dikelompokkan' },
+  ];
+}
+
+export function cocokKelompokPilih(id: number | null | undefined, pilih: number): boolean {
+  if (pilih === KELOMPOK_SEMUA) return true;
+  if (pilih === KELOMPOK_BELUM) return id == null;
+  return id === pilih;
+}
+
+export function saringItemKelompok<T extends { kelompok_belanja_id?: number | null }>(items: readonly T[], pilih: number): T[] {
+  return pilih === KELOMPOK_SEMUA ? [...items] : items.filter(it => cocokKelompokPilih(it.kelompok_belanja_id, pilih));
+}
+
+/** Nama kelompok terpilih untuk kop dokumen; null = tanpa filter (semua). */
+export function namaKelompokPilih(pilih: number, master: readonly KelompokBelanjaRingkas[]): string | null {
+  if (pilih === KELOMPOK_SEMUA) return null;
+  if (pilih === KELOMPOK_BELUM) return 'Belum dikelompokkan';
+  const m = master.find(x => x.id === pilih);
+  return m ? `${LABEL_JENIS_KELOMPOK_BELANJA[m.jenis]} — ${m.nama}` : `Kelompok #${pilih}`;
+}
+
 export function kelompokUntukRekening(
   r: BarisKelompokRekening,
   peta: ReadonlyMap<string, StatusKelompok>,

@@ -331,13 +331,13 @@ ok('P11 baris JUMLAH berkas dari lib yang sama dengan layar',
 // Gaya resmi bersama: PDF & Excel detail = SATU dokDetailBulan, jadi catatannya ditulis sekali.
 ok('P11b catatan yatim dipakai PDF dan Excel',
    (exP.match(/catatanYatimBulan\(hitungJumlahBulan\(rows\), versi\)/g) || []).length === 1
-   && (exP.match(/dokDetailBulan\(barisBulan, sumber, b, tahun, versi, ttd\)/g) || []).length === 2);
+   && (exP.match(/dokDetailBulan\(barisBulan, sumber, b, tahun, versi, ttd, kelompok\)/g) || []).length === 2);
 // Diperiksa pada PEMANGGILANNYA, bukan keberadaan teksnya: melepas panggilan
 // `tandaTangan(...)` tetap meninggalkan fungsinya lengkap dengan kata-katanya,
 // dan nama rumah sakit juga muncul di kop REKAP — dua-duanya lulus tanpa menguji
 // apa pun (L82c).
 ok('P12 halaman detail PDF memanggil kop DAN tanda tangan',
-   /kop: kopDetail\(sumber, bulan, tahun, versi\)/.test(exP) &&
+   /kop: kopDetail\(sumber, bulan, tahun, versi, kelompok\)/.test(exP) &&
    /ttd: ttdKinerja\(CRR_BULAN_LABELS\[bulan - 1\] \?\? '', tahun\)/.test(exP) &&
    /gambarTabelPdf\(doc, autoTable, dokDetailBulan\(/.test(exP));
 // Teks kopnya hidup di SATU tempat (`kopDetail`) dan dipakai dua penulis —
@@ -404,7 +404,7 @@ ok('Q5 sheet detail Excel satu blok per bulan',
    /export function tulisSheetDetailPerBulan/.test(exQ) &&
    /for \(const b of bulanDipakai\)/.test(exQ));
 ok('Q6 tiap blok punya kop, header, JUMLAH, dan tanda tangan',
-   /kop: kopDetail\(sumber, bulan, tahun, versi\)/.test(exQ) &&
+   /kop: kopDetail\(sumber, bulan, tahun, versi, kelompok\)/.test(exQ) &&
    /kolom: DETAIL_BULAN_HEADER\.map\(/.test(exQ) &&
    /\{ sel, total: true \}/.test(exQ) &&
    /ttd: ttdKinerja\(/.test(exQ));
@@ -1586,7 +1586,7 @@ console.log('\n-- AB. A8: penyebut Rekap disemai dari SSK, bukan dari realisasi 
 
   const ctA8 = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_tabs/CetakTab.tsx', 'utf8'));
   ok('AB35 rekap dihitung dengan item SSK-nya',
-     /hitungRekap\(realisasiAllRows, realisasiAllItems, bulanRekapPilih/.test(ctA8));
+     /hitungRekap\(rowsKelompok, itemsKelompok, bulanRekapPilih/.test(ctA8));
   ok('AB36 propnya wajib, bukan opsional', /realisasiAllItems: ItemSskAktif\[\];/.test(ctA8));
   // Tetap SEKALI dihitung — yang diunduh wajib memuat angka yang sama dengan layar.
   eq('AB37 hitungRekap tetap dipanggil sekali', (ctA8.match(/hitungRekap\(/g) || []).length, 1);
@@ -1822,7 +1822,7 @@ console.log('\n-- AD. A9: daftar calon versi lengkap, angkanya yang disaring --'
   // syaratnya jadi `false` menyisakan kedua kalimat tetap ada di sumber, jadi
   // pemeriksaan yang cuma mengutipnya lulus untuk alasan yang salah (L82c).
   ok('AD33 keadaan-kosong membedakan "dinol-kan" dari "belum diisi"',
-     /\{sumberDinolkan\.length > 0\s*\n\s*\? <>Seluruh baris SSK/.test(ctAD)
+     /sumberDinolkan\.length > 0\s*\n\s*\? <>Seluruh baris SSK/.test(ctAD)
      && ctAD.includes('sudah dinol-kan, jadi tidak ada pagu')
      && ctAD.includes('Belum ada item SSK untuk tahun'));
   ok('AD34 propnya wajib, bukan opsional bernilai bawaan',
@@ -1992,7 +1992,7 @@ console.log('\n-- AE. Memilih versi SSK saat mencetak Rekap --');
      && XT.catatanTanpaVersi([{ sumber: 'GAJI', tipe: 'MURNI', seq: 0 }], 'murni') === null);
   const ctTtd = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_tabs/CetakTab.tsx', 'utf8'));
   ok('AE28d layar: satu centang mengatur Excel, PDF, bundel, Detail, dan blok tanda tangan layar',
-     /ttd: pakaiTtd,/.test(ctTtd) && (ctTtd.match(/versi: versiDetail, ttd: pakaiTtd \}\)/g) || []).length === 2
+     /ttd: pakaiTtd,/.test(ctTtd) && (ctTtd.match(/versi: versiDetail, ttd: pakaiTtd, kelompok: labelKelompok \}\)/g) || []).length === 2
      && /\{pakaiTtd && <div/.test(ctTtd) && (ctTtd.match(/onChange=\{e => setPakaiTtd\(e\.target\.checked\)\}/g) || []).length === 3); // detail, rekap, per indikator
 
   const exAE = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_exports.ts', 'utf8'));
@@ -2005,7 +2005,7 @@ console.log('\n-- AE. Memilih versi SSK saat mencetak Rekap --');
   ok('AE29b tidak ada lagi templat nama berkas rekap yang ditulis tangan',
      !/`Rekap-SemuaSumber-/.test(exAE));
   eq('AE30 pilihan versi masuk ke kop Excel DAN PDF',
-     (exAE.match(/kopRekap\(namaBulan, tahun, pilihanVersi\)/g) || []).length
+     (exAE.match(/kopRekap\(namaBulan, tahun, pilihanVersi/g) || []).length
      + (exAE.match(/dokRekap\(params\)/g) || []).length, 4);   // sekali di dokRekap, dipakai Excel/PDF/bundel; Rekap per Indikator memakai kopRekap lewat parameter
   ok('AE31 params versinya WAJIB, bukan opsional bernilai bawaan',
      /versiRekap: VersiSumberRekap\[\];/.test(exAE) && !/versiRekap\?: /.test(exAE));
@@ -2101,11 +2101,11 @@ console.log('\n-- AF. Perbaikan hasil audit: label tidak boleh berbohong --');
   // Kop rekap: satu sumber untuk teks, gaya, dan jumlah baris.
   const exAF = bersihkanKomentar(readFileSync('app/(dashboard)/kinerja/_exports.ts', 'utf8'));
   ok('AF12 pilihan versi WAJIB dioper ke kopRekap, tanpa nilai bawaan',
-     /export function kopRekap\(namaBulan: string, tahun: string, pilihan: PilihanVersiRekap\)/.test(exAF));
+     /export function kopRekap\(namaBulan: string, tahun: string, pilihan: PilihanVersiRekap(, kelompok\?: string \| null)?\)/.test(exAF));
   ok('AF13 kalimat kop lama tidak bisa kembali sebagai bawaan',
      !/'Pagu & target mengacu SSK versi aktif/.test(exAF));
   ok('AF14 kop Excel diambil dari kopRekap, tidak ditulis ulang',
-     /kop: kopRekap\(namaBulan, tahun, pilihanVersi\)/.test(exAF));
+     /kop: kopRekap\(namaBulan, tahun, pilihanVersi, kelompok\)/.test(exAF));
   ok('AF15 gaya sheet tidak lagi memanggil pembuat teks dgn argumen palsu',
      !/kopRekap\('', ''\)/.test(exAF) && !/GAYA_KOP_REKAP/.test(exAF));
   // Kepala tabel di baris tetap milik gaya bersama — kop sependek/sepanjang apa pun tidak menggesernya.

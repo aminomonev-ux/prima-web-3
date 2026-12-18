@@ -107,10 +107,18 @@ console.log('\n── C. Bolak-balik unduh → impor E-Anggaran (berkas berkop) 
 
   const bulan = (v: number) => ({ jan: v, feb: v, mar: v, apr: v, mei: v, jun: v, jul: v, agu: v, sep: v, okt: v, nov: v, des: v })
   const ssk = [
-    { uraian_ssk: 'SSK A', uraian: 'Belanja ATK', program: '', kegiatan: '', subkegiatan: '', pagu: 1_200_000, months: bulan(100_000), months_pct: bulan(8.33), total: 1_200_000, total_pct: 100 },
-    { uraian_ssk: 'SSK A', uraian: 'Belanja Cetak', program: '', kegiatan: '', subkegiatan: '', pagu: 2_400_000, months: bulan(200_000), months_pct: bulan(8.33), total: 2_400_000, total_pct: 100 },
+    { uraian_ssk: 'SSK A', uraian: 'Belanja ATK', program: '', kegiatan: '', subkegiatan: '', kelompok_belanja_id: 1, pagu: 1_200_000, months: bulan(100_000), months_pct: bulan(8.33), total: 1_200_000, total_pct: 100 },
+    { uraian_ssk: 'SSK A', uraian: 'Belanja Cetak', program: '', kegiatan: '', subkegiatan: '', kelompok_belanja_id: 2, pagu: 2_400_000, months: bulan(200_000), months_pct: bulan(8.33), total: 2_400_000, total_pct: 100 },
   ]
-  const hR = await parseRkoImport(await satu(X.dokSsk(ssk, 'BLUD', '2099'), 'RKO BLUD'))
+  const masterKelompok = [
+    { id: 1, jenis: 'BARANG_JASA' as const, nama: 'Barang Habis Pakai', urut: 1 },
+    { id: 2, jenis: 'MODAL' as const, nama: 'Peralatan', urut: 1 },
+  ]
+  const dokRko = X.dokSsk(ssk, 'BLUD', '2099', undefined, masterKelompok)
+  ok('C4a RKO berkelompok memuat Jenis Belanja & Sub-jenis Belanja',
+    dokRko.kolom.some(k => k.judul === 'Jenis Belanja') && dokRko.kolom.some(k => k.judul === 'Sub-jenis Belanja')
+    && dokRko.baris[0].sel.includes('Barang dan Jasa') && dokRko.baris[0].sel.includes('Barang Habis Pakai'))
+  const hR = await parseRkoImport(await satu(dokRko, 'RKO BLUD'))
   ok('C4 RKO: dua rekening, baris JUMLAH tidak jadi rekening', hR.rows.length === 2
     && hR.rows.map(r => r.uraian).join('|') === 'Belanja ATK|Belanja Cetak', JSON.stringify(hR.rows.map(r => r.uraian)) + ' ' + hR.warnings.join(' / '))
   ok('C5 RKO: pagu & bulan terbaca utuh', hR.rows[1]?.pagu === 2_400_000 && hR.rows[1]?.months.des === 200_000, JSON.stringify(hR.rows[1]))

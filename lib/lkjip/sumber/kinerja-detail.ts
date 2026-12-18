@@ -12,13 +12,21 @@ import { DETAIL_BULAN_HEADER } from '@/app/(dashboard)/kinerja/_exports';
 import type { RealRow, SumberSSK } from '@/app/(dashboard)/kinerja/_types';
 import { hitungJumlahBulan, tandaYatim, catatanYatimBulan } from '@/lib/kinerja/cetak-detail';
 import { versiUntukPilihan, labelVersi, kalimatVersiLebihBaru, type SlotVersiSsk } from '@/lib/kinerja/versi';
+import { saringItemKelompok } from '@/lib/kinerja/kelompok-belanja';
+import type { ItemSskAktif } from '@/lib/kinerja/rekap';
 import type { BarisSumber, HasilTarik, JenisKolomSumber, KolomSumber } from '../tautan';
 import { GagalTarik, pesanDitolak, angkaDalam, type AmbilJson } from './umum';
 import type { SalinanModul } from '../salinan-modul';
 
 /** 'berlaku' = versi paling belakang · 'murni' = Murni · 'PERUBAHAN:1' = versi tertentu (dari layar Cetak). */
 export type PilihanVersiDetail = string;
-export interface SetelanKinerjaDetail { tahun: number; sumber: SumberSSK; bulan: number; versi: PilihanVersiDetail }
+export interface SetelanKinerjaDetail {
+  tahun: number; sumber: SumberSSK; bulan: number; versi: PilihanVersiDetail;
+  /** Filter kelompok belanja: kosong/0 = semua, -1 = belum dikelompokkan, >0 = id master. */
+  kelompokBelanja?: number;
+  /** Nama kelompok terpilih untuk ringkas/judul (bukan kunci filter). */
+  kelompokNama?: string;
+}
 
 const POLA_VERSI = /^(MURNI|PERUBAHAN):(\d{1,3})$/;
 
@@ -41,6 +49,9 @@ export function setelanKinerjaDetail(raw: unknown, tahunDokumen: number): Setela
     sumber: SUMBER_LIST.includes(o.sumber as SumberSSK) ? o.sumber as SumberSSK : 'GAJI',
     bulan:  angkaDalam(o.bulan, 1, 12, 12),
     versi,
+    kelompokBelanja: typeof o.kelompokBelanja === 'number' && Number.isInteger(o.kelompokBelanja)
+      && (o.kelompokBelanja === -1 || o.kelompokBelanja > 0) ? o.kelompokBelanja : undefined,
+    kelompokNama: typeof o.kelompokNama === 'string' && o.kelompokNama.trim() ? o.kelompokNama.trim().slice(0, 255) : undefined,
   };
 }
 
@@ -69,7 +80,14 @@ export async function tarikKinerjaDetail(s: SetelanKinerjaDetail, ambil: AmbilJs
   const d = await ambil(`/api/kinerja/realisasi?tahun=${s.tahun}&sumber=${s.sumber}&versi_tipe=${pakai.tipe}&versi_seq=${pakai.seq}`);
   if (!d.ok) throw new GagalTarik(pesanDitolak('E-Anggaran', d.status, d.message));
   // Hitung ulang SETAHUN dulu, baru saring bulannya — kolom "Akum." menjumlah bulan-bulan sebelumnya (urutan layar Cetak).
-  const rows = recalcAllRealisasi((d as { rows?: RealRow[] }).rows ?? []).filter(r => r.bulan === s.bulan);
+  const semuaBulan = recalcAllRealisasi((d as { rows?: RealRow[] }).rows ?? []);
+  const pilihKelompok = s.kelompokBelanja ?? 0;
+  const namaKelompok = pilihKelompok === 0 ? null
+    : s.kelompokNama ?? (pilihKelompok === -1 ? 'Belum dikelompokkan' : `Kelompok #${pilihKelompok}`);
+  const cidKelompok = namaKelompok
+    ? new Set(saringItemKelompok((d as { itemSsk?: ItemSskAktif[] }).itemSsk ?? [], pilihKelompok).map(i => i.canonical_id))
+    : null;
+  const rows = semuaBulan.filter(r => r.bulan === s.bulan && (!cidKelompok || cidKelompok.has(r.ssk_canonical_id || '')));
   const j = hitungJumlahBulan(rows);
   const baris: BarisSumber[] = rows.map((r, i) => ({
     kunci: r.ssk_canonical_id ? `cid:${r.ssk_canonical_id}` : `ket:${r.keterangan}`,
@@ -102,8 +120,9 @@ export async function tarikKinerjaDetail(s: SetelanKinerjaDetail, ambil: AmbilJs
     catatan: [
       rows.length ? null : `Belum ada realisasi ${s.sumber} bulan ${namaBulan} ${s.tahun}.`,
       catatanYatimBulan(j, label),
+      namaKelompok ? `Filter kelompok belanja: ${namaKelompok} — hanya rekening kelompok itu yang ditampilkan & dijumlah.` : null,
     ].filter((c): c is string => c !== null),
-    ringkas: `E-Anggaran · Cetak Detail ${s.sumber} ${namaBulan} ${s.tahun} · SSK ${label}`,
+    ringkas: `E-Anggaran · Cetak Detail ${s.sumber} ${namaBulan} ${s.tahun} · SSK ${label}${namaKelompok ? ` · kelompok ${namaKelompok}` : ''}`,
     info: lebihBaru ? [lebihBaru] : [],
   };
 }
@@ -112,6 +131,6 @@ export async function tarikKinerjaDetail(s: SetelanKinerjaDetail, ambil: AmbilJs
 export function salinanKinerjaDetail(s: SetelanKinerjaDetail): SalinanModul {
   return {
     v: 1, sumber: 'kinerja-detail', setelan: { ...s }, kolom: KOLOM_KINERJA_DETAIL.map(k => k.kunci),
-    judul: `Realisasi ${s.sumber} Bulan ${CRR_BULAN_LABELS[s.bulan - 1]} Tahun ${s.tahun}`,
+    judul: `Realisasi ${s.sumber} Bulan ${CRR_BULAN_LABELS[s.bulan - 1]} Tahun ${s.tahun}${s.kelompokBelanja ? ` · ${s.kelompokNama ?? (s.kelompokBelanja === -1 ? 'Belum dikelompokkan' : `Kelompok #${s.kelompokBelanja}`)}` : ''}`,
   };
 }

@@ -144,6 +144,9 @@ export default function KinerjaClient({ userId, role, username, themePreference,
   // A8: item SSK versi aktif SEMUA sumber — penyebut Rekap. Datang dari balasan
   // yang sama dengan barisnya, jadi "versi mana" cuma punya satu jawaban (L88).
   const [realisasiAllItems, setRealisasiAllItems] = useState<ItemSskAktif[]>([]);
+  // Item SSK sumber yang sedang dibuka — dipakai filter kelompok di Cetak → Detail
+  // tanpa menunggu Rekap memuat seluruh sumber.
+  const [realisasiSumberItems, setRealisasiSumberItems] = useState<ItemSskAktif[]>([]);
   /** A9: sumber yang versi SSK acuannya habis dinol-kan — pagunya 0 disengaja. */
   const [sumberDinolkan, setSumberDinolkan] = useState<SumberSSK[]>([]);
   /**
@@ -410,10 +413,10 @@ export default function KinerjaClient({ userId, role, username, themePreference,
     const vs = versiSeq  ?? sskVersi.seq;
     const d = await fetchJson<unknown>(`/api/kinerja/realisasi?tahun=${tahun}&sumber=${sumber}&versi_tipe=${vt}&versi_seq=${vs}`);
     if (!d.ok) return { ok: false as const, message: d.message };
-    const j = d as unknown as { rows: RealRow[]; version?: number; tertutup?: BulanTertutup[]; final?: VersiFinal | null };
+    const j = d as unknown as { rows: RealRow[]; itemSsk?: ItemSskAktif[]; version?: number; tertutup?: BulanTertutup[]; final?: VersiFinal | null };
     // Refactor Versi: GET hydrated path mengembalikan kolom turunan ter-recalc dari server.
     // Tetap panggil recalcAllRealisasi (idempotent) supaya konsisten dgn UI lama saat user edit.
-    return { ok: true as const, rows: recalcAllRealisasi(j.rows), version: Number(j.version ?? 0),
+    return { ok: true as const, rows: recalcAllRealisasi(j.rows), itemSsk: j.itemSsk ?? [], version: Number(j.version ?? 0),
       tertutup: j.tertutup ?? [], final: j.final ?? null };
   }, [tahun, sskVersi.tipe, sskVersi.seq]);
 
@@ -429,8 +432,12 @@ export default function KinerjaClient({ userId, role, username, themePreference,
         setRealVersion(h.version);
         setRealTertutup(h.tertutup);
         setRealFinal(h.final);
+        setRealisasiSumberItems(h.itemSsk);
       }
-      else toast.error(h.message || 'Gagal memuat realisasi');
+      else {
+        setRealisasiSumberItems([]);
+        toast.error(h.message || 'Gagal memuat realisasi');
+      }
     } finally { if (giliran === giliranRealRef.current) setLoadingData(false); }
   }, [ambilRealisasi]);
 
@@ -934,6 +941,7 @@ export default function KinerjaClient({ userId, role, username, themePreference,
                   realisasiRows={realisasiRows}
                   realisasiAllRows={realisasiAllRows}
                   realisasiAllItems={realisasiAllItems}
+                  realisasiSumberItems={realisasiSumberItems}
                   realisasiSumber={realisasiSumber}
                   setRealisasiSumber={setRealisasiSumber}
                   tahun={tahun}
