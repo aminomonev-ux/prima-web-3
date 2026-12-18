@@ -20,6 +20,8 @@ export const TAUT_CSS = `
   .lk-taut select:focus, .lk-taut input:focus { outline: none; border-color: #185FA5; }
   .lk-taut select:disabled { opacity: .5; cursor: not-allowed; }
   .lk-taut-aksi { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .lk-taut-kaki { border-top: 1px solid #0C447C; padding-top: 10px; flex: none; }
+  .lk-taut-kaki .lk-taut-aksi { margin-top: 0; }
   .lk-taut-ok { font-size: 11.5px; color: #7BE0BD; }
   .lk-taut-peringatan { font-size: 11.5px; color: #FBBF24; }
   .lk-taut-galat { margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12px; background: rgba(226,75,74,0.14); border: 1px solid #E24B4A; color: #FCA5A5; }
@@ -110,7 +112,7 @@ export const TAUT_CSS = `
     .lk-taut { padding: 14px 12px; }
     .lk-taut input.lk-taut-nama, .lk-taut .lk-taut-isi, .lk-taut input.lk-taut-rumus { width: 100%; max-width: none; }
   }
-  [data-theme="light"] .lk-taut-sec, [data-theme="light"] .lk-taut-baris, [data-theme="light"] .lk-taut-daftar { border-color: rgba(0,0,0,.12); }
+  [data-theme="light"] .lk-taut-sec, [data-theme="light"] .lk-taut-baris, [data-theme="light"] .lk-taut-daftar, [data-theme="light"] .lk-taut-kaki { border-color: rgba(0,0,0,.12); }
   [data-theme="light"] .lk-taut-baris, [data-theme="light"] .lk-taut-daftar { background: #F9FAFB; }
   [data-theme="light"] .lk-taut-baris.kurang { border-color: #EF9F27; }
   [data-theme="light"] .lk-taut-judul, [data-theme="light"] .lk-taut-x { color: #6B7280; }

@@ -611,19 +611,6 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
           <section className="lk-taut-sec">
             <div className="lk-taut-judul">1. Sumber data</div>
             <SetelanSumber sumberId={sumberId} setelan={setelan} hasil={hasil} onSumber={gantiSumber} onUbah={setS} onTampilan={gantiTampilan} />
-            <div className="lk-taut-aksi">
-              <PrimaButton variant="purple" size="sm" iconLeft={<RefreshCw size={14} />} onClick={() => void tarik()}
-                disabled={memuat || tahunSalah} data-tooltip={tahunSalah ? PESAN_TAHUN_RENAKSI(Number(setelan.tahun)) : undefined}>
-                {memuat ? 'Menarik…' : hasil ? 'Tarik Ulang' : 'Tarik Data'}
-              </PrimaButton>
-              {hasil && !basi && <span className="lk-taut-ok">{hasil.baris.length} baris · {hasil.ringkas}</span>}
-              {basi && <span className="lk-taut-peringatan">Setelan berubah sejak ditarik.</span>}
-              {tahunSalah && <span className="lk-taut-peringatan">{PESAN_TAHUN_RENAKSI(Number(setelan.tahun))}</span>}
-            </div>
-            {galat && <div className="lk-taut-galat">{galat}</div>}
-            {hasil && hasil.catatan.length > 0 && (
-              <ul className="lk-taut-catatan">{hasil.catatan.map((c, i) => <li key={i}>{c}</li>)}</ul>
-            )}
           </section>
 
           <section className="lk-taut-sec">
@@ -833,6 +820,21 @@ export default function TautanModal({ payload, tahunDokumen, onTerapkan, onTutup
           )}
         </div>
 
+        <div className="lk-taut-kaki">
+          <div className="lk-taut-aksi">
+            <PrimaButton variant="purple" size="sm" iconLeft={<RefreshCw size={14} />} onClick={() => void tarik()}
+              disabled={memuat || tahunSalah} data-tooltip={tahunSalah ? PESAN_TAHUN_RENAKSI(Number(setelan.tahun)) : undefined}>
+              {memuat ? 'Menarik…' : hasil ? 'Tarik Ulang' : 'Tarik Data'}
+            </PrimaButton>
+            {hasil && !basi && <span className="lk-taut-ok">{hasil.baris.length} baris · {hasil.ringkas}</span>}
+            {basi && <span className="lk-taut-peringatan">Setelan berubah sejak ditarik.</span>}
+            {tahunSalah && <span className="lk-taut-peringatan">{PESAN_TAHUN_RENAKSI(Number(setelan.tahun))}</span>}
+          </div>
+          {galat && <div className="lk-taut-galat">{galat}</div>}
+          {hasil && hasil.catatan.length > 0 && (
+            <ul className="lk-taut-catatan">{hasil.catatan.map((c, i) => <li key={i}>{c}</li>)}</ul>
+          )}
+        </div>
         {masalah.length > 0 && <ul className="lk-taut-masalah">{masalah.map((m, i) => <li key={i}>{m}</li>)}</ul>}
         <div className="lk-modal-actions">
           <PrimaButton variant="ghost" onClick={onTutup} disabled={memuat}>Batal</PrimaButton>
