@@ -304,10 +304,19 @@ ok('K12 kisi modal tidak punya aturan gabung sendiri (pakai gabungKepala/rapikan
 ok('K13 modal: kisi kepala ada, judul kolom = sel di kisi (E4), petunjuk "periksa lagi" lama hilang',
   modal.includes('<KisiKepala ') && modal.includes('value={judulKolom(bentuk, i)}') && !modal.includes('periksa lagi sesudahnya') && !modal.includes('kepalaBaru'))
 ok('K14 modal T4: hapus & geser kolom memetakan rumus kolom',
-  badan(modal, 'const hapusKolom = (i: number) => setBentuk(b =>').includes('petakanRumus(') && badan(modal, 'const geser = (i: number, arah: -1 | 1) => setBentuk(b =>').includes('petakanRumus(ks, peta)'))
-ok('K15 modal tetap berhenti di FORM', !/method:\s*'(POST|PATCH|PUT|DELETE)'/.test(modal + kisiSrc) && modal.includes('onTerapkan({ ...dasar, rows: rowsBaru, tautan })'))
-const fin = badan(ed, 'async function finalize(')
-ok('K16 E7: Finalisasi menyebut sel galat SEBELUM mengirim', fin.includes('kumpulkanSelGalat(flat.map(f => f.node))') && fin.indexOf('kumpulkanSelGalat(') < fin.indexOf('await kirimFinal()'))
+  badan(modal, 'const hapusKolom = (i: number) =>').includes('petakanRumus(') && badan(modal, 'const geser = (i: number, arah: -1 | 1) =>').includes('petakanRumus(ks, peta)'))
+// Satu-satunya jalur tulis modal adalah templat (preset); tabel tetap berhenti di onTerapkan.
+const tulisModal = modal.match(/method:\s*'(POST|PATCH|PUT|DELETE)'/g) ?? []
+const tulisPreset = modal.match(/\/api\/lkjip\/preset[\s\S]{0,160}?method:\s*'(POST|DELETE)'/g) ?? []
+ok('K15 modal tetap berhenti di FORM', !/\/api\/lkjip\/(section|block|finalize)/.test(modal)
+  && tulisModal.length === tulisPreset.length && !/method:\s*'(PATCH|PUT)'/.test(modal + kisiSrc)
+  && modal.includes('onTerapkan({ ...dasar, rows: rowsBaru, tautan })'))
+ok('K16 E7: Finalisasi menyebut sel galat SEBELUM mengirim',
+  kode('lib/lkjip/kesiapan.ts').includes('daftarSelGalat(normalizeRows(p.rows))')
+  && kode('lib/lkjip/kesiapan.ts').includes("kode: 'rumus-galat'")
+  && ed.includes("label: 'Finalisasi', mati: ubah('finalisasi') ? undefined : sebabLihatLkjip('finalisasi'), onClick: () => void bukaKesiapan()")
+  && badan(ed, 'async function bukaKesiapan(').includes('await jalankanKesiapan()')
+  && badan(ed, 'async function jalankanKesiapan(').includes('const temuan = periksaKesiapan(detail.tree, new Set(nomorBlok.keys()));'))
 // Tahap B: isi sel lewat `runSel` (miring/garis bawah/warna + baris baru) — yang dicetak tetap teksSelWord.
 ok('K17 docgen mencetak lewat teksSelWord (bukan displayValue mentah)', docgen.includes('runSel(teksSelWord(rows, r, c), font, csz,') && docgen.includes('<w:t xml:space="preserve">${escapeXml(t)}</w:t>') && !docgen.includes('displayValue('))
 ok('K18 batas kolom/baris SATU tempat (tautan memakai milik tabel)', kode('lib/lkjip/tautan.ts').includes('export const BATAS_KOLOM = BATAS_KOLOM_TABEL;'))

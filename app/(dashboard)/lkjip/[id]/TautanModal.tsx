@@ -4,6 +4,7 @@
 // baru lewat `onTerapkan`; yang menulis ke server tetap TabelEditor (simpan blok biasa).
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Plus, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Sparkles } from 'lucide-react';
 import PrimaButton from '@/components/ui/PrimaButton';
 import { confirmDialog, promptDialog } from '@/components/ui/ConfirmDialog';
@@ -148,53 +149,122 @@ function tanpaKunciHilang(k: KolomForm, katalog: Set<string>): KolomForm {
 
 type OpsiPilih = { value: string; label: string; grup: string };
 
-/** Pemilih kolom dengan kotak cari — katalog sumber besar tidak perlu digulir buta. */
+/** Pemilih kolom dengan kotak cari + navigasi panah; popup dipasang ke body (fixed) supaya tak terpotong area gulir. */
 function PilihCari({ nilai, opsi, onPilih, ariaLabel }: {
   nilai: string; opsi: OpsiPilih[]; onPilih: (v: string) => void; ariaLabel: string;
 }) {
   const [buka, setBuka] = useState(false);
   const [cari, setCari] = useState('');
+  const [sorot, setSorot] = useState(0);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
   const wadah = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const daftarRef = useRef<HTMLDivElement>(null);
   const terpilih = opsi.find(o => o.value === nilai);
-  useEffect(() => {
-    if (!buka) return;
-    const diLuar = (e: PointerEvent) => { if (!wadah.current?.contains(e.target as Node)) setBuka(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setBuka(false); } };
-    document.addEventListener('pointerdown', diLuar);
-    document.addEventListener('keydown', esc, true);
-    return () => { document.removeEventListener('pointerdown', diLuar); document.removeEventListener('keydown', esc, true); };
-  }, [buka]);
   const q = cari.trim().toLowerCase();
   const tersaring = q ? opsi.filter(o => o.label.toLowerCase().includes(q)) : opsi;
+
+  function hitungPosisi() {
+    const b = btnRef.current;
+    if (!b) return;
+    const r = b.getBoundingClientRect();
+    const lebar = Math.min(320, Math.max(220, r.width), innerWidth - 16);
+    const left = Math.min(Math.max(8, r.left), Math.max(8, innerWidth - lebar - 8));
+    const ruangBawah = innerHeight - r.bottom - 12;
+    const ruangAtas = r.top - 12;
+    const keAtas = ruangBawah < 200 && ruangAtas > ruangBawah;
+    const maxHeight = Math.max(120, Math.min(300, keAtas ? ruangAtas : ruangBawah));
+    const top = keAtas ? Math.max(8, r.bottom - 4 - maxHeight) : Math.min(innerHeight - 8 - maxHeight, r.bottom + 4);
+    setPos({ left, top, width: lebar, maxHeight });
+  }
+
+  function pilihDanTutup(v: string) {
+    onPilih(v);
+    setBuka(false);
+  }
+
+  useEffect(() => {
+    if (!buka) return;
+    const diLuar = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!wadah.current?.contains(t) && !popRef.current?.contains(t)) setBuka(false);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setBuka(false); } };
+    const posisi = () => hitungPosisi();
+    document.addEventListener('pointerdown', diLuar);
+    document.addEventListener('keydown', esc, true);
+    window.addEventListener('resize', posisi);
+    window.addEventListener('scroll', posisi, true);
+    return () => {
+      document.removeEventListener('pointerdown', diLuar);
+      document.removeEventListener('keydown', esc, true);
+      window.removeEventListener('resize', posisi);
+      window.removeEventListener('scroll', posisi, true);
+    };
+  }, [buka]);
+
+  useEffect(() => {
+    if (!buka || !pos) return;
+    const el = daftarRef.current?.querySelector<HTMLElement>(`[data-idx="${sorot}"]`);
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [buka, pos, sorot]);
+
+  function bukaDaftar() {
+    hitungPosisi();
+    const i = tersaring.findIndex(o => o.value === nilai);
+    setCari('');
+    setSorot(i >= 0 ? i : 0);
+    setBuka(b => !b);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSorot(s => Math.min(s + 1, Math.max(0, tersaring.length - 1))); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setSorot(s => Math.max(s - 1, 0)); }
+    else if (e.key === 'Enter') { e.preventDefault(); const o = tersaring[Math.min(sorot, tersaring.length - 1)]; if (o) pilihDanTutup(o.value); }
+  }
+
   const grup = new Map<string, OpsiPilih[]>();
-  for (const o of tersaring) grup.set(o.grup, [...(grup.get(o.grup) ?? []), o]);
+  for (const o of tersaring) {
+    const daftar = grup.get(o.grup) ?? [];
+    daftar.push(o);
+    grup.set(o.grup, daftar);
+  }
+  // Indeks tiap opsi mengikuti urutan datar `tersaring` supaya sorotan keyboard sejajar dengan Enter.
+  const indeksOpsi = new Map(tersaring.map((o, i) => [o, i]));
   return (
     <div className="lk-pilih" ref={wadah}>
-      <button type="button" className="lk-pilih-btn" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={buka}
-        onClick={() => { setBuka(b => !b); setCari(''); }}>
+      <button type="button" ref={btnRef} className="lk-pilih-btn" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={buka}
+        onClick={bukaDaftar}>
         <span>{terpilih?.label ?? '— Pilih —'}</span>
         <ChevronDown size={12} />
       </button>
-      {buka && (
-        <div className="lk-pilih-pop">
-          <input className="lk-pilih-cari" autoFocus value={cari} placeholder="Cari kolom…" aria-label={`Cari: ${ariaLabel}`}
-            onChange={e => setCari(e.target.value)} />
-          <div className="lk-pilih-daftar" role="listbox" aria-label={ariaLabel}>
+      {buka && pos && createPortal(
+        <div className="lk-pilih-pop" ref={popRef} style={{ left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight }}>
+          <input className="lk-pilih-cari" role="combobox" aria-expanded="true" aria-controls="lk-pilih-daftar" autoFocus value={cari} placeholder="Cari kolom…" aria-label={`Cari: ${ariaLabel}`}
+            aria-activedescendant={tersaring[sorot] ? `lk-pilih-opsi-${indeksOpsi.get(tersaring[sorot])}` : undefined}
+            onChange={e => { setCari(e.target.value); setSorot(0); }} onKeyDown={onKeyDown} />
+          <div id="lk-pilih-daftar" className="lk-pilih-daftar" role="listbox" aria-label={ariaLabel} ref={daftarRef}>
             {[...grup.entries()].map(([nama, daftar]) => (
               <div key={nama}>
                 {nama && <div className="lk-pilih-grup">{nama}</div>}
-                {daftar.map(o => (
-                  <button type="button" key={o.value} role="option" aria-selected={o.value === nilai}
-                    className={`lk-pilih-opsi${o.value === nilai ? ' aktif' : ''}`}
-                    onClick={() => { onPilih(o.value); setBuka(false); }}>
-                    {o.label}
-                  </button>
-                ))}
+                {daftar.map(o => {
+                  const i = indeksOpsi.get(o) ?? 0;
+                  return (
+                    <button type="button" key={o.value} id={`lk-pilih-opsi-${i}`} data-idx={i} role="option" aria-selected={o.value === nilai}
+                      className={`lk-pilih-opsi${o.value === nilai ? ' aktif' : ''}${i === sorot ? ' sorot' : ''}`}
+                      onPointerEnter={() => setSorot(i)}
+                      onClick={() => pilihDanTutup(o.value)}>
+                      {o.label}
+                    </button>
+                  );
+                })}
               </div>
             ))}
             {tersaring.length === 0 && <div className="lk-pilih-kosong">Tidak ada kolom yang cocok.</div>}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

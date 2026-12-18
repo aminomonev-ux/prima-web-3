@@ -529,7 +529,8 @@ ok('P17 narasi: node rujukan terdaftar; penyegaran nomor tidak memunculkan Simpa
   && tt.includes("insertContent({ type: 'rujukTaut', attrs: { id: String(o.id), teks: o.sebut } })"))
 ok('P18 editor: daftar tujuan & nomor dari setelan dokumen; Finalisasi memeriksa rujukan putus; pilihan di Pengaturan',
   ec.includes('const daftarObjek = useMemo(() => daftarObjekRujukan(detail.tree, nomorBlok), [detail.tree, nomorBlok]);') && ec.includes('objek={daftarObjek}')
-  && badan(ec, 'async function finalize()').includes('kumpulkanRujukanPutus(flat.map(f => f.node), new Set(nomorBlok.keys()))')
+  && badan(kode('lib/lkjip/kesiapan.ts'), 'export function periksaKesiapan(').includes('rujukanDiHtml(html).filter(id => !adaObjek.has(id))')
+  && kode('lib/lkjip/kesiapan.ts').includes("kode: 'rujukan-putus'")
   && ec.includes("onChange={e => setStyleForm({ ...styleForm, nomorPerBab: e.target.value === '1' })}"))
 ok('P19 Pulihkan versi menjalankan pemetaan grafik DAN narasi', vs.includes('for (const u of [...petakanRujukanGrafik(masuk, sekarang), ...petakanRujukanNarasi(masuk, sekarang)]) {'))
 // Dilaporkan 2026-12-14: dobel-klik masuk menyunting TIDAK memblok kata, dan sel menyusut jadi satu baris selama menyunting

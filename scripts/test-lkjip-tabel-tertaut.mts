@@ -601,7 +601,8 @@ ok('L13b modal: pemilih kolom bisa dicari, pratinjau menempel di atas, ada perin
   modal.includes('function PilihCari(') && modal.includes('Cari kolom…')
   && modal.indexOf('lk-taut-pratinjau-bungkus') > 0 && modal.indexOf('lk-taut-pratinjau-bungkus') < modal.indexOf('"lk-taut-body"')
   && modal.includes('lk-taut-nav') && modal.includes("title: 'Buang perubahan?'")
-  && modal.includes('Kembalikan ke tautan tersimpan') && modal.includes('title: \'Kembalikan ke tautan tersimpan?'))
+  && modal.includes('Kembalikan ke tautan tersimpan') && modal.includes('title: \'Kembalikan ke tautan tersimpan?')
+  && modal.includes('createPortal(') && modal.includes("e.key === 'ArrowDown'") && modal.includes("e.key === 'ArrowUp'"))
 
 // ─── M. Sumber Laporan per sumber dana ────────────────────────────────────────
 console.log('\nM. E-Anggaran · Laporan per sumber dana')

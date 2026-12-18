@@ -618,6 +618,8 @@ Lima penyempurnaan tampilan, tanpa perubahan skema/payload: (1) **pratinjau mene
 dulu di dasar modal; (2) **navigasi seksi** (`lk-taut-nav`) + tiap seksi bisa dilipat lewat judulnya,
 ringkasan jumlah kolom/baris ada di judul; (3) **peringatan perubahan belum dimasukkan** saat
 Batal/X/Esc/klik latar (`confirmDialog` "Buang perubahan?"); (4) **pemilih kolom dengan kotak cari**
-(`PilihCari`) untuk "Isi dari…" dan dua kolom pencocok sumber kedua; (5) tombol **"Kembalikan ke
+(`PilihCari`) untuk "Isi dari…" dan dua kolom pencocok sumber kedua — panah atas/bawah memindah
+sorotan, Enter memilih, Esc menutup pemilih dulu; popup-nya dipasang ke `body` (`createPortal`,
+position fixed) supaya tidak terpotong area gulir modal; (5) tombol **"Kembalikan ke
 tautan tersimpan"** untuk membuang perubahan draf lalu menarik ulang data tautan tersimpan.
 Baris JUMLAH/TOTAL dengan rumus antar baris belum dibuat (ditunda).
