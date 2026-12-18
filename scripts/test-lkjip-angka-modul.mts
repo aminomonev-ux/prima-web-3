@@ -175,7 +175,7 @@ const dokPk: DokTiruan[] = [
 ]
 const sPk = (lain: Record<string, unknown> = {}) => setelanPk({ tahun: 2099, ...lain }, 2099)
 ok('D1 setelan bawaan: berlaku · sasaran & indikator · pihak belum dipilih',
-  JSON.stringify(setelanPk(undefined, 2099)) === JSON.stringify({ tahun: 2099, pihak: '', versi: 'berlaku', tampilan: 'kinerja' })
+  JSON.stringify(setelanPk(undefined, 2099)) === JSON.stringify({ tahun: 2099, pihak: '', versi: 'berlaku', tampilan: 'kinerja', status: 'FINAL' })
   && setelanPk({ versi: 'aneh', tampilan: 'aneh', pihak: 5 }, 2099).versi === 'berlaku')
 const hKosong = await tarikPk(sPk(), ambilPk(dokPk).ambil)
 ok('D2 tanpa pihak: tidak ada baris, daftar Pihak Pertama dari PK FINAL saja (urut, unik)',
@@ -429,7 +429,7 @@ ok('G6 Finalisasi memeriksa tabel DAN angka dulu', ed.includes('onClick: () => v
 ok('G7 kedua modal memakai SATU komponen setelan (tidak ada salinan isian per sumber)',
   tm.includes('<SetelanSumber ') && am.includes('<SetelanSumber ') && !tm.includes('LABEL_KEDALAMAN') && !am.includes('LABEL_KEDALAMAN') && !tm.includes("'Versi SSK'") && !tm.includes('>Versi SSK'))
 ok('G8 modal Angka berhenti di form: tidak menyimpan apa pun sendiri', !/saveBlock|method:\s*'(POST|PUT|PATCH)'|\bmenulis\b/.test(am) && badan(am, 'function sisipkan(').includes('onSisipkan(teks,'))
-ok('G9 sumber baru terdaftar & berurutan di pemilih', URUTAN_SUMBER.join() === 'kinerja-rekap,kinerja-laporan,kinerja-detail,renaksi-cetak,renaksi-rab,blud-realisasi,pk')
+ok('G9 sumber baru terdaftar & berurutan di pemilih', URUTAN_SUMBER.join() === 'kinerja-rekap,kinerja-kelompok,kinerja-laporan,kinerja-detail,renaksi-cetak,renaksi-rab,blud-realisasi,pk,iki,iki-rekap')
 const sisip = badan(tt, 'function sisipkanAngka(')
 ok('G10 modal angka dibuka lagi di sumber & setelan angka terakhir, dan langsung menarik',
   sisip.includes('setSumberTerakhir({ sumber: resep.sumber, setelan: resep.setelan })') && tt.includes('awal={sumberTerakhir}')
